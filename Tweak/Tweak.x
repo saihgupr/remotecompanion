@@ -3530,6 +3530,7 @@ static NSString *rc_handle_flashlight_command(NSString *cmd) {
 }
 
 // Forward declarations for gesture management functions
+static BOOL should_register_edge_side(BOOL isLeft, BOOL requireActionable);
 static BOOL should_register_edge_gestures();
 static BOOL should_register_bottom_up_gestures();
 static BOOL should_register_top_down_gestures();
@@ -22311,11 +22312,10 @@ static BOOL has_any_bottom_swipe_trigger_enabled() {
     if (!g_triggerConfig || !RC_MasterEnabled()) {
         return NO;
     }
-    NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    return ([triggers[@"trigger_bottom_swipe_up_left"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_swipe_up_center"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_swipe_up_right"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_two_finger_swipe_up"][@"enabled"] boolValue]);
+    return (RC_TriggerIsActionable(@"trigger_bottom_swipe_up_left") ||
+            RC_TriggerIsActionable(@"trigger_bottom_swipe_up_center") ||
+            RC_TriggerIsActionable(@"trigger_bottom_swipe_up_right") ||
+            RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up"));
 }
 
 static BOOL rc_recognizer_is_top_edge(UIGestureRecognizer *recognizer) {
@@ -22346,18 +22346,7 @@ static NSString *get_top_swipe_down_trigger_for_touch(CGPoint loc, UIInterfaceOr
 
 static BOOL rc_is_top_swipe_down_zone_enabled(NSString *triggerKey) {
     if (!triggerKey.length) return NO;
-    if (!g_triggerConfig) {
-        load_trigger_config();
-    }
-    if (!g_triggerConfig || !RC_MasterEnabled()) {
-        return NO;
-    }
-    NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    NSDictionary *trigger = [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
-    if (![trigger isKindOfClass:[NSDictionary class]] || ![trigger[@"enabled"] boolValue]) {
-        return NO;
-    }
-    return !RC_IsTriggerExcludedForForegroundApp(triggerKey);
+    return RC_TriggerIsActionable(triggerKey);
 }
 
 static inline BOOL rc_is_top_swipe_down_active(void) {
@@ -22454,9 +22443,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         return NO;
     }
     
-    NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    NSDictionary *trigger = triggers[triggerKey];
-    return (trigger && [trigger[@"enabled"] boolValue]);
+    return RC_TriggerIsActionable(triggerKey);
 }
 
 %hook UIApplication
@@ -22839,7 +22826,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 // Early freeze: once horizontal intent is clear and that
                 // direction's trigger is actionable, hold the list (and any
                 // row swipe actions) still for the rest of the touch.
-                if (g_bottomBarTouchActive && isHoz && abs_udx > 10) {
+                if (g_bottomBarTouchActive && isHoz && abs_udx > 15) {
                     NSString *sideKey = (user_dx > 0) ? @"trigger_bottombar_swipe_right" : @"trigger_bottombar_swipe_left";
                     if (RC_TriggerIsActionable(sideKey)) RC_FreezeGestureScrolling();
                 }
@@ -22969,9 +22956,14 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
 @implementation SREdgeGestureRecognizer
 
+// Let other system or tweak gestures (e.g. launcher tweaks) recognize alongside edge tracking
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    // Early exit: Check if edge gestures should even be active
-    if (!should_register_edge_gestures()) {
+    // Only claim touches on a side that actually has an actionable edge trigger
+    if (!should_register_edge_side(self.isLeftEdge, YES)) {
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
@@ -23020,14 +23012,14 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     // The edge triggers are swipes up and down along the edge. A swipe in from the edge is
-    // someone else's (a launcher tweak, an app's back swipe): step aside as soon as it's clear,
-    // so their recognizers get it instead of this one holding it (#189).
+    // someone else's (a launcher tweak, an app's back swipe): step aside before UIPanGestureRecognizer
+    // enters Began, so their recognizers get it instead of this one holding it (#189).
     UITouch *touch = [touches anyObject];
     if (touch && !self.hasTriggered) {
         CGPoint loc = [touch locationInView:nil];
         CGFloat dx = 0, dy = 0;
         RC_UserDeltaForOrientation(loc.x - self.startPoint.x, loc.y - self.startPoint.y, get_current_interface_orientation(), &dx, &dy);
-        if (MAX(fabs(dx), fabs(dy)) > 10 && fabs(dx) > fabs(dy)) {
+        if (MAX(fabs(dx), fabs(dy)) > 6.0 && fabs(dx) > fabs(dy)) {
             SRLog(@"Edge Gesture: sideways (dx %.1f dy %.1f), stepping aside", dx, dy);
             self.state = (self.state == UIGestureRecognizerStatePossible) ? UIGestureRecognizerStateFailed : UIGestureRecognizerStateCancelled;
             return;
@@ -23046,6 +23038,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 @end
 
 @implementation SRBottomUpGestureRecognizer
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
 
 - (void)reset {
     [super reset];
@@ -23114,7 +23110,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // Upward intent past the threshold: claim the touch so the system
     // cancels app delivery, exactly like the edge recognizers. Firing
     // itself stays in the sendEvent path.
-    if (dy < -25 && ay > ax * 1.0) {
+    CGFloat minUp = MAX(20.0, RC_BOTTOM_UP_DISTANCE() * 0.55);
+    if (dy < -minUp && ay > ax * 1.5) {
         if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
@@ -23139,6 +23136,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 @end
 
 @implementation SRTopDownGestureRecognizer
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
 
 - (void)reset {
     [super reset];
@@ -23199,7 +23200,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     }
     // Downward intent past the threshold: claim the touch so the system
     // cancels app delivery, mirroring SRBottomUpGestureRecognizer.
-    if (dy > 25 && ay > ax * 1.0) {
+    CGFloat minDown = MAX(20.0, RC_TOP_DOWN_DISTANCE() * 0.55);
+    if (dy > minDown && ay > ax * 1.5) {
         if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
@@ -23225,7 +23227,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
 // --- SYSTEM GESTURE MANAGER HOOK ---
 
-@interface SRGestureHelper : NSObject
+@interface SRGestureHelper : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)sharedInstance;
 - (void)handleEdgeGesture:(SREdgeGestureRecognizer *)gesture;
 - (void)handleBottomUpGesture:(SRBottomUpGestureRecognizer *)gesture;
@@ -23240,6 +23242,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         sharedInstance = [[SRGestureHelper alloc] init];
     });
     return sharedInstance;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    return YES;
 }
 
 - (void)handleEdgeGesture:(SREdgeGestureRecognizer *)gesture {
@@ -23337,25 +23343,33 @@ static SRBottomUpGestureRecognizer *bottomUpRecognizer;
 static SRTopDownGestureRecognizer *topDownRecognizer;
 static SBSystemGestureManager *g_gestureManager = nil;
 
-// Helper: Check if any edge gestures are enabled
-static BOOL should_register_edge_gestures() {
+// Helper: Check if edge gestures on a given side are enabled (or actionable in current context)
+static BOOL should_register_edge_side(BOOL isLeft, BOOL requireActionable) {
     if (!g_triggerConfig) return NO;
     if (!RC_MasterEnabled()) return NO;
     
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    NSArray *edgeTriggers = @[@"trigger_edge_left_swipe_up", 
-                               @"trigger_edge_left_swipe_down",
-                               @"trigger_edge_right_swipe_up",
-                               @"trigger_edge_right_swipe_down"];
+    NSArray *edgeTriggers = isLeft
+        ? @[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down"]
+        : @[@"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"];
     
     for (NSString *key in edgeTriggers) {
-        NSDictionary *trigger = triggers[key];
-        if (trigger && [trigger[@"enabled"] boolValue]) {
-            return YES; // At least one edge gesture is enabled
+        if (requireActionable) {
+            if (RC_TriggerIsActionable(key)) return YES;
+        } else {
+            NSDictionary *trigger = triggers[key];
+            if ([trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue]) {
+                return YES;
+            }
         }
     }
     
     return NO;
+}
+
+// Helper: Check if any edge gestures are enabled
+static BOOL should_register_edge_gestures() {
+    return should_register_edge_side(YES, NO) || should_register_edge_side(NO, NO);
 }
 
 // Bottom-up system recognizer: only wanted when the scroll-lock toggle is on
@@ -23395,6 +23409,7 @@ static void register_edge_gestures() {
     if (!leftEdgeRecognizer) {
         leftEdgeRecognizer = [[SREdgeGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleEdgeGesture:)];
         leftEdgeRecognizer.isLeftEdge = YES;
+        leftEdgeRecognizer.delegate = [SRGestureHelper sharedInstance];
         leftEdgeRecognizer.cancelsTouchesInView = NO; // Don't block other touches by default
         leftEdgeRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:leftEdgeRecognizer withType:120];
@@ -23405,6 +23420,7 @@ static void register_edge_gestures() {
     if (!rightEdgeRecognizer) {
         rightEdgeRecognizer = [[SREdgeGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleEdgeGesture:)];
         rightEdgeRecognizer.isRightEdge = YES;
+        rightEdgeRecognizer.delegate = [SRGestureHelper sharedInstance];
         rightEdgeRecognizer.cancelsTouchesInView = NO; // Don't block other touches by default
         rightEdgeRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:rightEdgeRecognizer withType:121];
@@ -23418,6 +23434,7 @@ static void register_edge_gestures() {
     // are set on anything, so Home and Control Center behave as before.
     if (!bottomUpRecognizer) {
         bottomUpRecognizer = [[SRBottomUpGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleBottomUpGesture:)];
+        bottomUpRecognizer.delegate = [SRGestureHelper sharedInstance];
         bottomUpRecognizer.cancelsTouchesInView = YES; // Cancel app touches on recognition
         bottomUpRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:bottomUpRecognizer withType:122];
@@ -23426,6 +23443,7 @@ static void register_edge_gestures() {
 
     if (!topDownRecognizer) {
         topDownRecognizer = [[SRTopDownGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleTopDownGesture:)];
+        topDownRecognizer.delegate = [SRGestureHelper sharedInstance];
         topDownRecognizer.cancelsTouchesInView = YES; // Cancel app touches on recognition
         topDownRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:topDownRecognizer withType:123];
@@ -23439,16 +23457,18 @@ static void register_edge_gestures() {
 // once the edge triggers had been turned off and on again, until a respring.
 static void update_edge_gestures() {
     @try {
-        BOOL wanted = should_register_edge_gestures();
+        BOOL leftWanted = should_register_edge_side(YES, NO);
+        BOOL rightWanted = should_register_edge_side(NO, NO);
+        BOOL wanted = leftWanted || rightWanted;
         if (wanted && !leftEdgeRecognizer && !rightEdgeRecognizer) {
             SRLog(@"Edge gestures enabled - registering...");
             register_edge_gestures();
         }
-        if (leftEdgeRecognizer.enabled != wanted || rightEdgeRecognizer.enabled != wanted) {
-            SRLog(@"Edge gestures %@", wanted ? @"on" : @"off");
+        if (leftEdgeRecognizer.enabled != leftWanted || rightEdgeRecognizer.enabled != rightWanted) {
+            SRLog(@"Edge gestures left=%@ right=%@", leftWanted ? @"on" : @"off", rightWanted ? @"on" : @"off");
         }
-        leftEdgeRecognizer.enabled = wanted;
-        rightEdgeRecognizer.enabled = wanted;
+        leftEdgeRecognizer.enabled = leftWanted;
+        rightEdgeRecognizer.enabled = rightWanted;
 
         BOOL bottomWanted = should_register_bottom_up_gestures();
         if ((wanted || bottomWanted) && !bottomUpRecognizer) {
@@ -24074,7 +24094,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
 static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
     if (!g_bottomBarTouchActive) return NO;
     CGFloat ax = fabs(g_bottomBarUserDX), ay = fabs(g_bottomBarUserDY);
-    if (!(ax > ay * 1.8)) return NO; // the same "sideways" test the trigger uses
+    if (ax < 12.0 || !(ax > ay * 1.8)) return NO; // ignore micro-jitter at the start of an upward Home swipe (#189)
     return RC_TriggerIsActionable(g_bottomBarUserDX > 0 ? @"trigger_bottombar_swipe_right" : @"trigger_bottombar_swipe_left");
 }
 
