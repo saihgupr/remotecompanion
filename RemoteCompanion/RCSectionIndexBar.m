@@ -1,12 +1,13 @@
 #import "RCSectionIndexBar.h"
 #import <QuartzCore/QuartzCore.h>
 
-// The rail lives in the margin left of the inset-grouped cards (20 pt on a
-// phone), so its letters never sit on a row. The rail stays invisible until a
-// finger lands in that margin, and fades again when the finger lifts. The
-// bubble only appears under that finger, which may slide right off the rail and
-// down its rows to pick one of the categories filed under the letter.
+// The rail sits just inside the left edge so its letters stay visible beside a
+// finger running up and down the side. The rail stays invisible until a finger
+// lands in that left strip, and fades again when the finger lifts. The bubble
+// only appears under that finger, which may slide right off the rail and down
+// its rows to pick one of the categories filed under the letter.
 static const CGFloat RCSectionRailWidth = 20.0;
+static const CGFloat RCSectionRailSideInset = 28.0;
 static const CGFloat RCSectionRailPadLandscapeInset = 32.0;
 static const CGFloat RCSectionRailMinRow = 10.0;
 static const CGFloat RCSectionRailMaxRow = 30.0;
@@ -391,11 +392,11 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     } else {
         top = MIN(MAX(top, chromeTop), maxTop);
     }
-    // An iPad held sideways has wide bezels on the camera and Home button edges: a finger can't
-    // land closer than about 45 pt from the glass, so the rail sits that much further in
+    // Push the letters inward from the left edge so a finger scrubbing along the
+    // side doesn't cover them; a sideways iPad has wide bezels and needs more.
     BOOL sidewaysPad = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad)
         && host.bounds.size.width > host.bounds.size.height;
-    CGFloat left = safe.left + (sidewaysPad ? RCSectionRailPadLandscapeInset : 0.0);
+    CGFloat left = safe.left + (sidewaysPad ? RCSectionRailPadLandscapeInset : RCSectionRailSideInset);
 
     self.rowHeight = row;
     self.stackTop = top;
@@ -470,7 +471,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     // landing there wakes the rail without stealing an ordinary table scroll.
     // A touch keeps its original target once claimed, so the capsule may sit
     // much wider than this strip.
-    CGFloat right = self.stackLeft + RCSectionRailWidth + (self.railRevealed ? 12.0 : 4.0);
+    CGFloat right = self.stackLeft + RCSectionRailWidth + (self.railRevealed ? 12.0 : 0.0);
     CGFloat top = self.stackTop - 12.0;
     CGFloat bottom = self.stackTop + self.stackHeight + 12.0;
     return point.x >= 0 && point.x <= right && point.y >= top && point.y <= bottom;
