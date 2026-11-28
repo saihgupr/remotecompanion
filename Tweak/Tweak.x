@@ -1657,21 +1657,45 @@ static void inject_hid_event(uint32_t page, uint32_t usage, uint64_t durationNs,
     });
 }
 
+// The volume the buttons change (the active category: media while something plays, otherwise
+// the ringer), one step up or down, set straight through AVSystemController. For iOS 14 and 15,
+// where SpringBoard hands out no volume controller to step with.
+static BOOL rc_step_volume_directly(BOOL up) {
+    Class controllerClass = objc_getClass("AVSystemController");
+    id controller = controllerClass ? [controllerClass sharedAVSystemController] : nil;
+    SEL activeSel = NSSelectorFromString(@"getActiveCategoryVolume:andName:");
+    if (![controller respondsToSelector:activeSel] || ![controller respondsToSelector:@selector(setActiveCategoryVolumeTo:)]) return NO;
+    float volume = -1;
+    NSString *category = nil;
+    if (!((BOOL (*)(id, SEL, float *, NSString **))objc_msgSend)(controller, activeSel, &volume, &category) || volume < 0) return NO;
+    // On the hardware's 1/16 steps, from wherever it is now
+    float steps = roundf(volume * 16.0f) + (up ? 1.0f : -1.0f);
+    [controller setActiveCategoryVolumeTo:fmaxf(0.0f, fminf(16.0f, steps)) / 16.0f];
+    return YES;
+}
+
 // One volume step through SpringBoard's volume controller (with the volume HUD), for the
 // Volume Up / Down actions. Not a simulated button press: fired from a button trigger that
 // is still held (e.g. Power + Volume Up), such a press is taken as part of that combo and
 // swallowed. Not increaseVolume/decreaseVolume either - those act like holding the button
-// and keep ramping until a matching release. Returns NO if the controller isn't available.
+// and keep ramping until a matching release. Where SpringBoard has no controller to hand out
+// (iOS 14, 15), the step is set directly; NO if neither is available.
 static BOOL rc_step_volume(BOOL up) {
     id sb = [UIApplication sharedApplication];
     id volumeControl = [sb respondsToSelector:@selector(volumeControl)] ? [sb performSelector:@selector(volumeControl)] : nil;
     SEL stepSel = up ? @selector(volumeStepUp) : @selector(volumeStepDown);
-    if (![volumeControl respondsToSelector:@selector(changeVolumeByDelta:)] || ![volumeControl respondsToSelector:stepSel]) return NO;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    if (![volumeControl respondsToSelector:@selector(changeVolumeByDelta:)] || ![volumeControl respondsToSelector:stepSel]) {
+        return rc_step_volume_directly(up);
+    }
+    void (^change)(void) = ^{
         float step = fabsf(((float (*)(id, SEL))objc_msgSend)(volumeControl, stepSel));
         if (step <= 0) step = 1.0f / 16.0f; // the usual hardware step
         ((void (*)(id, SEL, float))objc_msgSend)(volumeControl, @selector(changeVolumeByDelta:), up ? step : -step);
-    });
+    };
+    // On the main thread already (an action sequence, the test kit): now, so whatever comes next
+    // sees the new volume. From elsewhere (the Web UI's thread) it's handed to the main thread.
+    if ([NSThread isMainThread]) change();
+    else dispatch_async(dispatch_get_main_queue(), change);
     return YES;
 }
 
@@ -9611,7 +9635,9 @@ static uint64_t rc_get_digitizer_sender_id(void) {
 
     CFArrayRef (*copyServices)(IOHIDEventSystemClientRef) = (CFArrayRef (*)(IOHIDEventSystemClientRef))dlsym(ioKit, "IOHIDEventSystemClientCopyServices");
     CFTypeRef (*copyProperty)(id, CFStringRef) = (CFTypeRef (*)(id, CFStringRef))dlsym(ioKit, "IOHIDServiceClientCopyProperty");
-    uint64_t (*getRegistryID)(id) = (uint64_t (*)(id))dlsym(ioKit, "IOHIDServiceClientGetRegistryID");
+    // Gives the registry entry ID as a CFNumber (not a number itself: read as one, it was the
+    // CFNumber's address, an ID iOS took for another device, so these touches never reached apps)
+    CFTypeRef (*getRegistryID)(id) = (CFTypeRef (*)(id))dlsym(ioKit, "IOHIDServiceClientGetRegistryID");
 
     if (!copyServices || !copyProperty || !getRegistryID) {
         return 0xDEFACEDBEEFFECE5ULL;
@@ -9639,7 +9665,11 @@ static uint64_t rc_get_digitizer_sender_id(void) {
 
                 // Digitizer Usage Page = 0x0D (13), Touch Screen Usage = 0x04 (4)
                 if (usagePage == 13 && usage == 4) {
-                    uint64_t regID = getRegistryID(service);
+                    uint64_t regID = 0;
+                    CFTypeRef registryNumber = getRegistryID(service);
+                    if (registryNumber && CFGetTypeID(registryNumber) == CFNumberGetTypeID()) {
+                        CFNumberGetValue((CFNumberRef)registryNumber, kCFNumberSInt64Type, &regID);
+                    }
                     if (regID != 0) {
                         savedSenderID = regID;
                         SRLog(@"[Touch] Dynamically resolved digitizer senderID: 0x%llX", regID);
@@ -9657,6 +9687,15 @@ static uint64_t rc_get_digitizer_sender_id(void) {
         SRLog(@"[Touch] Could not resolve digitizer senderID dynamically, using fallback: 0x%llX", savedSenderID);
     }
     return savedSenderID;
+}
+
+// The touchscreen's sender ID, for touches made up in SpringBoard (gestures, the test kit); 0 when it
+// can't be found
+uint64_t RCDigitizerSenderID(void) {
+    rc_load_touch_symbols(); // the lookup needs IOHIDEventSystemClientCreate
+    if (!_IOHIDEventSystemClientCreate) return 0;
+    uint64_t sender = rc_get_digitizer_sender_id();
+    return sender == 0xDEFACEDBEEFFECE5ULL ? 0 : sender;
 }
 
 static uint32_t rc_resolve_target_context(double x, double y) {
@@ -10054,8 +10093,12 @@ static void perform_digitizer_touch(double x, double y, BOOL down) {
             _IOHIDEventSetIntegerValue(parentGlobal, 720905, handEventTouch);
         }
 
+        // Not the touchscreen's ID: these touches go to the window they're addressed to (contextID)
+        // and nowhere else. With the real ID iOS also routed them itself, so each one arrived twice
+        // (a status bar tap read as a swipe too). Made-up touches that iOS should route like a
+        // finger are RCGestures.m's, with the real ID.
         if (_IOHIDEventSetSenderID) {
-            _IOHIDEventSetSenderID(parentGlobal, rc_get_digitizer_sender_id());
+            _IOHIDEventSetSenderID(parentGlobal, 0xDEFACEDBEEFFECE5ULL);
         }
 
         if (contextID > 0) {
@@ -17111,6 +17154,8 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"Clipboard set to: %@\n", content];
     } else if ([cleanCmd hasPrefix:@"type "]) {
         NSString *text = [[cleanCmd substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        // type "Text", as the help writes it: the quotes around the text aren't typed
+        if (text.length >= 2 && [text hasPrefix:@"\""] && [text hasSuffix:@"\""]) text = [text substringWithRange:NSMakeRange(1, text.length - 2)];
         SRLog(@"Typing text: %@", text);
         const char *utf8 = [text UTF8String];
         size_t len = strlen(utf8);
