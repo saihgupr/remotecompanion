@@ -2635,7 +2635,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             } else {
                 result = @"MQTT";
             }
-        } else if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "]) {
+        } else if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "] || [cmd hasPrefix:@"lua:"]) {
             result = @"Lua Script";
         } else if ([cmd hasPrefix:@"spotify "]) {
             result = @"Spotify";
@@ -2839,7 +2839,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd isEqualToString:@"dance party off"]) return @"flashlight.off.fill";
     if ([cmd hasPrefix:@"dance party"]) return @"flashlight.on.fill";
     if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
-    if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "]) return @"scroll.fill";
+    if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "] || [cmd hasPrefix:@"lua:"]) return @"scroll.fill";
     if ([cmd hasPrefix:@"spotify "]) return @"music.note";
     if ([cmd isEqualToString:@"home"]) return @"house.fill";
     if ([cmd hasPrefix:@"quickactions run "]) {
