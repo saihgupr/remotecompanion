@@ -5,7 +5,7 @@ description: Verify the current lane, commit it, and prepare it for integration
 Finish the current lane. Do not run the full `./deploy.sh`.
 
 1. Confirm the current path is inside `.slim/worktrees/`. If not, stop.
-2. Read AGENTS.md and docs/PARALLEL_SESSIONS.md.
+2. Read AGENTS.md and .opencode/PARALLEL_SESSIONS.md.
 3. Show `git status --short`, `git diff --stat`, and `git log --oneline origin/alpha-4.8..HEAD`.
 4. Build and run the lane checks:
 
