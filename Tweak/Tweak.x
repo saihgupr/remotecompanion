@@ -5777,7 +5777,7 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"read file "] ||
            // A request from SpringBoard reaches this server over loopback, which is trusted
            [trimmed hasPrefix:@"http-request"] ||
-           [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] ||
+           [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
            [trimmed hasPrefix:@"ssh-run "] ||
            [trimmed isEqualToString:@"dev-annotate"] || [trimmed hasPrefix:@"dev-annotate "] ||
            [trimmed hasPrefix:@"rc-run "] ||
@@ -10346,6 +10346,32 @@ static NSString *execute_lua_script(NSString *scriptPath) {
     
     lua_close(L);
     return output;
+}
+
+static NSString *evaluate_lua_code(NSString *code);
+
+// A Lua action or command: "Lua CODE" and "lua_eval CODE" run code; "lua X" runs the file X when
+// there is one, otherwise X as code (rc help writes "lua <code>", the README "lua /path/script.lua").
+// "lua:CODE" is how the Web UI saved Lua actions until 4.7: run as code, or as a file when it names
+// one; a "lua:" wrapped around one of the other forms, from saving more than once, is taken off.
+static NSString *rc_run_lua_command(NSString *cmd) {
+    NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSString *text = [cmd stringByTrimmingCharactersInSet:space];
+    BOOL wrapped = NO;
+    while ([text hasPrefix:@"lua:"]) {
+        text = [[text substringFromIndex:4] stringByTrimmingCharactersInSet:space];
+        wrapped = YES;
+    }
+    if ([text hasPrefix:@"Lua "]) return evaluate_lua_code([text substringFromIndex:4]);
+    if ([text hasPrefix:@"lua_eval "]) return evaluate_lua_code([text substringFromIndex:9]);
+    NSString *arg = text;
+    if ([text hasPrefix:@"lua "]) arg = [[text substringFromIndex:4] stringByTrimmingCharactersInSet:space];
+    else if (!wrapped) return evaluate_lua_code(text);
+    BOOL directory = NO;
+    if (arg.length && [[NSFileManager defaultManager] fileExistsAtPath:arg isDirectory:&directory] && !directory) {
+        return execute_lua_script(arg);
+    }
+    return evaluate_lua_code(arg);
 }
 
 static NSString *evaluate_lua_code(NSString *code) {
@@ -16052,12 +16078,8 @@ static NSString *handle_command(NSString *cmd) {
             });
             return [NSString stringWithFormat:@"Executing: %@\n", shellCmd];
         }
-    } else if ([cleanCmd hasPrefix:@"lua_eval "] || [cleanCmd hasPrefix:@"Lua "]) {
-        NSString *code = [cleanCmd substringFromIndex:([cleanCmd hasPrefix:@"Lua "] ? 4 : 9)];
-        return evaluate_lua_code(code);
-    } else if ([cleanCmd hasPrefix:@"lua "]) {
-        NSString *scriptPath = [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        return execute_lua_script(scriptPath);
+    } else if ([cleanCmd hasPrefix:@"lua_eval "] || [cleanCmd hasPrefix:@"Lua "] || [cleanCmd hasPrefix:@"lua "] || [cleanCmd hasPrefix:@"lua:"]) {
+        return rc_run_lua_command(cleanCmd);
     } else if ([cleanCmd hasPrefix:@"rc-run "]) {
         NSString *payload = [[cleanCmd substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSRange firstSpace = [payload rangeOfString:@" "];

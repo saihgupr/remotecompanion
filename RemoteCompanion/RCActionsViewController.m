@@ -5213,10 +5213,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else if ([self levelPrefixForCommand:currentAction]) {
         if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         [self presentLevelActionForCommand:currentAction index:indexPath.row after:0];
-    } else if ([currentAction hasPrefix:@"Lua "] || [currentAction hasPrefix:@"lua_eval "] || [currentAction hasPrefix:@"lua "]) {
-        // Edit Lua Script
+    } else if ([currentAction hasPrefix:@"Lua "] || [currentAction hasPrefix:@"lua_eval "] || [currentAction hasPrefix:@"lua "] || [currentAction hasPrefix:@"lua:"]) {
+        // Edit Lua Script. It keeps its own form: "lua PATH" runs a file and "Lua CODE" or
+        // "lua_eval CODE" code; "lua:CODE", how the Web UI saved Lua until 4.7, becomes "Lua CODE".
+        NSString *prefix = [currentAction hasPrefix:@"lua_eval "] ? @"lua_eval " : [currentAction hasPrefix:@"lua "] ? @"lua " : @"Lua ";
         int prefixLength = [currentAction hasPrefix:@"lua_eval "] ? 9 : 4;
-        NSString *currentCode = [currentAction substringFromIndex:prefixLength];
+        NSString *currentCode = [[currentAction substringFromIndex:prefixLength] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
         
         RCTextInputViewController *inputVC = [[RCTextInputViewController alloc] init];
         inputVC.promptTitle = @"Edit Lua Script";
@@ -5224,8 +5226,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         inputVC.initialText = currentCode;
         inputVC.onComplete = ^(NSString *text) {
             if (text.length > 0) {
-                // We always save as Lua (direct) when editing
-                self.actions[indexPath.row] = [NSString stringWithFormat:@"Lua %@", text];
+                self.actions[indexPath.row] = [prefix stringByAppendingString:text];
                 [self saveActions];
                 [self.tableView reloadData];
             }
@@ -6356,8 +6357,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             } else if ([action hasPrefix:@"root "]) {
                 cell.textLabel.text = [action substringFromIndex:5];
                 subtitle = @"Root Command";
-            } else if ([action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "]) {
-                cell.textLabel.text = [action hasPrefix:@"Lua "] ? [action substringFromIndex:4] : [action substringFromIndex:4];
+            } else if ([action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"lua:"] || [action hasPrefix:@"lua_eval "]) {
+                cell.textLabel.text = [action substringFromIndex:[action hasPrefix:@"lua_eval "] ? 9 : 4];
                 subtitle = @"Lua Script";
             } else if ([action hasPrefix:@"delay "]) {
                 cell.textLabel.text = [NSString stringWithFormat:@"Wait %@s", [action substringFromIndex:6]];
@@ -6405,7 +6406,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
 
         // Use monospace for code-like things
-        if ([action hasPrefix:@"exec "] || [action hasPrefix:@"root "] || [action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"ssh-run "] || [action hasPrefix:@"rc-run "] || [action hasPrefix:@"http-request"]) {
+        if ([action hasPrefix:@"exec "] || [action hasPrefix:@"root "] || [action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"lua:"] || [action hasPrefix:@"lua_eval "] || [action hasPrefix:@"ssh-run "] || [action hasPrefix:@"rc-run "] || [action hasPrefix:@"http-request"]) {
             cell.textLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
             cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
             cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
