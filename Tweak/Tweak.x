@@ -2240,6 +2240,10 @@ static NSObject *rc_trigger_config_lock(void) {
 }
 
 static volatile uint32_t g_twoFingerConfiguredMask = 0;
+// Swipe Triggers > 2-Finger Swipe, read when the config loads: the touchscreen thread uses it on
+// every frame, so it doesn't look it up there
+static volatile double g_twoFingerSwipeDistance = 32;
+static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 static volatile BOOL g_rcDisableWakeOnPower = NO;
 static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
 static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
@@ -2356,6 +2360,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
         g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
+        g_twoFingerSwipeDistance = RC_SwipeSetting(@"swipeTwoFingerDistance", 32);
         g_rcDisableWakeOnPower = [config isKindOfClass:[NSDictionary class]] && [config[@"disableWakeOnPower"] boolValue];
         g_rcDisablePowerConnectedHaptics = [config isKindOfClass:[NSDictionary class]] && [config[@"disablePowerConnectedHaptics"] boolValue];
         g_rcDisableUnlockedNotificationVibration = [config isKindOfClass:[NSDictionary class]] && [config[@"disableUnlockedNotificationVibration"] boolValue];
@@ -23746,7 +23751,6 @@ static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal) {
 #define RC_BOTTOM_UP_DISTANCE() RC_SwipeSetting(@"swipeBottomUpDistance", 45)
 #define RC_TWO_FINGER_TOP_DISTANCE() RC_SwipeSetting(@"swipeTopTwoFingerDistance", 28)
 #define RC_TWO_FINGER_BOTTOM_DISTANCE() RC_SwipeSetting(@"swipeBottomTwoFingerDistance", 28)
-#define RC_TWO_FINGER_SWIPE_DISTANCE() RC_SwipeSetting(@"swipeTwoFingerDistance", 32)
 // The bottom strip (bottom bar swipes and the bottom swipe-up zones); RC_ZoneForProgress splits it
 #define RC_BOTTOM_ZONE_HEIGHT() RC_SwipeSetting(@"swipeBottomZoneHeight", 25)
 
@@ -23898,7 +23902,7 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
 
     RCTFTrigger trig = RCTFProcessFrame(&g_twoFingerHIDState, mask, xs, ys, now, S, L,
                                         rc_tf_orientation(uiOrient), configMask,
-                                        barTopPriority, barBottomPriority, RC_TWO_FINGER_SWIPE_DISTANCE());
+                                        barTopPriority, barBottomPriority, g_twoFingerSwipeDistance);
     NSString *triggerKey = rc_two_finger_key_for_trigger(trig);
     if (!triggerKey) return;
 
