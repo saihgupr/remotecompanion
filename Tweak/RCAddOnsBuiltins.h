@@ -209,6 +209,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"open notification center",
     @"orientation lock",
     @"orientation status",
+    @"places status",
     @"player status",
     @"previous app",
     @"queue album",

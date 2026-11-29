@@ -32,6 +32,7 @@ RemoteCommand_FILES += RCScreen.m
 RemoteCommand_FILES += RCScreenSelect.m
 RemoteCommand_FILES += RCDevAnnotate.m
 RemoteCommand_FILES += RCAddOns.m
+RemoteCommand_FILES += RCLocationTriggers.m
 # Shared with the app: the one toast pill (editor preview uses the same file)
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
 # Shared with the app: reading notify commands the way the Notification editor writes them

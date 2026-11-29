@@ -12,6 +12,7 @@
 #import "RCNFCTriggerViewController.h"
 #import <notify.h>
 #import "RCWiFiTriggerViewController.h"
+#import "RCLocationTriggerViewController.h"
 #import "RCBluetoothTriggerViewController.h"
 #import "RCAudioOutputTriggerViewController.h"
 #import "RCBatteryTriggerViewController.h"
@@ -355,6 +356,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey containsString:@"touchid"]) return @"touchid";
     if ([triggerKey hasPrefix:@"nfc_"]) return @"wave.3.right.circle.fill";
     if ([triggerKey hasPrefix:@"wifi_"]) return @"wifi";
+    if ([triggerKey hasPrefix:@"loc_arrive_"]) return @"location.fill";
+    if ([triggerKey hasPrefix:@"loc_leave_"]) return @"location.slash.fill";
     if ([triggerKey hasPrefix:@"trigger_device_focus_on"]) return @"moon.fill";
     if ([triggerKey hasPrefix:@"trigger_device_focus_off"]) return @"moon";
     if ([triggerKey hasPrefix:@"bt_"]) return @"bolt.horizontal.fill";
@@ -908,6 +911,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     addSection(wifiKeys, @"WiFi Network Triggers", YES);
 
+    // Location Section: each place's arriving, then its leaving
+    NSMutableArray *locationKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"loc_arrive_"] || [key hasPrefix:@"loc_leave_"]) [locationKeys addObject:key];
+    }
+    [locationKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [[[RCConfigManager sharedManager] displayNameForTrigger:a] localizedStandardCompare:[[RCConfigManager sharedManager] displayNameForTrigger:b]];
+    }];
+    addSection(locationKeys, @"Location Triggers", YES);
+
     // Bluetooth Section
     NSMutableArray *btKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
@@ -1107,6 +1120,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSMutableArray *items = [@[
         @{ @"title": @"NFC Tag", @"icon": @"wave.3.right", @"section": @"Nearby", @"handler": ^{ push([[RCNFCTriggerViewController alloc] init]); } },
         @{ @"title": @"Wi-Fi Network", @"icon": @"wifi", @"section": @"Nearby", @"handler": ^{ push([[RCWiFiTriggerViewController alloc] init]); } },
+        @{ @"title": @"Location", @"icon": @"location.fill", @"section": @"Nearby", @"handler": ^{ push([[RCLocationTriggerViewController alloc] init]); } },
         @{ @"title": @"Bluetooth Device", @"icon": @"dot.radiowaves.left.and.right", @"image": RCBluetoothIcon(20), @"section": @"Nearby", @"handler": ^{ push([[RCBluetoothTriggerViewController alloc] init]); } },
         @{ @"title": @"Audio Output", @"icon": @"airplayaudio", @"section": @"Nearby", @"handler": ^{ push([[RCAudioOutputTriggerViewController alloc] init]); } },
         @{ @"title": @"App Launch", @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
@@ -1318,7 +1332,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     // Compact: each kind with the icon its triggers have in the Triggers list (a key of that kind
     // picks it), and an add-on with its own picture
-    NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Bluetooth Device": @"bt_",
+    NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Location": @"loc_arrive_", @"Bluetooth Device": @"bt_",
                                                           @"Audio Output": @"output_", @"App Launch": @"app_launch_", @"App Exit": @"app_exit_",
                                                           @"Long Press App Icon": @"app_hold_",
                                                           @"Notification": @"notif_", @"Scheduled Trigger": @"sched_",
@@ -1789,12 +1803,17 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:triggerKey];
     if (tag) return tag;
     BOOL created = NO;
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"loc_arrive_", @"loc_leave_"]) {
         if ([triggerKey hasPrefix:prefix]) { created = YES; break; }
     }
     if (!created) return nil;
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *source = [config customNameForTrigger:triggerKey];
+    if (!source && [triggerKey hasPrefix:@"loc_"]) {
+        // The place's name
+        NSString *place = [config triggerDataForKey:triggerKey][@"place"][@"name"];
+        source = [place isKindOfClass:[NSString class]] && place.length ? place : nil;
+    }
     if (!source) {
         NSString *name = [config defaultNameForTrigger:triggerKey];
         if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"output_"]) {
