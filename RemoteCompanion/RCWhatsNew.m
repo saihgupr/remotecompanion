@@ -30,7 +30,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                 @{ @"symbols": @[@"link.circle.fill", @"link"], @"color": @"indigo",
                    @"title": @"Chained Triggers", @"text": @"Run actions when other triggers happen one after another." },
                 @{ @"drawn": @"island", @"symbols": @[@"capsule.fill"], @"color": @"purple",
-                   @"title": @"Dynamic Island", @"text": @"Tap or hold the island to run a trigger." },
+                   @"title": @"Dynamic Island", @"text": @"Run actions only while a Live Activity is in the island." },
                 @{ @"symbols": @[@"list.bullet.rectangle.fill", @"list.bullet.rectangle"], @"color": @"blue",
                    @"title": @"Choose from Menu", @"text": @"Pick from a menu of options while a trigger runs." },
                 @{ @"symbols": @[@"a.circle.fill", @"tag.fill"], @"color": @"orange",
@@ -42,7 +42,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                 @{ @"symbols": @[@"gearshape.2.fill", @"gearshape.fill"], @"color": @"green",
                    @"title": @"New Settings", @"text": @"Settings laid out like iOS, and Layout set screen by screen." },
             ],
-            @"triggers": @[@"Chained Trigger", @"trigger_island_tap", @"trigger_island_hold"],
+            @"triggers": @[@"Chained Trigger"],
             @"actions": @[@"__CHOOSE_MENU__", @"spotlight", @"reachability", @"dance party toggle"],
         },
         @"4.6": @{
