@@ -4909,6 +4909,8 @@ function nameForCmd(cmd) {
   }
   if (lowCmd.startsWith('flashlight ')) return `Flashlight ${cmd.slice(11)}%`;
   if (lowCmd.startsWith('lua:'))          return `Lua: ${cmd.slice(4)}`;
+  if (lowCmd.startsWith('lua_eval '))     return `Lua: ${cmd.slice(9)}`;
+  if (lowCmd.startsWith('lua '))          return `Lua: ${cmd.slice(4)}`;
   if (lowCmd.startsWith('delay '))        return `Delay ${cmd.slice(6)}s`;
   if (lowCmd.startsWith('exec '))         return `Terminal: ${cmd.slice(5)}`;
   if (lowCmd.startsWith('root '))         return `[root] ${cmd.slice(5)}`;
@@ -5180,7 +5182,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('toast'))         return { icon:'text_bubble',     cls:'icon-orange' };
   if (isClearNotifCmd(lowCmd))            return { icon:'bell_slash_fill', cls:'icon-red' };
   if (isTimerCmd(lowCmd))                 return { icon:'timer',           cls:'icon-orange' };
-  if (lowCmd.startsWith('lua:'))          return { icon:'doc_text_fill',         cls:'icon-purple' };
+  if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
@@ -8932,7 +8934,7 @@ function selectPickerAction(act) {
     promptTerminalModal('', null);
   } else if (c === '__LUA_SCRIPT__') {
     showDialog('Lua Script', 'Lua expression or script:', '', 'Add', val => {
-      if (val) addActionToCurrent(`lua:${val}`);
+      if (val) addActionToCurrent(`Lua ${val}`); // the app's form, which the tweak runs
     });
   } else if (c === '__SHORTCUT__') {
     showDialog('Run Shortcut', 'Exact name of the iOS Shortcut:', '', 'Add', val => {
@@ -12364,7 +12366,7 @@ const BANNER_PLACEHOLDERS = {
   '__KM_TRIGGER__': ['km '],
   '__MQTT_PUBLISH__': ['mqtt '],
   '__SHORTCUT_PICKER__': ['shortcut:'],
-  '__LUA_SCRIPT__': ['lua ', 'lua_eval '],
+  '__LUA_SCRIPT__': ['lua ', 'lua_eval ', 'lua:'],
   '__SSH_COMMAND__': ['ssh-run '],
   '__HTTP_REQUEST__': ['http-request '],
   '__CLEAR_NOTIFICATIONS__': ['notify clear ', 'notify clear', 'clear notification ', 'clear notification', 'clear notifications ', 'clear notifications', 'clear-notification ', 'clear-notification', 'clear-notifications ', 'clear-notifications'],
