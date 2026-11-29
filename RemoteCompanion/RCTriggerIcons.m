@@ -7,6 +7,7 @@
 //   buttons: volUp, volDown, power, ringer      home: a Home button
 //   zone: top, bottom, left, right               dot: L, C, R (in the top zone)
 //   arrow: left, right, up, down (in the zone)   arrowAt: L, C, R (a swipe up from the bottom)
+//   arrowDownAt: L, C, R (a swipe down from the top)
 //   fingers: up, down (two fingertips in the zone, with a big arrow the way they slide)
 //   mark: @"2×" (text), @"sym:clock" (a symbol), @"arrows:up,down"
 //   symbol: a plain symbol instead of the phone (Touch ID), with a mark as a small badge
@@ -33,6 +34,9 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"trigger_statusbar_swipe_left":  @{ @"zone": @"top", @"arrow": @"left" },
             @"trigger_statusbar_swipe_right": @{ @"zone": @"top", @"arrow": @"right" },
             @"trigger_statusbar_double_tap":  @{ @"zone": @"top", @"mark": @"2×" },
+            @"trigger_statusbar_swipe_down_left":   @{ @"arrowDownAt": @"L" },
+            @"trigger_statusbar_swipe_down_center": @{ @"arrowDownAt": @"C" },
+            @"trigger_statusbar_swipe_down_right":  @{ @"arrowDownAt": @"R" },
             @"trigger_edge_left_swipe_up":    @{ @"zone": @"left", @"arrow": @"up" },
             @"trigger_edge_left_swipe_down":  @{ @"zone": @"left", @"arrow": @"down" },
             @"trigger_edge_right_swipe_up":   @{ @"zone": @"right", @"arrow": @"up" },
@@ -44,6 +48,13 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"trigger_bottom_swipe_up_right":  @{ @"arrowAt": @"R" },
             @"trigger_statusbar_two_finger_swipe_down": @{ @"zone": @"top", @"fingers": @"down" },
             @"trigger_bottom_two_finger_swipe_up":      @{ @"zone": @"bottom", @"fingers": @"up" },
+            @"trigger_two_finger_tap":                  @{ @"twoFingers": @"tap" },
+            @"trigger_two_finger_swipe_left":           @{ @"twoFingers": @"left" },
+            @"trigger_two_finger_swipe_right":          @{ @"twoFingers": @"right" },
+            @"trigger_two_finger_swipe_up":             @{ @"twoFingers": @"up" },
+            @"trigger_two_finger_swipe_down":           @{ @"twoFingers": @"down" },
+            @"trigger_two_finger_rotate_cw":            @{ @"twoFingers": @"cw" },
+            @"trigger_two_finger_rotate_ccw":           @{ @"twoFingers": @"ccw" },
             @"trigger_home_double_click":    @{ @"home": @YES, @"mark": @"2×" },
             @"trigger_home_triple_click":    @{ @"home": @YES, @"mark": @"3×" },
             @"trigger_home_quadruple_click": @{ @"home": @YES, @"mark": @"4×" },
@@ -58,6 +69,12 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             // No phone button: the watch (tall like the phone, so it's as big), with a clock for a hold
             @"trigger_watch_ping":           @{ @"symbol": @"applewatch", @"tall": @YES },
             @"trigger_watch_ping_hold":      @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": hold },
+            // Physical orientation: the phone turned the way it is held, so all four are told
+            // apart even with rotation lock on
+            @"trigger_device_orientation_portrait_up": @{ @"orientation": @"portraitUp" },
+            @"trigger_device_orientation_landscape_left": @{ @"orientation": @"landscapeLeft" },
+            @"trigger_device_orientation_landscape_right": @{ @"orientation": @"landscapeRight" },
+            @"trigger_device_orientation_portrait_upside_down": @{ @"orientation": @"portraitDown" },
             // The Bluetooth Device kind itself (a bare "bt_", never a real trigger's key): the logo, for
             // screens that show one icon per kind of trigger
             @"bt_":                          @{ @"symbol": RCBluetoothIconName },
@@ -134,10 +151,21 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             }
             // A tall symbol fills the height the phone does
             BOOL tall = [spec[@"tall"] boolValue];
+            BOOL press = [spec[@"press"] boolValue];
             UIImage *image = RCSymbol(symbol, (tall ? 34 : 26) * k, UIImageSymbolWeightRegular) ?: RCSymbol(spec[@"fallback"], 26 * k, UIImageSymbolWeightRegular);
-            RCDrawFitted(image, tall ? R(4, 1, 30, 38) : R(3, 3, 32, 32), kCGBlendModeNormal);
+            RCDrawFitted(image, tall ? R(4, 1, 30, 38) : (press ? R(1, 1, 30, 30) : R(3, 3, 32, 32)), kCGBlendModeNormal);
             NSString *letter = spec[@"letter"];
-            if (letter.length) {
+            if (press) {
+                // A finger pressing it at the bottom right, set off from the symbol by a thin gap
+                UIImage *finger = RCSymbol(@"hand.point.up.left.fill", 17 * k, UIImageSymbolWeightRegular);
+                CGRect box = R(20, 17, 19, 22);
+                for (NSInteger dx = -1; dx <= 1; dx++) {
+                    for (NSInteger dy = -1; dy <= 1; dy++) {
+                        RCDrawFitted(finger, CGRectOffset(box, dx * 1.6 * k, dy * 1.6 * k), kCGBlendModeDestinationOut);
+                    }
+                }
+                RCDrawFitted(finger, box, kCGBlendModeNormal);
+            } else if (letter.length) {
                 CGContextSetBlendMode(context, kCGBlendModeClear);
                 CGContextFillEllipseInRect(context, R(23, 23, 17, 17));
                 CGContextSetBlendMode(context, kCGBlendModeNormal);
@@ -177,11 +205,26 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             return;
         }
 
+        // A physical orientation: the whole phone (buttons and bars with it) turned the way it is
+        // held. Apple's sides: Landscape Left has the Home button on the right.
+        NSString *orientation = spec[@"orientation"];
+        BOOL turned = orientation.length > 0;
+        if (turned) {
+            CGFloat angle = 0;
+            if ([orientation isEqualToString:@"landscapeLeft"]) angle = -M_PI_2;
+            else if ([orientation isEqualToString:@"landscapeRight"]) angle = M_PI_2;
+            else if ([orientation isEqualToString:@"portraitDown"]) angle = M_PI;
+            CGContextTranslateCTM(context, 20 * k, 20 * k);
+            CGContextRotateCTM(context, angle);
+            CGContextTranslateCTM(context, -20 * k, -20 * k);
+        }
+
         // The phone
         UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:R(9, 1, 22, 38) cornerRadius:5 * k];
         outline.lineWidth = 2.4 * k;
         [outline stroke];
-        for (NSString *button in spec[@"buttons"]) {
+        NSArray *buttons = spec[@"buttons"] ?: (turned ? @[@"ringer", @"volUp", @"volDown", @"power"] : @[]);
+        for (NSString *button in buttons) {
             CGRect r = CGRectZero;
             if ([button isEqualToString:@"ringer"]) r = R(5, 5, 3.4, 5);
             else if ([button isEqualToString:@"volUp"]) r = R(5, 12, 3.4, 7);
@@ -194,6 +237,12 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             UIBezierPath *ring = [UIBezierPath bezierPathWithOvalInRect:R(16, 29.5, 8, 8)];
             ring.lineWidth = 2.2 * k;
             [ring stroke];
+        }
+        // Which way is up: the earpiece at the top of the phone, the Home bar at the bottom of
+        // the screen. Both turn with it, so upside down and the two landscapes each read.
+        if (turned) {
+            [[UIBezierPath bezierPathWithRoundedRect:R(16, 3.2, 8, 1.8) cornerRadius:0.9 * k] fill];
+            [[UIBezierPath bezierPathWithRoundedRect:R(14, 34.6, 12, 1.8) cornerRadius:0.9 * k] fill];
         }
 
         // The part of the screen that's touched
@@ -225,6 +274,12 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             RCDrawFitted(RCSymbol(@"arrow.up", 14 * k, UIImageSymbolWeightBlack), R(x, 18, 8, 16), kCGBlendModeNormal);
             [[UIBezierPath bezierPathWithRoundedRect:R(14, 35, 12, 1.8) cornerRadius:0.9 * k] fill];   // the home bar
         }
+        NSString *arrowDownAt = spec[@"arrowDownAt"];
+        if (arrowDownAt) {
+            CGFloat x = [arrowDownAt isEqualToString:@"L"] ? 11 : [arrowDownAt isEqualToString:@"C"] ? 16 : 21;
+            RCDrawFitted(RCSymbol(@"arrow.down", 14 * k, UIImageSymbolWeightBlack), R(x, 6, 8, 16), kCGBlendModeNormal);
+            [[UIBezierPath bezierPathWithRoundedRect:R(14, 3.2, 12, 1.8) cornerRadius:0.9 * k] fill]; // the status bar
+        }
         NSString *fingers = spec[@"fingers"];
         if (fingers) {
             // Two fingertips side by side in the zone, and the way they slide in the rest of the screen
@@ -234,6 +289,56 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             CGContextFillEllipseInRect(context, R(21.5, y, 6, 6));
             RCDrawFitted(RCSymbol([@"arrow." stringByAppendingString:fingers], 14 * k, UIImageSymbolWeightBlack),
                          down ? R(11, 13, 18, 20) : R(11, 7, 18, 20), kCGBlendModeNormal);
+        }
+        NSString *twoFingers = spec[@"twoFingers"];
+        if (twoFingers) {
+            BOOL isUp = [twoFingers isEqualToString:@"up"];
+            BOOL isTap = [twoFingers isEqualToString:@"tap"];
+            CGFloat fy = isTap ? 22.0 : isUp ? 28.0 : 12.5;
+            CGContextFillEllipseInRect(context, R(15.5 - 2.6, fy - 2.6, 5.2, 5.2));
+            CGContextFillEllipseInRect(context, R(24.5 - 2.6, fy - 2.6, 5.2, 5.2));
+            if (isTap) {
+                for (NSNumber *cxNum in @[@15.5, @24.5]) {
+                    CGFloat cx = cxNum.doubleValue;
+                    UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, fy * k)
+                                                                       radius:5.0 * k
+                                                                   startAngle:-145.0 * M_PI / 180.0
+                                                                     endAngle:-35.0 * M_PI / 180.0
+                                                                    clockwise:YES];
+                    arc.lineWidth = 1.6 * k;
+                    arc.lineCapStyle = kCGLineCapRound;
+                    [arc stroke];
+                }
+            } else if ([twoFingers isEqualToString:@"cw"] || [twoFingers isEqualToString:@"ccw"]) {
+                BOOL cw = [twoFingers isEqualToString:@"cw"];
+                CGFloat cx = 20.0, cy = 25.0, r = 4.8;
+                CGFloat startDeg = cw ? 55.0 : 125.0;
+                CGFloat endDeg = cw ? -35.0 : -145.0;
+                CGFloat endRad = endDeg * M_PI / 180.0;
+                UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, cy * k)
+                                                                   radius:r * k
+                                                               startAngle:startDeg * M_PI / 180.0
+                                                                 endAngle:endRad
+                                                                clockwise:cw];
+                arc.lineWidth = 2.2 * k;
+                arc.lineCapStyle = kCGLineCapRound;
+                [arc stroke];
+                CGFloat ex = cx + r * cos(endRad), ey = cy + r * sin(endRad);
+                CGFloat tx = cw ? -sin(endRad) : sin(endRad);
+                CGFloat ty = cw ? cos(endRad) : -cos(endRad);
+                CGFloat nx = -ty, ny = tx, head = 3.2;
+                UIBezierPath *arrow = [UIBezierPath bezierPath];
+                [arrow moveToPoint:CGPointMake((ex - tx * head + nx * head * 0.85) * k, (ey - ty * head + ny * head * 0.85) * k)];
+                [arrow addLineToPoint:CGPointMake(ex * k, ey * k)];
+                [arrow addLineToPoint:CGPointMake((ex - tx * head - nx * head * 0.85) * k, (ey - ty * head - ny * head * 0.85) * k)];
+                arrow.lineWidth = 2.2 * k;
+                arrow.lineCapStyle = kCGLineCapRound;
+                arrow.lineJoinStyle = kCGLineJoinRound;
+                [arrow stroke];
+            } else {
+                CGRect box = isUp ? R(11, 8, 18, 14) : R(11, 18, 18, 15);
+                RCDrawFitted(RCSymbol([@"arrow." stringByAppendingString:twoFingers], 13 * k, UIImageSymbolWeightBlack), box, kCGBlendModeNormal);
+            }
         }
 
         // What happens, inside the screen
@@ -263,6 +368,11 @@ static NSCache *RCIconCache(void) {
 
 UIImage *RCTriggerIconImage(NSString *triggerKey, CGFloat pointSize) {
     NSDictionary *spec = RCPhoneIconSpecs()[triggerKey ?: @""];
+    // A Notification Tap trigger: a finger pressing a bell (all alike, so one cached drawing)
+    if ([triggerKey hasPrefix:@"notiftap_"]) {
+        triggerKey = @"notiftap_";
+        spec = @{ @"symbol": @"bell.fill", @"press": @YES };
+    }
     if (!spec) return nil;
     NSString *cacheKey = [NSString stringWithFormat:@"%@@%.1f", triggerKey, pointSize];
     UIImage *cached = [RCIconCache() objectForKey:cacheKey];
@@ -328,8 +438,11 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             @"Ringer Switch": @[@"bell.fill"],
             @"Apple Watch": @[@"applewatch"],
             @"Device State": @[@"iphone"],
+            // How the phone is held, whichever way the screen is turned
+            @"Physical Orientation": @[@"arrow.up.and.down.and.arrow.left.and.right", @"gyroscope", @"rotate.right"],
             @"Motion Gestures": @[@"iphone.radiowaves.left.and.right", @"waveform.path"],
             @"NFC Tags": @[@"wave.3.right"],
+            @"Notifications": @[@"bell.fill"],
             @"WiFi Network Triggers": @[@"wifi"],
             @"Bluetooth Device Triggers": @[@"dot.radiowaves.left.and.right"],
             @"Audio Output Triggers": @[@"airplayaudio"],
@@ -339,7 +452,43 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             @"App Exit Triggers": @[@"xmark.app.fill", @"xmark.square.fill"],
             @"Scheduled Triggers": @[@"clock.fill"],
             @"MQTT Subscription Triggers": @[@"antenna.radiowaves.left.and.right"],
+            @"Configuration": @[@"square.and.pencil", @"pencil"],
             @"Add-on Triggers": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"],
+            // The New Trigger menu's own sections
+            @"Nearby": @[@"dot.radiowaves.left.and.right"],
+            @"Apps": @[@"square.grid.2x2.fill"],
+            @"Time": @[@"clock.fill"],
+            @"Device": @[@"slider.horizontal.3"],
+            @"Integrations": @[@"link"],
+            @"Media": @[@"play.fill"],
+            @"Calls": @[@"phone.fill"],
+            @"Add-ons": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"],
+        };
+    });
+    for (NSString *name in icons[sectionTitle ?: @""]) {
+        UIImage *image = [UIImage systemImageNamed:name];
+        if (image) return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    }
+    return nil;
+}
+
+UIImage *RCActionCategoryIcon(NSString *sectionTitle) {
+    // Symbols in order of preference: the first this iOS has is used (the later ones are older)
+    static NSDictionary<NSString *, NSArray<NSString *> *> *icons;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        icons = @{
+            @"Enabled": @[@"checkmark.circle.fill"],
+            @"Media": @[@"music.note"],
+            @"Sound": @[@"speaker.wave.2.fill"],
+            @"Capture": @[@"camera.fill"],
+            @"Apps & Navigation": @[@"apps.iphone", @"app.fill"],
+            @"Device Controls": @[@"slider.horizontal.3"],
+            @"Connectivity": @[@"wifi"],
+            @"System": @[@"gearshape.fill", @"gear"],
+            @"Integrations": @[@"link"],
+            @"Scripting & Logic": @[@"chevron.left.forwardslash.chevron.right", @"curlybraces"],
+            @"Add-ons": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"],
         };
     });
     for (NSString *name in icons[sectionTitle ?: @""]) {

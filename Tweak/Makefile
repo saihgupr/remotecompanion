@@ -19,7 +19,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCFindMyPing
+TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCFindMyPing RCIAmLazyFix
 
 # Lua source files
 LUA_FILES = $(wildcard lua/*.c)
@@ -27,11 +27,17 @@ LUA_FILES = $(wildcard lua/*.c)
 RemoteCommand_FILES = Tweak.x RCNFCManager.x $(LUA_FILES)
 RemoteCommand_FILES += RCTestKit.x
 RemoteCommand_FILES += RCGestures.m
+RemoteCommand_FILES += RCScreen.m
+RemoteCommand_FILES += RCScreenSelect.m
 RemoteCommand_FILES += RCAddOns.m
 # Shared with the app: the one toast pill (editor preview uses the same file)
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
+# Shared with the app: reading notify commands the way the Notification editor writes them
+RemoteCommand_FILES += ../RemoteCompanion/RCNotifyCommand.m
+RemoteCommand_FILES += ../RemoteCompanion/RCClearNotificationsCommand.m
+RemoteCommand_FILES += ../RemoteCompanion/RCTimerCommand.m
 RemoteCommand_CFLAGS = -fobjc-arc -Ilua -I../RemoteCompanion -DLUA_USE_IOS -Wno-unused-function -Wno-unused-variable
-RemoteCommand_FRAMEWORKS = UIKit CoreNFC IOKit QuartzCore CoreLocation Security
+RemoteCommand_FRAMEWORKS = UIKit CoreNFC IOKit QuartzCore CoreLocation Security CoreMotion
 RemoteCommand_PRIVATE_FRAMEWORKS = AppSupport MediaRemote MobileCoreServices FrontBoardServices BackBoardServices MediaPlayer DoNotDisturb BiometricKit AccessibilityUtilities
 RemoteCommand_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 
@@ -54,8 +60,15 @@ RCWatchPing_CFLAGS = -fobjc-arc
 RCFindMyPing_FILES = RCFindMyPing.m
 RCFindMyPing_CFLAGS = -fobjc-arc
 
+# Loaded into ial (IAmLazy CLI) to avoid its mainQueue NSNotificationCenter deadlock
+RCIAmLazyFix_FILES = RCIAmLazyFix.m
+RCIAmLazyFix_CFLAGS = -fobjc-arc
+
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 SUBPROJECTS += rc-root
 SUBPROJECTS += rc-client
+SUBPROJECTS += rc-notify
+SUBPROJECTS += rc-ocr
+SUBPROJECTS += rc-ccmodule
 include $(THEOS_MAKE_PATH)/aggregate.mk

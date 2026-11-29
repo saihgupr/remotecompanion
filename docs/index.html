@@ -79,7 +79,7 @@
                 <h1 class="hero-title">RemoteCompanion</h1>
                 <p class="hero-tagline">Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS.</p>
                 <div class="badge-group">
-                    <span class="compat-badge"><span class="badge-dot"></span> v4.5.0 Latest</span>
+                    <span class="compat-badge"><span class="badge-dot"></span> v4.6.0 Latest</span>
                     <span class="compat-badge">iOS 14 – 17 • Partial iOS 26</span>
                     <span class="compat-badge secondary">Rootless (Dopamine / Palera1n)</span>
                     <span class="compat-badge secondary">Rootful & RootHide</span>
@@ -100,6 +100,14 @@
                 <a href="cydia://url/https://cydia.saurik.com/api/share#?source=https://saihgupr.github.io/remotecompanion/" class="btn-pm btn-cydia" title="Add to Cydia">
                     <img src="images/Cydia_logo.png" alt="Cydia" class="pm-icon pm-icon-img">
                     <span>Add to Cydia</span>
+                </a>
+                <a href="https://havoc.app/package/remotecompanion" class="btn-pm btn-havoc" target="_blank" rel="noopener" title="Get RemoteCompanion on Havoc">
+                    <svg class="pm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <path d="M16 10a4 4 0 0 1-8 0"></path>
+                    </svg>
+                    <span>Get on Havoc</span>
                 </a>
                 <a href="https://github.com/saihgupr/remotecompanion/releases" class="btn-pm btn-releases" target="_blank" rel="noopener" title="Direct DEB Downloads">
                     <svg class="pm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -144,7 +152,7 @@
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Latest Version</span>
-                    <span class="meta-value">4.5.0</span>
+                    <span class="meta-value">4.6.0</span>
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Architectures</span>
@@ -360,7 +368,7 @@
             <div class="changelog-header">
                 <div>
                     <div class="section-label">Release Notes</div>
-                    <h2 class="section-title">What's New in v4.5</h2>
+                    <h2 class="section-title">What's New in v4.6</h2>
                 </div>
                 <span class="version-badge">November 2026</span>
             </div>
@@ -368,45 +376,57 @@
             <div class="changelog-list">
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Add-ons:</strong> one JSON file adds actions, conditions, banners and triggers, checked as they load, with a Settings screen and <code>addons validate</code>.</p>
+                    <p class="changelog-text"><strong>Screen text actions:</strong> Copy Text on Screen lets you drag a rectangle over any drawn words and copies the lines it touches, Copy All Text on Screen takes every line at once, and Tap Text on Screen and Wait for Text find a line where it appears. A Text on Screen condition works in If and Wait Until. Matching ignores case.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Full Backup &amp; Restore:</strong> export everything to one file, including integrations, SSH hosts, tokens, add-ons, gestures, filters, variables and the app blacklist, and put it back on a new device. <code>rc export</code> and <code>rc import</code> do the same from a terminal.</p>
+                    <p class="changelog-text"><strong>Real touch gestures:</strong> <code>gesture tap</code>, <code>hold</code>, <code>swipe</code>, <code>drag</code>, <code>swipe2</code>, <code>pinch</code> and <code>rotate</code> move the touchscreen itself, so apps that ignored the older simulated taps respond. New <code>screen capture</code> and <code>screen settle</code> commands take a JPEG and wait for the screen to stop changing.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Triggers Only When Added:</strong> the Triggers screen starts empty and every built-in trigger lives in the + menu, so the list holds only what you use. Removing a trigger puts it back.</p>
+                    <p class="changelog-text"><strong>MCP server for assistants:</strong> <code>tools/rc-mcp</code> reads the screen, taps, swipes, types and runs any RC command over SSH, with an offline command index, one-call state, full trigger and config control, sequence checks, deeplinks and debugging tools. Nothing is installed on the phone.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Remote RC Actions:</strong> add another device under Settings &rarr; Integrations &rarr; Remote RC Clients, then run any RC command on it over its Web UI, with the same pickers and editors as local actions.</p>
+                    <p class="changelog-text"><strong>Native Apple timers:</strong> the Timer action and <code>timer</code> command use MobileTimer.framework, so timers are real Clock timers that sync with the Lock Screen, Control Center and Apple Watch. Start a duration, then pause, resume, stop or read the status; labels work on iOS 17 and later.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Duplicate Actions:</strong> long-press a row to duplicate it in place, whole If and Repeat blocks included, and the Web UI's right-click menu has the same.</p>
+                    <p class="changelog-text"><strong>Standard iOS notifications:</strong> <code>notify</code> posts a real notification with a banner, a sound and a Notification Center entry, whether or not the app is running. The editor covers the title, message, a symbol or app icon, Time Sensitive, Remove After, up to four buttons and Wait for Response, and Notification Tap triggers run from a tap or a button.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>rc pull-backup:</strong> copies the newest IAmLazy backup from the phone to a folder on the Mac and prints its path, refusing an unmounted drive instead of writing to the boot disk.</p>
+                    <p class="changelog-text"><strong>Control Center buttons:</strong> up to four named buttons with SF Symbol icons, each running its own action sequence. They appear in Settings → Control Center as RemoteCompanion Button 1-4 and need CCSupport on iOS 17 or earlier.</p>
                 </div>
                 <div class="changelog-item">
-                    <span class="changelog-tag tag-improved">UI Refresh</span>
-                    <p class="changelog-text"><strong>Cleaner Integrations &amp; Editors:</strong> integrations fold into their own lists, HA actions open the entity picker, REST and terminal editors tighten up, and switched-off integrations show dimmed with the reason.</p>
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>New triggers and actions:</strong> Airplane Mode On and Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down, read from the accelerometer), Set Orientation, and Action Sequence Edited with an optional debounce so a run of edits runs the sequence once.</p>
                 </div>
                 <div class="changelog-item">
-                    <span class="changelog-tag tag-fix">Fixes</span>
-                    <p class="changelog-text"><strong>Fixes and packages:</strong> Home Button actions are instant, add-on exec steps work again on rootless, two-finger and Bluetooth triggers have their own icons, and <code>openssh-client</code> plus <code>sshpass</code> now install with the package.</p>
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Test Kit passcode Forever:</strong> a passcode set to Forever never expires by time and survives a respring and a restart, until it is forgotten, replaced, or fails an unlock.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Improved</span>
+                    <p class="changelog-text"><strong>Faster setup:</strong> a compact New Trigger menu with tiles and a category bar, banner categories, Clear Notifications for any app with pasted or inline text filters, the New Trigger large title, and tighter 25pt bar gesture zones.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-fix">Fixed</span>
+                    <p class="changelog-text"><strong>Fixes:</strong> the large title on the Triggers screen, SSH tools ship with the package (<code>openssh-client</code> and <code>sshpass</code>), notification rows save cleanly, Wi-Fi off no longer fires its own disconnect trigger, cards redraw to full width after rotating, notification permission is asked on first launch, long Clear Notifications lists arrive whole, backups carry a privacy warning, and imported Keyboard Maestro actions show their macro names.</p>
                 </div>
             </div>
 
             <!-- Expandable Past Releases -->
             <details class="history-accordion">
-                <summary>View Previous Version History (v4.4.0 – v3.4.0)</summary>
+                <summary>View Previous Version History (v4.5.0 – v3.4.0)</summary>
                 <div class="history-content">
                     <div class="changelog-item">
+                        <span class="changelog-tag tag-new">v4.5.0</span>
+                        <p class="changelog-text"><strong>Add-ons, full backup and Remote RC:</strong> JSON add-ons with validation and a Settings screen, one-file Export and Import for the whole configuration (<code>rc export</code> / <code>rc import</code>), <code>rc pull-backup</code>, a Triggers screen that starts empty with every trigger in the + menu, first-trigger onboarding, Remote RC actions on a second device, and duplicate actions including whole If and Repeat blocks.</p>
+                    </div>
+                    <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.4.0</span>
-                        <p class="changelog-text"><strong>Gesture Recorder, Compact Layout, Loops &amp; Variables:</strong> record and replay gestures at 0.5x to 3x, compact tile layouts, Repeat / Repeat While / Wait Until, Set Variable and a Variables list, live Running sheet and Run History, new rotation, Find My Sound, call, battery, focus and two-finger slide triggers, Keychain passcode, API token gating, and iOS 18 / 26 fixes.</p>
+                        <p class="changelog-text"><strong>Triggers and building:</strong> Rotated to Landscape / Portrait, Find My Sound, Incoming Call / Call Started / Call Ended, Battery Level, Focus on/off, the Gesture Recorder, Loops and Waits, Running and Run History, compact layouts with trigger icons, a searchable Stop Trigger picker, App Quick Action, Excluded Apps, copy and paste for actions, Variables, two-finger slides, lock-screen toasts, Web UI light mode and API token gating.</p>
                     </div>
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.1.0</span>

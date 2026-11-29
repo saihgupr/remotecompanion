@@ -1,5 +1,6 @@
 #include <poll.h>
 #import <Foundation/Foundation.h>
+#import "RCScreen.h"
 #import <UIKit/UIKit.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
@@ -25,17 +26,22 @@
 #import <mach/mach_time.h>
 #import <mach/mach.h>
 #import <mach/mach_host.h>
-#import <GraphicsServices/GraphicsServices.h>
 #import "native_curl.h"
 #import "RCTestKit.h"
 #import "RCToastPill.h"
+#import "RCNotifyCommand.h"
+#import "RCClearNotificationsCommand.h"
+#import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
+#import <CoreMotion/CoreMotion.h>
 #import <objc/message.h>
+#import <QuartzCore/QuartzCore.h>
 #import "RCQuickActions.h"
+#import "RCTwoFingerGestures.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -102,6 +108,9 @@ typedef uint32_t IOOptionBits;
 
 @interface UIApplication (Private)
 - (void)_enqueueHIDEvent:(IOHIDEventRef)event;
+- (void)_setDeviceOrientation:(long)orientation animated:(BOOL)animated logMessage:(id)message;
+- (void)setWantsOrientationEvents:(BOOL)wants logMessage:(id)message;
+- (long)rawDeviceOrientationIgnoringOrientationLocks;
 @end
 
 extern void BKSHIDEventSetDigitizerInfo(IOHIDEventRef digitizerEvent, uint32_t contextID, uint8_t systemGestureisPossible, uint8_t isSystemGestureStateChangeEvent, CFStringRef displayUUID, CFTimeInterval initialTouchTimestamp, float maxForce);
@@ -161,6 +170,9 @@ static NSHashTable *siriInteractions = nil;
 @end
 
 @interface SBScreenEdgePanGestureRecognizer : UIScreenEdgePanGestureRecognizer
+@end
+
+@interface SBCoverSheetScreenEdgePanGestureRecognizer : SBScreenEdgePanGestureRecognizer
 @end
 
 
@@ -295,6 +307,7 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 @property (nonatomic, assign) BOOL isLeftEdge;
 @property (nonatomic, assign) BOOL isRightEdge;
 @property (nonatomic, assign) BOOL hasTriggered;
+@property (nonatomic, assign) CGPoint startPoint;
 @end
 
 // Bottom-up system recognizer (issue #81 follow-up). Unlike the sendEvent
@@ -303,6 +316,11 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 // hold the list still. It only observes: firing stays in the sendEvent path
 // so trigger behavior is unchanged.
 @interface SRBottomUpGestureRecognizer : UIGestureRecognizer
+@property (nonatomic, copy) NSString *zoneTriggerKey;
+@property (nonatomic, assign) CGPoint startPoint;
+@end
+
+@interface SRTopDownGestureRecognizer : UIGestureRecognizer
 @property (nonatomic, copy) NSString *zoneTriggerKey;
 @property (nonatomic, assign) CGPoint startPoint;
 @end
@@ -345,9 +363,12 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 
 // Airplane Mode APIs (AppSupport)
 @interface RadiosPreferences : NSObject
+- (instancetype)initWithQueue:(dispatch_queue_t)queue;
 - (BOOL)airplaneMode;
 - (void)setAirplaneMode:(BOOL)enabled;
 - (void)synchronize;
+- (void)refresh;
+- (void)setDelegate:(id)delegate;
 @end
 
 // SBWiFiManager API
@@ -518,8 +539,20 @@ extern void BKSTerminateApplicationForReasonAndReportWithDescription(NSString *b
 @interface SBOrientationLockManager : NSObject
 + (instancetype)sharedInstance;
 - (void)lock;
+- (void)lock:(long)orientation;
 - (void)unlock;
 - (BOOL)isUserLocked;
+- (BOOL)isEffectivelyLocked;
+- (BOOL)lockOverrideEnabled;
+- (long)userLockOrientation;
+- (long)effectiveLockedOrientation;
+- (long)deviceOrientationAsFarAsAppsAreConcerned;
+- (void)setLockOverrideEnabled:(BOOL)enabled forReason:(id)reason;
+- (void)updateLockOverrideForCurrentDeviceOrientation;
+@end
+
+@interface UIDevice (RCPrivateOrientation)
+- (void)setOrientation:(long)orientation animated:(BOOL)animated;
 @end
 
 @interface SBProximitySensorManager : NSObject
@@ -1812,25 +1845,113 @@ static NSString *resolve_bundle_id(NSString *input) {
     return mapped ? mapped : input; // Return mapped ID or original input if not found
 }
 
-// IPC for RemoteCompanion app notifications (use Documents for TrollStore access)
-#define kIPCPath @"/var/mobile/Documents/rc_notify.plist"
-#define kNotifyName "com.pizzaman.show_banner"
+// Posts a standard iOS notification as the RemoteCompanion app, which shows whether or not the app
+// is running. SpringBoard isn't allowed to post for another app, so the rc-notify helper does it.
+static int rc_posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *file_actions, const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]);
 
-static void send_notification(NSString *title, NSString *message, BOOL urgent) {
-    NSDictionary *payload = @{
-        @"title": title ?: @"RemoteCommand",
-        @"message": message ?: @"",
-        @"urgent": @(urgent)
-    };
-    [payload writeToFile:kIPCPath atomically:YES];
-    
-    // Post Darwin notification to wake companion app
-    CFNotificationCenterPostNotification(
-        CFNotificationCenterGetDarwinNotifyCenter(),
-        CFSTR(kNotifyName),
-        NULL, NULL, true);
-    
-    SRLog(@"Sent notification IPC: %@ - %@", title, message);
+// Runs rc-notify with these arguments and waits for it; returns its exit code (-1: didn't run).
+// 4 from --exists: the notification is gone.
+static int rc_notify_helper_sync(NSArray<NSString *> *args) {
+    NSString *helper = @"/var/jb/usr/bin/rc-notify";
+    if (![[NSFileManager defaultManager] fileExistsAtPath:helper]) helper = @"/usr/bin/rc-notify";
+    extern char **environ;
+    char **argv = calloc(args.count + 2, sizeof(char *));
+    argv[0] = (char *)helper.fileSystemRepresentation;
+    for (NSUInteger i = 0; i < args.count; i++) argv[i + 1] = (char *)args[i].UTF8String;
+    pid_t pid = 0;
+    int err = rc_posix_spawn(&pid, helper.fileSystemRepresentation, NULL, NULL, argv, environ);
+    free(argv);
+    if (err != 0) {
+        SRLogMin(@"[Notify] Can't run %@: %s", helper, strerror(err));
+        return -1;
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+// Runs rc-notify with these arguments off the main thread; returns at once
+static void rc_run_notify_helper(NSArray<NSString *> *args) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        int code = rc_notify_helper_sync(args);
+        if (code == 2) SRLogMin(@"[Notify] Not shown: notifications are off for RemoteCompanion");
+        else if (code != 0 && code != -1) SRLogMin(@"[Notify] rc-notify failed (%d)", code);
+    });
+}
+
+// Notifications a Notification action is waiting on (Wait for Response): identifier -> { wake: the
+// waiting action's semaphore, response: the answer once there is one (Tap, a button's name, Cleared,
+// Expired), pending: a passcode button's answer until RC confirms it }. Set by the tap hook.
+static NSMutableDictionary<NSString *, NSMutableDictionary *> *rc_notify_waiters(void) {
+    static NSMutableDictionary *waiters;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ waiters = [NSMutableDictionary dictionary]; });
+    return waiters;
+}
+
+// Wakes a waiting action that's asleep (only then: the semaphore is its run's, and a signal left
+// over would cut a later Delay short). Called holding rc_notify_waiters().
+static void rc_notify_wake_locked(NSMutableDictionary *waiter) {
+    if (![waiter[@"sleeping"] boolValue]) return;
+    [waiter removeObjectForKey:@"sleeping"];
+    dispatch_semaphore_signal(waiter[@"wake"]);
+}
+
+// Records the answer for a notification being waited on; NO when nothing waits on it
+static BOOL rc_notify_answer(NSString *identifier, NSString *response) {
+    if (!identifier.length) return NO;
+    @synchronized (rc_notify_waiters()) {
+        NSMutableDictionary *waiter = rc_notify_waiters()[identifier];
+        if (!waiter) return NO;
+        if (!waiter[@"response"] && response.length) {
+            waiter[@"response"] = response;
+            rc_notify_wake_locked(waiter); // it sleeps until then, with no checks in between
+        }
+        return YES;
+    }
+}
+
+// Posts a notify command's notification (see RCNotifyCommand): removeAfter > 0 takes it out of
+// Notification Center after that many seconds (while SpringBoard keeps running); its tap ID's
+// trigger notiftap_<ID> runs on a tap, a button's notifbtn_<ID> when pressed; its image ("app:BUNDLE"
+// or "sf:NAME") shows in place of RC's icon. identifier: the notification's own (nil: one is made
+// when needed). sync: posts before returning, and returns the helper's exit code (0: posted);
+// otherwise it returns 0 at once.
+static int send_notification(RCNotifyCommand *notify, NSString *identifier, BOOL sync) {
+    NSMutableArray *args = [NSMutableArray arrayWithObjects:(notify.title.length ? notify.title : @"RemoteCompanion"), (notify.message ?: @""), nil];
+    if (notify.urgent) [args addObject:@"--urgent"];
+    if (notify.tapID.length) [args addObjectsFromArray:@[@"--tap", notify.tapID]];
+    for (NSDictionary *button in notify.buttons) {
+        NSMutableArray *flags = [NSMutableArray array];
+        if ([button[@"red"] boolValue]) [flags addObject:@"red"];
+        if ([button[@"unlock"] boolValue]) [flags addObject:@"unlock"];
+        if (![button[@"id"] length] || ![button[@"title"] length]) continue;
+        [args addObjectsFromArray:@[@"--button", button[@"id"], button[@"title"], flags.count ? [flags componentsJoinedByString:@","] : @"-"]];
+    }
+    if (notify.image.length) [args addObjectsFromArray:@[@"--icon", notify.image]];
+    if (notify.imageURL.length) [args addObjectsFromArray:@[@"--image-url", notify.imageURL]];
+    NSTimeInterval removeAfter = notify.removeAfter;
+    if (!identifier.length && removeAfter > 0) identifier = [@"rc-" stringByAppendingString:[NSUUID UUID].UUIDString];
+    if (identifier.length) [args addObjectsFromArray:@[@"--id", identifier]];
+    // A notification an action waits on is a group of its own: stacked with another, using one's
+    // button could clear both
+    if (sync && identifier.length) [args addObjectsFromArray:@[@"--thread", identifier]];
+    int code = 0;
+    if (sync) {
+        code = rc_notify_helper_sync(args);
+        if (code == 2) SRLogMin(@"[Notify] Not shown: notifications are off for RemoteCompanion");
+        else if (code != 0) SRLogMin(@"[Notify] rc-notify failed (%d)", code);
+    } else {
+        rc_run_notify_helper(args);
+    }
+    SRLog(@"[Notify] %@ - %@%@", args[0], args[1], removeAfter > 0 ? [NSString stringWithFormat:@" (removed after %.0f s)", removeAfter] : @"");
+    if (identifier.length && removeAfter > 0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(removeAfter * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            rc_notify_answer(identifier, @"Expired");
+            rc_run_notify_helper(@[@"--remove", identifier]);
+        });
+    }
+    return code;
 }
 
 // ============ TRIGGER CONFIG SYSTEM ============
@@ -1923,7 +2044,8 @@ static BOOL RC_TriggersPaused(void) {
 static BOOL RC_IsButtonTrigger(NSString *key) {
     if ([key isEqualToString:@"shake"]) return YES;
     for (NSString *prefix in @[@"volume_", @"power_", @"touchid_", @"trigger_home_", @"trigger_ringer_",
-                               @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_", @"trigger_bottom_swipe_"]) {
+                               @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_", @"trigger_bottom_swipe_",
+                               @"trigger_bottom_two_finger_", @"trigger_two_finger_"]) {
         if ([key hasPrefix:prefix]) return YES;
     }
     return NO;
@@ -1969,11 +2091,39 @@ static NSObject *rc_trigger_config_lock(void) {
     return lock;
 }
 
+static volatile uint32_t g_twoFingerConfiguredMask = 0;
+
+static uint32_t rc_two_finger_mask_for_config(NSDictionary *config) {
+    if (![config isKindOfClass:[NSDictionary class]] || ![config[@"masterEnabled"] boolValue]) return 0;
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    if (!triggers) return 0;
+    struct { __unsafe_unretained NSString *key; uint32_t bit; } items[] = {
+        { @"trigger_two_finger_tap",                  RCTFMaskTap },
+        { @"trigger_two_finger_swipe_left",           RCTFMaskSwipeLeft },
+        { @"trigger_two_finger_swipe_right",          RCTFMaskSwipeRight },
+        { @"trigger_two_finger_swipe_up",             RCTFMaskSwipeUp },
+        { @"trigger_two_finger_swipe_down",           RCTFMaskSwipeDown },
+        { @"trigger_two_finger_rotate_cw",            RCTFMaskRotateCW },
+        { @"trigger_two_finger_rotate_ccw",           RCTFMaskRotateCCW },
+        { @"trigger_statusbar_two_finger_swipe_down", RCTFMaskBarTop },
+        { @"trigger_bottom_two_finger_swipe_up",      RCTFMaskBarBottom },
+    };
+    uint32_t mask = 0;
+    for (size_t i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
+        NSDictionary *t = triggers[items[i].key];
+        if (![t isKindOfClass:[NSDictionary class]] || ![t[@"enabled"] boolValue]) continue;
+        NSArray *actions = t[@"actions"];
+        if ([actions isKindOfClass:[NSArray class]] && actions.count > 0) mask |= items[i].bit;
+    }
+    return mask;
+}
+
 static void rc_set_trigger_config(NSDictionary *config) {
     NSDictionary *old;
     @synchronized (rc_trigger_config_lock()) {
         old = g_triggerConfig;
         g_triggerConfig = config;
+        g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
     }
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -2236,6 +2386,9 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
             @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
             @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
             @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
+            @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
+            @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
+            @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
             @"trigger_home_triple_click": @"Home Button (Triple Click)",
             @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
             @"trigger_home_double_click": @"Home Button (Double Click)",
@@ -2258,7 +2411,17 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
             @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
             @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
             @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
-            @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up"
+            @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
+            @"trigger_two_finger_tap": @"2-Finger Tap",
+            @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
+            @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
+            @"trigger_two_finger_swipe_up": @"2-Finger Swipe Up",
+            @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
+            @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
+            @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
+            @"trigger_device_airplane_on": @"Airplane Mode On",
+            @"trigger_device_airplane_off": @"Airplane Mode Off",
+            @"trigger_sequence_edited": @"Action Sequence Edited"
         };
     });
     
@@ -2281,14 +2444,83 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"output_unset_"]) return [NSString stringWithFormat:@"Audio Output Unset: %@", [key substringFromIndex:13]];
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Trigger";
     if ([key hasPrefix:@"sched_"]) return @"Scheduled Automation";
+    if ([key hasPrefix:@"notiftap_"]) return @"Notification Tap";
+    if ([key hasPrefix:@"notifbtn_"]) return @"Notification Button";
     if ([key hasPrefix:@"trigger_device_battery_below_"]) return [NSString stringWithFormat:@"Battery Drops to %@%%", [key substringFromIndex:29]];
     if ([key hasPrefix:@"trigger_device_battery_above_"]) return [NSString stringWithFormat:@"Battery Rises to %@%%", [key substringFromIndex:29]];
+    if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
     
     return key;
 }
 
 static void RC_RefreshAXTriplePress(void);
 static BOOL RC_RunAccessibilityShortcut(void);
+
+// "Action Sequence Edited" (trigger_sequence_edited): fires when the actions of a trigger change
+// in the app or the web UI, since both save this same config. Its own actions count too, so
+// changing this trigger's sequence also runs it.
+void RCExecuteTrigger(NSString *triggerKey);
+#define kSequenceEditedTrigger @"trigger_sequence_edited"
+
+static NSDictionary *g_actionSequenceSnapshot = nil; // trigger key -> actions, nil until the first config
+static NSUInteger g_sequenceEditedGeneration = 0;    // main queue only; a newer edit makes an old timer a no-op
+
+static NSDictionary *rc_action_sequences(NSDictionary *config) {
+    NSMutableDictionary *sequences = [NSMutableDictionary dictionary];
+    id triggers = config[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]]) return sequences;
+    for (NSString *key in (NSDictionary *)triggers) {
+        id trigger = ((NSDictionary *)triggers)[key];
+        NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
+        if ([actions isKindOfClass:[NSArray class]] && actions.count > 0) sequences[key] = actions;
+    }
+    return sequences;
+}
+
+static BOOL rc_action_sequences_changed(NSDictionary *before, NSDictionary *after) {
+    if (before.count != after.count) return YES;
+    for (NSString *key in after) {
+        NSArray *old = before[key];
+        if (!old || ![old isEqualToArray:(NSArray *)after[key]]) return YES;
+    }
+    return NO;
+}
+
+// On the main queue: reads the trigger's current debounce setting. A debounce waits for the edits
+// to stop, so a run of edits runs the sequence once, after the last one.
+static void rc_fire_sequence_edited_trigger(void) {
+    NSUInteger generation = ++g_sequenceEditedGeneration;
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    NSDictionary *trigger = [triggers isKindOfClass:[NSDictionary class]] ? (NSDictionary *)triggers[kSequenceEditedTrigger] : nil;
+    if (![trigger isKindOfClass:[NSDictionary class]]) return;
+    if (![trigger[@"enabled"] boolValue]) return;
+    NSArray *actions = trigger[@"actions"];
+    if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) return;
+
+    double debounce = [trigger[@"debounce"] doubleValue];
+    if (debounce <= 0) {
+        RCExecuteTrigger(kSequenceEditedTrigger);
+        return;
+    }
+    debounce = MIN(MAX(debounce, 0.0), 3600.0);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(debounce * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (generation != g_sequenceEditedGeneration) return; // another edit came in; its timer fires instead
+        RCExecuteTrigger(kSequenceEditedTrigger);
+    });
+}
+
+// Compares the actions of every trigger with the last config seen, and reports an edit. The first
+// config after the tweak loads only sets the baseline, so a respring does not fire the trigger.
+static void rc_note_action_sequence_edit(NSDictionary *config) {
+    NSDictionary *sequences = rc_action_sequences(config);
+    BOOL changed = NO;
+    @synchronized (rc_trigger_config_lock()) {
+        changed = g_actionSequenceSnapshot && rc_action_sequences_changed(g_actionSequenceSnapshot, sequences);
+        g_actionSequenceSnapshot = sequences;
+    }
+    if (!changed) return;
+    dispatch_async(dispatch_get_main_queue(), ^{ rc_fire_sequence_edited_trigger(); });
+}
 
 static void load_trigger_config() {
     @autoreleasepool {
@@ -2329,6 +2561,8 @@ static void load_trigger_config() {
                 SRLogMin(@"Loaded trigger config from %@: triggers=%lu",
                       path,
                       (unsigned long)[newConfig[@"triggers"] count]);
+                // Another editor (the app or the web UI) may have changed an action sequence
+                rc_note_action_sequence_edit(newConfig);
                 // A triple press binding may have changed: tell iOS whether its own shortcut is on
                 dispatch_async(dispatch_get_main_queue(), ^{ RC_RefreshAXTriplePress(); });
             } else {
@@ -2341,6 +2575,24 @@ static void load_trigger_config() {
             loggedMissing = YES;
         }
     }
+}
+
+// The Settings > Backup > Export Configuration JSON, for "rc export" (the app writes the same
+// dictionary with NSJSONWritingPrettyPrinted)
+static NSString *rc_export_config_json(void) {
+    load_trigger_config();
+    NSDictionary *config = nil;
+    @synchronized (rc_trigger_config_lock()) { config = [g_triggerConfig copy]; }
+    if (![config isKindOfClass:[NSDictionary class]]) return @"Error: No configuration found\n";
+    if (![NSJSONSerialization isValidJSONObject:config]) return @"Error: Configuration cannot be exported as JSON\n";
+    NSError *error = nil;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:config options:NSJSONWritingPrettyPrinted error:&error];
+    NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    if (!json) {
+        SRLogMin(@"Export config error: %@", error);
+        return @"Error: Could not export configuration\n";
+    }
+    return json;
 }
 
 // Read a file on behalf of the app. The app is sandboxed and cannot read picked
@@ -2630,8 +2882,10 @@ static float get_flash_brightness() {
 }
 
 // Forward declarations for gesture management functions
+static BOOL should_register_edge_side(BOOL isLeft, BOOL requireActionable);
 static BOOL should_register_edge_gestures();
 static BOOL should_register_bottom_up_gestures();
+static BOOL should_register_top_down_gestures();
 static void register_edge_gestures();
 static void update_edge_gestures();
 static void start_schedule_timer();
@@ -2648,6 +2902,800 @@ void RCNFCConfigChanged(void);
 #define kRCWatchPingArmed "com.pizzaman.rc.watch_ping_armed"
 #define kRCWatchPing      "com.pizzaman.rc.watch_ping"
 void RCExecuteTrigger(NSString *triggerKey);
+
+// Notification Tap triggers: tapping one of RC's notifications that carries a tap ID (notify
+// ... --tap ID) runs the trigger notiftap_<ID> right here, and RC stays closed; a button of its
+// long-press menu (--button "ID|...") runs notifbtn_<ID>. Without that
+// trigger (or with it off or empty) the tap opens RC as usual. This dispatcher runs the actions
+// of banners, the lock screen and Notification Center alike (iOS 14-26).
+@interface NCNotificationRequest (RCNotificationTap)
+- (id)userNotification;
+- (id)defaultAction;
+- (NSDictionary *)context;
+@end
+
+// One of RC's own notifications (the helper posts them as the app)
+static BOOL rc_is_rc_notification(id request) {
+    return [request respondsToSelector:@selector(sectionIdentifier)] && [[request sectionIdentifier] isEqual:@"com.saihgupr.remotecompanion"];
+}
+
+// The tap ID an RC notification carries (notify ... --tap ID), or nil
+static NSString *rc_notification_tap_id(id request) {
+    NSDictionary *info = nil;
+    if ([request respondsToSelector:@selector(userNotification)]) {
+        id note = [request userNotification];
+        id unRequest = [note respondsToSelector:@selector(request)] ? ((id (*)(id, SEL))objc_msgSend)(note, @selector(request)) : nil;
+        id content = [unRequest respondsToSelector:@selector(content)] ? ((id (*)(id, SEL))objc_msgSend)(unRequest, @selector(content)) : nil;
+        if ([content respondsToSelector:@selector(userInfo)]) info = [content userInfo];
+    }
+    if (![info isKindOfClass:[NSDictionary class]] && [request respondsToSelector:@selector(context)]) {
+        id context = [request context];
+        info = [context isKindOfClass:[NSDictionary class]] ? context[@"userInfo"] : nil;
+    }
+    id tap = [info isKindOfClass:[NSDictionary class]] ? info[@"rcTap"] : nil;
+    return [tap isKindOfClass:[NSString class]] && [tap length] ? tap : nil;
+}
+
+static NSString *rc_notification_identifier(id request) {
+    id note = [request respondsToSelector:@selector(userNotification)] ? [request userNotification] : nil;
+    id unRequest = [note respondsToSelector:@selector(request)] ? ((id (*)(id, SEL))objc_msgSend)(note, @selector(request)) : nil;
+    id identifier = [unRequest respondsToSelector:@selector(identifier)] ? ((id (*)(id, SEL))objc_msgSend)(unRequest, @selector(identifier)) : nil;
+    return [identifier isKindOfClass:[NSString class]] ? identifier : nil;
+}
+
+// The tap trigger is there to run: RC on, the trigger on and with actions
+static BOOL rc_tap_trigger_ready(NSString *key) {
+    if (!g_triggerConfig) load_trigger_config();
+    if (![g_triggerConfig[@"masterEnabled"] boolValue]) return NO;
+    id trigger = g_triggerConfig[@"triggers"][key];
+    if (![trigger isKindOfClass:[NSDictionary class]] || ![trigger[@"enabled"] boolValue]) return NO;
+    id actions = trigger[@"actions"];
+    return [actions isKindOfClass:[NSArray class]] && [actions count] > 0;
+}
+
+// A long-press menu button of an RC notification: its ID (from its action, "rcbtn-<ID>")
+static NSString *rc_notification_button_id(id action) {
+    id identifier = [action respondsToSelector:@selector(identifier)] ? ((id (*)(id, SEL))objc_msgSend)(action, @selector(identifier)) : nil;
+    if (![identifier isKindOfClass:[NSString class]] || ![identifier hasPrefix:@"rcbtn-"] || [identifier length] <= 6) return nil;
+    return [identifier substringFromIndex:6];
+}
+
+static BOOL rc_ui_locked(void) {
+    id manager = [objc_getClass("SBLockScreenManager") sharedInstance];
+    return [manager respondsToSelector:@selector(isUILocked)] && [manager isUILocked];
+}
+
+static __weak id g_rcNotificationDispatcher = nil;
+
+static NSMutableDictionary<NSString *, id> *rc_tracked_requests(void) {
+    static NSMutableDictionary *dict;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ dict = [NSMutableDictionary dictionary]; });
+    return dict;
+}
+
+static NSString *rc_tracked_request_key(id request) {
+    NSString *ident = rc_notification_identifier(request);
+    return ident.length ? ident : [NSString stringWithFormat:@"%p", request];
+}
+
+%hook NCNotificationDispatcher
+- (void)postNotificationWithRequest:(id)request {
+    g_rcNotificationDispatcher = self;
+    if (request) {
+        NSMutableDictionary *tracked = rc_tracked_requests();
+        @synchronized (tracked) { tracked[rc_tracked_request_key(request)] = request; }
+    }
+    %orig;
+}
+
+- (void)modifyNotificationWithRequest:(id)request {
+    g_rcNotificationDispatcher = self;
+    if (request) {
+        NSMutableDictionary *tracked = rc_tracked_requests();
+        @synchronized (tracked) { tracked[rc_tracked_request_key(request)] = request; }
+    }
+    %orig;
+}
+
+- (void)destination:(id)destination executeAction:(id)action forNotificationRequest:(id)request requestAuthentication:(BOOL)requestAuthentication withParameters:(id)parameters completion:(id)completion {
+    if (!rc_is_rc_notification(request) || !action) {
+        %orig;
+        return;
+    }
+    NSString *tap = rc_notification_tap_id(request);
+    // The tap itself (the default action), or one of its long-press menu buttons; not Clear
+    BOOL isTap = [request respondsToSelector:@selector(defaultAction)] && [action isEqual:[request defaultAction]];
+    NSString *button = isTap ? nil : rc_notification_button_id(action);
+    NSString *key = (isTap && tap) ? [@"notiftap_" stringByAppendingString:tap] : (button ? [@"notifbtn_" stringByAppendingString:button] : nil);
+    NSString *identifier = rc_notification_identifier(request);
+    // A Notification action waiting for the answer (Wait for Response) gets it: Tap, the button's
+    // name, or Cleared (iOS's own clear action; a banner swiped up only moves to Notification
+    // Center, and when it really goes the waiting action notices it's gone)
+    NSString *answer = isTap ? @"Tap" : nil;
+    if (button) {
+        id title = [action respondsToSelector:@selector(title)] ? ((id (*)(id, SEL))objc_msgSend)(action, @selector(title)) : nil;
+        answer = [title isKindOfClass:[NSString class]] && [title length] ? title : @"Button";
+    }
+    if (!answer && [request respondsToSelector:@selector(clearAction)] && [action isEqual:((id (*)(id, SEL))objc_msgSend)(request, @selector(clearAction))]) answer = @"Cleared";
+    // A button that needs the phone unlocked goes through iOS while it's locked: it asks for the
+    // passcode, then hands the button to RC's app, which runs its trigger and confirms the answer
+    // (notify confirm, see RCAppDelegate). Until then the waiting action only holds it.
+    BOOL needsPasscode = button && rc_ui_locked() && [action respondsToSelector:@selector(requiresAuthentication)] && ((BOOL (*)(id, SEL))objc_msgSend)(action, @selector(requiresAuthentication));
+    if (needsPasscode) {
+        @synchronized (rc_notify_waiters()) { rc_notify_waiters()[identifier ?: @""][@"pending"] = answer; }
+        %orig;
+        return;
+    }
+    BOOL waited = rc_notify_answer(identifier, answer);
+    // A tap or button that answers a waiting action is handled here even without a trigger
+    // (RC doesn't open for it); one with a trigger runs that too
+    BOOL ready = key && rc_tap_trigger_ready(key);
+    if (!(isTap || button) || (!ready && !waited)) {
+        %orig;
+        return;
+    }
+    if (ready) {
+        SRLogMin(@"[Notify] %@ -> %@", button ? @"Button" : @"Tapped", key);
+        dispatch_async(dispatch_get_main_queue(), ^{ RCExecuteTrigger(key); });
+    } else {
+        SRLogMin(@"[Notify] %@ answered a waiting action", button ? @"Button" : @"Tap");
+    }
+    // A tap takes the notification away, as one that opens its app does
+    if (identifier) rc_run_notify_helper(@[@"--remove", identifier]);
+    if (completion) ((void (^)(BOOL))completion)(YES);
+}
+
+// Taken away: cleared by the user (one at a time or Clear All) or withdrawn (removed by RC or another
+// app). An action waiting on it gets Cleared right away; an answer it already has (Tap, a button,
+// Expired) stays.
+- (void)destination:(id)destination requestsClearingNotificationRequests:(id)requests {
+    NSMutableDictionary *tracked = rc_tracked_requests();
+    for (id request in ([requests respondsToSelector:@selector(countByEnumeratingWithState:objects:count:)] ? requests : @[])) {
+        if (rc_is_rc_notification(request)) rc_notify_answer(rc_notification_identifier(request), @"Cleared");
+        @synchronized (tracked) { [tracked removeObjectForKey:rc_tracked_request_key(request)]; }
+    }
+    %orig;
+}
+
+- (void)withdrawNotificationWithRequest:(id)request {
+    if (request) {
+        NSMutableDictionary *tracked = rc_tracked_requests();
+        @synchronized (tracked) { [tracked removeObjectForKey:rc_tracked_request_key(request)]; }
+    }
+    if (rc_is_rc_notification(request)) rc_notify_answer(rc_notification_identifier(request), @"Cleared");
+    %orig;
+}
+%end
+
+static NSString *rc_clear_safe_string(id val) {
+    return [val isKindOfClass:[NSString class]] ? val : nil;
+}
+
+static id rc_clear_safe_kvc(id obj, NSString *key) {
+    if (!obj || !key.length) return nil;
+    @try {
+        return [obj valueForKey:key];
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
+static void rc_clear_extract_fields(id request, NSString **sectionIDOut, NSString **parentSectionIDOut, NSString **titleOut, NSString **subtitleOut, NSString **messageOut, id *bulletinOut) {
+    id content = [request respondsToSelector:@selector(content)] ? [request content] : nil;
+    SEL bulletinSel = NSSelectorFromString(@"bulletin");
+    id bulletin = [request respondsToSelector:bulletinSel] ? ((id (*)(id, SEL))objc_msgSend)(request, bulletinSel) : nil;
+
+    NSString *sectionID = [request respondsToSelector:@selector(sectionIdentifier)] ? rc_clear_safe_string([request sectionIdentifier]) : nil;
+    SEL sectionIDSel = NSSelectorFromString(@"sectionID");
+    if (!sectionID.length && [bulletin respondsToSelector:sectionIDSel]) {
+        sectionID = rc_clear_safe_string(((id (*)(id, SEL))objc_msgSend)(bulletin, sectionIDSel));
+    }
+
+    SEL parentSel = NSSelectorFromString(@"parentSectionIdentifier");
+    NSString *parentSectionID = [request respondsToSelector:parentSel] ? rc_clear_safe_string(((id (*)(id, SEL))objc_msgSend)(request, parentSel)) : nil;
+
+    NSString *title = ([content respondsToSelector:@selector(title)] ? rc_clear_safe_string([content title]) : nil)
+                   ?: ([bulletin respondsToSelector:@selector(title)] ? rc_clear_safe_string([bulletin title]) : nil);
+    NSString *subtitle = ([content respondsToSelector:@selector(subtitle)] ? rc_clear_safe_string([content subtitle]) : nil)
+                      ?: ([bulletin respondsToSelector:@selector(subtitle)] ? rc_clear_safe_string([bulletin subtitle]) : nil);
+    NSString *message = ([content respondsToSelector:@selector(message)] ? rc_clear_safe_string([content message]) : nil)
+                     ?: ([bulletin respondsToSelector:@selector(message)] ? rc_clear_safe_string([bulletin message]) : nil);
+
+    if (!message.length && content) {
+        SEL attrMsgSel = NSSelectorFromString(@"attributedMessage");
+        if ([content respondsToSelector:attrMsgSel]) {
+            id attr = ((id (*)(id, SEL))objc_msgSend)(content, attrMsgSel);
+            if ([attr respondsToSelector:@selector(string)]) {
+                message = rc_clear_safe_string([attr string]);
+            }
+        }
+    }
+
+    if (sectionIDOut) *sectionIDOut = sectionID;
+    if (parentSectionIDOut) *parentSectionIDOut = parentSectionID;
+    if (titleOut) *titleOut = title;
+    if (subtitleOut) *subtitleOut = subtitle;
+    if (messageOut) *messageOut = message;
+    if (bulletinOut) *bulletinOut = bulletin;
+}
+
+static NSString *rc_clear_resolve_app(NSString *appSpec) {
+    NSString *trimmed = [appSpec stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0) return trimmed;
+    NSString *lower = [trimmed lowercaseString];
+    if ([lower isEqualToString:@"rc"] || [lower isEqualToString:@"remotecompanion"]) {
+        return kRCRemoteCompanionBundleId;
+    }
+    if ([lower isEqualToString:@"shortcuts"]) return @"com.apple.shortcuts";
+    NSString *resolved = resolve_bundle_id(trimmed);
+    if ([resolved containsString:@"."]) return resolved;
+
+    @try {
+        id ws = [LSApplicationWorkspace defaultWorkspace];
+        NSArray *apps = [ws allInstalledApplications];
+        for (id proxy in apps) {
+            NSString *name = [proxy respondsToSelector:@selector(localizedName)] ? [proxy localizedName] : nil;
+            NSString *bid = [proxy respondsToSelector:@selector(applicationIdentifier)] ? [proxy applicationIdentifier] : nil;
+            if (name.length && bid.length && [name compare:trimmed options:NSCaseInsensitiveSearch] == NSOrderedSame) {
+                return bid;
+            }
+        }
+    } @catch (NSException *e) {}
+    return resolved;
+}
+
+static NSUInteger rc_clear_notifications(RCClearNotificationsCommand *spec) {
+    if (!spec) return 0;
+
+    NSMutableArray<NSString *> *resolvedApps = [NSMutableArray array];
+    for (NSString *app in spec.apps) {
+        NSString *bid = rc_clear_resolve_app(app);
+        if (bid.length) [resolvedApps addObject:bid];
+    }
+    RCClearNotificationsCommand *effective = [[RCClearNotificationsCommand alloc] initWithApps:resolvedApps texts:spec.texts];
+
+    __block NSUInteger clearedCount = 0;
+    void (^clearBlock)(void) = ^{
+        id app = [UIApplication sharedApplication];
+        id sbDisp = rc_clear_safe_kvc(app, @"_notificationDispatcher");
+        if (!sbDisp) {
+            SEL dispSel = NSSelectorFromString(@"notificationDispatcher");
+            if ([app respondsToSelector:dispSel]) {
+                sbDisp = ((id (*)(id, SEL))objc_msgSend)(app, dispSel);
+            }
+        }
+
+        id source = rc_clear_safe_kvc(sbDisp, @"_notificationSource");
+        id dispatcher = rc_clear_safe_kvc(sbDisp, @"_dispatcher") ?: rc_clear_safe_kvc(source, @"_dispatcher") ?: g_rcNotificationDispatcher;
+        id dest = rc_clear_safe_kvc(sbDisp, @"_dashBoardDestination")
+               ?: rc_clear_safe_kvc(sbDisp, @"_notificationCenterDestination")
+               ?: rc_clear_safe_kvc(sbDisp, @"_bannerDestination");
+        id observer = rc_clear_safe_kvc(source, @"_observer");
+
+        NSMutableArray *candidates = [NSMutableArray array];
+        NSMutableSet<NSString *> *seenKeys = [NSMutableSet set];
+
+        id uuidsToRequests = rc_clear_safe_kvc(source, @"_uuidsToRequests");
+        if ([uuidsToRequests isKindOfClass:[NSDictionary class]]) {
+            for (id req in [(NSDictionary *)uuidsToRequests allValues]) {
+                NSString *key = rc_tracked_request_key(req);
+                if (![seenKeys containsObject:key]) {
+                    [seenKeys addObject:key];
+                    [candidates addObject:req];
+                }
+            }
+        }
+
+        NSArray *trackedSnapshot = nil;
+        NSMutableDictionary *tracked = rc_tracked_requests();
+        @synchronized (tracked) { trackedSnapshot = [tracked allValues]; }
+        for (id req in trackedSnapshot) {
+            NSString *key = rc_tracked_request_key(req);
+            if (![seenKeys containsObject:key]) {
+                [seenKeys addObject:key];
+                [candidates addObject:req];
+            }
+        }
+
+        NSMutableArray *matchedRequests = [NSMutableArray array];
+        NSMutableDictionary<NSString *, NSMutableSet *> *bulletinsBySection = [NSMutableDictionary dictionary];
+        NSMutableArray<NSString *> *matchedRCIdentifiers = [NSMutableArray array];
+
+        for (id req in candidates) {
+            NSString *sectionID = nil, *parentSectionID = nil, *title = nil, *subtitle = nil, *message = nil;
+            id bulletin = nil;
+            rc_clear_extract_fields(req, &sectionID, &parentSectionID, &title, &subtitle, &message, &bulletin);
+
+            if ([effective matchesSectionID:sectionID parentSectionID:parentSectionID title:title subtitle:subtitle message:message]) {
+                [matchedRequests addObject:req];
+                if (bulletin && sectionID.length) {
+                    NSMutableSet *set = bulletinsBySection[sectionID];
+                    if (!set) {
+                        set = [NSMutableSet set];
+                        bulletinsBySection[sectionID] = set;
+                    }
+                    [set addObject:bulletin];
+                }
+                if (rc_is_rc_notification(req)) {
+                    NSString *ident = rc_notification_identifier(req);
+                    if (ident.length) [matchedRCIdentifiers addObject:ident];
+                }
+            }
+        }
+
+        clearedCount = matchedRequests.count;
+        SRLogMin(@"[NotifyClear] candidates=%lu matched=%lu apps=%lu texts=%lu disp=%d dest=%d obs=%d",
+                 (unsigned long)candidates.count, (unsigned long)clearedCount,
+                 (unsigned long)effective.apps.count, (unsigned long)effective.texts.count,
+                 dispatcher != nil, dest != nil, observer != nil);
+
+        if (matchedRequests.count > 0) {
+            SEL clearReqSel = NSSelectorFromString(@"destination:requestsClearingNotificationRequests:");
+            if (dispatcher && dest && [dispatcher respondsToSelector:clearReqSel]) {
+                ((void (*)(id, SEL, id, id))objc_msgSend)(dispatcher, clearReqSel, dest, [NSSet setWithArray:matchedRequests]);
+            } else {
+                SEL clearBulletinsSel = NSSelectorFromString(@"clearBulletins:inSection:");
+                if (observer && [observer respondsToSelector:clearBulletinsSel]) {
+                    for (NSString *sec in bulletinsBySection) {
+                        ((void (*)(id, SEL, id, id))objc_msgSend)(observer, clearBulletinsSel, bulletinsBySection[sec], sec);
+                    }
+                }
+                SEL withdrawSel = NSSelectorFromString(@"withdrawNotificationWithRequest:");
+                if (dispatcher && [dispatcher respondsToSelector:withdrawSel]) {
+                    for (id req in matchedRequests) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(dispatcher, withdrawSel, req);
+                    }
+                }
+            }
+
+            @synchronized (tracked) {
+                for (id req in matchedRequests) {
+                    [tracked removeObjectForKey:rc_tracked_request_key(req)];
+                }
+            }
+        }
+
+        if (effective.texts.count == 0 &&
+            (effective.apps.count == 0 || [effective matchesSectionID:kRCRemoteCompanionBundleId parentSectionID:nil title:nil subtitle:nil message:nil])) {
+            rc_run_notify_helper(@[@"--clear"]);
+        } else {
+            for (NSString *ident in matchedRCIdentifiers) {
+                rc_run_notify_helper(@[@"--remove", ident]);
+            }
+        }
+    };
+
+    if ([NSThread isMainThread]) {
+        clearBlock();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), clearBlock);
+    }
+    return clearedCount;
+}
+
+typedef NS_ENUM(NSUInteger, RCMTTimerState) {
+    RCMTTimerStateUnknown = 0,
+    RCMTTimerStateStopped = 1,
+    RCMTTimerStatePaused = 2,
+    RCMTTimerStateRunning = 3
+};
+
+static id rc_mt_await_future(id future, NSError **outError) {
+    if (!future) {
+        if (outError) {
+            *outError = [NSError errorWithDomain:@"RCTimer" code:-1 userInfo:@{NSLocalizedDescriptionKey: @"No future returned by MobileTimer"}];
+        }
+        return nil;
+    }
+    SEL compSel = NSSelectorFromString(@"addCompletionBlock:");
+    if ([future respondsToSelector:compSel]) {
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        __block id result = nil;
+        __block NSError *err = nil;
+        void (^block)(id, NSError *) = ^(id res, NSError *error) {
+            result = res;
+            err = error;
+            dispatch_semaphore_signal(sem);
+        };
+        ((id (*)(id, SEL, void (^)(id, NSError *)))objc_msgSend)(future, compSel, block);
+        if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC))) != 0) {
+            if (outError) {
+                *outError = [NSError errorWithDomain:@"RCTimer" code:-2 userInfo:@{NSLocalizedDescriptionKey: @"Timed out waiting for MobileTimer"}];
+            }
+            return nil;
+        }
+        if (outError) *outError = err;
+        return [result isKindOfClass:[NSNull class]] ? nil : result;
+    }
+    SEL syncSel = NSSelectorFromString(@"mtSynchronousResult:");
+    if ([future respondsToSelector:syncSel]) {
+        id result = ((id (*)(id, SEL, NSError **))objc_msgSend)(future, syncSel, outError);
+        return [result isKindOfClass:[NSNull class]] ? nil : result;
+    }
+    return nil;
+}
+
+static NSUInteger rc_mt_timer_state(id timer) {
+    if (!timer) return RCMTTimerStateUnknown;
+    SEL sel = NSSelectorFromString(@"state");
+    return [timer respondsToSelector:sel] ? ((NSUInteger (*)(id, SEL))objc_msgSend)(timer, sel) : RCMTTimerStateUnknown;
+}
+
+static double rc_mt_timer_double(id timer, NSString *selectorName) {
+    if (!timer) return 0;
+    SEL sel = NSSelectorFromString(selectorName);
+    return [timer respondsToSelector:sel] ? ((double (*)(id, SEL))objc_msgSend)(timer, sel) : 0;
+}
+
+static NSString *rc_mt_timer_string(id timer, NSString *selectorName) {
+    if (!timer) return nil;
+    SEL sel = NSSelectorFromString(selectorName);
+    id val = [timer respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(timer, sel) : nil;
+    return [val isKindOfClass:[NSString class]] ? val : nil;
+}
+
+static BOOL rc_mt_timer_bool(id timer, NSString *selectorName) {
+    if (!timer) return NO;
+    SEL sel = NSSelectorFromString(selectorName);
+    return [timer respondsToSelector:sel] ? ((BOOL (*)(id, SEL))objc_msgSend)(timer, sel) : NO;
+}
+
+static BOOL rc_mt_has_custom_label(id timer) {
+    if (!timer) return NO;
+    if (rc_mt_timer_bool(timer, @"hasDefaultTitle")) return NO;
+    NSString *title = rc_mt_timer_string(timer, @"title");
+    if (title.length == 0 || [title isEqualToString:@"CURRENT_TIMER"]) return NO;
+    return YES;
+}
+
+static id rc_mt_find_labeled_timer(NSArray *timers, NSString *label, NSUInteger preferState) {
+    if (label.length == 0) return nil;
+    id best = nil;
+    int bestRank = -1;
+    for (id t in timers) {
+        if (!rc_mt_has_custom_label(t)) continue;
+        NSString *title = rc_mt_timer_string(t, @"title");
+        if (!title || [title localizedCaseInsensitiveCompare:label] != NSOrderedSame) continue;
+        NSUInteger st = rc_mt_timer_state(t);
+        int rank = (st == preferState) ? 3 : (st == RCMTTimerStateRunning ? 2 : (st == RCMTTimerStatePaused ? 1 : 0));
+        if (rank > bestRank) {
+            bestRank = rank;
+            best = t;
+        }
+    }
+    return best;
+}
+
+static id rc_mt_pick_timer(id mgr, NSArray *timers, NSString *label, NSUInteger preferState) {
+    if (label.length > 0) {
+        return rc_mt_find_labeled_timer(timers, label, preferState);
+    }
+    id best = nil;
+    int bestRank = -1;
+    for (id t in timers) {
+        NSUInteger st = rc_mt_timer_state(t);
+        BOOL cur = rc_mt_timer_bool(t, @"isCurrentTimer");
+        int rank = (st == preferState ? 20 : 0) +
+                   (st == RCMTTimerStateRunning ? 10 : (st == RCMTTimerStatePaused ? 5 : 0)) +
+                   (cur ? 2 : 0);
+        if (rank > bestRank) {
+            bestRank = rank;
+            best = t;
+        }
+    }
+    if (best) return best;
+    return rc_mt_await_future(((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"currentTimer")), NULL);
+}
+
+static BOOL rc_mt_stop_and_dismiss(id mgr, id timer, NSError **outError) {
+    if (!timer) return YES;
+    if (rc_mt_timer_bool(timer, @"isFiring")) {
+        NSString *tid = rc_mt_timer_string(timer, @"timerIDString");
+        SEL dismissSel = NSSelectorFromString(@"dismissTimerWithIdentifier:");
+        if (tid.length > 0 && [mgr respondsToSelector:dismissSel]) {
+            rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, dismissSel, tid), NULL);
+        }
+    }
+    if (rc_mt_timer_state(timer) == RCMTTimerStateStopped) return YES;
+    if (rc_mt_timer_bool(timer, @"isCurrentTimer")) {
+        id f = ((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"stopCurrentTimer"));
+        id res = rc_mt_await_future(f, outError);
+        if (outError && *outError) return NO;
+        return [res respondsToSelector:@selector(boolValue)] ? [res boolValue] : YES;
+    }
+    id mut = [timer mutableCopy];
+    ((void (*)(id, SEL, NSUInteger))objc_msgSend)(mut, NSSelectorFromString(@"setState:"), RCMTTimerStateStopped);
+    id f = ((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"updateTimer:"), mut);
+    rc_mt_await_future(f, outError);
+    return !(outError && *outError);
+}
+
+static NSString *rc_mt_format_status_line(id timer) {
+    NSUInteger st = rc_mt_timer_state(timer);
+    NSString *stateStr = @"Stopped";
+    if (st == RCMTTimerStateRunning) stateStr = @"Running";
+    else if (st == RCMTTimerStatePaused) stateStr = @"Paused";
+    else if (st != RCMTTimerStateStopped) stateStr = @"Unknown";
+
+    double rem = rc_mt_timer_double(timer, @"remainingTime");
+    double dur = rc_mt_timer_double(timer, @"duration");
+    NSString *durStr = [RCTimerCommand displayDurationForSeconds:dur];
+    NSString *labelTag = rc_mt_has_custom_label(timer)
+        ? [NSString stringWithFormat:@" [%@]", rc_mt_timer_string(timer, @"title")]
+        : @"";
+    if (st == RCMTTimerStateRunning || st == RCMTTimerStatePaused) {
+        NSString *remStr = [RCTimerCommand displayDurationForSeconds:MAX(0, rem)];
+        return [NSString stringWithFormat:@"%@%@: %@ remaining (%@)", stateStr, labelTag, remStr, durStr];
+    }
+    return [NSString stringWithFormat:@"%@%@ (%@)", stateStr, labelTag, durStr];
+}
+
+static NSString *rc_fill_placeholders(NSString *text);
+
+static NSString *rc_handle_timer_command(NSString *rawCmd) {
+    RCTimerCommand *parsed = [RCTimerCommand commandWithString:rawCmd];
+    if (!parsed) return @"Error: Invalid timer command\n";
+
+    NSString *resolvedDur = parsed.durationExpression
+        ? [rc_fill_placeholders(parsed.durationExpression) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        : nil;
+    NSString *resolvedLabel = parsed.label
+        ? [rc_fill_placeholders(parsed.label) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        : nil;
+
+    if (parsed.parseError.length > 0 && !(parsed.action == RCTimerActionStart && parsed.durationExpression && [RCTimerCommand containsVariable:parsed.durationExpression])) {
+        return [NSString stringWithFormat:@"Error: %@\n", parsed.parseError];
+    }
+
+    RCTimerCommand *spec = [[RCTimerCommand alloc] initWithAction:parsed.action durationExpression:resolvedDur label:resolvedLabel];
+    double durationSeconds = 0;
+    if (spec.action == RCTimerActionStart) {
+        durationSeconds = [RCTimerCommand parseDurationSeconds:spec.durationExpression];
+        if (durationSeconds <= 0) {
+            return @"Error: Invalid timer duration (expected e.g. 20m, 1h30m, 45s, 20:00, or seconds)\n";
+        }
+        if (durationSeconds > 86399.0) {
+            return @"Error: Timer duration exceeds 23h 59m 59s\n";
+        }
+    }
+
+    static dispatch_once_t loadOnce;
+    static Class mgrClass = Nil;
+    static Class mutClass = Nil;
+    static Class soundClass = Nil;
+    static dispatch_queue_t timerQueue;
+    dispatch_once(&loadOnce, ^{
+        dlopen("/System/Library/PrivateFrameworks/MobileTimer.framework/MobileTimer", RTLD_NOW);
+        mgrClass = objc_getClass("MTTimerManager");
+        mutClass = objc_getClass("MTMutableTimer");
+        soundClass = objc_getClass("MTSound");
+        timerQueue = dispatch_queue_create("com.saihgupr.rc.mobiletimer", DISPATCH_QUEUE_SERIAL);
+    });
+
+    if (!mgrClass || !mutClass) {
+        return @"Error: MobileTimer.framework unavailable\n";
+    }
+
+    __block NSString *output = nil;
+    dispatch_sync(timerQueue, ^{
+        static id sharedMgr = nil;
+        if (!sharedMgr) sharedMgr = [[mgrClass alloc] init];
+
+        BOOL (^shouldRetry)(NSError *) = ^BOOL(NSError *e) {
+            return e && [e.domain isEqualToString:NSCocoaErrorDomain] && (e.code == 4097 || e.code == 4099);
+        };
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            id mgr = sharedMgr;
+            NSError *err = nil;
+            NSArray *timers = rc_mt_await_future(((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"timers")), &err);
+            if (!timers && shouldRetry(err) && attempt == 0) {
+                sharedMgr = [[mgrClass alloc] init];
+                continue;
+            }
+            if (err && !timers) {
+                output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"MobileTimer XPC failed"];
+                break;
+            }
+            if (![timers isKindOfClass:[NSArray class]]) timers = @[];
+
+            BOOL multiTimerOS = [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}];
+
+            if (spec.action == RCTimerActionStatus) {
+                if (spec.label.length > 0) {
+                    id match = rc_mt_find_labeled_timer(timers, spec.label, RCMTTimerStateRunning);
+                    output = match ? [NSString stringWithFormat:@"%@\n", rc_mt_format_status_line(match)]
+                                   : [NSString stringWithFormat:@"No timer labeled \"%@\"\n", spec.label];
+                } else {
+                    NSMutableArray<NSString *> *activeLines = [NSMutableArray array];
+                    if (multiTimerOS) {
+                        for (id t in timers) {
+                            NSUInteger st = rc_mt_timer_state(t);
+                            if (st == RCMTTimerStateRunning || st == RCMTTimerStatePaused) {
+                                [activeLines addObject:rc_mt_format_status_line(t)];
+                            }
+                        }
+                    }
+                    if (activeLines.count > 0) {
+                        output = [NSString stringWithFormat:@"%@\n", [activeLines componentsJoinedByString:@"\n"]];
+                    } else {
+                        id cur = rc_mt_pick_timer(mgr, timers, nil, RCMTTimerStateRunning);
+                        output = cur ? [NSString stringWithFormat:@"%@\n", rc_mt_format_status_line(cur)]
+                                     : @"No timers configured\n";
+                    }
+                }
+                break;
+            }
+
+            if (spec.action == RCTimerActionStart) {
+                NSString *durDisplay = [RCTimerCommand displayDurationForSeconds:durationSeconds];
+                BOOL usedLabeledMultiTimer = (multiTimerOS && spec.label.length > 0);
+
+                if (usedLabeledMultiTimer) {
+                    id existing = rc_mt_find_labeled_timer(timers, spec.label, RCMTTimerStateRunning);
+                    if (existing) {
+                        if (!rc_mt_stop_and_dismiss(mgr, existing, &err)) {
+                            output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to reset existing timer"];
+                            break;
+                        }
+                        id mut = [existing mutableCopy];
+                        ((void (*)(id, SEL, double))objc_msgSend)(mut, NSSelectorFromString(@"setDuration:"), durationSeconds);
+                        ((void (*)(id, SEL, NSUInteger))objc_msgSend)(mut, NSSelectorFromString(@"setState:"), RCMTTimerStateRunning);
+                        ((void (*)(id, SEL, id))objc_msgSend)(mut, NSSelectorFromString(@"setTitle:"), spec.label);
+                        rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"updateTimer:"), mut), &err);
+                    } else {
+                        id mut = ((id (*)(id, SEL, NSUInteger, double))objc_msgSend)([mutClass alloc], NSSelectorFromString(@"initWithState:duration:"), RCMTTimerStateRunning, durationSeconds);
+                        ((void (*)(id, SEL, id))objc_msgSend)(mut, NSSelectorFromString(@"setTitle:"), spec.label);
+                        if (soundClass && [soundClass respondsToSelector:NSSelectorFromString(@"defaultSoundForCategory:")]) {
+                            id sound = ((id (*)(id, SEL, NSUInteger))objc_msgSend)(soundClass, NSSelectorFromString(@"defaultSoundForCategory:"), 1);
+                            if (sound) ((void (*)(id, SEL, id))objc_msgSend)(mut, NSSelectorFromString(@"setSound:"), sound);
+                        }
+                        rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"addTimer:"), mut), &err);
+                    }
+                    if (err) {
+                        output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to start timer"];
+                    } else {
+                        SRLogMin(@"[Timer] Started %@ (%@)", durDisplay, spec.label);
+                        output = [NSString stringWithFormat:@"Timer started: %@ (%@)\n", durDisplay, spec.label];
+                    }
+                    break;
+                }
+
+                // Single-timer path (iOS 14-16 always; iOS 17+ when no custom label given)
+                id cur = nil;
+                for (id t in timers) {
+                    if (rc_mt_timer_bool(t, @"isCurrentTimer")) { cur = t; break; }
+                }
+                if (!cur) {
+                    cur = rc_mt_await_future(((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"currentTimer")), NULL);
+                }
+                if (!cur && multiTimerOS) {
+                    for (id t in timers) {
+                        if (!rc_mt_has_custom_label(t)) { cur = t; break; }
+                    }
+                }
+                if (cur) {
+                    // MobileTimer refuses startCurrentTimerWithDuration: while CURRENT_TIMER is running or paused
+                    if (!rc_mt_stop_and_dismiss(mgr, cur, &err)) {
+                        output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to stop active timer"];
+                        break;
+                    }
+                    if (rc_mt_timer_bool(cur, @"isCurrentTimer")) {
+                        rc_mt_await_future(((id (*)(id, SEL, double))objc_msgSend)(mgr, NSSelectorFromString(@"startCurrentTimerWithDuration:"), durationSeconds), &err);
+                    } else {
+                        id mut = [cur mutableCopy];
+                        ((void (*)(id, SEL, double))objc_msgSend)(mut, NSSelectorFromString(@"setDuration:"), durationSeconds);
+                        ((void (*)(id, SEL, NSUInteger))objc_msgSend)(mut, NSSelectorFromString(@"setState:"), RCMTTimerStateRunning);
+                        rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"updateTimer:"), mut), &err);
+                    }
+                } else {
+                    id mut = ((id (*)(id, SEL, NSUInteger, double))objc_msgSend)([mutClass alloc], NSSelectorFromString(@"initWithState:duration:"), RCMTTimerStateRunning, durationSeconds);
+                    ((void (*)(id, SEL, id))objc_msgSend)(mut, NSSelectorFromString(@"setTitle:"), @"CURRENT_TIMER");
+                    if (soundClass && [soundClass respondsToSelector:NSSelectorFromString(@"defaultSoundForCategory:")]) {
+                        id sound = ((id (*)(id, SEL, NSUInteger))objc_msgSend)(soundClass, NSSelectorFromString(@"defaultSoundForCategory:"), 1);
+                        if (sound) ((void (*)(id, SEL, id))objc_msgSend)(mut, NSSelectorFromString(@"setSound:"), sound);
+                    }
+                    rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"addTimer:"), mut), &err);
+                }
+                if (err) {
+                    if (shouldRetry(err) && attempt == 0) {
+                        sharedMgr = [[mgrClass alloc] init];
+                        continue;
+                    }
+                    output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to start timer"];
+                } else {
+                    SRLogMin(@"[Timer] Started %@", durDisplay);
+                    output = [NSString stringWithFormat:@"Timer started: %@\n", durDisplay];
+                }
+                break;
+            }
+
+            if (spec.action == RCTimerActionStop) {
+                id target = rc_mt_pick_timer(mgr, timers, multiTimerOS ? spec.label : nil, RCMTTimerStateRunning);
+                if (!target && multiTimerOS && spec.label.length > 0) {
+                    output = [NSString stringWithFormat:@"Error: No timer labeled \"%@\"\n", spec.label];
+                    break;
+                }
+                if (!target) {
+                    output = @"No active timer\n";
+                    break;
+                }
+                BOOL wasActive = (rc_mt_timer_state(target) != RCMTTimerStateStopped) || rc_mt_timer_bool(target, @"isFiring");
+                if (!rc_mt_stop_and_dismiss(mgr, target, &err)) {
+                    output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to stop timer"];
+                    break;
+                }
+                SRLogMin(@"[Timer] Stopped");
+                output = wasActive ? @"Timer stopped\n" : @"Timer already stopped\n";
+                break;
+            }
+
+            if (spec.action == RCTimerActionPause) {
+                id target = rc_mt_pick_timer(mgr, timers, multiTimerOS ? spec.label : nil, RCMTTimerStateRunning);
+                if (!target && multiTimerOS && spec.label.length > 0) {
+                    output = [NSString stringWithFormat:@"Error: No timer labeled \"%@\"\n", spec.label];
+                    break;
+                }
+                NSUInteger st = rc_mt_timer_state(target);
+                if (st == RCMTTimerStatePaused) {
+                    output = @"Timer already paused\n";
+                    break;
+                }
+                if (st != RCMTTimerStateRunning) {
+                    output = @"No running timer to pause\n";
+                    break;
+                }
+                if (rc_mt_timer_bool(target, @"isCurrentTimer")) {
+                    rc_mt_await_future(((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"pauseCurrentTimer")), &err);
+                } else {
+                    id mut = [target mutableCopy];
+                    ((void (*)(id, SEL, NSUInteger))objc_msgSend)(mut, NSSelectorFromString(@"setState:"), RCMTTimerStatePaused);
+                    rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"updateTimer:"), mut), &err);
+                }
+                if (err) {
+                    output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to pause timer"];
+                } else {
+                    NSString *remStr = [RCTimerCommand displayDurationForSeconds:MAX(0, rc_mt_timer_double(target, @"remainingTime"))];
+                    output = [NSString stringWithFormat:@"Timer paused (%@ remaining)\n", remStr];
+                }
+                break;
+            }
+
+            if (spec.action == RCTimerActionResume) {
+                id target = rc_mt_pick_timer(mgr, timers, multiTimerOS ? spec.label : nil, RCMTTimerStatePaused);
+                if (!target && multiTimerOS && spec.label.length > 0) {
+                    output = [NSString stringWithFormat:@"Error: No timer labeled \"%@\"\n", spec.label];
+                    break;
+                }
+                NSUInteger st = rc_mt_timer_state(target);
+                if (st == RCMTTimerStateRunning) {
+                    output = @"Timer already running\n";
+                    break;
+                }
+                if (st != RCMTTimerStatePaused) {
+                    output = @"No paused timer to resume\n";
+                    break;
+                }
+                if (rc_mt_timer_bool(target, @"isCurrentTimer")) {
+                    rc_mt_await_future(((id (*)(id, SEL))objc_msgSend)(mgr, NSSelectorFromString(@"resumeCurrentTimer")), &err);
+                } else {
+                    id mut = [target mutableCopy];
+                    ((void (*)(id, SEL, NSUInteger))objc_msgSend)(mut, NSSelectorFromString(@"setState:"), RCMTTimerStateRunning);
+                    rc_mt_await_future(((id (*)(id, SEL, id))objc_msgSend)(mgr, NSSelectorFromString(@"updateTimer:"), mut), &err);
+                }
+                if (err) {
+                    output = [NSString stringWithFormat:@"Error: %@\n", err.localizedDescription ?: @"Failed to resume timer"];
+                } else {
+                    output = @"Timer resumed\n";
+                }
+                break;
+            }
+        }
+    });
+    return output ?: @"Error: Timer operation failed\n";
+}
+
 
 static BOOL rc_watch_ping_quiets(NSString *key) {
     if (!RC_MasterEnabled()) return NO;
@@ -3192,7 +4240,6 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
     } else if ([@[@"ringer", @"rotation_lock", @"appearance", @"screen", @"wifi_network"] containsObject:key]) {
         // SpringBoard UI state - read on the main thread
         rc_dispatch_sync_main_safe(^{
-            id sb = [UIApplication sharedApplication];
             if ([key isEqualToString:@"ringer"]) {
                 int muted = rc_ringer_muted();
                 if (muted >= 0) actual = muted ? @"SILENT" : @"RING";
@@ -3406,8 +4453,26 @@ static NSString *rc_fill_action(NSString *text) {
     for (NSString *prefix in @[@"exec ", @"root ", @"sudo ", @"ssh-run "]) {
         if ([lower hasPrefix:prefix]) return rc_fill_placeholders_mode(text, RCFillShell);
     }
-    // A Toast's parts are in double quotes: a " in a value would end one early
-    if ([lower hasPrefix:@"toast "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
+    // Clear Notifications JSON already quotes values safely; placeholders inside fields are filled after JSON parse
+    if ([RCClearNotificationsCommand isClearCommand:text]) {
+        for (NSString *prefix in @[@"notify clear", @"clear notifications", @"clear notification", @"clear-notifications", @"clear-notification"]) {
+            if ([lower hasPrefix:prefix] && lower.length > prefix.length) {
+                NSString *after = [[lower substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                if ([after hasPrefix:@"{"]) return text;
+            }
+        }
+    }
+    if ([RCTimerCommand isTimerCommand:text]) {
+        RCTimerCommand *parsed = [RCTimerCommand commandWithString:text];
+        if (parsed && !parsed.parseError) {
+            NSString *dur = parsed.durationExpression ? rc_fill_placeholders(parsed.durationExpression) : nil;
+            NSString *lbl = parsed.label ? rc_fill_placeholders(parsed.label) : nil;
+            return [[[RCTimerCommand alloc] initWithAction:parsed.action durationExpression:dur label:lbl] string];
+        }
+        return rc_fill_placeholders_mode(text, RCFillQuoted);
+    }
+    // A Toast's and a notification's parts are in double quotes: a " in a value would end one early
+    if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
     return rc_fill_placeholders_mode(text, RCFillPlain);
 }
 
@@ -3538,6 +4603,12 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
         return rc_is_current_time_in_range(rawRange);
     }
     
+    // Text on Screen: a line on screen has this text (read with text recognition, RCScreen.m)
+    if ([conditionKey isEqualToString:@"screen_text"]) {
+        NSString *text = ifAction[@"expectedValue"] ?: ifAction[@"expected"];
+        return [text isKindOfClass:[NSString class]] && RCScreenShowsText(text);
+    }
+
     if ([conditionKey isEqualToString:@"front_app"]) {
         NSString *expectedValue = ifAction[@"expectedValue"] ?: ifAction[@"expected"];
         if (expectedValue.length == 0) return NO;
@@ -3763,6 +4834,7 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     for (NSString *prefix in @[@"ha ", @"km ", @"mqtt ", @"audiomix", @"sneakycam", @"playlist ", @"play playlist ", @"shuffle playlist ", @"suffle playlist "]) {
         if ([cmd hasPrefix:prefix]) return YES;
     }
+    if ([cmd isEqualToString:@"screen copy rect"] || [cmd hasPrefix:@"screen copy rect "]) return YES;
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song"]];
     return [exact containsObject:cmd];
@@ -3832,6 +4904,20 @@ static NSString *rc_http_request_banner_subtitle(NSString *action) {
     return [NSString stringWithFormat:@"%@ %@", method, shown];
 }
 
+static NSString *rc_clear_banner_subtitle(NSString *action) {
+    RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:action];
+    if (!clearCmd) return nil;
+    if (clearCmd.apps.count == 0 && clearCmd.texts.count == 0) return @"All Apps";
+    if (clearCmd.apps.count > 0) {
+        return [clearCmd appsSummaryWithResolver:^NSString *(NSString *bundleId) {
+            return rc_banner_app_name(bundleId);
+        }];
+    }
+    return [clearCmd actionAccentTextWithResolver:^NSString *(NSString *bundleId) {
+        return rc_banner_app_name(bundleId);
+    }];
+}
+
 static void rc_maybe_show_action_banner(NSString *action) {
     load_trigger_config();
     NSString *cmd = [[action lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -3897,6 +4983,11 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([cmd hasPrefix:@"kill "]) subtitle = rc_banner_app_name([original substringFromIndex:5]);
     else if ([cmd hasPrefix:@"shortcut:"]) subtitle = rc_parse_shortcut_args([original substringFromIndex:9], NULL, NULL);
     else if ([cmd hasPrefix:@"http-request"]) subtitle = rc_http_request_banner_subtitle(original);
+    else if ([RCClearNotificationsCommand isClearCommand:original]) subtitle = rc_clear_banner_subtitle(original);
+    else if ([RCTimerCommand isTimerCommand:original]) {
+        RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:original];
+        subtitle = [timerCmd bannerSubtitle];
+    }
     else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "]) {
         // All take 0-100
         float level = [[cmd substringFromIndex:[cmd rangeOfString:@" " options:NSBackwardsSearch].location + 1] floatValue];
@@ -3964,16 +5055,32 @@ static BOOL rc_value_needs_token(id value, int depth);
 // other in a loop, counts as needing the token.
 #define RC_TRIGGER_CHAIN_LIMIT 8
 
+// "addons root|set|enable|disable ..." (any letter case, any spacing or line breaks, split as the add-on
+// command handler splits it): the add-on commands that change something, as opposed to listing,
+// reloading, checking or reading settings
+static BOOL rc_addons_command_changes_something(NSString *trimmed) {
+    NSArray<NSString *> *words = [[trimmed lowercaseString] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    words = [words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+    if (words.count < 2) return NO;
+    if (![words[0] isEqualToString:@"addons"] && ![words[0] isEqualToString:@"add-ons"]) return NO;
+    return [@[@"root", @"set", @"enable", @"disable"] containsObject:words[1]];
+}
+
 static BOOL rc_command_needs_token(NSString *cmd, int depth) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) return NO;
     NSString *trimmed = [cmd stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    // "trigger NAME" runs that trigger's actions, so it needs the token when they do
-    if ([trimmed hasPrefix:@"trigger "]) {
-        if (depth >= RC_TRIGGER_CHAIN_LIMIT) return YES;
-        NSString *key = [[trimmed substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        id triggers = g_triggerConfig[@"triggers"];
+    // "trigger NAME", "trigger:NAME" and a trigger's bare key all run that trigger's actions (see
+    // handle_command), so each needs the token when they do
+    id triggers = g_triggerConfig[@"triggers"];
+    NSString *key = nil;
+    BOOL named = [trimmed hasPrefix:@"trigger "] || [trimmed hasPrefix:@"trigger:"];
+    if (named) key = [[trimmed substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    else if ([triggers isKindOfClass:[NSDictionary class]] && [((NSDictionary *)triggers)[trimmed] isKindOfClass:[NSDictionary class]]) key = trimmed;
+    if (key) {
         id trigger = [triggers isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)triggers)[key] : nil;
-        return [trigger isKindOfClass:[NSDictionary class]] && rc_value_needs_token(((NSDictionary *)trigger)[@"actions"], depth + 1);
+        BOOL needs = [trigger isKindOfClass:[NSDictionary class]] &&
+                     (depth >= RC_TRIGGER_CHAIN_LIMIT || rc_value_needs_token(((NSDictionary *)trigger)[@"actions"], depth + 1));
+        if (named || needs) return needs;
     }
     return [trimmed hasPrefix:@"root "] || [trimmed isEqualToString:@"root"] ||
            [trimmed hasPrefix:@"sudo "] || [trimmed isEqualToString:@"sudo"] ||
@@ -3984,12 +5091,17 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"rc-run "] ||
            [trimmed hasPrefix:@"tap "] || [trimmed hasPrefix:@"hold "] || [trimmed hasPrefix:@"swipe "] ||
            [trimmed hasPrefix:@"gesture "] ||
+           // A screenshot shows whatever is on screen
+           [trimmed hasPrefix:@"screen "] ||
            // Unlocking with a passcode (or the saved one) opens the iPhone; "unlock" and
            // "lock-toggle" alone only wake it to the passcode screen and stay open.
            [trimmed hasPrefix:@"unlock "] || [trimmed hasPrefix:@"lock-toggle "] || [trimmed hasPrefix:@"lock toggle "] ||
            [trimmed hasPrefix:@"unlock-passcode"] ||
            // Variables go into Terminal commands, and can hold anything (names, codes, output)
-           [trimmed isEqualToString:@"var"] || [trimmed hasPrefix:@"var "];
+           [trimmed isEqualToString:@"var"] || [trimmed hasPrefix:@"var "] ||
+           // Add-on changes: Run as Root lets an add-on's programs run with full access, and
+           // settings and on/off change what installed tweaks do
+           rc_addons_command_changes_something(trimmed);
 }
 
 // Whether a value holds, anywhere inside it, a command that needs the API token: an action, a
@@ -5598,6 +6710,22 @@ NSTimeInterval RCNFCScreenOffWindow() {
 
 static NSString *g_lastKnownSSID = nil;
 
+// A `wifi off` or `wifi toggle` to off we issued ourselves drops the radio, which looks exactly
+// like the network going away. The user's wifi_disconnect_<SSID> trigger is about the network,
+// not about our own command, so it is skipped for a few seconds after we turn the radio off.
+// Without this, an action that turns WiFi off can be undone by the disconnect trigger it caused
+// (a `wifi on` in that trigger's actions ran about a second later).
+static NSTimeInterval g_rcIntentionalWifiOffUntil = 0;
+
+static BOOL RCWifiOffWasIntentional(void) {
+    return g_rcIntentionalWifiOffUntil > 0 &&
+           [[NSDate date] timeIntervalSince1970] < g_rcIntentionalWifiOffUntil;
+}
+
+static void RCNoteIntentionalWifiOff(void) {
+    g_rcIntentionalWifiOffUntil = [[NSDate date] timeIntervalSince1970] + 10.0;
+}
+
 static void handle_wifi_transition() {
     SBWiFiManager *wifiManager = [objc_getClass("SBWiFiManager") sharedInstance];
     NSString *currentSSID = [wifiManager currentNetworkName];
@@ -5611,9 +6739,13 @@ static void handle_wifi_transition() {
         RCExecuteTrigger(triggerKey);
     } else if (!currentSSID && g_lastKnownSSID) {
         // Disconnected from previous network
-        NSString *triggerKey = [NSString stringWithFormat:@"wifi_disconnect_%@", g_lastKnownSSID];
-        SRLog(@"[RCWiFi] Disconnection trigger: %@", triggerKey);
-        RCExecuteTrigger(triggerKey);
+        if (RCWifiOffWasIntentional()) {
+            SRLogMin(@"[RCWiFi] Disconnection trigger skipped: the radio was turned off by RemoteCompanion");
+        } else {
+            NSString *triggerKey = [NSString stringWithFormat:@"wifi_disconnect_%@", g_lastKnownSSID];
+            SRLog(@"[RCWiFi] Disconnection trigger: %@", triggerKey);
+            RCExecuteTrigger(triggerKey);
+        }
     }
     
     g_lastKnownSSID = [currentSSID copy];
@@ -5660,6 +6792,32 @@ static void rc_schedule_audio_output_check(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (mine == generation) rc_check_audio_output(NO);
     });
+}
+
+// Control Center Button triggers: the module for slot N (Tweak/rc-ccmodule) posts
+// com.saihgupr.remotecompanion.ccbutton.N when it's tapped, and that runs trigger_cc_button_N
+#define RC_CC_BUTTON_SLOTS 4
+static void handle_cc_button_notification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    NSString *notification = (__bridge NSString *)name;
+    NSRange dot = [notification rangeOfString:@"." options:NSBackwardsSearch];
+    if (!notification.length || dot.location == NSNotFound) return;
+    NSString *key = [@"trigger_cc_button_" stringByAppendingString:[notification substringFromIndex:dot.location + 1]];
+    SRLogMin(@"🎛️ [RCSystem] Control Center button: %@", key);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        RCExecuteTrigger(key);
+    });
+}
+
+static void rc_cc_button_start_observing(void) {
+    for (int slot = 1; slot <= RC_CC_BUTTON_SLOTS; slot++) {
+        NSString *name = [NSString stringWithFormat:@"com.saihgupr.remotecompanion.ccbutton.%d", slot];
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                        NULL,
+                                        handle_cc_button_notification,
+                                        (__bridge CFStringRef)name,
+                                        NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
 }
 
 static void handle_wifi_notification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -5883,6 +7041,78 @@ static void rc_carplay_start_observing(void) {
     });
 }
 
+// Airplane Mode triggers: trigger_device_airplane_on and trigger_device_airplane_off fire when
+// Airplane Mode changes. RadiosPreferences (AppSupport) notifies its delegate on the main queue
+// from SCPreferences updates, with the Darwin notification as a fallback.
+@interface RCAirplaneModeObserver : NSObject
+@end
+
+static RadiosPreferences *g_rcAirplanePrefs = nil;
+static RCAirplaneModeObserver *g_rcAirplaneObserver = nil;
+static BOOL g_rcAirplaneMode = NO;
+static BOOL g_rcAirplaneReady = NO;
+
+static BOOL rc_airplane_mode_is_on(void) {
+    dlopen("/System/Library/PrivateFrameworks/AppSupport.framework/AppSupport", RTLD_NOW);
+    Class RPClass = objc_getClass("RadiosPreferences");
+    if (!RPClass) return NO;
+    RadiosPreferences *prefs = [[RPClass alloc] init];
+    return [prefs airplaneMode];
+}
+
+static void rc_airplane_mode_maybe_changed(NSString *source) {
+    if (!g_rcAirplaneReady) return;
+    BOOL now = rc_airplane_mode_is_on();
+    if (now == g_rcAirplaneMode) return;
+    g_rcAirplaneMode = now;
+    SRLog(@"✈️ [RCSystem] Transition detected (%@): AIRPLANE MODE %@.", source, now ? @"ON" : @"OFF");
+    SRLogMin(@"✈️ [RCSystem] Airplane Mode %@.", now ? @"ON" : @"OFF");
+    RCExecuteTrigger(now ? @"trigger_device_airplane_on" : @"trigger_device_airplane_off");
+}
+
+@implementation RCAirplaneModeObserver
+- (void)airplaneModeChanged {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        rc_airplane_mode_maybe_changed(@"RadiosPreferencesDelegate");
+    });
+}
+@end
+
+static void handle_airplane_mode_notification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        rc_airplane_mode_maybe_changed(@"Darwin Notification");
+    });
+}
+
+static void rc_airplane_mode_start_observing(void) {
+    dlopen("/System/Library/PrivateFrameworks/AppSupport.framework/AppSupport", RTLD_NOW);
+    Class RPClass = objc_getClass("RadiosPreferences");
+    if (!RPClass) {
+        SRLog(@"✈️ [RCSystem] RadiosPreferences not found - no Airplane Mode triggers");
+        return;
+    }
+    if ([RPClass instancesRespondToSelector:@selector(initWithQueue:)]) {
+        g_rcAirplanePrefs = [[RPClass alloc] initWithQueue:dispatch_get_main_queue()];
+    } else {
+        g_rcAirplanePrefs = [[RPClass alloc] init];
+    }
+    g_rcAirplaneObserver = [RCAirplaneModeObserver new];
+    if ([g_rcAirplanePrefs respondsToSelector:@selector(setDelegate:)]) {
+        [g_rcAirplanePrefs setDelegate:g_rcAirplaneObserver];
+    }
+    // Reading once ensures SCPreferences is initialized on this RadiosPreferences observer
+    g_rcAirplaneMode = [g_rcAirplanePrefs airplaneMode];
+    g_rcAirplaneReady = YES;
+    SRLog(@"✈️ [RCSystem] Airplane Mode state initialized to: %@", g_rcAirplaneMode ? @"ON" : @"OFF");
+
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                    NULL,
+                                    handle_airplane_mode_notification,
+                                    CFSTR("RadiosPreferencesAirplaneModeDidChangeNotification"),
+                                    NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+}
+
 // Orientation triggers: the screen turning to landscape or back to portrait. SpringBoard says when
 // its active orientation changes (only on a rotation, so nothing runs while the phone is still);
 // the check waits half a second for it to settle, so a quick turn and back fires nothing.
@@ -5914,6 +7144,164 @@ static void rc_orientation_start_observing(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         g_rcLandscape = rc_screen_is_landscape();
         g_rcOrientationReady = YES;
+    });
+}
+
+// Physical orientation triggers: where the phone really is in space, whether or not the screen
+// rotates (orientation lock, or an app that won't turn). CoreMotion's accelerometer is public and
+// on every iOS version. Updates start only when this observer starts (never at load) and then keep
+// running: at 0.25 s the cost is small, and stopping between turns would miss the first one after
+// each pause. It runs whether or not any physical orientation trigger is enabled.
+static CMMotionManager *g_rcMotionManager = nil;
+static NSOperationQueue *g_rcMotionQueue = nil;
+static UIDeviceOrientation g_rcPhysicalOrientation = UIDeviceOrientationUnknown;
+static UIDeviceOrientation g_rcPhysicalCandidate = UIDeviceOrientationUnknown;
+static NSUInteger g_rcPhysicalCandidateCount = 0;
+static BOOL g_rcPhysicalReady = NO;
+static NSUInteger g_rcPhysicalCheck = 0;
+
+static NSString *rc_physical_orientation_key(UIDeviceOrientation orientation) {
+    switch (orientation) {
+        case UIDeviceOrientationPortrait: return @"trigger_device_orientation_portrait_up";
+        case UIDeviceOrientationLandscapeLeft: return @"trigger_device_orientation_landscape_left";
+        case UIDeviceOrientationLandscapeRight: return @"trigger_device_orientation_landscape_right";
+        case UIDeviceOrientationPortraitUpsideDown: return @"trigger_device_orientation_portrait_upside_down";
+        default: return nil;
+    }
+}
+
+static NSString *rc_physical_orientation_label(UIDeviceOrientation orientation) {
+    switch (orientation) {
+        case UIDeviceOrientationPortrait: return @"PORTRAIT UP";
+        case UIDeviceOrientationLandscapeLeft: return @"LANDSCAPE LEFT";
+        case UIDeviceOrientationLandscapeRight: return @"LANDSCAPE RIGHT";
+        case UIDeviceOrientationPortraitUpsideDown: return @"PORTRAIT UPSIDE DOWN";
+        case UIDeviceOrientationFaceUp: return @"FACE UP";
+        case UIDeviceOrientationFaceDown: return @"FACE DOWN";
+        default: return @"UNKNOWN";
+    }
+}
+
+// Units of g: the axis pointing up reads about -1. Apple's landscape left is the home button on
+// the right, which turns the screen's +x axis to point up, so gravity reads about -1 on x;
+// landscape right reads about +1. Upside down puts +y down (+1), portrait up reads -1.
+// Anything else (flat on a table, or tilted near 45 degrees) has no orientation.
+static UIDeviceOrientation rc_physical_orientation_from_acceleration(double x, double y) {
+    if (x >= 0.6) return UIDeviceOrientationLandscapeRight;
+    if (x <= -0.6) return UIDeviceOrientationLandscapeLeft;
+    if (y >= 0.6) return UIDeviceOrientationPortraitUpsideDown;
+    if (y <= -0.6) return UIDeviceOrientationPortrait;
+    return UIDeviceOrientationUnknown;
+}
+
+static BOOL g_rcOrientationForcedUnlocked = NO;
+
+// Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
+// Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
+// sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
+// if it already matches `value` so UIDeviceOrientationDidChangeNotification is always posted.
+static void rc_apply_device_orientation(long value) {
+    UIApplication *app = [UIApplication sharedApplication];
+    @try {
+        id dm = [app valueForKey:@"_deviceOrientationManager"];
+        if (dm) {
+            [dm setValue:@(value) forKey:@"_lastUpdatedDeviceOrientation"];
+            [dm setValue:@NO forKey:@"_deviceOrientationIsDirty"];
+        }
+    } @catch (__unused NSException *e) {}
+
+    UIDevice *dev = [UIDevice currentDevice];
+    if ([dev respondsToSelector:@selector(setOrientation:animated:)] && (long)[dev orientation] == value) {
+        ((void (*)(id, SEL, long, BOOL))objc_msgSend)(dev, @selector(setOrientation:animated:), (long)UIDeviceOrientationUnknown, NO);
+    }
+    if ([app respondsToSelector:@selector(_setDeviceOrientation:animated:logMessage:)]) {
+        ((void (*)(id, SEL, long, BOOL, id))objc_msgSend)(app, @selector(_setDeviceOrientation:animated:logMessage:), value, YES, @"RemoteCompanion");
+    } else {
+        [dev setValue:@(value) forKey:@"orientation"];
+    }
+    if ([app respondsToSelector:@selector(setWantsOrientationEvents:logMessage:)]) {
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(app, @selector(setWantsOrientationEvents:logMessage:), YES, @"RemoteCompanion");
+    }
+    [UIViewController attemptRotationToDeviceOrientation];
+}
+
+// Two samples in a row must agree before a turn counts, so a quick tilt through 45 degrees doesn't.
+// Then the usual short settle: a newer confirmed turn cancels this check, and it fires only if the
+// phone is still there and the orientation differs from the last one. Face up/down and unknown
+// never fire and don't clear the last orientation: setting the phone down and picking it up the
+// same way is no turn.
+static void rc_physical_orientation_maybe_changed(UIDeviceOrientation orientation, double x, double y, double z) {
+    if (!g_rcPhysicalReady) return;
+    NSUInteger check = ++g_rcPhysicalCheck;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (check != g_rcPhysicalCheck) return; // a newer turn: that one decides
+        if (orientation != g_rcPhysicalCandidate || g_rcPhysicalCandidateCount < 2) return; // already moving again
+        if (g_rcOrientationForcedUnlocked && orientation >= UIDeviceOrientationPortrait && orientation <= UIDeviceOrientationLandscapeRight) {
+            g_rcOrientationForcedUnlocked = NO;
+            SBOrientationLockManager *mgr = [objc_getClass("SBOrientationLockManager") sharedInstance];
+            BOOL locked = mgr && [mgr respondsToSelector:@selector(isUserLocked)] && [mgr isUserLocked];
+            SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+            if (!locked && (![sb respondsToSelector:@selector(activeInterfaceOrientation)] || [sb activeInterfaceOrientation] != (UIInterfaceOrientation)orientation)) {
+                SRLog(@"📱 [RCSystem] Handing orientation back to sensor: %@", rc_physical_orientation_label(orientation));
+                rc_apply_device_orientation((long)orientation);
+            }
+        }
+        if (g_rcPhysicalOrientation == UIDeviceOrientationUnknown) {
+            // First real reading after startup: remember it without firing
+            g_rcPhysicalOrientation = orientation;
+            SRLog(@"📱 [RCSystem] Physical orientation initialized to: %@", rc_physical_orientation_label(orientation));
+            return;
+        }
+        if (orientation == g_rcPhysicalOrientation) return;
+        g_rcPhysicalOrientation = orientation;
+        SRLog(@"📱 [RCSystem] Phone physically %@ (x %.2f y %.2f z %.2f).", rc_physical_orientation_label(orientation), x, y, z);
+        SRLogMin(@"📱 [RCSystem] Phone physically %@.", rc_physical_orientation_label(orientation));
+        RCExecuteTrigger(rc_physical_orientation_key(orientation));
+    });
+}
+
+static void rc_physical_orientation_start_observing(void) {
+    if (g_rcMotionManager) return;
+    CMMotionManager *motion = [CMMotionManager new];
+    NSOperationQueue *queue = [NSOperationQueue new];
+    queue.qualityOfService = NSQualityOfServiceUtility;
+    queue.name = @"com.saihgupr.remotecompanion.physical-orientation";
+    motion.accelerometerUpdateInterval = 0.25;
+    g_rcMotionManager = motion;
+    g_rcMotionQueue = queue;
+    [motion startAccelerometerUpdatesToQueue:queue withHandler:^(CMAccelerometerData *data, NSError *error) {
+        if (!data) return;
+        CMAcceleration a = data.acceleration;
+        UIDeviceOrientation orientation = rc_physical_orientation_from_acceleration(a.x, a.y);
+        if (orientation == UIDeviceOrientationUnknown) {
+            g_rcPhysicalCandidate = UIDeviceOrientationUnknown;
+            g_rcPhysicalCandidateCount = 0;
+            return;
+        }
+        if (orientation == g_rcPhysicalCandidate) {
+            // Same orientation as the last sample. Count it once, and only the sample that makes
+            // it two in a row schedules the check: later samples must schedule nothing, otherwise
+            // they keep bumping the generation and the 0.4 s settle never gets to elapse while the
+            // phone sits still.
+            if (g_rcPhysicalCandidateCount < 2) {
+                g_rcPhysicalCandidateCount++;
+                if (g_rcPhysicalCandidateCount == 2) {
+                    rc_physical_orientation_maybe_changed(orientation, a.x, a.y, a.z);
+                }
+            }
+            return;
+        }
+        g_rcPhysicalCandidate = orientation;
+        g_rcPhysicalCandidateCount = 1;
+        SRLog(@"📱 [RCSystem] Physical orientation candidate %@ (x %.2f y %.2f z %.2f).", rc_physical_orientation_label(orientation), a.x, a.y, a.z);
+    }];
+    // Same sparing spirit as the screen triggers: settle for a couple of seconds, then remember a
+    // stable orientation without firing, so launching the tweak never fires a trigger by itself.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIDeviceOrientation stable = (g_rcPhysicalCandidateCount >= 2) ? g_rcPhysicalCandidate : UIDeviceOrientationUnknown;
+        g_rcPhysicalOrientation = stable;
+        g_rcPhysicalReady = YES;
+        SRLog(@"📱 [RCSystem] Physical orientation observing started (currently %@)", rc_physical_orientation_label(stable));
     });
 }
 
@@ -6316,7 +7704,9 @@ static void register_system_event_observers() {
     rc_calls_start_observing();
     initialize_power_state();
     rc_carplay_start_observing();
+    rc_airplane_mode_start_observing();
     rc_orientation_start_observing();
+    rc_physical_orientation_start_observing();
 
     // Power State: Cocoa Touch observers
     [nc addObserverForName:UIDeviceBatteryStateDidChangeNotification 
@@ -6357,6 +7747,7 @@ static void register_system_event_observers() {
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 
     rc_focus_start_observing();
+    rc_cc_button_start_observing();
 
     // WiFi: Track network changes (Darwin Notification)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 
@@ -9234,10 +10625,6 @@ static NSString *rc_open_camera_unified(NSInteger mode, NSInteger device, double
     return [NSString stringWithFormat:@"Opened Camera in %@\n", modeDesc];
 }
 
-static NSString *rc_open_camera_video(double zoomFactor, NSInteger flashMode) {
-    return rc_open_camera_unified(1, 0, zoomFactor, flashMode, NO);
-}
-
 static NSString *rc_handle_screenrecord(NSString *subcmd) {
     dlopen("/System/Library/Frameworks/ReplayKit.framework/ReplayKit", RTLD_NOW);
     Class RPC = objc_getClass("RPScreenRecorder");
@@ -9582,6 +10969,140 @@ static NSString *rc_handle_http_request(NSString *action) {
     return [NSString stringWithFormat:@"REST %@ %@\n", method, urlString];
 }
 
+// ---- IAmLazy ---------------------------------------------------------------
+// IAmLazy's CLI asks two questions (backup type, then a storage confirmation)
+// and reads the answers with availableData, so it only behaves with a terminal
+// in front of it. The backup runs detached from a small script; the app and rc
+// start it and then look at the folder, since a full backup outlives a reply.
+
+// Rootless jailbreaks put IAmLazy (and RC's fix for it) under /var/jb, rootful ones at the root
+static NSString *rc_iamlazy_root(void) {
+    return access("/var/jb/usr/local/bin/ial", X_OK) == 0 ? @"/var/jb" : @"";
+}
+#define kRCIAmLazyBin [rc_iamlazy_root() stringByAppendingString:@"/usr/local/bin/ial"]
+#define kRCIAmLazyScript @"/var/mobile/Documents/rc_iamlazy.sh"
+#define kRCIAmLazyLog @"/var/mobile/Documents/rc_iamlazy.log"
+
+static NSString *rc_iamlazy_dir(void) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in @[@"/var/jb/var/mobile/Documents/me.lightmann.iamlazy",
+                             @"/var/mobile/Documents/me.lightmann.iamlazy"]) {
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:path isDirectory:&isDir] && isDir) return path;
+    }
+    return nil;
+}
+
+static NSArray<NSDictionary *> *rc_iamlazy_backups(void) {
+    NSString *dir = rc_iamlazy_dir();
+    if (!dir) return @[];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray *names = [fm contentsOfDirectoryAtPath:dir error:NULL] ?: @[];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *name in names) {
+        // A backup is a tar archive: .tar.gz from the CLI, .tar.xz from older IAmLazy versions
+        NSString *lower = name.lowercaseString;
+        BOOL archive = NO;
+        for (NSString *suffix in @[@".tar.gz", @".tgz", @".tar.xz", @".tar.zst", @".gz"]) {
+            if ([lower hasSuffix:suffix]) { archive = YES; break; }
+        }
+        if (!archive) continue;
+        NSString *path = [dir stringByAppendingPathComponent:name];
+        NSDictionary *attrs = [fm attributesOfItemAtPath:path error:NULL];
+        if (!attrs) continue;
+        [out addObject:@{
+            @"name": name,
+            @"path": path,
+            @"size": attrs[NSFileSize] ?: @0,
+            @"date": attrs[NSFileModificationDate] ?: [NSDate date]
+        }];
+    }
+    [out sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [b[@"date"] compare:a[@"date"]];
+    }];
+    return out;
+}
+
+static NSString *rc_iamlazy_list(void) {
+    if (!rc_iamlazy_dir()) return @"Error: The IAmLazy backup folder is missing\n";
+    NSArray<NSDictionary *> *backups = rc_iamlazy_backups();
+    if (!backups.count) return @"none\n";
+    NSMutableString *out = [NSMutableString string];
+    for (NSDictionary *backup in backups) {
+        [out appendFormat:@"%@\t%llu\t%.0f\t%@\n", backup[@"name"],
+            [backup[@"size"] unsignedLongLongValue], [backup[@"date"] timeIntervalSince1970], backup[@"path"]];
+    }
+    return out;
+}
+
+static NSString *rc_iamlazy_backup(void) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:kRCIAmLazyBin]) return @"Error: The IAmLazy CLI is not installed\n";
+    if (!rc_iamlazy_dir()) return @"Error: The IAmLazy backup folder is missing\n";
+
+    // Keep stdin open via a FIFO only while IAmLazy runs: availableData reads
+    // each answer as it arrives and loops if EOF is reached between prompts.
+    NSString *script =
+        @"#!/bin/sh\n"
+         "JB=@JB@\n"
+         "LOG=/var/mobile/Documents/rc_iamlazy.log\n"
+         "FIFO=/tmp/rc_iamlazy_$$.fifo\n"
+         "rm -f \"$FIFO\"\n"
+         "mkfifo \"$FIFO\"\n"
+         "echo \"start $(date)\" > \"$LOG\"\n"
+         "mkdir -p \"$JB/var/mobile/Documents/me.lightmann.iamlazy\"\n"
+         "chown -R mobile:mobile \"$JB/var/mobile/Documents/me.lightmann.iamlazy\" 2>/dev/null || true\n"
+         "DYLD_INSERT_LIBRARIES=\"$JB/Library/MobileSubstrate/DynamicLibraries/RCIAmLazyFix.dylib\" \"$JB/usr/local/bin/ial\" -b < \"$FIFO\" >> \"$LOG\" 2>&1 &\n"
+         "IAL_PID=$!\n"
+         "{\n"
+         "    sleep 1\n"
+         "    printf '0\\n'\n"
+         "    sleep 1\n"
+         "    printf '1\\n'\n"
+         "    i=0\n"
+         "    while kill -0 \"$IAL_PID\" 2>/dev/null; do\n"
+         "        i=$((i + 1))\n"
+         "        if [ \"$i\" -ge 900 ]; then\n"
+         "            kill -9 \"$IAL_PID\" 2>/dev/null || true\n"
+         "            break\n"
+         "        fi\n"
+         "        sleep 1\n"
+         "    done\n"
+         "} > \"$FIFO\" 2>/dev/null &\n"
+         "FEED_PID=$!\n"
+         "wait \"$IAL_PID\"\n"
+         "STATUS=$?\n"
+         "kill \"$FEED_PID\" 2>/dev/null || true\n"
+         "rm -f \"$FIFO\"\n"
+         "chown -R mobile:mobile \"$JB/var/mobile/Documents/me.lightmann.iamlazy\" 2>/dev/null || true\n"
+         "echo \"exit=$STATUS $(date)\" >> \"$LOG\"\n"
+         "exit \"$STATUS\"\n";
+    script = [script stringByReplacingOccurrencesOfString:@"@JB@" withString:rc_iamlazy_root()];
+    NSError *writeError = nil;
+    if (![script writeToFile:kRCIAmLazyScript atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
+        return [NSString stringWithFormat:@"Error: Could not write the backup script: %@\n",
+            writeError.localizedDescription ?: @"unknown"];
+    }
+    [fm setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:kRCIAmLazyScript error:NULL];
+    [fm removeItemAtPath:kRCIAmLazyLog error:NULL];
+
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        // Rootless puts the helper under /var/jb; rootful in /usr/bin
+        const char *rootPath = access("/var/jb/usr/bin/rc-root", X_OK) == 0 ? "/var/jb/usr/bin/rc-root" : "/usr/bin/rc-root";
+        NSString *command = [NSString stringWithFormat:@"sh %@", kRCIAmLazyScript];
+        char *args[] = {(char *)rootPath, (char *)[command UTF8String], NULL};
+        extern char **environ;
+        pid_t pid;
+        if (rc_posix_spawn(&pid, rootPath, NULL, NULL, args, environ) == 0) {
+            int status;
+            waitpid(pid, &status, 0);
+        } else {
+            SRLogMin(@"[IAmLazy] Could not start the backup script");
+        }
+    });
+    return @"Backing up the tweaks\n";
+}
+
 #import "RCGestures.h"
 
 // The CLI's command reference: `rc help` prints it, `rc help <word>` narrows it. One list, so the
@@ -9622,6 +11143,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"flashlight [on|off|toggle|status]", @"Control the torch"],
             @[@"rotate [lock|unlock|toggle|status]", @"Orientation lock"],
             @[@"orientation status", @"Print PORTRAIT or LANDSCAPE"],
+            @[@"orientation set <mode>", @"Rotate screen (portrait, landscape left/right, upside down, auto)"],
             @[@"appearance [dark|light|toggle]", @"Light or dark appearance"],
             @[@"dnd [on|off|toggle|status]", @"Do Not Disturb"],
             @[@"low power mode [on|off|toggle|status]", @"Low Power Mode"],
@@ -9630,6 +11152,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"proximity [on|off]", @"Read or force the proximity sensor"],
             @[@"nfc scanner [pause|resume|toggle]", @"Pause or resume NFC scanning"],
             @[@"screenrecord [toggle|start|stop|status]", @"Screen recording"],
+            @[@"timer <duration|stop|pause|resume|status>", @"Start, pause, resume, stop or check the Clock timer"],
             @[@"camera [mode] [zoom] [front] [flash]", @"photo, video, portrait, slomo, timelapse"],
             @[@"camera shutter | snap", @"Press the Camera shutter"],
             @[@"camera record-toggle", @"Start or stop video recording"],
@@ -9650,6 +11173,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"key <hex>", @"Press a HID key (0x28 is Return)"],
             @[@"toast \"Title\" [\"Subtitle\"] [\"Symbol\"]", @"Show a HUD toast"],
             @[@"notify \"Title\" [\"Body\"] [--urgent]", @"Post a notification"],
+            @[@"clear-notifications", @"Dismiss notifications"],
         ]},
         @{@"title": @"Connectivity", @"rows": @[
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
@@ -9813,6 +11337,34 @@ static NSString *rc_handle_unlock_passcode_command(NSString *cmd) {
     }
     SRLog(@"Received command: unlock-passcode (unknown)");
     return @"Error: usage: unlock-passcode [set CODE | forget]\n";
+}
+
+static BOOL rc_has_ssh_executable(NSString *name) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *prefixes = @[
+        @"/var/jb/usr/local/bin",
+        @"/var/jb/usr/bin",
+        @"/var/jb/bin",
+        @"/usr/local/bin",
+        @"/usr/bin",
+        @"/bin"
+    ];
+    for (NSString *prefix in prefixes) {
+        if ([fm isExecutableFileAtPath:[prefix stringByAppendingPathComponent:name]]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSString *rc_ssh_missing_error(BOOL needSSHPass) {
+    if (!rc_has_ssh_executable(@"ssh")) {
+        return @"Error: openssh-client is not installed. Install openssh-client from Sileo or Zebra to use SSH.\n";
+    }
+    if (needSSHPass && !rc_has_ssh_executable(@"sshpass")) {
+        return @"Error: sshpass is not installed. Install sshpass for password authentication, or use key authentication.\n";
+    }
+    return nil;
 }
 
 static NSString *handle_command(NSString *cmd) {
@@ -10080,24 +11632,6 @@ static NSString *handle_command(NSString *cmd) {
             }
         });
         return @"Play/Pause toggled\n";
-    } else if ([cleanCmd isEqualToString:@"debug-media"]) {
-        // Introspect Media State
-        MRMediaRemoteGetNowPlayingApplicationPID(dispatch_get_main_queue(), ^(int pid) {
-            SRLog(@"DEBUG: Now Playing PID: %d", pid);
-            if (pid > 0) {
-                 // Try to get process name?
-                 // Simple check if it's Spotify (we don't have proc_name here easily without more headers)
-                 SRLog(@"DEBUG: System thinks an app is Now Playing (PID %d)", pid);
-            } else {
-                 SRLog(@"DEBUG: No Now Playing Application detected (PID 0)");
-            }
-        });
-        
-        MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlaying) {
-             SRLog(@"DEBUG: Is Playing Status: %@", isPlaying ? @"YES" : @"NO");
-        });
-        
-        return @"Dumping generic media state to logs...\n";
     } else if ([cleanCmd hasPrefix:@"blacklist"]) {
         NSArray *parts = [cleanCmd componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
         if (parts.count >= 2) {
@@ -10227,46 +11761,99 @@ static NSString *handle_command(NSString *cmd) {
         }
         return @"Error: Flashlight not available\n";
     } else if ([cleanCmd isEqualToString:@"flashlight off"] || [cleanCmd isEqualToString:@"torch off"]) {
-    } else if ([cleanCmd hasPrefix:@"notify "]) {
-        // notify "Title" "Body" [--urgent]
-        // Parse: notify "Title" "Message" OR notify Title Message
-        NSString *args = [[cleanCmd substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-        NSString *title = @"RemoteCommand";
-        NSString *body = @"";
-        BOOL urgent = NO;
-        
-        // Check for --urgent flag
-        if ([args hasSuffix:@" --urgent"]) {
-            urgent = YES;
-            args = [[args substringToIndex:args.length - 9] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    } else if ([cleanCmd isEqualToString:@"notify clear"] || [cleanCmd hasPrefix:@"notify clear "] ||
+               [cleanCmd isEqualToString:@"clear notification"] || [cleanCmd hasPrefix:@"clear notification "] ||
+               [cleanCmd isEqualToString:@"clear notifications"] || [cleanCmd hasPrefix:@"clear notifications "] ||
+               [cleanCmd isEqualToString:@"clear-notification"] || [cleanCmd hasPrefix:@"clear-notification "] ||
+               [cleanCmd isEqualToString:@"clear-notifications"] || [cleanCmd hasPrefix:@"clear-notifications "] ||
+               [RCClearNotificationsCommand isClearCommand:cleanCmd]) {
+        RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:cleanCmd];
+        if (!clearCmd) return @"Error: invalid clear notification command\n";
+        NSMutableArray<NSString *> *filledApps = [NSMutableArray array];
+        for (NSString *app in clearCmd.apps) {
+            NSString *val = [rc_fill_placeholders(app) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (val.length > 0) [filledApps addObject:val];
         }
-        
-        // Parse quoted strings: "Title" "Body"
-        if ([args hasPrefix:@"\""]) {
-            NSRange endTitle = [args rangeOfString:@"\"" options:0 range:NSMakeRange(1, args.length - 1)];
-            if (endTitle.location != NSNotFound) {
-                title = [args substringWithRange:NSMakeRange(1, endTitle.location - 1)];
-                NSString *rest = [[args substringFromIndex:endTitle.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-                if ([rest hasPrefix:@"\""]) {
-                    NSRange endBody = [rest rangeOfString:@"\"" options:0 range:NSMakeRange(1, rest.length - 1)];
-                    if (endBody.location != NSNotFound) {
-                        body = [rest substringWithRange:NSMakeRange(1, endBody.location - 1)];
-                    } else {
-                        body = [rest substringFromIndex:1];
-                    }
-                } else {
-                    body = rest;
-                }
+        NSMutableArray<NSString *> *filledTexts = [NSMutableArray array];
+        for (NSString *t in clearCmd.texts) {
+            NSString *val = rc_fill_placeholders(t);
+            if ([val stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0) {
+                [filledTexts addObject:val];
             }
-        } else {
-            // Simple split: notify Title Body
-            NSArray *parts = [args componentsSeparatedByString:@" "];
-            if (parts.count >= 1) title = parts[0];
-            if (parts.count >= 2) body = [[parts subarrayWithRange:NSMakeRange(1, parts.count - 1)] componentsJoinedByString:@" "];
         }
-        
-        send_notification(title, body, urgent);
+        RCClearNotificationsCommand *resolved = [[RCClearNotificationsCommand alloc] initWithApps:filledApps texts:filledTexts];
+        NSUInteger count = rc_clear_notifications(resolved);
+        return [NSString stringWithFormat:@"Cleared %lu notification(s)\n", (unsigned long)count];
+    } else if ([cleanCmd isEqualToString:@"timer"] || [cleanCmd hasPrefix:@"timer "] || [RCTimerCommand isTimerCommand:cleanCmd]) {
+        return rc_handle_timer_command(cleanCmd);
+    } else if ([cleanCmd hasPrefix:@"notify confirm "]) {
+        // A button that needed the passcode was pressed and the passcode given (RC's app reports
+        // it): its answer goes to the action waiting on that notification
+        NSString *identifier = [[cleanCmd substringFromIndex:15] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        @synchronized (rc_notify_waiters()) {
+            NSMutableDictionary *waiter = rc_notify_waiters()[identifier];
+            if (waiter[@"pending"] && !waiter[@"response"]) {
+                waiter[@"response"] = waiter[@"pending"];
+                rc_notify_wake_locked(waiter);
+            }
+        }
         return @"OK\n";
+    } else if ([cleanCmd hasPrefix:@"notify "]) {
+        // notify "Title" "Body" [--urgent] [--remove-after SECONDS] [--image "sf:NAME"|"app:BUNDLE"]
+        //        [--tap ID] [--button "ID|Title|flags"]... [--wait SECONDS]
+        // (or notify Title Body); read the same way as the app's editor does (RCNotifyCommand)
+        RCNotifyCommand *notify = [RCNotifyCommand commandWithString:cleanCmd];
+        NSString *title = notify.title.length ? notify.title : @"RemoteCompanion";
+        NSTimeInterval wait = MIN(notify.wait, 24 * 3600);
+
+        // Wait for Response: the action waits (not on the main thread) until the notification is
+        // tapped, a button pressed, it's cleared or removed, or the time is up; the answer goes in
+        // the run's {notify_response}
+        BOOL waits = wait > 0 && ![NSThread isMainThread];
+        if (!waits) {
+            send_notification(notify, nil, NO);
+            return @"OK\n";
+        }
+        NSString *identifier = [@"rc-" stringByAppendingString:[NSUUID UUID].UUIDString];
+        // The run's own semaphore when there is one: Stop wakes it too
+        dispatch_semaphore_t wake = [NSThread currentThread].threadDictionary[@"rcRunWait"] ?: dispatch_semaphore_create(0);
+        @synchronized (rc_notify_waiters()) { rc_notify_waiters()[identifier] = [@{ @"wake": wake } mutableCopy]; }
+        // Posted before waiting; not shown at all (notifications off for RC, or the helper failed) is
+        // an answer of its own
+        CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+        NSString *response = send_notification(notify, identifier, YES) == 0 ? nil : @"Not Shown";
+        BOOL stopped = NO;
+        // Sleeps until SpringBoard has the answer (a tap, a button, a clear, Remove After), Stop, or
+        // the time limit: no checks in between, so waiting costs nothing
+        while (!response) {
+            if (rc_run_stopped()) { stopped = YES; break; }
+            double left = wait - (CFAbsoluteTimeGetCurrent() - started);
+            if (left <= 0) {
+                // A last check, in case it was taken away by a path the hooks above don't see
+                response = rc_notify_helper_sync(@[@"--exists", identifier]) == 4 ? @"Cleared" : @"Timed Out";
+                break;
+            }
+            NSMutableDictionary *waiter;
+            @synchronized (rc_notify_waiters()) {
+                waiter = rc_notify_waiters()[identifier];
+                response = waiter[@"response"];
+                if (!response) waiter[@"sleeping"] = @YES;
+            }
+            if (response) break;
+            long timedOut = dispatch_semaphore_wait(wake, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)));
+            @synchronized (rc_notify_waiters()) {
+                // Woken by Stop or the time limit: not asleep any more. An answer that signalled just
+                // as the time ran out leaves a signal behind, taken back here.
+                if (timedOut && !waiter[@"sleeping"]) dispatch_semaphore_wait(wake, DISPATCH_TIME_NOW);
+                [waiter removeObjectForKey:@"sleeping"];
+                response = waiter[@"response"];
+            }
+        }
+        @synchronized (rc_notify_waiters()) { [rc_notify_waiters() removeObjectForKey:identifier]; }
+        if (stopped) return @"Stopped\n";
+        rc_variable_set(@"notify_response", response, YES);
+        SRLogMin(@"[Notify] %@ -> %@ after %.1f s", title, response, CFAbsoluteTimeGetCurrent() - started);
+        return [response stringByAppendingString:@"\n"];
     } else if ([cleanCmd isEqualToString:@"shortcuts list"]) {
         // The app's shortcut picker; an empty answer makes it try SpringCuts. Not answered on the
         // main thread, where the helper's replies arrive.
@@ -10525,77 +12112,6 @@ static NSString *handle_command(NSString *cmd) {
         }
         SRLog(@"App Switcher toggle final success: %d", success);
         return success ? @"Switcher toggled\n" : @"Failed to toggle switcher\n";
-    } else if ([cleanCmd hasPrefix:@"debug-class "]) {
-        NSString *className = [[cleanCmd substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-        SRLog(@"Debugging class: %@", className);
-        Class cls = objc_getClass([className UTF8String]);
-        if (!cls) {
-            SRLog(@"Class not found: %@", className);
-            return @"Class not found\n";
-        }
-        
-        unsigned int count = 0;
-        Method *methods = class_copyMethodList(cls, &count);
-        SRLog(@"Class %@ has %u methods:", className, count);
-        for (unsigned int i = 0; i < count; i++) {
-            SEL sel = method_getName(methods[i]);
-            SRLog(@"  - %@", NSStringFromSelector(sel));
-        }
-        free(methods);
-        return [NSString stringWithFormat:@"Found %u methods for %@. Check logs.\n", count, className];
-    } else if ([cleanCmd hasPrefix:@"debug-classes "]) {
-        NSString *search = [[cleanCmd substringFromIndex:14] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-        SRLog(@"Searching for classes containing: %@", search);
-        
-        int numClasses = objc_getClassList(NULL, 0);
-        if (numClasses > 0) {
-            Class *classes = (Class *)malloc(sizeof(Class) * numClasses);
-            numClasses = objc_getClassList(classes, numClasses);
-            SRLog(@"Found %d total classes. Filtering...", numClasses);
-            for (int i = 0; i < numClasses; i++) {
-                NSString *className = NSStringFromClass(classes[i]);
-                if ([className rangeOfString:search options:NSCaseInsensitiveSearch].location != NSNotFound) {
-                    SRLog(@"  * %@", className);
-                }
-            }
-            free(classes);
-        }
-        return @"Search complete. Check logs.\n";
-    } else if ([cleanCmd hasPrefix:@"debug-call "]) {
-        // debug-call ClassName selectorName
-        NSString *args = [cleanCmd substringFromIndex:11];
-        NSArray *parts = [args componentsSeparatedByString:@" "];
-        if (parts.count >= 2) {
-            NSString *className = parts[0];
-            NSString *selName = parts[1];
-            Class cls = objc_getClass([className UTF8String]);
-            if (cls) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    id target = nil;
-                    if ([cls respondsToSelector:@selector(sharedInstance)]) {
-                        target = [cls performSelector:@selector(sharedInstance)];
-                    } else if ([cls respondsToSelector:@selector(sharedController)]) {
-                        target = [cls performSelector:@selector(sharedController)];
-                    }
-                    
-                    if (target) {
-                        SEL sel = NSSelectorFromString(selName);
-                        if ([target respondsToSelector:sel]) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                            id result = [target performSelector:sel];
-#pragma clang diagnostic pop
-                            SRLog(@"debug-call [%@ %@] returned: %@", className, selName, result);
-                        } else {
-                            SRLog(@"debug-call: Target does not respond to %@", selName);
-                        }
-                    } else {
-                        SRLog(@"debug-call: Could not get instance for %@", className);
-                    }
-                });
-            }
-        }
-        return @"Call initiated. Check logs.\n";
     } else if ([cleanCmd isEqualToString:@"lock"]) {
         // Smart lock: Only lock if currently unlocked
         // ensure we run on main thread for UI/SB checks
@@ -11235,6 +12751,86 @@ static NSString *handle_command(NSString *cmd) {
         if ([NSThread isMainThread]) orientationBlock();
         else dispatch_sync(dispatch_get_main_queue(), orientationBlock);
         return result;
+    } else if ([[cleanCmd lowercaseString] isEqualToString:@"orientation set"] || [[cleanCmd lowercaseString] hasPrefix:@"orientation set "]) {
+        NSString *lower = [cleanCmd lowercaseString];
+        if ([lower isEqualToString:@"orientation set"]) {
+            return @"Usage: rc orientation set <portrait|landscape left|landscape right|upside down|auto>\n";
+        }
+        NSString *mode = [[lower substringFromIndex:16] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        long value = 0;
+        NSString *label = nil;
+        BOOL autoRotate = NO;
+        if ([mode isEqualToString:@"portrait"] || [mode isEqualToString:@"portrait up"]) {
+            value = (long)UIInterfaceOrientationPortrait;
+            label = @"Portrait";
+        } else if ([mode isEqualToString:@"portrait upside down"] || [mode isEqualToString:@"upside down"]) {
+            value = (long)UIInterfaceOrientationPortraitUpsideDown;
+            label = @"Portrait Upside Down";
+        } else if ([mode isEqualToString:@"landscape left"] || [mode isEqualToString:@"landscape"]) {
+            value = (long)UIInterfaceOrientationLandscapeLeft;
+            label = @"Landscape Left";
+        } else if ([mode isEqualToString:@"landscape right"]) {
+            value = (long)UIInterfaceOrientationLandscapeRight;
+            label = @"Landscape Right";
+        } else if ([mode isEqualToString:@"auto"]) {
+            autoRotate = YES;
+        } else {
+            return @"Usage: rc orientation set <portrait|landscape left|landscape right|upside down|auto>\n";
+        }
+
+        __block NSString *result = nil;
+        void (^setBlock)(void) = ^{
+            SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+            UIApplication *app = [UIApplication sharedApplication];
+            if (manager && [manager respondsToSelector:@selector(lockOverrideEnabled)] && [manager lockOverrideEnabled] &&
+                [manager respondsToSelector:@selector(setLockOverrideEnabled:forReason:)]) {
+                [manager setLockOverrideEnabled:NO forReason:@"RemoteCompanionOrientation"];
+            }
+            BOOL wasLocked = manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked];
+
+            if (autoRotate) {
+                g_rcOrientationForcedUnlocked = NO;
+                if (wasLocked && [manager respondsToSelector:@selector(unlock)]) {
+                    [manager unlock];
+                }
+                if ([manager respondsToSelector:@selector(updateLockOverrideForCurrentDeviceOrientation)]) {
+                    [manager updateLockOverrideForCurrentDeviceOrientation];
+                }
+                long physical = (long)g_rcPhysicalOrientation;
+                if (physical < UIDeviceOrientationPortrait || physical > UIDeviceOrientationLandscapeRight) {
+                    if ([app respondsToSelector:@selector(rawDeviceOrientationIgnoringOrientationLocks)]) {
+                        physical = [app rawDeviceOrientationIgnoringOrientationLocks];
+                    }
+                }
+                if (physical >= UIDeviceOrientationPortrait && physical <= UIDeviceOrientationLandscapeRight) {
+                    rc_apply_device_orientation(physical);
+                }
+                SRLogMin(@"📱 [RCSystem] Orientation set: auto (rotation unlocked)");
+                result = @"Rotation Unlocked\n";
+                return;
+            }
+
+            if (wasLocked) {
+                g_rcOrientationForcedUnlocked = NO;
+                if ([manager respondsToSelector:@selector(lock:)]) {
+                    [manager lock:value];
+                }
+                rc_apply_device_orientation(value);
+            } else {
+                rc_apply_device_orientation(value);
+                if (manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked] &&
+                    [manager respondsToSelector:@selector(unlock)]) {
+                    [manager unlock];
+                }
+                g_rcOrientationForcedUnlocked = YES;
+            }
+            SRLogMin(@"📱 [RCSystem] Orientation set: %@ (%@)", label, wasLocked ? @"lock held" : @"lock off");
+            result = [NSString stringWithFormat:@"Orientation: %@\n", label];
+        };
+
+        if ([NSThread isMainThread]) setBlock();
+        else dispatch_sync(dispatch_get_main_queue(), setBlock);
+        return result;
     } else if ([cleanCmd isEqualToString:@"orientation lock"] || [cleanCmd isEqualToString:@"orientation"] || [cleanCmd isEqualToString:@"rotation"] || [cleanCmd isEqualToString:@"rotate"]) {
         return handle_command(@"orientation toggle");
     } else if ([cleanCmd hasPrefix:@"rotate "]) {
@@ -11247,11 +12843,22 @@ static NSString *handle_command(NSString *cmd) {
                 [manager lock];
                 result = @"Orientation Locked\n";
             } else if ([arg isEqualToString:@"unlock"]) {
+                g_rcOrientationForcedUnlocked = NO;
                 [manager unlock];
+                if (g_rcPhysicalOrientation >= UIDeviceOrientationPortrait && g_rcPhysicalOrientation <= UIDeviceOrientationLandscapeRight) {
+                    rc_apply_device_orientation((long)g_rcPhysicalOrientation);
+                }
                 result = @"Orientation Unlocked\n";
             } else if ([arg isEqualToString:@"toggle"]) {
-                if ([manager isUserLocked]) [manager unlock];
-                else [manager lock];
+                if ([manager isUserLocked]) {
+                    g_rcOrientationForcedUnlocked = NO;
+                    [manager unlock];
+                    if (g_rcPhysicalOrientation >= UIDeviceOrientationPortrait && g_rcPhysicalOrientation <= UIDeviceOrientationLandscapeRight) {
+                        rc_apply_device_orientation((long)g_rcPhysicalOrientation);
+                    }
+                } else {
+                    [manager lock];
+                }
                 result = [NSString stringWithFormat:@"Orientation %@\n", ![manager isUserLocked] ? @"Locked" : @"Unlocked"];
             } else {
                 BOOL isLocked = [manager isUserLocked];
@@ -11746,6 +13353,7 @@ static NSString *handle_command(NSString *cmd) {
             // closed while WiFi is still up (remote `rc wifi off` over WiFi SSH
             // would otherwise kill its own transport before the reply arrives).
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                RCNoteIntentionalWifiOff();
                 [manager setWiFiEnabled:NO];
                 SRLog(@"WiFi disabled");
             });
@@ -11759,6 +13367,7 @@ static NSString *handle_command(NSString *cmd) {
             if (current) {
                 // Turning OFF: same deferred-shutoff treatment as `wifi off`.
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    RCNoteIntentionalWifiOff();
                     [manager setWiFiEnabled:NO];
                     SRLog(@"WiFi toggled: %d -> %d", current, !current);
                 });
@@ -12246,6 +13855,12 @@ static NSString *handle_command(NSString *cmd) {
             if (!rc_run_wait(seconds)) return @"Delay cut short: the run was stopped\n";
         }
         return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds];
+    } else if ([cleanCmd isEqualToString:@"ialazy backup"]) {
+        return rc_iamlazy_backup();
+    } else if ([cleanCmd isEqualToString:@"ialazy list"]) {
+        return rc_iamlazy_list();
+    } else if ([cleanCmd isEqualToString:@"ialazy"]) {
+        return @"Usage: ialazy backup | ialazy list\n";
     } else if ([cleanCmd hasPrefix:@"root "] || [cleanCmd hasPrefix:@"sudo "]) {
         // Execute command as root via setuid helper
         NSString *shellCmd = [cleanCmd hasPrefix:@"root "]
@@ -12257,7 +13872,8 @@ static NSString *handle_command(NSString *cmd) {
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             // Use rc-root setuid helper with posix_spawn
             pid_t pid;
-            const char *rcRootPath = "/var/jb/usr/bin/rc-root";
+            // Rootless puts the helper under /var/jb; rootful in /usr/bin
+            const char *rcRootPath = access("/var/jb/usr/bin/rc-root", X_OK) == 0 ? "/var/jb/usr/bin/rc-root" : "/usr/bin/rc-root";
             char *args[] = {(char *)rcRootPath, (char *)[shellCmd UTF8String], NULL};
 
             extern char **environ;
@@ -12511,6 +14127,12 @@ static NSString *handle_command(NSString *cmd) {
                           rc_sh_quote(targetDestination),
                           rc_sh_quote(remoteCmd)];
         }
+
+        NSString *missingErr = rc_ssh_missing_error(useSSHPass);
+        if (missingErr) {
+            SRLogMin(@"[RCSSH] %@", missingErr);
+            return missingErr;
+        }
         
         SRLog(@"[RCSSH] Executing remote SSH command on %@: %@", host, remoteCmd);
         
@@ -12567,6 +14189,10 @@ static NSString *handle_command(NSString *cmd) {
     // gesture record|play|list|delete|rename ... (RCGestures.m)
     } else if ([cleanCmd hasPrefix:@"gesture "]) {
         return RCGestureCommand(cleanCmd);
+
+    // screen capture [PATH] [SCALE] [QUALITY]: a JPEG of the screen (RCScreen.m)
+    } else if ([cleanCmd hasPrefix:@"screen "]) {
+        return RCScreenCommand(cleanCmd);
 
     // taprecord
     } else if ([cleanCmd isEqualToString:@"taprecord"]) {
@@ -12932,6 +14558,8 @@ static NSString *handle_command(NSString *cmd) {
         return rc_backup_json();
     } else if ([cleanCmd isEqualToString:@"restore backup"]) {
         return rc_restore_backup();
+    } else if ([cleanCmd isEqualToString:@"export config"] || [cleanCmd hasPrefix:@"export config "]) {
+        return rc_export_config_json();
     } else if ([cleanCmd hasPrefix:@"read file "]) {
         return rc_read_file_base64([[cleanCmd substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]);
     } else if ([cleanCmd isEqualToString:@"list-triggers"]) {
@@ -13426,7 +15054,7 @@ static void start_web_server() {
                                 NSArray *commands = @[@"battery", @"volume", @"wifi status", @"bt status", @"cell status", @"airplane status",
                                                       @"location status", @"carplay status", @"ringer status", @"vibration silent-status",
                                                       @"haptics status", @"is-playing", @"lock status", @"low power status", @"flashlight status",
-                                                      @"dnd status", @"focus status", @"screenrecord status", @"proximity status",
+                                                      @"dnd status", @"focus status", @"screenrecord status", @"timer status", @"proximity status",
                                                       @"orientation status", @"appearance status", @"autolock status"];
                                 NSMutableDictionary *answers = [NSMutableDictionary dictionary];
                                 for (NSString *command in commands) {
@@ -13632,6 +15260,7 @@ static void start_web_server() {
                                                         incoming[@"allowDirectRootHelper"] = g_triggerConfig[@"allowDirectRootHelper"] ?: @NO;
                                                     }
                                                     rc_set_trigger_config([incoming copy]);
+                                                    rc_note_action_sequence_edit(incoming);
                                                     save_trigger_config();
                                                     responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"ok\": true}", cors];
                                                 }
@@ -13688,6 +15317,8 @@ static void start_web_server() {
                                         @"audiostream": @(is_audiostream_installed()),
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
+                                        @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
+                                        @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         // Whether one is saved - never the passcode itself
                                         @"unlock_passcode_saved": rc_saved_unlock_passcode() ? @YES : @NO
                                     };
@@ -14244,6 +15875,7 @@ static void start_web_server() {
                                     @{@"command": @"nav <panel>", @"desc": @"Companion: Open app panel (triggers, settings, ha, km, mqtt, add)"},
                                     @{@"command": @"backup config", @"desc": @"Companion: Save everything (settings, integrations, add-ons) as one backup JSON"},
                                     @{@"command": @"restore backup", @"desc": @"Companion: Apply the full backup left at /var/mobile/Documents/rc_restore.json"},
+                                    @{@"command": @"export config", @"desc": @"Companion: Export the configuration as JSON"},
                                     @{@"command": @"kill <bundleId>", @"desc": @"System: Force-close an application"},
                                     @{@"command": @"kill current", @"desc": @"System: Force-close the currently focused app"},
                                     @{@"command": @"respring", @"desc": @"System: Restart SpringBoard"},
@@ -14278,6 +15910,8 @@ static void start_web_server() {
                                     // Automations & Discovery
                                     @{@"command": @"shortcut \"Name\"", @"desc": @"Automation: Run a Siri Shortcut"},
                                     @{@"command": @"http-request {\"method\":\"GET\",\"url\":\"https://…\"}", @"desc": @"Automation: Call a REST API endpoint with optional headers and body"},
+                                    @{@"command": @"notify clear {\"apps\":[],\"texts\":[]}", @"desc": @"Notifications: Clear notifications by app and/or matching text"},
+                                    @{@"command": @"timer <duration|stop|pause|resume|status>", @"desc": @"Device: Start, pause, resume, stop, or inspect the Apple Clock timer"},
                                     @{@"command": @"trigger <ID>", @"desc": @"Automation: Fire a configured RemoteCompanion trigger"}
                                 ];
                                 NSDictionary *resp = @{@"ok": @YES, @"commands": commandList};
@@ -16345,16 +17979,26 @@ extern double IOHIDEventGetFloatValue(IOHIDEventRef event, int field);
 static os_unfair_lock g_hidFingerLock = OS_UNFAIR_LOCK_INIT;
 static uint32_t g_hidFingerMask = 0;
 static double g_hidFingerX[32], g_hidFingerY[32];
+static volatile double g_rcCachedScreenS = 0;
+static volatile double g_rcCachedScreenL = 0;
+static volatile UIInterfaceOrientation g_rcCachedOrientation = UIInterfaceOrientationPortrait;
+static RCTFState g_twoFingerHIDState = {0};
+
+static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
 
 static void rc_track_hid_fingers(IOHIDEventRef event) {
     CFArrayRef children = IOHIDEventGetChildren(event);
     if (!children) return;
+    uint32_t mask = 0;
+    double xs[32], ys[32];
+    BOOL sawRealChild = NO;
     os_unfair_lock_lock(&g_hidFingerLock);
     BOOL anyTouching = NO;
     for (CFIndex i = 0; i < CFArrayGetCount(children); i++) {
         IOHIDEventRef child = (IOHIDEventRef)CFArrayGetValueAtIndex(children, i);
         if (IOHIDEventGetType(child) != 11) continue;
         if (fabs(IOHIDEventGetFloatValue(child, 0xB0014) - 0.04) < 1e-4) continue; // RC's own injected finger
+        sawRealChild = YES;
         uint32_t slot = (uint32_t)IOHIDEventGetIntegerValue(child, 0xB0005) & 31;
         if (IOHIDEventGetIntegerValue(child, 0xB0009) != 0) {
             anyTouching = YES;
@@ -16365,8 +18009,17 @@ static void rc_track_hid_fingers(IOHIDEventRef event) {
             g_hidFingerMask &= ~(1u << slot);
         }
     }
-    if (!anyTouching) g_hidFingerMask = 0; // every finger is up
+    if (sawRealChild && !anyTouching) g_hidFingerMask = 0; // every finger is up
+    mask = g_hidFingerMask;
+    BOOL processMulti = sawRealChild && ((g_twoFingerConfiguredMask & RCTFMaskAnyTrigger) || g_twoFingerHIDState.phase != RCTFPhaseIdle);
+    if (processMulti) {
+        memcpy(xs, g_hidFingerX, sizeof(xs));
+        memcpy(ys, g_hidFingerY, sizeof(ys));
+    }
     os_unfair_lock_unlock(&g_hidFingerLock);
+    if (processMulti) {
+        rc_two_finger_hid_process(mask, xs, ys, CACurrentMediaTime());
+    }
 }
 
 static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientRef service, IOHIDEventRef event) {
@@ -17595,6 +19248,12 @@ static BOOL g_statusBarSwipeHapticFired = NO;
 static BOOL g_statusBarSwipeTriggered = NO;
 static NSTimeInterval g_lastStatusBarDoubleTapTime = 0;
 
+// Top Swipe Down (3-Zone) State, mirroring the bottom swipe up zones
+static NSString *g_pendingTopSwipeDownTrigger = nil;
+static NSString *g_lastTopSwipeDownTrigger = nil;
+static BOOL g_topSwipeDownTriggered = NO;
+static NSTimeInterval g_lastTopSwipeDownTriggerTime = 0;
+
 // Bottom Bar Extended State
 static NSTimeInterval g_lastBottomSwipeTriggerTime = 0;
 
@@ -17650,6 +19309,8 @@ static BOOL RC_GestureScrollSuppressionWanted(void) {
         @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right",
         @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold",
         @"trigger_statusbar_right_hold", @"trigger_statusbar_double_tap",
+        @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center",
+        @"trigger_statusbar_swipe_down_right",
         @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
         @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center",
         @"trigger_bottom_swipe_up_right",
@@ -17715,7 +19376,16 @@ static void RC_FreezeGestureScrolling(void) {
         if (!g_rcFrozenGestureRecognizers) g_rcFrozenGestureRecognizers = [NSHashTable weakObjectsHashTable];
         if (!g_rcFrozenInteractionWindows) g_rcFrozenInteractionWindows = [NSHashTable weakObjectsHashTable];
         @try {
-            NSArray *windows = [UIApplication sharedApplication].windows;
+            // Every window except iOS's system gesture window: the Home swipe, Control Center and
+            // other tweaks' screen-edge gestures recognize there, and turning it off cancelled them
+            // mid-swipe (a swipe up to close an app that drifted sideways took several tries, #189)
+            NSMutableArray *windows = [[UIApplication sharedApplication].windows mutableCopy];
+            id gestureManager = [%c(SBSystemGestureManager) mainDisplayManager];
+            SEL windowSel = NSSelectorFromString(@"windowForSystemGestures");
+            id systemGestureWindow = [gestureManager respondsToSelector:windowSel] ? ((id (*)(id, SEL))objc_msgSend)(gestureManager, windowSel) : nil;
+            for (UIWindow *w in [windows copy]) {
+                if (w == systemGestureWindow || [NSStringFromClass([w class]) containsString:@"SystemGesture"]) [windows removeObject:w];
+            }
             for (UIWindow *w in windows) {
                 NSMutableArray *found = [NSMutableArray array];
                 RC_CollectScrollViewsInView(w, found);
@@ -17853,28 +19523,49 @@ static UIInterfaceOrientation get_current_interface_orientation() {
 static UIInterfaceOrientation g_rcLatchedTouchOrientation = UIInterfaceOrientationPortrait;
 static BOOL g_rcLatchedTouchOrientationValid = NO;
 
+// A touch's location in those device-fixed portrait coordinates. SpringBoard's own windows stay
+// portrait, but a notification banner over a landscape app is in a window that turns with the
+// app, so its touches arrive in landscape coordinates: read as portrait, a swipe up on the
+// banner looked like a swipe along the status bar (#209). A landscape-shaped window's point is
+// converted to the screen's fixed (portrait) space; everything else is used as it comes.
+static inline CGPoint RC_TouchPoint(UITouch *touch) {
+    CGPoint point = [touch locationInView:nil];
+    UIWindow *window = touch.window;
+    if (!window || window.bounds.size.width <= window.bounds.size.height) return point;
+    UIScreen *screen = window.screen ?: [UIScreen mainScreen];
+    return [window convertPoint:point toCoordinateSpace:screen.fixedCoordinateSpace];
+}
+
 static inline void RC_ScreenSL(CGFloat *outS, CGFloat *outL) {
     CGSize screenSize = [[UIScreen mainScreen] bounds].size;
-    if (outS) *outS = MIN(screenSize.width, screenSize.height);
-    if (outL) *outL = MAX(screenSize.width, screenSize.height);
+    CGFloat s = MIN(screenSize.width, screenSize.height);
+    CGFloat l = MAX(screenSize.width, screenSize.height);
+    if (s > 0 && l > 0 && g_rcCachedScreenS <= 0) {
+        g_rcCachedScreenS = s;
+        g_rcCachedScreenL = l;
+    }
+    if (outS) *outS = s;
+    if (outL) *outL = l;
 }
 
 static inline BOOL RC_InTopRegion(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
-    if (orientation == UIInterfaceOrientationPortrait) return (loc.y < 50);
-    if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - 50);
-    if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < 50);  // home left: UI-top = device left
-    if (orientation == UIInterfaceOrientationLandscapeRight) return (loc.x > S - 50); // home right: UI-top = device right
-    return (loc.y < 50);
+    CGFloat threshold = 25.0;
+    if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
+    if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
+    if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);  // home left: UI-top = device left
+    if (orientation == UIInterfaceOrientationLandscapeRight) return (loc.x > S - threshold); // home right: UI-top = device right
+    return (loc.y < threshold);
 }
 
 static inline BOOL RC_InBottomRegion(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
-    if (orientation == UIInterfaceOrientationPortrait) return (loc.y > L - 50);
-    if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y < 50);
-    if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x > S - 50);  // home left: UI-bottom = device right
-    if (orientation == UIInterfaceOrientationLandscapeRight) return (loc.x < 50);     // home right: UI-bottom = device left
-    return (loc.y > L - 50);
+    CGFloat threshold = 25.0;
+    if (orientation == UIInterfaceOrientationPortrait) return (loc.y > L - threshold);
+    if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y < threshold);
+    if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x > S - threshold);  // home left: UI-bottom = device right
+    if (orientation == UIInterfaceOrientationLandscapeRight) return (loc.x < threshold);     // home right: UI-bottom = device left
+    return (loc.y > L - threshold);
 }
 
 static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
@@ -17959,6 +19650,75 @@ static BOOL rc_hid_two_bottom_fingers(UIInterfaceOrientation orientation, CGFloa
     return near >= 2;
 }
 
+static inline RCTFOrientation rc_tf_orientation(UIInterfaceOrientation orientation) {
+    switch (orientation) {
+        case UIInterfaceOrientationPortraitUpsideDown: return RCTFOrientPortraitUpsideDown;
+        case UIInterfaceOrientationLandscapeLeft:      return RCTFOrientLandscapeLeft;
+        case UIInterfaceOrientationLandscapeRight:     return RCTFOrientLandscapeRight;
+        default:                                     return RCTFOrientPortrait;
+    }
+}
+
+static NSString *rc_two_finger_key_for_trigger(RCTFTrigger trigger) {
+    switch (trigger) {
+        case RCTFTriggerTap:        return @"trigger_two_finger_tap";
+        case RCTFTriggerSwipeLeft:  return @"trigger_two_finger_swipe_left";
+        case RCTFTriggerSwipeRight: return @"trigger_two_finger_swipe_right";
+        case RCTFTriggerSwipeUp:    return @"trigger_two_finger_swipe_up";
+        case RCTFTriggerSwipeDown:  return @"trigger_two_finger_swipe_down";
+        case RCTFTriggerRotateCW:   return @"trigger_two_finger_rotate_cw";
+        case RCTFTriggerRotateCCW:  return @"trigger_two_finger_rotate_ccw";
+        default:                    return nil;
+    }
+}
+
+static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now) {
+    uint32_t configMask = g_twoFingerConfiguredMask;
+    if (!(configMask & RCTFMaskAnyTrigger) || RCGestureIsBusy() || RC_TriggersPaused()) {
+        RCTFReset(&g_twoFingerHIDState);
+        return;
+    }
+    double S = g_rcCachedScreenS;
+    double L = g_rcCachedScreenL;
+    if (S <= 0 || L <= 0) return;
+
+    UIInterfaceOrientation uiOrient = g_rcCachedOrientation;
+    bool barTopPriority = false;
+    bool barBottomPriority = false;
+    if (RCTFCountBits(mask) == 2 &&
+        (g_twoFingerHIDState.phase == RCTFPhaseIdle || g_twoFingerHIDState.phase == RCTFPhaseOneDown)) {
+        uint8_t s0 = (uint8_t)__builtin_ctz(mask);
+        uint8_t s1 = (uint8_t)__builtin_ctz(mask & ~(1u << s0));
+        CGPoint p0 = CGPointMake(xs[s0] * S, ys[s0] * L);
+        CGPoint p1 = CGPointMake(xs[s1] * S, ys[s1] * L);
+        if (configMask & RCTFMaskBarTop) {
+            barTopPriority =
+                (RC_InTopRegionMulti(p0, uiOrient, S, L) && RC_InTopRegionMultiLoose(p1, uiOrient, S, L)) ||
+                (RC_InTopRegionMulti(p1, uiOrient, S, L) && RC_InTopRegionMultiLoose(p0, uiOrient, S, L));
+        }
+        if (configMask & RCTFMaskBarBottom) {
+            barBottomPriority =
+                (RC_InBottomRegionMulti(p0, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p1, uiOrient, S, L)) ||
+                (RC_InBottomRegionMulti(p1, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p0, uiOrient, S, L));
+        }
+    }
+
+    RCTFTrigger trig = RCTFProcessFrame(&g_twoFingerHIDState, mask, xs, ys, now, S, L,
+                                        rc_tf_orientation(uiOrient), configMask,
+                                        barTopPriority, barBottomPriority);
+    NSString *triggerKey = rc_two_finger_key_for_trigger(trig);
+    if (!triggerKey) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!RC_ScreenIsOn() || rc_ui_locked()) return;
+        if (RCGestureIsBusy()) return;
+        if (RC_IsForegroundAppExcluded()) return;
+        if (!RC_TriggerIsActionable(triggerKey)) return;
+        SRLogMin(@"[RCMultiFinger] %@ FIRED", triggerKey);
+        RCExecuteTrigger(triggerKey);
+    });
+}
+
 // Progress 0..1 along the UI-top / UI-bottom edge, left-to-right as the user sees it.
 // In landscape the bar edges are long edges, so progress runs along y with divisor L.
 static inline CGFloat RC_ProgressAlongEdge(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
@@ -17981,6 +19741,12 @@ static inline NSString *RC_BottomSwipeTriggerForProgress(CGFloat progress) {
     return @"trigger_bottom_swipe_up_center";
 }
 
+static inline NSString *RC_TopSwipeDownTriggerForProgress(CGFloat progress) {
+    if (progress < 0.33) return @"trigger_statusbar_swipe_down_left";
+    if (progress > 0.67) return @"trigger_statusbar_swipe_down_right";
+    return @"trigger_statusbar_swipe_down_center";
+}
+
 // Physical (window-space) delta -> logical delta as the user sees it.
 // Derived from 90-degree rotations of a fixed portrait frame:
 //   LandscapeLeft (home left, clockwise):  user_dx = -dy_p, user_dy = +dx_p
@@ -17996,6 +19762,13 @@ static inline void RC_UserDeltaForOrientation(CGFloat dx_phys, CGFloat dy_phys, 
     }
     if (outDX) *outDX = user_dx;
     if (outDY) *outDY = user_dy;
+}
+
+// An iPad's camera and Home button edges have wide bezels, and those are the left and right edges when
+// it is held sideways, so widen the side edge strip slightly in landscape.
+static CGFloat RC_EdgeStripBonus(UIInterfaceOrientation orientation) {
+    if ([[UIDevice currentDevice] userInterfaceIdiom] != UIUserInterfaceIdiomPad) return 0;
+    return UIInterfaceOrientationIsLandscape(orientation) ? 5 : 0;
 }
 
 // Logical left/right edges follow the interface as the user sees it. In
@@ -18028,10 +19801,10 @@ static inline void RC_EdgeZonesForLoc(CGPoint loc, UIInterfaceOrientation orient
 static NSString *get_bottom_swipe_trigger_for_touch(CGPoint loc, UIInterfaceOrientation orientation, BOOL *outInBottomRegion) {
     // Bottom zones always live on the edge that is currently UI-bottom.
     // Mapping (UIInterfaceOrientationLandscapeLeft = home on left):
-    //   Portrait:       bottom = device bottom (y > L-50), progress = x/S
-    //   UpsideDown:     bottom = device top (y < 50),       progress = 1-x/S
-    //   LandscapeLeft:  bottom = device right (x > S-50),   progress = y/L
-    //   LandscapeRight: bottom = device left (x < 50),      progress = 1-y/L
+    //   Portrait:       bottom = device bottom (y > L-25), progress = x/S
+    //   UpsideDown:     bottom = device top (y < 25),       progress = 1-x/S
+    //   LandscapeLeft:  bottom = device right (x > S-25),   progress = y/L
+    //   LandscapeRight: bottom = device left (x < 25),      progress = 1-y/L
     CGFloat S = 0, L = 0;
     RC_ScreenSL(&S, &L);
 
@@ -18069,11 +19842,10 @@ static BOOL has_any_bottom_swipe_trigger_enabled() {
     if (!g_triggerConfig || !RC_MasterEnabled()) {
         return NO;
     }
-    NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    return ([triggers[@"trigger_bottom_swipe_up_left"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_swipe_up_center"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_swipe_up_right"][@"enabled"] boolValue] ||
-            [triggers[@"trigger_bottom_two_finger_swipe_up"][@"enabled"] boolValue]);
+    return (RC_TriggerIsActionable(@"trigger_bottom_swipe_up_left") ||
+            RC_TriggerIsActionable(@"trigger_bottom_swipe_up_center") ||
+            RC_TriggerIsActionable(@"trigger_bottom_swipe_up_right") ||
+            RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up"));
 }
 
 static BOOL rc_recognizer_is_top_edge(UIGestureRecognizer *recognizer) {
@@ -18086,6 +19858,68 @@ static inline BOOL rc_is_two_finger_top_active(void) {
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     return (g_twoFingerTopActive || g_twoFingerTopTriggered || (now - g_lastTwoFingerTopSwipeTriggerTime < 0.8)) &&
            RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down");
+}
+
+static NSString *get_top_swipe_down_trigger_for_touch(CGPoint loc, UIInterfaceOrientation orientation, BOOL *outInTopRegion) {
+    CGFloat S = 0, L = 0;
+    RC_ScreenSL(&S, &L);
+    BOOL inTop = RC_InTopRegion(loc, orientation, S, L);
+    if (outInTopRegion) {
+        *outInTopRegion = inTop;
+    }
+    if (!inTop) {
+        return nil;
+    }
+    CGFloat progress = RC_ProgressAlongEdge(loc, orientation, S, L);
+    return RC_TopSwipeDownTriggerForProgress(progress);
+}
+
+static BOOL rc_is_top_swipe_down_zone_enabled(NSString *triggerKey) {
+    if (!triggerKey.length) return NO;
+    return RC_TriggerIsActionable(triggerKey);
+}
+
+static inline BOOL rc_is_top_swipe_down_active(void) {
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (g_statusBarTouchActive && g_pendingTopSwipeDownTrigger &&
+        rc_is_top_swipe_down_zone_enabled(g_pendingTopSwipeDownTrigger)) {
+        return YES;
+    }
+    if ((g_topSwipeDownTriggered || (now - g_lastTopSwipeDownTriggerTime < 0.8)) &&
+        g_lastTopSwipeDownTrigger && rc_is_top_swipe_down_zone_enabled(g_lastTopSwipeDownTrigger)) {
+        return YES;
+    }
+    return NO;
+}
+
+static BOOL should_suppress_top_edge_gesture(CGPoint loc, UIInterfaceOrientation orientation, BOOL allowActiveOrCooldown) {
+    if (!g_triggerConfig) {
+        load_trigger_config();
+    }
+    if (!g_triggerConfig || !RC_MasterEnabled()) {
+        return NO;
+    }
+    if (allowActiveOrCooldown && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+        return YES;
+    }
+    BOOL inTop = NO;
+    NSString *triggerKey = get_top_swipe_down_trigger_for_touch(loc, orientation, &inTop);
+    if (!inTop || !triggerKey) {
+        return NO;
+    }
+    return rc_is_top_swipe_down_zone_enabled(triggerKey);
+}
+
+static void rc_fire_top_swipe_down_if_enabled(NSString *phase) {
+    if (!g_pendingTopSwipeDownTrigger) return;
+    if (!rc_is_top_swipe_down_zone_enabled(g_pendingTopSwipeDownTrigger)) return;
+    g_topSwipeDownTriggered = YES;
+    g_lastTopSwipeDownTrigger = g_pendingTopSwipeDownTrigger;
+    g_lastTopSwipeDownTriggerTime = [[NSDate date] timeIntervalSince1970];
+    RCTriggerHapticFor(g_pendingTopSwipeDownTrigger);
+    if (RC_TriggerIsActionable(g_pendingTopSwipeDownTrigger)) RC_FreezeGestureScrolling();
+    RCExecuteTrigger(g_pendingTopSwipeDownTrigger);
+    SRLog(@"[RCTop] %@ FIRED %@!", g_pendingTopSwipeDownTrigger, phase);
 }
 
 // Stop a top-edge swipe the first finger started before the second one landed. Turning a
@@ -18139,9 +19973,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         return NO;
     }
     
-    NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    NSDictionary *trigger = triggers[triggerKey];
-    return (trigger && [trigger[@"enabled"] boolValue]);
+    return RC_TriggerIsActionable(triggerKey);
 }
 
 %hook UIApplication
@@ -18163,7 +19995,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         // SpringBoard sees one touch at the top while the touchscreen sees a second finger the app got
         if (allTouches.count == 1 && !g_twoFingerTopActive && !g_twoFingerTopTriggered &&
             RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down")) {
-            CGPoint loc = [touch locationInView:nil];
+            CGPoint loc = RC_TouchPoint(touch);
             BOOL startedTop = (touch.phase == UITouchPhaseBegan && RC_InTopRegionMulti(loc, orientation, S, L)) ||
                               (touch.phase == UITouchPhaseMoved && g_statusBarTouchActive && !g_statusBarSwipeTriggered && !g_statusBarHoldTriggered);
             CGPoint other = CGPointZero;
@@ -18174,9 +20006,11 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     g_statusBarHoldTimer = nil;
                 }
                 g_pendingStatusBarTrigger = nil;
+                g_pendingTopSwipeDownTrigger = nil;
                 g_statusBarTouchActive = NO;
                 g_statusBarSwipeTriggered = NO;
                 g_statusBarHoldTriggered = NO;
+                g_topSwipeDownTriggered = NO;
                 g_twoFingerTopActive = YES;
                 g_twoFingerTopTriggered = NO;
                 g_twoFingerTopStartX = loc.x; // only this finger's moves reach SpringBoard
@@ -18192,8 +20026,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         // Check for multi-finger (2-finger) activation
         if (allTouches.count >= 2) {
             NSArray<UITouch *> *touchArr = [allTouches allObjects];
-            CGPoint p0 = [touchArr[0] locationInView:nil];
-            CGPoint p1 = [touchArr[1] locationInView:nil];
+            CGPoint p0 = RC_TouchPoint(touchArr[0]);
+            CGPoint p1 = RC_TouchPoint(touchArr[1]);
             BOOL p0Top = RC_InTopRegionMulti(p0, orientation, S, L);
             BOOL p1Top = RC_InTopRegionMulti(p1, orientation, S, L);
             BOOL p0Bottom = RC_InBottomRegionMulti(p0, orientation, S, L);
@@ -18212,9 +20046,11 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     g_statusBarHoldTimer = nil;
                 }
                 g_pendingStatusBarTrigger = nil;
+                g_pendingTopSwipeDownTrigger = nil;
                 g_statusBarTouchActive = NO;
                 g_statusBarSwipeTriggered = NO;
                 g_statusBarHoldTriggered = NO;
+                g_topSwipeDownTriggered = NO;
                 g_twoFingerTopActive = YES;
                 g_twoFingerTopTriggered = NO;
                 g_twoFingerTopStartX = (p0.x + p1.x) / 2.0;
@@ -18245,7 +20081,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             g_rcLatchedTouchOrientation = touchOrientation;
             g_rcLatchedTouchOrientationValid = YES;
 
-            CGPoint loc = [touch locationInView:nil];
+            CGPoint loc = RC_TouchPoint(touch);
             CGSize screenSize = [[UIScreen mainScreen] bounds].size;
 
             // S/L from the central helper (same values every call site uses).
@@ -18265,6 +20101,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             }
 
             if (inTopRegion && !g_twoFingerTopActive) {
+                g_lastBottomSwipeTriggerTime = 0;
                 RC_SnapshotGestureOffsets();
                 g_statusBarSwipeStartX = loc.x;
                 g_statusBarSwipeStartY = loc.y;
@@ -18272,6 +20109,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 g_statusBarSwipeHapticFired = NO;
                 g_statusBarSwipeTriggered = NO;
                 g_statusBarHoldTriggered = NO;
+                g_topSwipeDownTriggered = NO;
+                g_pendingTopSwipeDownTrigger = nil;
                 
                 if (touch.tapCount == 2) {
                     if (g_statusBarHoldTimer) {
@@ -18279,6 +20118,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         g_statusBarHoldTimer = nil;
                     }
                     g_pendingStatusBarTrigger = nil;
+                    g_pendingTopSwipeDownTrigger = nil;
                     
                     load_trigger_config();
                     BOOL enabled = RC_MasterEnabled() && 
@@ -18302,8 +20142,9 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     // Zone along UI-top, left-to-right as the user sees it (central helper).
                     CGFloat progress = RC_ProgressAlongEdge(loc, touchOrientation, S, L);
                     g_pendingStatusBarTrigger = RC_StatusHoldTriggerForProgress(progress);
+                    g_pendingTopSwipeDownTrigger = RC_TopSwipeDownTriggerForProgress(progress);
                     
-                    SRLog(@"[RCStatus] Top Region Touch at progress=%.2f -> Key: %@", progress, g_pendingStatusBarTrigger);
+                    SRLog(@"[RCStatus] Top Region Touch at progress=%.2f -> Key: %@ / %@", progress, g_pendingStatusBarTrigger, g_pendingTopSwipeDownTrigger);
                     
                     // Cancel any existing timer
                     if (g_statusBarHoldTimer) {
@@ -18338,8 +20179,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 }
             }
             
-            // Bottom bar region = bottom 50pts
+            // Bottom bar region = bottom 25pts
             if (inBottomRegion && !g_twoFingerBottomActive) {
+                g_lastTopSwipeDownTriggerTime = 0;
+                g_lastTopSwipeDownTrigger = nil;
                 RC_SnapshotGestureOffsets();
                 g_bottomBarSwipeStartX = loc.x;
                 g_bottomBarSwipeStartY = loc.y;
@@ -18362,7 +20205,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             }
         }
         else if (touch.phase == UITouchPhaseMoved || touch.phase == UITouchPhaseEnded) {
-            CGPoint loc = [touch locationInView:nil];
+            CGPoint loc = RC_TouchPoint(touch);
             // Use the orientation latched at Began so a rotation mid-swipe can't
             // cross-wire top/bottom. Fall back to live only if somehow unlatched.
             UIInterfaceOrientation orientation = g_rcLatchedTouchOrientationValid ? g_rcLatchedTouchOrientation : get_current_interface_orientation();
@@ -18377,8 +20220,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 CGPoint curPt = CGPointZero;
                 if (allTouches.count >= 2) {
                     NSArray<UITouch *> *touchArr = [allTouches allObjects];
-                    CGPoint p0 = [touchArr[0] locationInView:nil];
-                    CGPoint p1 = [touchArr[1] locationInView:nil];
+                    CGPoint p0 = RC_TouchPoint(touchArr[0]);
+                    CGPoint p1 = RC_TouchPoint(touchArr[1]);
                     curPt = CGPointMake((p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0);
                 } else {
                     curPt = loc;
@@ -18467,6 +20310,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 CGFloat abs_udy = fabs(user_dy);
                 BOOL isHoz = (abs_udx > abs_udy * 1.8);
                 BOOL isVertUp = (user_dy < -15 && abs_udy > abs_udx * 1.5);
+                BOOL isVertDown = (user_dy > 15 && abs_udy > abs_udx * 1.5);
                 if (g_bottomBarTouchActive) {
                     g_bottomBarUserDX = user_dx;
                     g_bottomBarUserDY = user_dy;
@@ -18480,7 +20324,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         g_pendingStatusBarTrigger = nil;
                     }
                     
-                    if (isHoz && abs_udx > 15 && !g_statusBarSwipeHapticFired) {
+                    if (isHoz && abs_udx > 15 && !g_statusBarSwipeHapticFired && !g_topSwipeDownTriggered) {
                         NSString *trigger = (user_dx > 0) ? @"trigger_statusbar_swipe_right" : @"trigger_statusbar_swipe_left";
                         load_trigger_config();
                         if (RC_MasterEnabled() && [g_triggerConfig[@"triggers"][trigger][@"enabled"] boolValue] &&
@@ -18491,10 +20335,20 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         g_statusBarSwipeHapticFired = YES;
                     }
                     
-                    if (!g_statusBarSwipeTriggered && isHoz && abs_udx > 50) {
+                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isHoz && abs_udx > 50) {
                         NSString *trigger = (user_dx > 0) ? @"trigger_statusbar_swipe_right" : @"trigger_statusbar_swipe_left";
                         RCExecuteTrigger(trigger);
                         g_statusBarSwipeTriggered = YES;
+                    }
+
+                    // Top Swipe Down (3-Zone) during Move, mirroring Bottom Swipe Up (3-Zone)
+                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isVertDown && abs_udy > 10) {
+                        if (g_pendingTopSwipeDownTrigger && RC_TriggerIsActionable(g_pendingTopSwipeDownTrigger)) {
+                            RC_FreezeGestureScrolling();
+                        }
+                    }
+                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isVertDown && abs_udy > 45) {
+                        rc_fire_top_swipe_down_if_enabled(@"during move");
                     }
                 }
                 
@@ -18502,7 +20356,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 // Early freeze: once horizontal intent is clear and that
                 // direction's trigger is actionable, hold the list (and any
                 // row swipe actions) still for the rest of the touch.
-                if (g_bottomBarTouchActive && isHoz && abs_udx > 10) {
+                if (g_bottomBarTouchActive && isHoz && abs_udx > 15) {
                     NSString *sideKey = (user_dx > 0) ? @"trigger_bottombar_swipe_right" : @"trigger_bottombar_swipe_left";
                     if (RC_TriggerIsActionable(sideKey)) RC_FreezeGestureScrolling();
                 }
@@ -18551,8 +20405,11 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     }
                     g_pendingStatusBarTrigger = nil;
 
-                    if (g_statusBarTouchActive && !g_statusBarHoldTriggered && !g_statusBarSwipeTriggered) {
-                        if (isHoz && abs_udx > 40) {
+                    if (g_statusBarTouchActive && !g_statusBarHoldTriggered && !g_statusBarSwipeTriggered && !g_topSwipeDownTriggered) {
+                        if (isVertDown && abs_udy > 35) {
+                            rc_fire_top_swipe_down_if_enabled(@"on ended");
+                        }
+                        if (!g_topSwipeDownTriggered && isHoz && abs_udx > 40) {
                             NSString *trigger = (user_dx > 0) ? @"trigger_statusbar_swipe_right" : @"trigger_statusbar_swipe_left";
                             RCExecuteTrigger(trigger);
                         }
@@ -18581,6 +20438,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     g_statusBarTouchActive = NO;
                     g_bottomBarTouchActive = NO;
                     g_statusBarHoldTriggered = NO;
+                    g_topSwipeDownTriggered = NO;
+                    g_pendingTopSwipeDownTrigger = nil;
                     g_bottomBarSwipeUpTriggered = NO;
                     g_pendingBottomBarSwipeUpTrigger = nil;
                     g_rcLatchedTouchOrientationValid = NO;
@@ -18596,6 +20455,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             g_statusBarHoldTriggered = NO;
             g_pendingStatusBarTrigger = nil;
             g_statusBarTouchActive = NO;
+            g_topSwipeDownTriggered = NO;
+            g_pendingTopSwipeDownTrigger = nil;
             g_bottomBarTouchActive = NO;
             g_bottomBarHapticFired = NO;
             g_bottomBarSwipeUpTriggered = NO;
@@ -18625,15 +20486,20 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
 @implementation SREdgeGestureRecognizer
 
+// Let other system or tweak gestures (e.g. launcher tweaks) recognize alongside edge tracking
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    // Early exit: Check if edge gestures should even be active
-    if (!should_register_edge_gestures()) {
+    // Only claim touches on a side that actually has an actionable edge trigger
+    if (!should_register_edge_side(self.isLeftEdge, YES)) {
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
 
     UITouch *touch = [touches anyObject];
-    CGPoint loc = [touch locationInView:nil];
+    CGPoint loc = RC_TouchPoint(touch);
     CGFloat S = 0, L = 0;
     RC_ScreenSL(&S, &L);
     UIInterfaceOrientation orientation = get_current_interface_orientation();
@@ -18641,7 +20507,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // Logical left/right edges follow the interface (orientation central).
     // In landscape the logical left/right zones are strips along y (the short
     // axis) bounded on x (the long axis); see RC_EdgeZonesForLoc.
-    CGFloat edgeThreshold = 25.0;
+    CGFloat edgeThreshold = 25.0 + RC_EdgeStripBonus(orientation);
     CGFloat margin = 100.0;
 
     BOOL nearLogicalLeft = NO, nearLogicalRight = NO, withinBounds = NO;
@@ -18664,11 +20530,26 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
     [super touchesBegan:touches withEvent:event];
     self.hasTriggered = NO;
+    self.startPoint = loc;
     RC_SnapshotGestureOffsets();
     SRLogMin(@"Edge Gesture touchesBegan: X=%.2f Y=%.2f orient=%ld", loc.x, loc.y, (long)orientation);
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    // The edge triggers are swipes up and down along the edge. A swipe in from the edge is
+    // someone else's (a launcher tweak, an app's back swipe): step aside before UIPanGestureRecognizer
+    // enters Began, so their recognizers get it instead of this one holding it (#189).
+    UITouch *touch = [touches anyObject];
+    if (touch && !self.hasTriggered) {
+        CGPoint loc = [touch locationInView:nil];
+        CGFloat dx = 0, dy = 0;
+        RC_UserDeltaForOrientation(loc.x - self.startPoint.x, loc.y - self.startPoint.y, get_current_interface_orientation(), &dx, &dy);
+        if (MAX(fabs(dx), fabs(dy)) > 6.0 && fabs(dx) > fabs(dy)) {
+            SRLog(@"Edge Gesture: sideways (dx %.1f dy %.1f), stepping aside", dx, dy);
+            self.state = (self.state == UIGestureRecognizerStatePossible) ? UIGestureRecognizerStateFailed : UIGestureRecognizerStateCancelled;
+            return;
+        }
+    }
     [super touchesMoved:touches withEvent:event];
     // State tracking and haptics now handled in handleEdgeGesture:
 }
@@ -18682,6 +20563,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 @end
 
 @implementation SRBottomUpGestureRecognizer
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
 
 - (void)reset {
     [super reset];
@@ -18701,7 +20586,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         return;
     }
     UITouch *touch = [touches anyObject];
-    CGPoint loc = [touch locationInView:nil];
+    CGPoint loc = RC_TouchPoint(touch);
     UIInterfaceOrientation orientation = get_current_interface_orientation();
     BOOL inBottom = NO;
     NSString *key = get_bottom_swipe_trigger_for_touch(loc, orientation, &inBottom);
@@ -18726,7 +20611,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         return;
     }
     UITouch *touch = [touches anyObject];
-    CGPoint loc = [touch locationInView:nil];
+    CGPoint loc = RC_TouchPoint(touch);
     UIInterfaceOrientation orientation = get_current_interface_orientation();
     CGFloat dx = 0, dy = 0;
     RC_UserDeltaForOrientation(loc.x - self.startPoint.x, loc.y - self.startPoint.y,
@@ -18750,7 +20635,96 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // Upward intent past the threshold: claim the touch so the system
     // cancels app delivery, exactly like the edge recognizers. Firing
     // itself stays in the sendEvent path.
-    if (dy < -25 && ay > ax * 1.0) {
+    if (dy < -25 && ay > ax * 1.5) {
+        if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
+            RC_FreezeGestureScrolling();
+        }
+        self.state = UIGestureRecognizerStateRecognized;
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesEnded:touches withEvent:event];
+    if (self.state == UIGestureRecognizerStatePossible) {
+        self.state = UIGestureRecognizerStateFailed;
+    }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesCancelled:touches withEvent:event];
+    if (self.state == UIGestureRecognizerStatePossible) {
+        self.state = UIGestureRecognizerStateFailed;
+    }
+}
+
+@end
+
+@implementation SRTopDownGestureRecognizer
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
+
+- (void)reset {
+    [super reset];
+    self.zoneTriggerKey = nil;
+    self.startPoint = CGPointZero;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesBegan:touches withEvent:event];
+    if (!should_register_top_down_gestures()) {
+        self.state = UIGestureRecognizerStateFailed;
+        return;
+    }
+    UITouch *touch = [touches anyObject];
+    CGPoint loc = RC_TouchPoint(touch);
+    UIInterfaceOrientation orientation = get_current_interface_orientation();
+    BOOL inTop = NO;
+    NSString *key = get_top_swipe_down_trigger_for_touch(loc, orientation, &inTop);
+    if (!inTop || !key || !RC_TriggerIsActionable(key)) {
+        if (inTop && RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down")) {
+            self.zoneTriggerKey = @"trigger_statusbar_two_finger_swipe_down";
+            self.startPoint = loc;
+            return;
+        }
+        self.state = UIGestureRecognizerStateFailed;
+        return;
+    }
+    self.zoneTriggerKey = key;
+    self.startPoint = loc;
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesMoved:touches withEvent:event];
+    if (self.state == UIGestureRecognizerStateFailed ||
+        self.state == UIGestureRecognizerStateRecognized) {
+        return;
+    }
+    UITouch *touch = [touches anyObject];
+    CGPoint loc = RC_TouchPoint(touch);
+    UIInterfaceOrientation orientation = get_current_interface_orientation();
+    CGFloat dx = 0, dy = 0;
+    RC_UserDeltaForOrientation(loc.x - self.startPoint.x, loc.y - self.startPoint.y,
+                               orientation, &dx, &dy);
+    CGFloat ax = fabs(dx), ay = fabs(dy);
+    if ([self.zoneTriggerKey isEqualToString:@"trigger_statusbar_two_finger_swipe_down"] && (ax > 8 || ay > 8)) {
+        CGFloat S = 0, L = 0;
+        RC_ScreenSL(&S, &L);
+        CGPoint other = CGPointZero;
+        if (!([event allTouches].count >= 2 || rc_hid_second_top_finger(loc, orientation, S, L, &other))) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
+        }
+    }
+    // Contradicting motion (sideways or upward beyond slop): not ours.
+    if ((ax > 25 && ax > ay * 1.5) || dy < -18) {
+        self.state = UIGestureRecognizerStateFailed;
+        return;
+    }
+    // Downward intent past the threshold: claim the touch so the system
+    // cancels app delivery, mirroring SRBottomUpGestureRecognizer.
+    if (dy > 25 && ay > ax * 1.5) {
         if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
@@ -18776,10 +20750,11 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
 // --- SYSTEM GESTURE MANAGER HOOK ---
 
-@interface SRGestureHelper : NSObject
+@interface SRGestureHelper : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)sharedInstance;
 - (void)handleEdgeGesture:(SREdgeGestureRecognizer *)gesture;
 - (void)handleBottomUpGesture:(SRBottomUpGestureRecognizer *)gesture;
+- (void)handleTopDownGesture:(SRTopDownGestureRecognizer *)gesture;
 @end
 
 @implementation SRGestureHelper
@@ -18790,6 +20765,10 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         sharedInstance = [[SRGestureHelper alloc] init];
     });
     return sharedInstance;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    return YES;
 }
 
 - (void)handleEdgeGesture:(SREdgeGestureRecognizer *)gesture {
@@ -18807,7 +20786,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         // Early freeze: once vertical intent is clear and the matching
         // trigger is actionable, hold the list still for the rest of the
         // touch (firing itself happens at the 30pt threshold below).
-        if (!gesture.hasTriggered && verticalSwipeDistance > 10 && horizontalDrift < 100) {
+        BOOL mostlyVertical = verticalSwipeDistance > horizontalDrift * 1.5;
+        if (!gesture.hasTriggered && verticalSwipeDistance > 10 && mostlyVertical) {
             NSString *earlyKey = nil;
             if (gesture.isLeftEdge) {
                 earlyKey = (dy_u < 0) ? @"trigger_edge_left_swipe_up" : @"trigger_edge_left_swipe_down";
@@ -18818,7 +20798,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         }
 
         // Threshold: 30pt for instant trigger
-        if (verticalSwipeDistance > 30 && horizontalDrift < 100) {
+        if (verticalSwipeDistance > 30 && mostlyVertical) {
             SRLogMin(@"Instant Edge Trigger! V=%.2f H=%.2f orient=%ld", verticalSwipeDistance, horizontalDrift, (long)orientation);
 
             gesture.hasTriggered = YES;
@@ -18869,32 +20849,50 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         }
     }
 }
+
+- (void)handleTopDownGesture:(SRTopDownGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateRecognized) {
+        SRLogMin(@"[RCTop] System top-down recognized, app touches cancelled");
+        if (gesture.zoneTriggerKey && RC_TriggerIsActionable(gesture.zoneTriggerKey)) {
+            RC_FreezeGestureScrolling();
+        }
+    }
+}
 @end
 
 static SREdgeGestureRecognizer *leftEdgeRecognizer;
 static SREdgeGestureRecognizer *rightEdgeRecognizer;
 static SRBottomUpGestureRecognizer *bottomUpRecognizer;
+static SRTopDownGestureRecognizer *topDownRecognizer;
 static SBSystemGestureManager *g_gestureManager = nil;
 
-// Helper: Check if any edge gestures are enabled
-static BOOL should_register_edge_gestures() {
+// Helper: Check if edge gestures on a given side are enabled (or actionable in current context)
+static BOOL should_register_edge_side(BOOL isLeft, BOOL requireActionable) {
     if (!g_triggerConfig) return NO;
     if (!RC_MasterEnabled()) return NO;
     
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
-    NSArray *edgeTriggers = @[@"trigger_edge_left_swipe_up", 
-                               @"trigger_edge_left_swipe_down",
-                               @"trigger_edge_right_swipe_up",
-                               @"trigger_edge_right_swipe_down"];
+    NSArray *edgeTriggers = isLeft
+        ? @[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down"]
+        : @[@"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"];
     
     for (NSString *key in edgeTriggers) {
-        NSDictionary *trigger = triggers[key];
-        if (trigger && [trigger[@"enabled"] boolValue]) {
-            return YES; // At least one edge gesture is enabled
+        if (requireActionable) {
+            if (RC_TriggerIsActionable(key)) return YES;
+        } else {
+            NSDictionary *trigger = triggers[key];
+            if ([trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue]) {
+                return YES;
+            }
         }
     }
     
     return NO;
+}
+
+// Helper: Check if any edge gestures are enabled
+static BOOL should_register_edge_gestures() {
+    return should_register_edge_side(YES, NO) || should_register_edge_side(NO, NO);
 }
 
 // Bottom-up system recognizer: only wanted when the scroll-lock toggle is on
@@ -18908,6 +20906,16 @@ static BOOL should_register_bottom_up_gestures() {
             RC_TriggerIsActionable(@"trigger_bottom_swipe_up_center") ||
             RC_TriggerIsActionable(@"trigger_bottom_swipe_up_right") ||
             RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up"));
+}
+
+static BOOL should_register_top_down_gestures() {
+    if ([g_triggerConfig[@"freezeListsDuringGestures"] isEqual:@NO]) return NO;
+    if (!g_triggerConfig) return NO;
+    if (![g_triggerConfig[@"masterEnabled"] boolValue]) return NO;
+    return (RC_TriggerIsActionable(@"trigger_statusbar_swipe_down_left") ||
+            RC_TriggerIsActionable(@"trigger_statusbar_swipe_down_center") ||
+            RC_TriggerIsActionable(@"trigger_statusbar_swipe_down_right") ||
+            RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down"));
 }
 
 // Register gesture recognizers
@@ -18924,6 +20932,7 @@ static void register_edge_gestures() {
     if (!leftEdgeRecognizer) {
         leftEdgeRecognizer = [[SREdgeGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleEdgeGesture:)];
         leftEdgeRecognizer.isLeftEdge = YES;
+        leftEdgeRecognizer.delegate = [SRGestureHelper sharedInstance];
         leftEdgeRecognizer.cancelsTouchesInView = NO; // Don't block other touches by default
         leftEdgeRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:leftEdgeRecognizer withType:120];
@@ -18934,6 +20943,7 @@ static void register_edge_gestures() {
     if (!rightEdgeRecognizer) {
         rightEdgeRecognizer = [[SREdgeGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleEdgeGesture:)];
         rightEdgeRecognizer.isRightEdge = YES;
+        rightEdgeRecognizer.delegate = [SRGestureHelper sharedInstance];
         rightEdgeRecognizer.cancelsTouchesInView = NO; // Don't block other touches by default
         rightEdgeRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:rightEdgeRecognizer withType:121];
@@ -18947,10 +20957,20 @@ static void register_edge_gestures() {
     // are set on anything, so Home and Control Center behave as before.
     if (!bottomUpRecognizer) {
         bottomUpRecognizer = [[SRBottomUpGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleBottomUpGesture:)];
+        bottomUpRecognizer.delegate = [SRGestureHelper sharedInstance];
         bottomUpRecognizer.cancelsTouchesInView = YES; // Cancel app touches on recognition
         bottomUpRecognizer.delaysTouchesBegan = NO;   // Don't add lag
         [g_gestureManager addGestureRecognizer:bottomUpRecognizer withType:122];
         SRLog(@"Registered BOTTOM-UP gesture recognizer");
+    }
+
+    if (!topDownRecognizer) {
+        topDownRecognizer = [[SRTopDownGestureRecognizer alloc] initWithTarget:[SRGestureHelper sharedInstance] action:@selector(handleTopDownGesture:)];
+        topDownRecognizer.delegate = [SRGestureHelper sharedInstance];
+        topDownRecognizer.cancelsTouchesInView = YES; // Cancel app touches on recognition
+        topDownRecognizer.delaysTouchesBegan = NO;   // Don't add lag
+        [g_gestureManager addGestureRecognizer:topDownRecognizer withType:123];
+        SRLog(@"Registered TOP-DOWN gesture recognizer");
     }
 }
 
@@ -18960,16 +20980,18 @@ static void register_edge_gestures() {
 // once the edge triggers had been turned off and on again, until a respring.
 static void update_edge_gestures() {
     @try {
-        BOOL wanted = should_register_edge_gestures();
+        BOOL leftWanted = should_register_edge_side(YES, NO);
+        BOOL rightWanted = should_register_edge_side(NO, NO);
+        BOOL wanted = leftWanted || rightWanted;
         if (wanted && !leftEdgeRecognizer && !rightEdgeRecognizer) {
             SRLog(@"Edge gestures enabled - registering...");
             register_edge_gestures();
         }
-        if (leftEdgeRecognizer.enabled != wanted || rightEdgeRecognizer.enabled != wanted) {
-            SRLog(@"Edge gestures %@", wanted ? @"on" : @"off");
+        if (leftEdgeRecognizer.enabled != leftWanted || rightEdgeRecognizer.enabled != rightWanted) {
+            SRLog(@"Edge gestures left=%@ right=%@", leftWanted ? @"on" : @"off", rightWanted ? @"on" : @"off");
         }
-        leftEdgeRecognizer.enabled = wanted;
-        rightEdgeRecognizer.enabled = wanted;
+        leftEdgeRecognizer.enabled = leftWanted;
+        rightEdgeRecognizer.enabled = rightWanted;
 
         BOOL bottomWanted = should_register_bottom_up_gestures();
         if ((wanted || bottomWanted) && !bottomUpRecognizer) {
@@ -18980,6 +21002,16 @@ static void update_edge_gestures() {
             SRLog(@"Bottom-up gesture %@", bottomWanted ? @"on" : @"off");
         }
         if (bottomUpRecognizer) bottomUpRecognizer.enabled = bottomWanted;
+
+        BOOL topWanted = should_register_top_down_gestures();
+        if ((wanted || bottomWanted || topWanted) && !topDownRecognizer) {
+            SRLog(@"Top-down gesture enabled - registering...");
+            register_edge_gestures();
+        }
+        if (topDownRecognizer && topDownRecognizer.enabled != topWanted) {
+            SRLog(@"Top-down gesture %@", topWanted ? @"on" : @"off");
+        }
+        if (topDownRecognizer) topDownRecognizer.enabled = topWanted;
     } @catch (NSException *e) {
         SRLogMin(@"ERROR in update_edge_gestures: %@", e);
     }
@@ -19047,6 +21079,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (void)noteActiveInterfaceOrientationDidChangeToOrientation:(long)orientation willAnimateWithSettings:(id)settings fromOrientation:(long)fromOrientation {
     %orig;
+    g_rcCachedOrientation = (UIInterfaceOrientation)orientation;
     rc_orientation_maybe_changed();
 }
 
@@ -19097,20 +21130,41 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 %end
 
 // =========================================================================
-// SYSTEM GESTURE & CONTROL CENTER SUPPRESSION (BOTTOM EDGE SWIPE TRIGGERS)
+// SYSTEM GESTURE, LOCK MENU & CONTROL CENTER SUPPRESSION (EDGE SWIPE TRIGGERS)
 // =========================================================================
+
+static NSUInteger g_rcCCPullEdge = 0;
+
+static BOOL rc_should_suppress_edge_recognizer(UIGestureRecognizer *recognizer, CGPoint loc, UIInterfaceOrientation orientation, BOOL isMove) {
+    UIRectEdge edges = 0;
+    BOOL hasEdges = [recognizer respondsToSelector:@selector(edges)];
+    if (hasEdges) edges = [(UIScreenEdgePanGestureRecognizer *)recognizer edges];
+    if ((!hasEdges || (edges & UIRectEdgeBottom) || edges == 0) &&
+        should_suppress_bottom_edge_gesture(loc, orientation)) {
+        return YES;
+    }
+    BOOL explicitTop = hasEdges && (edges & UIRectEdgeTop);
+    if ((explicitTop || !hasEdges || edges == 0) &&
+        should_suppress_top_edge_gesture(loc, orientation, explicitTop || (isMove && g_statusBarTouchActive))) {
+        return YES;
+    }
+    return NO;
+}
+
+static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
+    if (g_rcCCPullEdge == UIRectEdgeBottom) return NO;
+    return rc_is_two_finger_top_active() || rc_is_top_swipe_down_active();
+}
 
 %hook UIScreenEdgePanGestureRecognizer
 
 - (BOOL)_shouldReceiveTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] UIScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
-                return NO;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] UIScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
         }
     }
     return %orig;
@@ -19119,14 +21173,12 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] UIScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] UIScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19135,13 +21187,11 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, YES)) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19153,13 +21203,11 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (BOOL)_shouldReceiveTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] _UIScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
-                return NO;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] _UIScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
         }
     }
     return %orig;
@@ -19168,14 +21216,12 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] _UIScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] _UIScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19184,13 +21230,11 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, YES)) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19202,13 +21246,11 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (BOOL)_shouldReceiveTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] SBScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
-                return NO;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] SBScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
         }
     }
     return %orig;
@@ -19217,14 +21259,12 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                SRLog(@"[RCBottom] SBScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] SBScreenEdgePanGestureRecognizer touchesBegan: setting state to Failed at (%.1f, %.1f)", loc.x, loc.y);
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19233,13 +21273,11 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = [touches anyObject];
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if (![self respondsToSelector:@selector(edges)] || ([self edges] & UIRectEdgeBottom) || [self edges] == 0) {
-                self.state = UIGestureRecognizerStateFailed;
-                return;
-            }
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, YES)) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
         }
     }
     %orig;
@@ -19251,17 +21289,19 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (BOOL)_shouldReceiveTouch:(UITouch *)touch {
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            NSUInteger edge = 0;
-            if ([self respondsToSelector:@selector(edge)]) {
-                edge = [self edge];
-            }
-            if (edge == 4 || edge == 0) {
-                SRLog(@"[RCBottom] SBGrabberTongue _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
-                return NO;
-            }
+        NSUInteger edge = 0;
+        if ([self respondsToSelector:@selector(edge)]) {
+            edge = [self edge];
+        }
+        if ((edge == UIRectEdgeBottom || edge == 0) && should_suppress_bottom_edge_gesture(loc, orientation)) {
+            SRLog(@"[RCBottom] SBGrabberTongue _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
+        }
+        if ((edge == UIRectEdgeTop || edge == 0) && should_suppress_top_edge_gesture(loc, orientation, edge == UIRectEdgeTop)) {
+            SRLog(@"[RCTop] SBGrabberTongue _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
         }
     }
     return %orig;
@@ -19272,11 +21312,14 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
     if ([self respondsToSelector:@selector(edge)]) {
         edge = [self edge];
     }
-    if (edge == 4 || edge == 0) {
-        if (rc_is_bottom_gesture_active()) {
-            SRLog(@"[RCBottom] SBGrabberTongue _shouldAllowPulling: NO");
-            return NO;
-        }
+    if ((edge == UIRectEdgeBottom || edge == 0) && rc_is_bottom_gesture_active()) {
+        SRLog(@"[RCBottom] SBGrabberTongue _shouldAllowPulling: NO");
+        return NO;
+    }
+    if ((edge == UIRectEdgeTop && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+        (edge == 0 && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
+        SRLog(@"[RCTop] SBGrabberTongue _shouldAllowPulling: NO");
+        return NO;
     }
     return %orig;
 }
@@ -19286,15 +21329,21 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 %hook SBControlCenterController
 
 - (BOOL)grabberTongue:(id)tongue shouldReceiveTouch:(UITouch *)touch {
+    NSUInteger edge = [tongue respondsToSelector:@selector(edge)] ? [tongue edge] : 0;
+    g_rcCCPullEdge = edge;
     if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
+        if ((edge == UIRectEdgeBottom || edge == 0) && should_suppress_bottom_edge_gesture(loc, orientation)) {
             SRLog(@"[RCBottom] SBControlCenterController grabberTongue:shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
             return NO;
         }
+        if ((edge == UIRectEdgeTop || edge == 0) && should_suppress_top_edge_gesture(loc, orientation, edge == UIRectEdgeTop)) {
+            SRLog(@"[RCTop] SBControlCenterController grabberTongue:shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
+        }
     }
-    if (rc_is_two_finger_top_active()) {
+    if (edge != UIRectEdgeBottom && rc_is_two_finger_top_active()) {
         SRLogMin(@"[RCMultiFinger] Control Center grabber: touch refused during a two-finger top slide");
         return NO;
     }
@@ -19302,21 +21351,25 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 }
 
 - (BOOL)grabberTongue:(id)tongue shouldAllowPullingForScreenEdge:(NSUInteger)edge {
-    if (edge == 4 || edge == 0) {
+    g_rcCCPullEdge = edge;
+    if (edge == UIRectEdgeBottom || edge == 0) {
         if (rc_is_bottom_gesture_active()) {
             SRLog(@"[RCBottom] SBControlCenterController grabberTongue:shouldAllowPullingForScreenEdge: NO for bottom edge");
             return NO;
         }
     }
-    if (edge == UIRectEdgeTop && rc_is_two_finger_top_active()) {
-        SRLogMin(@"[RCMultiFinger] Control Center grabber: top pull refused during a two-finger top slide");
+    if (edge == UIRectEdgeTop && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+        SRLogMin(@"[RCMultiFinger] Control Center grabber: top pull refused during a top slide");
         return NO;
     }
     return %orig;
 }
 
 - (void)grabberTongueBeganPulling:(id)tongue withDistance:(double)dist andVelocity:(double)vel {
-    if (rc_is_bottom_gesture_active() || rc_is_two_finger_top_active()) {
+    if ([tongue respondsToSelector:@selector(edge)]) {
+        g_rcCCPullEdge = [tongue edge];
+    }
+    if (rc_is_bottom_gesture_active() || rc_is_top_gesture_suppressing_cc()) {
         SRLog(@"[RCBottom] SBControlCenterController suppressing grabberTongueBeganPulling");
         return;
     }
@@ -19329,8 +21382,8 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
         SRLog(@"[RCBottom] SBControlCenterController suppressing _presentControlCenterGestureBeganWithReason: %@", reason);
         return;
     }
-    if (rc_is_two_finger_top_active()) {
-        SRLogMin(@"[RCMultiFinger] Control Center pull not started during a two-finger top slide");
+    if (rc_is_top_gesture_suppressing_cc()) {
+        SRLogMin(@"[RCMultiFinger] Control Center pull not started during a top slide");
         return;
     }
     g_rcCCPullStarted = YES;
@@ -19342,7 +21395,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
     if (rc_is_bottom_gesture_active()) {
         return;
     }
-    if (rc_is_two_finger_top_active()) {
+    if (rc_is_top_gesture_suppressing_cc()) {
         // Hold a pull iOS already started shut; one it never started gets nothing
         if (g_rcCCPullStarted) %orig(0, 0);
         return;
@@ -19358,10 +21411,10 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
     }
     BOOL started = g_rcCCPullStarted;
     g_rcCCPullStarted = NO;
-    if (rc_is_two_finger_top_active()) {
+    if (rc_is_top_gesture_suppressing_cc()) {
         if (!started) return;
         // End a pull iOS already started as a flick back up, so Control Center closes
-        SRLogMin(@"[RCMultiFinger] Control Center pull closed for a two-finger top slide");
+        SRLogMin(@"[RCMultiFinger] Control Center pull closed for a top slide");
         %orig(-2000, comp);
         return;
     }
@@ -19370,7 +21423,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (void)presentAnimated:(BOOL)animated {
     if (rc_cc_intentional_open_active()) { %orig; return; }
-    if (rc_is_bottom_gesture_active() || rc_is_two_finger_top_active()) {
+    if (rc_is_bottom_gesture_active() || rc_is_top_gesture_suppressing_cc()) {
         SRLog(@"[RCBottom] Suppressed Control Center presentAnimated within trigger window");
         return;
     }
@@ -19379,7 +21432,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (void)presentAnimated:(BOOL)animated completion:(id)completion {
     if (rc_cc_intentional_open_active()) { %orig; return; }
-    if (rc_is_bottom_gesture_active() || rc_is_two_finger_top_active()) {
+    if (rc_is_bottom_gesture_active() || rc_is_top_gesture_suppressing_cc()) {
         SRLog(@"[RCBottom] Suppressed Control Center presentAnimated:completion: within trigger window");
         return;
     }
@@ -19388,7 +21441,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (BOOL)_canPresent {
     if (rc_cc_intentional_open_active()) return %orig;
-    if (rc_is_bottom_gesture_active() || (rc_is_two_finger_top_active() && !g_rcCCPullStarted)) {
+    if (rc_is_bottom_gesture_active() || (rc_is_top_gesture_suppressing_cc() && !g_rcCCPullStarted)) {
         return NO;
     }
     return %orig;
@@ -19404,7 +21457,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
     if (!g_bottomBarTouchActive) return NO;
     CGFloat ax = fabs(g_bottomBarUserDX), ay = fabs(g_bottomBarUserDY);
-    if (!(ax > ay * 1.8)) return NO; // the same "sideways" test the trigger uses
+    if (ax < 12.0 || !(ax > ay * 1.8)) return NO; // ignore micro-jitter at the start of an upward Home swipe (#189)
     return RC_TriggerIsActionable(g_bottomBarUserDX > 0 ? @"trigger_bottombar_swipe_right" : @"trigger_bottombar_swipe_left");
 }
 
@@ -19423,11 +21476,60 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
 
 %hook SBCoverSheetScreenEdgePanGestureRecognizer
 
+- (BOOL)_shouldReceiveTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    if (touch && [touch isKindOfClass:[UITouch class]]) {
+        CGPoint loc = RC_TouchPoint(touch);
+        UIInterfaceOrientation orientation = get_current_interface_orientation();
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCTop] SBCoverSheetScreenEdgePanGestureRecognizer _shouldReceiveTouch: NO at (%.1f, %.1f)", loc.x, loc.y);
+            return NO;
+        }
+    }
+    return %orig;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *touch = [touches anyObject];
+    if (touch && [touch isKindOfClass:[UITouch class]]) {
+        CGPoint loc = RC_TouchPoint(touch);
+        UIInterfaceOrientation orientation = get_current_interface_orientation();
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, NO)) {
+            SRLog(@"[RCTop] SBCoverSheetScreenEdgePanGestureRecognizer touchesBegan: Failed at (%.1f, %.1f)", loc.x, loc.y);
+            self.state = UIGestureRecognizerStateFailed;
+            return;
+        }
+    }
+    %orig;
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *touch = [touches anyObject];
+    if (touch && [touch isKindOfClass:[UITouch class]]) {
+        CGPoint loc = RC_TouchPoint(touch);
+        UIInterfaceOrientation orientation = get_current_interface_orientation();
+        if (rc_should_suppress_edge_recognizer(self, loc, orientation, YES)) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
+        }
+    }
+    %orig;
+}
+
 - (void)setState:(UIGestureRecognizerState)state {
-    if (state == UIGestureRecognizerStateBegan && RC_ShouldKeepBottomBarSideSwipe()) {
-        SRLog(@"[RCBottom] Cover sheet edge gesture stopped: sideways swipe kept for the Bottom Bar trigger");
-        %orig(UIGestureRecognizerStateFailed);
-        return;
+    if (state == UIGestureRecognizerStateBegan) {
+        if (RC_ShouldKeepBottomBarSideSwipe()) {
+            SRLog(@"[RCBottom] Cover sheet edge gesture stopped: sideways swipe kept for the Bottom Bar trigger");
+            %orig(UIGestureRecognizerStateFailed);
+            return;
+        }
+        BOOL hasEdges = [self respondsToSelector:@selector(edges)];
+        UIRectEdge edges = hasEdges ? [(UIScreenEdgePanGestureRecognizer *)self edges] : 0;
+        if ((hasEdges && (edges & UIRectEdgeTop) && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+            ((!hasEdges || edges == 0) && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
+            SRLog(@"[RCTop] Cover sheet edge gesture stopped for top swipe down");
+            %orig(UIGestureRecognizerStateFailed);
+            return;
+        }
     }
     %orig;
 }
@@ -19451,27 +21553,30 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    if (recognizer == leftEdgeRecognizer || recognizer == rightEdgeRecognizer ||
+        recognizer == bottomUpRecognizer || recognizer == topDownRecognizer) {
+        return %orig;
+    }
     if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager shouldReceiveTouch: NO for top-edge recognizer %@", recognizer);
         return NO;
     }
-    if (touch && [touch isKindOfClass:[UITouch class]]) {
-        CGPoint loc = [touch locationInView:nil];
+    if (touch && [touch isKindOfClass:[UITouch class]] && [recognizer respondsToSelector:@selector(edges)]) {
+        CGPoint loc = RC_TouchPoint(touch);
         UIInterfaceOrientation orientation = get_current_interface_orientation();
-        if (should_suppress_bottom_edge_gesture(loc, orientation)) {
-            if ([recognizer respondsToSelector:@selector(edges)]) {
-                UIRectEdge edges = [(UIScreenEdgePanGestureRecognizer *)recognizer edges];
-                if ((edges & UIRectEdgeBottom) || edges == 0) {
-                    SRLog(@"[RCBottom] SBSystemGestureManager shouldReceiveTouch: NO for recognizer %@", recognizer);
-                    return NO;
-                }
-            }
+        if (rc_should_suppress_edge_recognizer(recognizer, loc, orientation, NO)) {
+            SRLog(@"[RCEdge] SBSystemGestureManager shouldReceiveTouch: NO for recognizer %@", recognizer);
+            return NO;
         }
     }
     return %orig;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    if (recognizer == leftEdgeRecognizer || recognizer == rightEdgeRecognizer ||
+        recognizer == bottomUpRecognizer || recognizer == topDownRecognizer) {
+        return %orig;
+    }
     if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager gestureRecognizerShouldBegin: NO for top-edge recognizer %@", recognizer);
         return NO;
@@ -19483,6 +21588,11 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
                 SRLog(@"[RCBottom] SBSystemGestureManager gestureRecognizerShouldBegin: NO for recognizer %@", recognizer);
                 return NO;
             }
+        }
+        if (((edges & UIRectEdgeTop) && rc_is_top_swipe_down_active()) ||
+            (edges == 0 && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
+            SRLog(@"[RCTop] SBSystemGestureManager gestureRecognizerShouldBegin: NO for recognizer %@", recognizer);
+            return NO;
         }
     }
     return %orig;
@@ -20132,6 +22242,10 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
         
         // Start Background HID Listener immediately (safe for NFC)
         setup_background_hid_listener();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            RC_ScreenSL(NULL, NULL);
+            g_rcCachedOrientation = get_current_interface_orientation();
+        });
         
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             SRLog(@"Delayed Initialization & Gesture Setup...");

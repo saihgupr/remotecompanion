@@ -1,4 +1,6 @@
 #import "RCActionPickerViewController.h"
+#import "RCWhatsNew.h"
+#import "RCScreenActions.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnActionsViewController.h"
 #import "RCServerClient.h"
@@ -11,6 +13,7 @@
 #import "RCKMMacroPickerViewController.h"
 #import "RCCategoryBar.h"
 #import "RCSSHActionEditorViewController.h"
+#import "RCSSHSettingsViewController.h"
 #import "RCActionTile.h"
 #import "RCVariableIcon.h"
 
@@ -136,6 +139,7 @@
     
     // List or Compact (Settings), followed while open
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutChanged:) name:RCLayoutChangedNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(newActionsDismissed) name:RCWhatsNewDismissedNotification object:nil];
     
     [self applyTweaks];
 
@@ -292,6 +296,10 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Activate Siri", @"command": @"siri", @"icon": @"mic.circle.fill" },
             @{ @"name": @"Play Gesture...", @"command": @"__PLAY_GESTURE__", @"icon": @"hand.draw.fill" },
             @{ @"name": @"Record Gesture", @"command": @"__RECORD_GESTURE__", @"icon": @"record.circle" },
+            @{ @"name": @"Tap Text on Screen...", @"command": @"__SCREEN_TAP__", @"icon": [RCScreenActions iconForVerb:@"tap"] },
+            @{ @"name": @"Wait for Text...", @"command": @"__SCREEN_WAIT__", @"icon": [RCScreenActions iconForVerb:@"wait"] },
+            @{ @"name": @"Copy Text on Screen", @"command": @"screen copy rect", @"icon": [RCScreenActions iconForVerb:@"copy_rect"], @"keywords": @"ocr vision clipboard select text copy rect" },
+            @{ @"name": @"Copy All Text on Screen", @"command": @"screen copy", @"icon": [RCScreenActions iconForVerb:@"copy"], @"keywords": @"ocr vision clipboard all text copy" },
             @{ @"name": @"Accessibility Shortcut", @"command": @"accessibility shortcut", @"icon": ([UIImage systemImageNamed:@"accessibility"] ? @"accessibility" : @"figure.stand") }
         ],
         // Device Controls
@@ -300,6 +308,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Set Brightness...", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
             @{ @"name": @"Flashlight", @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
             @{ @"name": @"Rotation Lock", @"command": @"rotate toggle", @"icon": @"lock.rotation" },
+            @{ @"name": @"Set Orientation...", @"command": @"__SET_ORIENTATION__", @"icon": @"rotate.right", @"keywords": @"rotate rotation landscape portrait orientation screen sideways" },
             @{ @"name": @"Lock Device", @"command": @"lock", @"icon": @"lock.fill" },
             @{ @"name": @"Unlock Device...", @"command": @"__UNLOCK_DEVICE__", @"icon": @"lock.open.fill" },
             @{ @"name": @"Lock Toggle...", @"command": @"__LOCK_TOGGLE__", @"icon": @"lock.circle" },
@@ -308,6 +317,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Set Focus...", @"command": @"__FOCUS__", @"icon": @"moon.circle" },
             @{ @"name": @"Low Power Mode", @"command": @"low power toggle", @"icon": @"battery.25" },
             @{ @"name": @"Auto-Lock (Display Sleep)", @"command": @"autolock toggle", @"icon": @"timer", @"keywords": @"display sleep timeout time off screen autolock" },
+            @{ @"name": @"Timer...", @"command": @"__TIMER__", @"icon": @"timer", @"keywords": @"timer countdown clock alarm watch nap reminder start stop pause resume" },
             @{ @"name": @"NFC Scanner", @"command": @"nfc scanner toggle", @"icon": @"wave.3.right" },
             @{ @"name": @"Button Triggers", @"command": @"button triggers pause 15", @"icon": @"pause.circle" }
         ],
@@ -428,6 +438,9 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 [integrations addObject:@{ @"name": @"AudioHandoff: Automatic Switching", @"command": @"audiohandoff enabled toggle", @"icon": @"headphones" }];
             }
             [integrations addObject:@{ @"name": @"AudioMix: Toggle", @"command": @"audiomix toggle", @"icon": @"music.note" }];
+            if ([fm fileExistsAtPath:@"/var/jb/usr/local/bin/ial"] || [fm fileExistsAtPath:@"/usr/local/bin/ial"]) {
+                [integrations addObject:@{ @"name": @"IAmLazy: Back Up Tweaks", @"command": @"ialazy backup", @"icon": @"archivebox.fill", @"keywords": @"iamlazy backup tweaks packages" }];
+            }
             integrations;
         }),
         // Scripting & Logic
@@ -443,6 +456,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Stop Trigger...", @"command": @"__STOP_TRIGGER__", @"icon": @"stop.circle" },
             @{ @"name": @"Terminal Command", @"command": @"__CUSTOM__", @"icon": @"terminal.fill" },
             @{ @"name": @"Toast...", @"command": @"__TOAST__", @"icon": @"text.bubble.fill" },
+            @{ @"name": @"Notification...", @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill" },
+            @{ @"name": @"Clear Notifications...", @"command": @"__CLEAR_NOTIFICATIONS__", @"icon": @"bell.slash.fill" },
             @{ @"name": @"Haptic Feedback", @"command": @"haptic", @"icon": @"hand.tap.fill" }
         ]
     ];
@@ -490,7 +505,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__", @"__TAP__", @"__HOLD__", @"__SWIPE__",
                 @"__PLAY_GESTURE__", @"__RECORD_GESTURE__", @"__AIRPLAY_CONNECT__",
                 @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__FOCUS__", @"__HA_PICKER__",
-                @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__"
+                @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"__SET_ORIENTATION__"
             ]];
         });
         NSMutableArray *remoteSections = [NSMutableArray array];
@@ -607,17 +622,66 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     return self.selectedCategory >= 0 && self.selectedCategory < (NSInteger)_sections.count;
 }
 
-// What the table shows: search results, the selected category, or everything
+// What the table shows: search results, the selected category, or everything (this version's new
+// actions first, under New)
 - (NSArray<NSArray<NSDictionary *> *> *)displaySections {
     if ([self isSearching]) return @[self.filteredActions ?: @[]];
     if ([self hasCategory]) return @[_browseSections[self.selectedCategory]];
-    return _browseSections;
+    NSArray *fresh = [self newActions];
+    return fresh.count ? [@[fresh] arrayByAddingObjectsFromArray:_browseSections] : _browseSections;
 }
 
 - (NSString *)displayTitleForSection:(NSInteger)section {
     if ([self isSearching]) return [self hasCategory] ? [NSString stringWithFormat:@"%@ Results", _sectionTitles[self.selectedCategory]] : @"Search Results";
     if ([self hasCategory]) return _sectionTitles[self.selectedCategory];
+    if ([self newActions].count) return section == 0 ? @"New" : _sectionTitles[section - 1];
     return _sectionTitles[section];
+}
+
+#pragma mark - New (What's New)
+
+// This version's new actions not yet used or dismissed, in menu order; not in a group's own list,
+// a remote device's or a search
+- (NSArray<NSDictionary *> *)newActions {
+    if (self.groupActions.count > 0 || self.remoteClientId.length > 0 || [self isSearching]) return @[];
+    NSMutableArray *fresh = [NSMutableArray array];
+    for (NSArray *section in _sections) {
+        for (NSDictionary *action in section) {
+            NSArray *all = [action[@"children"] isKindOfClass:[NSArray class]] ? [@[action] arrayByAddingObjectsFromArray:action[@"children"]] : @[action];
+            for (NSDictionary *one in all) {
+                NSString *command = one[@"command"];
+                if ([command isKindOfClass:[NSString class]] && [RCWhatsNew isNewAction:command] && ![fresh containsObject:one]) [fresh addObject:one];
+            }
+        }
+    }
+    return fresh;
+}
+
+- (BOOL)isNewSection:(NSInteger)section {
+    return section == 0 && ![self hasCategory] && [self newActions].count > 0;
+}
+
+- (void)dismissAllNew {
+    NSMutableArray *commands = [NSMutableArray array];
+    for (NSDictionary *action in [self newActions]) [commands addObject:action[@"command"]];
+    [RCWhatsNew dismissActions:commands];
+}
+
+- (void)newActionsDismissed {
+    [self.collectionView reloadData];
+}
+
+// New: touch and hold to dismiss
+- (UIContextMenuConfiguration *)collectionView:(UICollectionView *)collectionView contextMenuConfigurationForItemAtIndexPath:(NSIndexPath *)indexPath point:(CGPoint)point {
+    if (![self isNewSection:indexPath.section]) return nil;
+    NSString *command = [self actionAtIndexPath:indexPath][@"command"];
+    __weak typeof(self) weakSelf = self;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        return [UIMenu menuWithTitle:@"" children:@[
+            [UIAction actionWithTitle:@"Dismiss" image:[UIImage systemImageNamed:@"xmark"] identifier:nil handler:^(__kindof UIAction *action) { [RCWhatsNew dismissAction:command]; }],
+            [UIAction actionWithTitle:@"Dismiss All" image:[UIImage systemImageNamed:@"xmark.circle"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissAllNew]; }],
+        ]];
+    }];
 }
 
 - (NSDictionary *)actionAtIndexPath:(NSIndexPath *)indexPath {
@@ -635,11 +699,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     dispatch_once(&once, ^{
         more = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__", @"__SET_FLASHLIGHT__",
                                      @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__AIRPLAY_CONNECT__", @"__FOCUS__",
-                                     @"__SHORTCUT_PICKER__", @"__OPEN_APP__", @"__KILL_APP__", @"__LUA_SCRIPT__", @"__TOAST__",
+                                     @"__SHORTCUT_PICKER__", @"__OPEN_APP__", @"__KILL_APP__", @"__LUA_SCRIPT__", @"__TOAST__", @"__NOTIFICATION__", @"__CLEAR_NOTIFICATIONS__", @"__TIMER__",
                                      @"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__WAIT_UNTIL__", @"__DELAY__",
                                      @"__STOP_TRIGGER__", @"__CUSTOM__", @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__",
                                      @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"__TAP__", @"__HOLD__", @"__SWIPE__",
-                                     @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__"]];
+                                     @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__", @"__SET_ORIENTATION__"]];
     });
     if (![command isKindOfClass:[NSString class]]) return NO;
     // Any other placeholder opens something too; a plain command is added as it is
@@ -658,6 +722,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     if (![self compact]) {
         // List: a row, in a rounded card per section
         RCActionRowCell *row = [collectionView dequeueReusableCellWithReuseIdentifier:@"ActionRow" forIndexPath:indexPath];
+        row.largeIcon = YES; // as the Compact tiles show them
         NSDictionary *action = [self actionAtIndexPath:indexPath];
         NSString *icon = action[@"icon"];
         if (@available(iOS 15.0, *)) {} else if ([icon isEqualToString:@"ear.badge.checkmark"]) icon = @"ear";
@@ -667,6 +732,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         row.opensMore = RCPickerActionOpensMore(action) || [RCAddOnCatalog commandAsksForDetails:action[@"command"]];
         NSInteger count = [collectionView numberOfItemsInSection:indexPath.section];
         [row setFirst:indexPath.item == 0 last:indexPath.item == count - 1];
+        row.showsNew = [self isNewSection:indexPath.section];
         return row;
     }
     RCActionTileCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"ActionTile" forIndexPath:indexPath];
@@ -677,12 +743,17 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     if ([action[@"command"] isEqualToString:@"__SET_VARIABLE__"]) custom = RCVariableMenuIconActionSized(22);
     [cell setName:action[@"name"] icon:icon image:custom];
     cell.opensMore = RCPickerActionOpensMore(action) || [RCAddOnCatalog commandAsksForDetails:action[@"command"]];
+    cell.showsNew = [self isNewSection:indexPath.section];
     return cell;
 }
 
 - (UICollectionReusableView *)collectionView:(UICollectionView *)collectionView viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)indexPath {
     RCActionGridHeader *header = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"Header" forIndexPath:indexPath];
-    [header setTitle:[self displayTitleForSection:indexPath.section]];
+    BOOL isNew = [self isNewSection:indexPath.section];
+    if (isNew) [header setTitle:[self displayTitleForSection:indexPath.section] icon:[UIImage systemImageNamed:@"sparkles"]];
+    else [header setTitle:[self displayTitleForSection:indexPath.section]];
+    __weak typeof(self) weakSelf = self;
+    [header setButtonTitle:isNew ? @"Dismiss All" : nil handler:^{ [weakSelf dismissAllNew]; }];
     return header;
 }
 
@@ -711,6 +782,8 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     NSDictionary *action = self.selectedActionOverride ?: [self actionAtIndexPath:indexPath];
     NSString *command = action[@"command"];
     if (self.isBeingDismissed || self.navigationController.isBeingDismissed) return; // already picked, closing
+    // A new action once used is no longer new
+    if ([command isKindOfClass:[NSString class]] && [RCWhatsNew isNewAction:command]) [RCWhatsNew dismissAction:command];
     
     // An add-on opens a list of its actions; the one picked comes back through here
     if ([command hasPrefix:@"__ADDON__"]) {
@@ -748,6 +821,21 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
     if ([command isEqualToString:@"__LOCK_TOGGLE__"]) {
         [self handleLockToggle];
+        return;
+    }
+
+    if ([command isEqualToString:@"__SET_ORIENTATION__"]) {
+        [self handleSetOrientation];
+        return;
+    }
+
+    // Screen actions: the text to find (and, to wait, how long)
+    NSDictionary *screenVerbs = @{ @"__SCREEN_TAP__": @"tap", @"__SCREEN_WAIT__": @"wait" };
+    if (screenVerbs[command]) {
+        __weak typeof(self) weakSelf = self;
+        [RCScreenActions promptForVerb:screenVerbs[command] existing:nil from:self done:^(NSString *screenCommand) {
+            [weakSelf finishWithFocusCommand:screenCommand];
+        }];
         return;
     }
 
@@ -1218,6 +1306,34 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     }
 }
 
+// The screen turns to the mode picked and holds while Rotation Lock is on; otherwise the phone takes over
+- (void)handleSetOrientation {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Set Orientation"
+                                                                   message:@"Turns the whole screen once and holds it while Rotation Lock is on; otherwise the phone takes over."
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray<NSString *> *> *choices = @[
+        @[ @"Portrait", @"portrait" ],
+        @[ @"Landscape Left", @"landscape left" ],
+        @[ @"Landscape Right", @"landscape right" ],
+        @[ @"Portrait Upside Down", @"portrait upside down" ],
+        @[ @"Auto Rotate", @"auto" ]
+    ];
+    __weak typeof(self) weakSelf = self;
+    for (NSArray<NSString *> *choice in choices) {
+        [sheet addAction:[UIAlertAction actionWithTitle:choice[0] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction * _Nonnull action) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf finishWithFocusCommand:[NSString stringWithFormat:@"orientation set %@", choice[1]]];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction * _Nonnull action) {
+        [weakSelf deselectTiles];
+    }]];
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2, 1, 1);
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 // A new Play Gesture action: its own page, which gesture and how fast
 - (void)handlePlayGesture {
     RCPlayGestureViewController *page = [[RCPlayGestureViewController alloc] init];
@@ -1339,6 +1455,9 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 }
 
 - (void)handleSSHCommand {
+    if (![RCSSHSettingsViewController ensureSSHInstalledInViewController:self requireSSHPass:NO]) {
+        return;
+    }
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSArray<NSDictionary *> *hosts = cm.sshHosts;
     if (hosts.count == 0) {

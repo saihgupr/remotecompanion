@@ -1,5 +1,9 @@
 #import "RCConfigManager.h"
+#import "RCScreenActions.h"
 #import "RCHTTPAction.h"
+#import "RCNotifyCommand.h"
+#import "RCClearNotificationsCommand.h"
+#import "RCTimerCommand.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
 #import "RCAddOnCatalog.h"
@@ -25,6 +29,8 @@ NSString *const RCConfigChangedNotification = @"RCConfigChangedNotification";
 
 @interface RCConfigManager ()
 @property (nonatomic, strong) NSMutableDictionary *config;
+// notificationActionEntries, kept until the config is next loaded or saved
+@property (nonatomic, copy) NSArray<NSDictionary *> *notificationEntriesCache;
 @end
 
 // JSON null is not a plist value, so a hand-edited file with nulls would fail to
@@ -216,6 +222,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 }
 
 - (void)loadConfig {
+    self.notificationEntriesCache = nil;
     NSDictionary *saved = nil;
     
     // 1. Try shared path first (persists across reinstalls)
@@ -372,6 +379,25 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     }
 }
 
++ (NSArray<NSString *> *)multiFingerTriggerKeys {
+    static NSArray<NSString *> *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keys = @[
+            @"trigger_two_finger_tap",
+            @"trigger_two_finger_swipe_left",
+            @"trigger_two_finger_swipe_right",
+            @"trigger_two_finger_swipe_up",
+            @"trigger_two_finger_swipe_down",
+            @"trigger_two_finger_rotate_cw",
+            @"trigger_two_finger_rotate_ccw",
+            @"trigger_statusbar_two_finger_swipe_down",
+            @"trigger_bottom_two_finger_swipe_up",
+        ];
+    });
+    return keys;
+}
+
 // Every trigger the app can add that is not made for a tag, network, device, app,
 // notification, time or topic. Older versions listed these all the time; now one only
 // appears once it has been added.
@@ -379,7 +405,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     static NSArray<NSString *> *keys;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        keys = @[
+        NSMutableArray *list = [@[
             // Volume Buttons
             @"volume_up_hold", @"volume_down_hold", @"volume_both_press",
             @"volume_up_then_down", @"volume_down_then_up",
@@ -389,14 +415,13 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             // Status Bar
             @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold",
             @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap",
-            @"trigger_statusbar_two_finger_swipe_down",
+            @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right",
             // Edge Gestures
             @"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down",
             @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down",
             // Bottom Bar Gestures
             @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
             @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right",
-            @"trigger_bottom_two_finger_swipe_up",
             // Home Button
             @"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click",
             @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold",
@@ -409,12 +434,19 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             // Device State
             @"trigger_device_lock", @"trigger_device_unlock",
             @"trigger_power_connect", @"trigger_power_disconnect",
+            @"trigger_device_airplane_on", @"trigger_device_airplane_off",
             @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait",
+            @"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left",
+            @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down",
             @"trigger_carplay_connect", @"trigger_carplay_disconnect",
             @"trigger_device_findmy_sound",
             @"trigger_media_play", @"trigger_media_pause", @"trigger_media_track_change",
-            @"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end"
-        ];
+            @"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end",
+            // Configuration
+            @"trigger_sequence_edited"
+        ] mutableCopy];
+        [list addObjectsFromArray:[self multiFingerTriggerKeys]];
+        keys = [list copy];
     });
     return keys;
 }
@@ -992,6 +1024,132 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     return keys;
 }
 
+- (NSArray<NSString *> *)notificationTapTriggerKeys {
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSString *key in _config[@"triggers"]) {
+        if ([key hasPrefix:@"notiftap_"] || [key hasPrefix:@"notifbtn_"]) [keys addObject:key];
+    }
+    return keys;
+}
+
+static NSString *RCActionCommand(id item) {
+    if ([item isKindOfClass:[NSString class]]) return item;
+    if ([item isKindOfClass:[NSDictionary class]] && [item[@"command"] isKindOfClass:[NSString class]]) return item[@"command"];
+    return nil;
+}
+
++ (NSString *)tapIDInNotifyCommand:(NSString *)command {
+    return [RCNotifyCommand isNotifyCommand:command] ? [RCNotifyCommand commandWithString:command].tapID : nil;
+}
+
++ (NSString *)titleInNotifyCommand:(NSString *)command {
+    return [RCNotifyCommand isNotifyCommand:command] ? [RCNotifyCommand commandWithString:command].title : nil;
+}
+
++ (NSString *)newNotificationTapID {
+    return [RCNotifyCommand newID];
+}
+
+- (NSArray<NSDictionary *> *)notificationActionEntries {
+    // Every tap/button trigger's name and letter read it, so it's worked out once per config change
+    if (self.notificationEntriesCache) return self.notificationEntriesCache;
+    NSMutableArray *entries = [NSMutableArray array];
+    NSDictionary *triggers = _config[@"triggers"];
+    for (NSString *key in [triggers.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        id actions = triggers[key][@"actions"];
+        if (![actions isKindOfClass:[NSArray class]]) continue;
+        [(NSArray *)actions enumerateObjectsUsingBlock:^(id item, NSUInteger index, BOOL *stop) {
+            NSString *command = RCActionCommand(item);
+            if (![RCNotifyCommand isNotifyCommand:command]) return;
+            RCNotifyCommand *notify = [RCNotifyCommand commandWithString:command];
+            NSMutableDictionary *entry = [@{ @"kind": @"tap", @"trigger": key, @"index": @(index), @"title": notify.title ?: @"" } mutableCopy];
+            if (notify.tapID) {
+                entry[@"tap"] = notify.tapID;
+                entry[@"key"] = [@"notiftap_" stringByAppendingString:notify.tapID];
+            }
+            [entries addObject:entry];
+            [notify.buttons enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger b, BOOL *stopButtons) {
+                [entries addObject:@{ @"kind": @"button", @"trigger": key, @"index": @(index), @"title": notify.title ?: @"",
+                                      @"button": @(b), @"buttonID": button[@"id"], @"buttonTitle": button[@"title"] ?: @"",
+                                      @"key": [@"notifbtn_" stringByAppendingString:button[@"id"]] }];
+            }];
+        }];
+    }
+    self.notificationEntriesCache = entries;
+    return entries;
+}
+
+- (NSDictionary *)notificationEntryForTriggerKey:(NSString *)triggerKey {
+    for (NSDictionary *entry in [self notificationActionEntries]) {
+        if ([entry[@"key"] isEqualToString:triggerKey]) return entry;
+    }
+    return nil;
+}
+
+- (void)setNotifyCommand:(NSString *)command inActions:(NSMutableArray *)actions atIndex:(NSUInteger)index {
+    id item = actions[index];
+    if ([item isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *d = [item mutableCopy];
+        d[@"command"] = command;
+        actions[index] = d;
+    } else {
+        actions[index] = command;
+    }
+}
+
+// Changes the Notification action at triggerKey/index with edit, and saves
+- (void)editNotificationActionInTrigger:(NSString *)triggerKey atIndex:(NSUInteger)index with:(void (^)(RCNotifyCommand *notify))edit {
+    NSMutableDictionary *trigger = [self triggerDict:triggerKey];
+    NSMutableArray *actions = [trigger[@"actions"] mutableCopy];
+    if (index >= actions.count) return;
+    NSString *command = RCActionCommand(actions[index]);
+    if (![RCNotifyCommand isNotifyCommand:command]) return;
+    RCNotifyCommand *notify = [RCNotifyCommand commandWithString:command];
+    edit(notify);
+    [self setNotifyCommand:notify.string inActions:actions atIndex:index];
+    trigger[@"actions"] = actions;
+    self.notificationEntriesCache = nil;
+}
+
+- (NSString *)triggerKeyForNotificationEntry:(NSDictionary *)entry {
+    if (entry[@"key"]) return entry[@"key"];
+    // A notification without a tap ID gets one
+    __block NSString *tap = nil;
+    [self editNotificationActionInTrigger:entry[@"trigger"] atIndex:[entry[@"index"] unsignedIntegerValue] with:^(RCNotifyCommand *notify) {
+        if (!notify.tapID) notify.tapID = [RCNotifyCommand newID];
+        tap = notify.tapID;
+    }];
+    [self saveConfig];
+    return tap ? [@"notiftap_" stringByAppendingString:tap] : nil;
+}
+
+- (void)linkNotificationEntry:(NSDictionary *)chosen toTriggerKey:(NSString *)triggerKey {
+    BOOL isButton = [triggerKey hasPrefix:@"notifbtn_"];
+    if (!isButton && ![triggerKey hasPrefix:@"notiftap_"]) return;
+    NSString *linkID = [triggerKey substringFromIndex:9];
+    for (NSDictionary *entry in [self notificationActionEntries]) {
+        if (![entry[@"kind"] isEqualToString:isButton ? @"button" : @"tap"]) continue;
+        BOOL isChosen = [entry[@"trigger"] isEqualToString:chosen[@"trigger"]] && [entry[@"index"] isEqual:chosen[@"index"]] && (!isButton || [entry[@"button"] isEqual:chosen[@"button"]]);
+        BOOL hasLink = [entry[@"key"] isEqualToString:triggerKey];
+        if (!isChosen && !hasLink) continue;
+        [self editNotificationActionInTrigger:entry[@"trigger"] atIndex:[entry[@"index"] unsignedIntegerValue] with:^(RCNotifyCommand *notify) {
+            if (!isButton) {
+                // Others with this tap ID lose it, so one notification runs each tap trigger
+                notify.tapID = isChosen ? linkID : nil;
+                return;
+            }
+            NSMutableArray *buttons = [notify.buttons mutableCopy];
+            NSUInteger b = [entry[@"button"] unsignedIntegerValue];
+            if (b >= buttons.count) return;
+            NSMutableDictionary *button = [buttons[b] mutableCopy];
+            button[@"id"] = isChosen ? linkID : [RCNotifyCommand newID]; // a button always has its own
+            buttons[b] = button;
+            notify.buttons = buttons;
+        }];
+    }
+    [self saveConfig];
+}
+
 - (NSArray<NSString *> *)allTriggerKeys {
     return [[self class] builtInTriggerKeys];
 }
@@ -1018,7 +1176,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 // topic) can have a name of their own; the built-in ones (Power Double Click...) keep theirs, so
 // they always say what they are
 + (BOOL)canRenameTrigger:(NSString *)triggerKey {
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"notif_", @"notify_", @"sched_", @"mqtt_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_"]) {
         if ([triggerKey hasPrefix:prefix]) return YES;
     }
     return NO;
@@ -1029,15 +1187,27 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (NSString *)customNameForTrigger:(NSString *)triggerKey {
     if (![RCConfigManager canRenameTrigger:triggerKey]) return nil;
     id trigger = _config[@"triggers"][triggerKey];
-    NSString *name = [trigger isKindOfClass:[NSDictionary class]] ? [trigger[@"customName"] description] : nil;
-    return name.length ? name : nil;
+    if (![trigger isKindOfClass:[NSDictionary class]]) return nil;
+    NSString *custom = [trigger[@"customName"] description];
+    if (custom.length) return custom;
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
+        NSString *name = [trigger[@"name"] description];
+        NSString *def = [self defaultNameForTrigger:triggerKey];
+        if (name.length && ![name isEqualToString:def]) return name;
+    }
+    return nil;
 }
 
 - (void)setCustomName:(NSString *)name forTrigger:(NSString *)triggerKey {
     NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSMutableDictionary *trigger = [self triggerDict:triggerKey];
-    if (trimmed.length) trigger[@"customName"] = trimmed;
-    else [trigger removeObjectForKey:@"customName"];
+    if (trimmed.length) {
+        trigger[@"customName"] = trimmed;
+        if ([triggerKey hasPrefix:@"trigger_cc_button_"]) trigger[@"name"] = trimmed;
+    } else {
+        [trigger removeObjectForKey:@"customName"];
+        if ([triggerKey hasPrefix:@"trigger_cc_button_"]) trigger[@"name"] = [self defaultNameForTrigger:triggerKey];
+    }
     [self saveConfig];
 }
 
@@ -1049,17 +1219,24 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
         @"trigger_device_unlock": @"Device Unlocked",
         @"trigger_power_connect": @"Power Connected",
         @"trigger_power_disconnect": @"Power Disconnected",
+        @"trigger_device_airplane_on": @"Airplane Mode On",
+        @"trigger_device_airplane_off": @"Airplane Mode Off",
         @"trigger_device_findmy_sound": @"Find My Sound",
         @"trigger_carplay_connect": @"CarPlay Connected",
         @"trigger_carplay_disconnect": @"CarPlay Disconnected",
         @"trigger_device_rotated_landscape": @"Rotated to Landscape",
         @"trigger_device_rotated_portrait": @"Rotated to Portrait",
+        @"trigger_device_orientation_portrait_up": @"Portrait Up",
+        @"trigger_device_orientation_landscape_left": @"Landscape Left",
+        @"trigger_device_orientation_landscape_right": @"Landscape Right",
+        @"trigger_device_orientation_portrait_upside_down": @"Portrait Upside Down",
         @"trigger_media_play": @"Media Playing",
         @"trigger_media_pause": @"Media Paused",
         @"trigger_media_track_change": @"Media Track Changed",
         @"trigger_device_call_incoming": @"Incoming Call",
         @"trigger_device_call_start": @"Call Started",
         @"trigger_device_call_end": @"Call Ended",
+        @"trigger_sequence_edited": @"Action Sequence Edited",
         @"volume_up_hold": @"Volume Up Hold",
         @"volume_down_hold": @"Volume Down Hold",
         @"volume_both_press": @"Volume Up + Down (Both)",
@@ -1077,8 +1254,18 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
         @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
         @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
         @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
+        @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
+        @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
+        @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
         @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
         @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
+        @"trigger_two_finger_tap": @"2-Finger Tap",
+        @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
+        @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
+        @"trigger_two_finger_swipe_up": @"2-Finger Swipe Up",
+        @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
+        @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
+        @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
         @"trigger_home_triple_click": @"Home Button (Triple Click)",
         @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
         @"trigger_home_hold": @"Home Button (Hold)",
@@ -1112,8 +1299,22 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
         return customName ?: [NSString stringWithFormat:@"NFC Tag %@", [triggerKey substringFromIndex:4]];
     }
 
+    // Named after its notification (and button), as they are now
+    if ([triggerKey hasPrefix:@"notiftap_"] || [triggerKey hasPrefix:@"notifbtn_"]) {
+        NSDictionary *entry = [self notificationEntryForTriggerKey:triggerKey];
+        NSString *title = [entry[@"title"] length] ? entry[@"title"] : @"Notification";
+        if ([triggerKey hasPrefix:@"notifbtn_"]) return entry ? [NSString stringWithFormat:@"%@ › %@", title, entry[@"buttonTitle"]] : @"Notification Button";
+        return entry ? [@"Tap: " stringByAppendingString:title] : @"Notification Tap";
+    }
+
     if ([triggerKey hasPrefix:@"trigger_device_battery_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
+    }
+
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
+        NSString *name = _config[@"triggers"][triggerKey][@"name"];
+        if (name.length) return name;
+        return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }
 
     if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
@@ -1275,6 +1476,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 }
 
 - (void)saveConfig {
+    self.notificationEntriesCache = nil;
     // Serialize config to plist data
     NSError *error = nil;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:_config 
@@ -1439,6 +1641,24 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             continue;
         }
 
+        // Keyboard Maestro actions store the macro's UUID, so the name map is what makes an
+        // imported action read as "KM: Macro Name" instead of a bare UUID. It is display-only
+        // and both devices' entries stay useful, so keep the local names and add the rest.
+        if ([key isEqualToString:@"kmNamesByUuid"]) {
+            if (![value isKindOfClass:[NSDictionary class]]) continue;
+            NSMutableDictionary *currentNames = _config[@"kmNamesByUuid"];
+            if (![currentNames isKindOfClass:[NSMutableDictionary class]]) {
+                currentNames = currentNames ? [currentNames mutableCopy] : [NSMutableDictionary dictionary];
+                _config[@"kmNamesByUuid"] = currentNames;
+            }
+            [(NSDictionary *)value enumerateKeysAndObjectsUsingBlock:^(id nameKey, id name, BOOL *stop) {
+                if ([nameKey isKindOfClass:[NSString class]] && [name isKindOfClass:[NSString class]] && [(NSString *)name length] > 0) {
+                    currentNames[nameKey] = [name copy];
+                }
+            }];
+            continue;
+        }
+
         BOOL container = [value isKindOfClass:[NSArray class]] || [value isKindOfClass:[NSDictionary class]];
         _config[key] = container ? [value mutableCopy] : value;
     }
@@ -1531,6 +1751,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSString *expectedTitle = dict[@"expectedTitle"] ?: dict[@"expectedLabel"] ?: dict[@"expectedValue"];
             NSString *prefix = [type isEqualToString:@"else_if"] ? @"Else If" : @"If";
             NSString *condKey = dict[@"conditionKey"] ?: dict[@"conditionName"] ?: @"";
+            if ([condKey isEqualToString:@"screen_text"]) {
+                return [NSString stringWithFormat:@"%@ the Screen Shows \u201C%@\u201D", prefix, expectedTitle ?: @""];
+            }
             if ([condKey isEqualToString:@"time_between"] || [conditionTitle.lowercaseString containsString:@"time"]) {
                 return [NSString stringWithFormat:@"%@ Time is Between %@", prefix, expectedTitle ?: @"Time Range"];
             }
@@ -1606,6 +1829,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"rotate lock": @"Rotate Lock",
         @"rotate unlock": @"Rotate Unlock",
         @"rotate toggle": @"Rotate Toggle",
+        @"orientation set portrait": @"Orientation: Portrait",
+        @"orientation set portrait up": @"Orientation: Portrait",
+        @"orientation set landscape left": @"Orientation: Landscape Left",
+        @"orientation set landscape": @"Orientation: Landscape Left",
+        @"orientation set landscape right": @"Orientation: Landscape Right",
+        @"orientation set portrait upside down": @"Orientation: Upside Down",
+        @"orientation set upside down": @"Orientation: Upside Down",
+        @"orientation set auto": @"Orientation: Auto",
         @"wifi on": @"WiFi On",
         @"wifi off": @"WiFi Off",
         @"wifi toggle": @"WiFi Toggle",
@@ -1826,6 +2057,13 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             } else {
                 result = [NSString stringWithFormat:@"Remote: %@", payload];
             }
+        } else if ([RCClearNotificationsCommand isClearCommand:originalCmd]) {
+            RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:originalCmd];
+            result = [clearCmd singleLineSummaryWithResolver:^NSString *(NSString *bundleId) {
+                return [self nameForBundleId:bundleId];
+            }];
+        } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
+            result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
         } else if ([cmd hasPrefix:@"http-request"]) {
             NSDictionary *components = [RCHTTPAction componentsFromActionString:originalCmd];
             if (components) {
@@ -1883,12 +2121,16 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
         } else if ([cmd hasPrefix:@"brightness "]) {
             result = [NSString stringWithFormat:@"Set Brightness %@", [cmd substringFromIndex:11]];
+        } else if ([cmd hasPrefix:@"orientation set "] && cmd.length > 16) {
+            result = [NSString stringWithFormat:@"Orientation: %@", [[originalCmd substringFromIndex:16] capitalizedString]];
         } else if ([cmd hasPrefix:@"flashlight "] && ![[cmd lowercaseString] hasSuffix:@"on"] && ![[cmd lowercaseString] hasSuffix:@"off"] && ![[cmd lowercaseString] hasSuffix:@"toggle"]) {
             result = [NSString stringWithFormat:@"Flashlight %@%%", [cmd substringFromIndex:11]];
         } else if ([cmd hasPrefix:@"flash "] && ![[cmd lowercaseString] hasSuffix:@"on"] && ![[cmd lowercaseString] hasSuffix:@"off"] && ![[cmd lowercaseString] hasSuffix:@"toggle"]) {
             result = [NSString stringWithFormat:@"Flashlight %@%%", [cmd substringFromIndex:6]];
         } else if ([cmd hasPrefix:@"shortcut:"]) {
             result = [NSString stringWithFormat:@"Run %@", [RCConfigManager shortcutNameForAction:cmd silent:NULL input:NULL]];
+        } else if ([RCNotifyCommand isNotifyCommand:originalCmd]) {
+            result = [[RCNotifyCommand commandWithString:originalCmd] titleAndMessageString];
         } else if ([cmd hasPrefix:@"toast "] || [cmd isEqualToString:@"toast"]) {
             NSString *argString = originalCmd.length > 5 ? [[originalCmd substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
             NSString *firstArg = nil;
@@ -2034,6 +2276,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"spotify "]) {
             result = @"Spotify";
         // Touch gestures with coordinates
+        } else if ([RCScreenActions nameForCommand:originalCmd]) {
+            result = [RCScreenActions nameForCommand:originalCmd]; // the text as typed, not lowercased
         } else if ([cmd hasPrefix:@"gesture record-toggle"]) {
             result = @"Record Gesture";
         } else if ([RCGesturesViewController gestureForCommand:originalCmd]) {
@@ -2166,6 +2410,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) return @"command";
     if ([cmd hasPrefix:@"mqtt "] || [cmd isEqualToString:@"mqtt"]) return @"dot.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"toast"]) return @"text.bubble.fill";
+    if ([RCClearNotificationsCommand isClearCommand:cmd]) return @"bell.slash.fill";
+    if ([RCTimerCommand isTimerCommand:cmd]) return @"timer";
+    if ([cmd hasPrefix:@"notify "]) return @"bell.badge.fill";
     if ([cmd hasPrefix:@"root "] || [cmd hasPrefix:@"exec-root "]) return @"terminal.fill";
     if ([cmd hasPrefix:@"exec "]) return @"terminal.fill";
     if ([cmd hasPrefix:@"delay "]) return @"hourglass";
@@ -2180,6 +2427,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness "]) return @"sun.max.fill";
+    if ([cmd hasPrefix:@"orientation set "]) {
+        if ([cmd containsString:@"landscape"]) return ([UIImage systemImageNamed:@"rectangle.landscape.rotate"] ? @"rectangle.landscape.rotate" : @"rotate.right");
+        if ([cmd containsString:@"auto"]) return ([UIImage systemImageNamed:@"gyroscope"] ? @"gyroscope" : @"rotate.right");
+        return ([UIImage systemImageNamed:@"rectangle.portrait.rotate"] ? @"rectangle.portrait.rotate" : @"rotate.right");
+    }
     if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
     if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "]) return @"scroll.fill";
     if ([cmd hasPrefix:@"spotify "]) return @"music.note";
@@ -2196,6 +2448,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"kill "]) return [NSString stringWithFormat:@"USER_APP:%@", [cmd substringFromIndex:5]];
     // Touch gesture prefix icons
     if ([cmd hasPrefix:@"gesture play"]) return @"hand.draw.fill";
+    NSString *screenIcon = [RCScreenActions iconForCommand:cmd];
+    if (screenIcon) return screenIcon;
     if ([cmd hasPrefix:@"gesture record-toggle"]) return @"record.circle";
     if ([cmd hasPrefix:@"tap "]) return @"hand.tap.fill";
     if ([cmd hasPrefix:@"hold "]) return @"hand.point.up.left.fill";
@@ -2353,6 +2607,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
         if ([cmd hasPrefix:@"low power "]) return @"battery.100.bolt";
         if ([cmd hasPrefix:@"autolock "] || [cmd hasPrefix:@"auto-lock "] || [cmd hasPrefix:@"display sleep "] || [cmd hasPrefix:@"display timeout "] || [cmd hasPrefix:@"display time off "]) return @"timer";
+        if ([RCTimerCommand isTimerCommand:cmd]) return @"timer";
         if ([cmd hasPrefix:@"unlock "]) return @"lock.open.fill";
         if ([cmd hasPrefix:@"lock-toggle "] || [cmd hasPrefix:@"lock toggle "]) return @"lock.circle";
     }
@@ -2379,6 +2634,23 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
 + (BOOL)supportsFocus {
     return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}];
+}
+
+// Control Center Button triggers use the iOS 11 - 17 Control Center; iOS 18 redesigned it. They
+// also need CCSupport to load their modules (controlCenterSupportInstalled)
++ (BOOL)supportsControlCenterButtons {
+    return ![[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){18, 0, 0}];
+}
+
++ (BOOL)controlCenterSupportInstalled {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in @[@"/var/jb/Library/MobileSubstrate/DynamicLibraries/CCSupport.dylib",
+                             @"/Library/MobileSubstrate/DynamicLibraries/CCSupport.dylib",
+                             @"/var/jb/usr/lib/TweakInject/CCSupport.dylib",
+                             @"/usr/lib/TweakInject/CCSupport.dylib"]) {
+        if ([fm fileExistsAtPath:path]) return YES;
+    }
+    return NO;
 }
 
 // The same format the tweak reads (rc_parse_shortcut_args): the name, quoted when it needs to be,

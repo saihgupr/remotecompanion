@@ -1271,7 +1271,6 @@
     .dialog-btns button:not(:last-child) { border-right: 0.5px solid var(--rc-border-heavy); }
     .dialog-btns.stacked button:not(:last-child) { border-right: none; }
     .dialog-btns button:last-child { font-weight: 600; }
-    #dialog-record { color: var(--rc-orange); font-weight: 400; }
     .dialog-box.wide {
       width: 320px;
     }
@@ -1619,6 +1618,42 @@
     }
     .toggle-switch input:checked + .toggle-slider { background-color: var(--rc-green); }
     .toggle-switch input:checked + .toggle-slider:before { transform: translateX(20px); }
+
+    /* ── Timer dialog presets ── */
+    .timer-presets-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      padding: 10px 12px;
+    }
+    .timer-preset {
+      border: 0.5px solid var(--rc-border); border-radius: 10px;
+      background: var(--rc-surface); color: var(--rc-label);
+      font-family: inherit; font-size: 14px; font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      height: 36px; cursor: pointer;
+      transition: background 0.14s, color 0.14s, border-color 0.14s, transform 0.1s;
+    }
+    .timer-preset:active { transform: scale(0.95); }
+    .timer-preset.selected {
+      background: #ff9f0a; color: #fff; border-color: #ff9f0a;
+    }
+    .timer-hms-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      padding: 8px 12px 10px; position: relative;
+    }
+    .timer-hms-row::before {
+      content: ''; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--rc-fill-raised);
+    }
+    .timer-hms-box {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--rc-surface); border: 0.5px solid var(--rc-border); border-radius: 9px;
+      padding: 6px 8px;
+    }
+    .timer-hms-box input {
+      width: 100%; min-width: 0; border: none; outline: none; background: transparent;
+      color: var(--rc-label); font-family: inherit; font-size: 16px; font-weight: 600;
+      font-variant-numeric: tabular-nums; text-align: center;
+    }
+    .timer-hms-box span { font-size: 12px; color: var(--rc-label-2); flex-shrink: 0; }
 
     /* ── Variable editors ── */
     .var-editor-box { width: 92%; max-width: 460px; display: flex; flex-direction: column; max-height: 88vh; max-height: 88dvh; }
@@ -2211,7 +2246,7 @@
     <div class="action-list-header">Advanced Settings</div>
     <div class="action-list-card">
       <div class="action-list-row" onclick="openAdvancedPanel()">
-        <div class="action-row-icon icon-purple"><i class="f7-icons">gearshape_2_fill</i></div>
+        <div class="action-row-icon icon-purple"><i class="f7-icons">gear_alt_fill</i></div>
         <div class="action-row-text">Advanced Settings</div>
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
@@ -2619,9 +2654,6 @@
 </div>
 
 <datalist id="app-datalist"></datalist>
-<datalist id="bt-datalist"></datalist>
-<datalist id="wifi-datalist"></datalist>
-<datalist id="airplay-datalist"></datalist>
 
 <!-- ══ STICKY FOOTER (Settings only) ══════════════════════════════════════ -->
 <div class="page-footer fixed" id="footer-settings-fixed">
@@ -2651,7 +2683,6 @@
     <div class="dialog-autocomplete" id="dialog-autocomplete"></div>
     <div class="dialog-btns">
       <button onclick="closeDialog()">Cancel</button>
-      <button id="dialog-record" style="display:none;" onclick="dialogRecord()">Record</button>
       <button id="dialog-alt" onclick="dialogAlt()" style="display:none"></button>
       <button id="dialog-ok" onclick="dialogOk()">OK</button>
     </div>
@@ -2687,8 +2718,7 @@
         <div id="complex-seg-disconnect" onclick="setComplexSegment('disconnect')" style="flex:1; padding:8px; text-align:center; color:var(--rc-label); font-size:14px; font-weight:500; cursor:pointer;">Disconnect</div>
       </div>
       
-      <input list="complex-dialog-datalist" class="dialog-input" id="complex-dialog-input" type="text" placeholder="Name or SSID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-      <datalist id="complex-dialog-datalist"></datalist>
+      <input class="dialog-input" id="complex-dialog-input" type="text" placeholder="Name or SSID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
     
     <div class="dialog-btns">
@@ -2931,6 +2961,99 @@
     <div class="dialog-btns">
       <button onclick="closeRestDialog()" style="color: var(--rc-red);">Cancel</button>
       <button onclick="saveRestDialog()" style="font-weight: 600;">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TIMER ACTION DIALOG ═════════════════════════════════════════════ -->
+<div class="dialog-backdrop" id="timer-dialog-backdrop">
+  <div class="dialog-box toast-dialog">
+    <div class="dialog-title" id="timer-dialog-title">Timer</div>
+    <div class="dialog-msg">Runs a real Apple Clock timer synced with Lock Screen and Apple Watch.</div>
+
+    <div class="toast-dialog-body">
+      <div class="toast-section-header">Action</div>
+      <div class="var-ed-seg" id="timer-mode-seg" style="margin-top:0;">
+        <button type="button" data-mode="start" onclick="setTimerDialogMode('start')">Start</button>
+        <button type="button" data-mode="pause" onclick="setTimerDialogMode('pause')">Pause</button>
+        <button type="button" data-mode="resume" onclick="setTimerDialogMode('resume')">Resume</button>
+        <button type="button" data-mode="stop" onclick="setTimerDialogMode('stop')">Stop</button>
+      </div>
+
+      <div id="timer-duration-section">
+        <div class="toast-section-header">Duration</div>
+        <div class="var-ed-card">
+          <div class="timer-presets-grid" id="timer-presets-grid">
+            <button type="button" class="timer-preset" data-secs="60" onclick="selectTimerPreset(60)">1m</button>
+            <button type="button" class="timer-preset" data-secs="300" onclick="selectTimerPreset(300)">5m</button>
+            <button type="button" class="timer-preset" data-secs="600" onclick="selectTimerPreset(600)">10m</button>
+            <button type="button" class="timer-preset" data-secs="900" onclick="selectTimerPreset(900)">15m</button>
+            <button type="button" class="timer-preset" data-secs="1200" onclick="selectTimerPreset(1200)">20m</button>
+            <button type="button" class="timer-preset" data-secs="1800" onclick="selectTimerPreset(1800)">30m</button>
+            <button type="button" class="timer-preset" data-secs="2700" onclick="selectTimerPreset(2700)">45m</button>
+            <button type="button" class="timer-preset" data-secs="3600" onclick="selectTimerPreset(3600)">1h</button>
+          </div>
+          <div class="timer-hms-row">
+            <label class="timer-hms-box">
+              <input id="timer-hr-input" type="number" min="0" max="23" value="0" oninput="onTimerHmsInput()">
+              <span>hr</span>
+            </label>
+            <label class="timer-hms-box">
+              <input id="timer-min-input" type="number" min="0" max="59" value="15" oninput="onTimerHmsInput()">
+              <span>min</span>
+            </label>
+            <label class="timer-hms-box">
+              <input id="timer-sec-input" type="number" min="0" max="59" value="0" oninput="onTimerHmsInput()">
+              <span>sec</span>
+            </label>
+          </div>
+          <div class="var-ed-row">
+            <span class="var-ed-label">Duration</span>
+            <input class="var-ed-input" id="timer-duration-input" type="text" placeholder="20m, 90s, or {var}" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="text-align:right;" oninput="onTimerDurationTextInput()">
+            <button type="button" class="var-ed-insert" title="Insert Variable" aria-label="Insert Variable" onclick="timerInsertVariable(event, 'timer-duration-input')"><i class="f7-icons">plus_circle</i></button>
+          </div>
+        </div>
+        <div class="var-ed-note">Enter a duration like 20m, 1h30m, 45s, 20:00, or a {variable}.</div>
+      </div>
+
+      <div id="timer-options-section">
+        <div class="toast-section-header">Options</div>
+        <div class="var-ed-card">
+          <div class="var-ed-row">
+            <span class="var-ed-label">Label</span>
+            <input class="var-ed-input" id="timer-label-input" type="text" placeholder="Optional (e.g. Nap)" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" style="text-align:right;">
+            <button type="button" class="var-ed-insert" title="Insert Variable" aria-label="Insert Variable" onclick="timerInsertVariable(event, 'timer-label-input')"><i class="f7-icons">plus_circle</i></button>
+          </div>
+        </div>
+        <div class="var-ed-note">Optional labels name individual timers on iOS 17+.</div>
+      </div>
+    </div>
+
+    <div class="dialog-btns">
+      <button onclick="closeTimerDialog()" style="color: var(--rc-red);">Cancel</button>
+      <button id="timer-save-btn" onclick="saveTimerDialog()" style="font-weight: 600;">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CLEAR NOTIFICATIONS ACTION DIALOG ═══════════════════════════════ -->
+<div class="dialog-backdrop" id="clear-notif-dialog-backdrop">
+  <div class="dialog-box" style="max-width: 500px; width: 92%;">
+    <div class="dialog-title">Clear Notifications</div>
+    <div class="dialog-msg" style="padding-bottom: 10px;">Choose specific apps (or leave blank for Any App) and optional phrases to match.</div>
+    <div style="margin: 0 16px 12px; text-align:left;">
+      <div style="font-size:12px; font-weight:600; color:var(--rc-label-2); margin:0 0 4px 2px;">Apps <span style="font-weight:400;">(optional; Blank = Any App)</span></div>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+        <input list="app-datalist" class="dialog-input" id="clear-notif-app-input" type="text" placeholder="App Bundle ID or picker (e.g. com.saihgupr.remotecompanion)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="flex:1; margin:0; height:38px; text-align:left; font-size:13px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addClearNotifApp();}">
+        <button type="button" onclick="addClearNotifApp()" style="height:38px; padding:0 12px; border:none; border-radius:10px; background:var(--rc-fill); color:var(--rc-blue); font-size:13px; font-weight:600; cursor:pointer;">Add</button>
+      </div>
+      <div id="clear-notif-apps-chips" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+      <div style="font-size:12px; font-weight:600; color:var(--rc-label-2); margin:0 0 4px 2px;">Match Text <span style="font-weight:400;">(optional, one phrase per line)</span></div>
+      <textarea class="dialog-input" id="clear-notif-texts" rows="5" placeholder="Person Detected&#10;is Open...&#10;Leave empty to clear all" autocorrect="off" autocapitalize="none" spellcheck="false" style="height:120px; margin:0; width:100%; box-sizing:border-box; text-align:left; resize:vertical; font-size:13px;"></textarea>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeClearNotifDialog()" style="color: var(--rc-red);">Cancel</button>
+      <button onclick="saveClearNotifDialog()" style="font-weight: 600;">Save</button>
     </div>
   </div>
 </div>
@@ -3433,14 +3556,15 @@ const TRIGGER_SECTIONS = [
   { title: 'Favorites',              id: 'favorites', keys: [] },
   { title: 'Volume Buttons',         id: 'volume',    keys: ['volume_up_hold','volume_down_hold','volume_both_press','volume_up_then_down','volume_down_then_up'] },
   { title: 'Power Button',           id: 'power',     keys: ['power_double_tap','power_triple_click','power_quadruple_click','power_volume_up','power_volume_down','power_long_press'] },
-  { title: 'Status Bar',             id: 'statusbar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap'] },
+  { title: 'Status Bar',             id: 'statusbar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures',          id: 'edge',      keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures',    id: 'bottombar', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right'] },
-  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: ['trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
   { title: 'Home Button',            id: 'home',      keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch',          id: 'ringer',    keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Apple Watch',            id: 'watch',     keys: ['trigger_watch_ping','trigger_watch_ping_hold'] },
   { title: 'Device State',           id: 'status',    keys: [], prefix: 'trigger_device_', prefix2: 'trigger_media_', deletable: true },
+  { title: 'Physical Orientation',   id: 'orientation', keys: ['trigger_device_orientation_portrait_up','trigger_device_orientation_landscape_left','trigger_device_orientation_landscape_right','trigger_device_orientation_portrait_upside_down'] },
   { title: 'Motion Gestures',        id: 'motion',    keys: ['shake'] },
   { title: 'NFC Tags',               id: 'nfc',       keys: [], dynamic: true, prefix: 'nfc_',        deletable: true },
   { title: 'WiFi Network Triggers',  id: 'wifi',      keys: [], dynamic: true, prefix: 'wifi_',       deletable: true },
@@ -3452,6 +3576,7 @@ const TRIGGER_SECTIONS = [
   { title: 'Add-on Triggers',         id: 'addon',     keys: [], dynamic: true, prefix: 'addon_', deletable: true },
   { title: 'Scheduled Triggers',     id: 'sched',     keys: [], dynamic: true, prefix: 'sched_',      deletable: true },
   { title: 'MQTT Subscription Triggers', id: 'mqtt', keys: [], dynamic: true, prefix: 'mqtt_sub_', prefix2: 'mqtt_', deletable: true },
+  { title: 'Configuration',           id: 'config',  keys: ['trigger_sequence_edited'] },
 ];
 
 const TRIGGER_NAMES = {
@@ -3464,24 +3589,33 @@ const TRIGGER_NAMES = {
   trigger_statusbar_left_hold:'Status Bar Left Hold', trigger_statusbar_center_hold:'Status Bar Center Hold',
   trigger_statusbar_right_hold:'Status Bar Right Hold', trigger_statusbar_swipe_left:'Status Bar Swipe Left',
   trigger_statusbar_swipe_right:'Status Bar Swipe Right', trigger_statusbar_double_tap:'Status Bar Double Tap',
-  trigger_home_double_click:'Home (Double Click)', trigger_home_triple_click:'Home (Triple Click)',
-  trigger_home_hold:'Home (Hold)', trigger_home_power:'Home + Power',
-  trigger_home_quadruple_click:'Home (Quadruple Click)',
-  touchid_tap:'Touch ID Tap', touchid_hold:'Touch ID Hold (Rest Finger)',
+  trigger_statusbar_swipe_down_left:'Top Swipe Down (Left)', trigger_statusbar_swipe_down_center:'Top Swipe Down (Center)', trigger_statusbar_swipe_down_right:'Top Swipe Down (Right)',
+  trigger_home_double_click:'Home Button (Double Click)', trigger_home_triple_click:'Home Button (Triple Click)',
+  trigger_home_hold:'Home Button (Hold)', trigger_home_power:'Home + Power',
+  trigger_home_quadruple_click:'Home Button (Quadruple Click)',
+  touchid_tap:'Touch ID Single Tap', touchid_hold:'Touch ID Hold (Rest Finger)',
   trigger_edge_left_swipe_up:'Left Edge Swipe Up', trigger_edge_left_swipe_down:'Left Edge Swipe Down',
   trigger_edge_right_swipe_up:'Right Edge Swipe Up', trigger_edge_right_swipe_down:'Right Edge Swipe Down',
-  trigger_ringer_mute:'Ringer Muted', trigger_ringer_unmute:'Ringer Unmuted', trigger_ringer_toggle:'Ringer Toggled',
+  trigger_ringer_mute:'Ringer Muted (Silent Mode On)', trigger_ringer_unmute:'Ringer Unmuted (Silent Mode Off)', trigger_ringer_toggle:'Ringer Toggled (Any Change)',
   trigger_watch_ping:'Ping iPhone', trigger_watch_ping_hold:'Ping iPhone (Hold)',
   trigger_bottombar_swipe_left:'Bottom Bar Swipe Left', trigger_bottombar_swipe_right:'Bottom Bar Swipe Right',
   trigger_bottom_swipe_up_left:'Bottom Swipe Up (Left)', trigger_bottom_swipe_up_center:'Bottom Swipe Up (Center)', trigger_bottom_swipe_up_right:'Bottom Swipe Up (Right)',
   trigger_statusbar_two_finger_swipe_down:'2-Finger Top Slide Down', trigger_bottom_two_finger_swipe_up:'2-Finger Bottom Slide Up',
+  trigger_two_finger_tap:'2-Finger Tap',
+  trigger_two_finger_swipe_left:'2-Finger Swipe Left', trigger_two_finger_swipe_right:'2-Finger Swipe Right',
+  trigger_two_finger_swipe_up:'2-Finger Swipe Up', trigger_two_finger_swipe_down:'2-Finger Swipe Down',
+  trigger_two_finger_rotate_cw:'2-Finger Rotate Clockwise', trigger_two_finger_rotate_ccw:'2-Finger Rotate Counter-Clockwise',
   trigger_device_lock: 'Device Locked', trigger_device_unlock: 'Device Unlocked',
   trigger_power_connect: 'Power Connected', trigger_power_disconnect: 'Power Disconnected',
+  trigger_device_airplane_on: 'Airplane Mode On', trigger_device_airplane_off: 'Airplane Mode Off',
   trigger_device_rotated_landscape: 'Rotated to Landscape', trigger_device_rotated_portrait: 'Rotated to Portrait',
+  trigger_device_orientation_portrait_up: 'Portrait Up', trigger_device_orientation_landscape_left: 'Landscape Left',
+  trigger_device_orientation_landscape_right: 'Landscape Right', trigger_device_orientation_portrait_upside_down: 'Portrait Upside Down',
   trigger_carplay_connect: 'CarPlay Connected', trigger_carplay_disconnect: 'CarPlay Disconnected',
   trigger_device_findmy_sound: 'Find My Sound',
   trigger_media_play: 'Media Playing', trigger_media_pause: 'Media Paused', trigger_media_track_change: 'Media Track Changed',
   trigger_device_call_incoming: 'Incoming Call', trigger_device_call_start: 'Call Started', trigger_device_call_end: 'Call Ended',
+  trigger_sequence_edited: 'Action Sequence Edited',
 };
 
 const TRIGGER_ICONS = {
@@ -3503,6 +3637,9 @@ const TRIGGER_ICONS = {
   trigger_statusbar_swipe_left:  { icon:'arrow_left_to_line', cls:'icon-gray' },
   trigger_statusbar_swipe_right: { icon:'arrow_right_to_line',cls:'icon-gray' },
   trigger_statusbar_double_tap:  { icon:'hand_draw',         cls:'icon-gray' },
+  trigger_statusbar_swipe_down_left:   { icon:'arrow_down_to_line', cls:'icon-indigo' },
+  trigger_statusbar_swipe_down_center: { icon:'arrow_down_to_line', cls:'icon-indigo' },
+  trigger_statusbar_swipe_down_right:  { icon:'arrow_down_to_line', cls:'icon-indigo' },
   trigger_home_double_click:   { icon:'house_fill',      cls:'icon-blue' },
   trigger_home_triple_click:   { icon:'house_fill',      cls:'icon-blue' },
   trigger_home_hold:           { icon:'house_fill',      cls:'icon-blue' },
@@ -3521,15 +3658,21 @@ const TRIGGER_ICONS = {
   trigger_bottom_swipe_up_right: { icon:'arrow_up_to_line',       cls:'icon-indigo' },
   trigger_ringer_mute:   { icon:'bell_slash_fill', cls:'icon-red' },
   trigger_ringer_unmute: { icon:'bell_fill',       cls:'icon-green' },
-  trigger_ringer_toggle: { icon:'bell_badge_fill', cls:'icon-orange' },
+  trigger_ringer_toggle: { icon:'bell_circle_fill', cls:'icon-orange' },
   trigger_watch_ping:      { icon:'dot_radiowaves_left_right', cls:'icon-blue' },
   trigger_watch_ping_hold: { icon:'dot_radiowaves_left_right', cls:'icon-blue' },
   trigger_device_lock:   { icon:'lock_fill',       cls:'icon-red' },
   trigger_device_unlock: { icon:'lock_open_fill',  cls:'icon-green' },
   trigger_power_connect:    { icon:'bolt_fill',       cls:'icon-green' },
   trigger_power_disconnect: { icon:'bolt_slash_fill', cls:'icon-orange' },
+  trigger_device_airplane_on:  { icon:'airplane',     cls:'icon-orange' },
+  trigger_device_airplane_off: { icon:'airplane',     cls:'icon-gray' },
   trigger_device_rotated_landscape: { icon:'device_phone_landscape', cls:'icon-blue' },
   trigger_device_rotated_portrait:  { icon:'device_phone_portrait',  cls:'icon-blue' },
+  trigger_device_orientation_portrait_up:         { icon:'device_phone_portrait',  cls:'icon-blue' },
+  trigger_device_orientation_landscape_left:      { icon:'device_phone_landscape', cls:'icon-blue' },
+  trigger_device_orientation_landscape_right:     { icon:'device_phone_landscape', cls:'icon-blue' },
+  trigger_device_orientation_portrait_upside_down:{ icon:'rotate_right',           cls:'icon-blue' },
   trigger_carplay_connect:    { icon:'car_fill',      cls:'icon-green' },
   trigger_device_findmy_sound: { icon:'location_circle_fill', cls:'icon-green' },
   trigger_carplay_disconnect: { icon:'car_fill',      cls:'icon-orange' },
@@ -3539,6 +3682,7 @@ const TRIGGER_ICONS = {
   trigger_device_call_incoming: { icon:'phone_arrow_down_left', cls:'icon-green' },
   trigger_device_call_start:    { icon:'phone_fill',            cls:'icon-green' },
   trigger_device_call_end:      { icon:'phone_down_fill',       cls:'icon-red' },
+  trigger_sequence_edited:      { icon:'pencil',                cls:'icon-purple' },
 };
 
 // The button and gesture triggers drawn as a tiny phone, as in the app: the pressed button filled
@@ -3563,6 +3707,9 @@ const PHONE_ICONS = (() => {
     trigger_statusbar_swipe_left: { zone: 'top', arrow: 'left' },
     trigger_statusbar_swipe_right: { zone: 'top', arrow: 'right' },
     trigger_statusbar_double_tap: { zone: 'top', mark: '2×' },
+    trigger_statusbar_swipe_down_left: { arrowDownAt: 'L' },
+    trigger_statusbar_swipe_down_center: { arrowDownAt: 'C' },
+    trigger_statusbar_swipe_down_right: { arrowDownAt: 'R' },
     trigger_edge_left_swipe_up: { zone: 'left', arrow: 'up' },
     trigger_edge_left_swipe_down: { zone: 'left', arrow: 'down' },
     trigger_edge_right_swipe_up: { zone: 'right', arrow: 'up' },
@@ -3574,6 +3721,13 @@ const PHONE_ICONS = (() => {
     trigger_bottom_swipe_up_right: { arrowAt: 'R' },
     trigger_statusbar_two_finger_swipe_down: { zone: 'top', fingers: 'down' },
     trigger_bottom_two_finger_swipe_up: { zone: 'bottom', fingers: 'up' },
+    trigger_two_finger_tap: { twoFingers: 'tap' },
+    trigger_two_finger_swipe_left: { twoFingers: 'left' },
+    trigger_two_finger_swipe_right: { twoFingers: 'right' },
+    trigger_two_finger_swipe_up: { twoFingers: 'up' },
+    trigger_two_finger_swipe_down: { twoFingers: 'down' },
+    trigger_two_finger_rotate_cw: { twoFingers: 'cw' },
+    trigger_two_finger_rotate_ccw: { twoFingers: 'ccw' },
     trigger_home_double_click: { home: true, mark: '2×' },
     trigger_home_triple_click: { home: true, mark: '3×' },
     trigger_home_quadruple_click: { home: true, mark: '4×' },
@@ -3621,12 +3775,40 @@ function phoneIconSVG(spec) {
       parts.push(svgArrow({ L: 15, C: 20, R: 25 }[spec.arrowAt], 26, 'up', 11, 2.8));
       rect(14, 35, 12, 1.8, 0.9);
     }
+    if (spec.arrowDownAt) {
+      parts.push(svgArrow({ L: 15, C: 20, R: 25 }[spec.arrowDownAt], 14, 'down', 11, 2.8));
+      rect(14, 3.2, 12, 1.8, 0.9);
+    }
     if (spec.fingers) {
       // Two fingertips in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
       const fy = down ? 7 : 33;
       parts.push(`<circle cx="15.5" cy="${fy}" r="3" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="3" fill="currentColor"/>`);
       parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
+    }
+    if (spec.twoFingers) {
+      const tf = spec.twoFingers;
+      const isUp = tf === 'up', isTap = tf === 'tap';
+      const fy = isTap ? 22 : isUp ? 28 : 12.5;
+      parts.push(`<circle cx="15.5" cy="${fy}" r="2.6" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="2.6" fill="currentColor"/>`);
+      if (isTap) {
+        [15.5, 24.5].forEach(cx => {
+          parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
+        });
+      } else if (tf === 'cw' || tf === 'ccw') {
+        const cw = tf === 'cw', cx = 20, cy = 25, r = 4.8;
+        const sRad = (cw ? 55 : 125) * Math.PI / 180;
+        const eRad = (cw ? -35 : -145) * Math.PI / 180;
+        const sx = cx + r * Math.cos(sRad), sy = cy + r * Math.sin(sRad);
+        const ex = cx + r * Math.cos(eRad), ey = cy + r * Math.sin(eRad);
+        const tx = cw ? -Math.sin(eRad) : Math.sin(eRad), ty = cw ? Math.cos(eRad) : -Math.cos(eRad);
+        const nx = -ty, ny = tx, head = 3.2;
+        const x1 = ex - tx * head + nx * head * 0.85, y1 = ey - ty * head + ny * head * 0.85;
+        const x2 = ex - tx * head - nx * head * 0.85, y2 = ey - ty * head - ny * head * 0.85;
+        parts.push(`<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 1 ${cw ? 1 : 0} ${ex.toFixed(1)} ${ey.toFixed(1)} M${x1.toFixed(1)} ${y1.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      } else {
+        parts.push(svgArrow(20, isUp ? 15 : 25, tf, 12, 2.6));
+      }
     }
     const mark = spec.mark;
     if (mark) {
@@ -3696,6 +3878,7 @@ function offIntegrationForCmd(action) {
 
 function iconForKey(key) {
   if (TRIGGER_ICONS[key]) return TRIGGER_ICONS[key];
+  if (key.startsWith('trigger_cc_button_')) return { icon:'slider_horizontal_3', cls:'icon-blue' };
   if (key.startsWith('trigger_device_focus_on')) return { icon:'moon_fill', cls:'icon-indigo' };
   if (key.startsWith('trigger_device_focus_off')) return { icon:'moon', cls:'icon-indigo' };
   if (key.startsWith('nfc_'))        return { icon:'antenna_radiowaves_left_right', cls:'icon-cyan' };
@@ -3704,8 +3887,8 @@ function iconForKey(key) {
   if (key.startsWith('wifi_'))       return { icon:'wifi',                          cls:'icon-blue' };
   if (key.startsWith('trigger_device_battery_above_')) return { icon:'battery_100', cls:'icon-green' };
   if (key.startsWith('trigger_device_battery_below_')) return { icon:'battery_25', cls:'icon-orange' };
-  if (key.startsWith('output_set_')) return { icon:'airplayaudio', cls:'icon-green' };
-  if (key.startsWith('output_')) return { icon:'airplayaudio', cls:'icon-indigo' };
+  if (key.startsWith('output_set_')) return { icon:'speaker_2_fill', cls:'icon-green' };
+  if (key.startsWith('output_')) return { icon:'speaker_2_fill', cls:'icon-indigo' };
   if (key.startsWith('bt_connect_')) return { icon:'bolt_horizontal_fill', cls:'icon-green' };
   if (key.startsWith('bt_disconnect_')) return { icon:'bolt_horizontal', cls:'icon-orange' };
   if (key.startsWith('bt_'))         return { icon:'bolt_horizontal_fill',          cls:'icon-indigo' };
@@ -3715,7 +3898,9 @@ function iconForKey(key) {
   if (key.startsWith('addon_')) { const e = addOnTriggerEvents().find(x => x.key === key); return { icon: symbolId(e && e.icon), iconUrl: e && e.iconUrl, cls: e && e.iconUrl ? 'icon-image' : 'icon-purple' }; }
   if (key.startsWith('sched_'))      return { icon:'clock_fill',                    cls:'icon-orange' };
   if (key.startsWith('mqtt_sub_') || key.startsWith('mqtt_')) return { icon:'antenna_radiowaves_left_right', cls:'icon-blue' };
-  return { icon:'hand_tap', cls:'icon-gray' };
+  if (key.startsWith('trigger_two_finger_rotate_')) return { icon:'rotate_right', cls:'icon-gray' };
+  if (key.startsWith('trigger_two_finger_swipe_')) return { icon:'hand_draw', cls:'icon-gray' };
+  return { icon:'hand_point_left', cls:'icon-gray' };
 }
 
 // Created triggers (a tag, a network, a device, an app, a notification, a time, a topic) can
@@ -3751,6 +3936,7 @@ function defaultNameForKey(key) {
   if (TRIGGER_NAMES[key]) return TRIGGER_NAMES[key];
   const t = config.triggers[key];
   if (t && t.name) return t.name;
+  if (key.startsWith('trigger_cc_button_')) return `Control Center Button ${key.slice(18)}`;
   if (key === 'trigger_device_focus_on') return 'Focus On: Any';
   if (key === 'trigger_device_focus_off') return 'Focus Off: Any';
   if (key.startsWith('trigger_device_focus_on_')) return `Focus On: ${key.slice(24)}`;
@@ -3786,6 +3972,7 @@ const CMD_NAMES = {
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
   'appearance dark':'Appearance Dark','appearance light':'Appearance Light','appearance toggle':'Appearance Toggle',
   'rotate lock':'Rotate Lock','rotate unlock':'Rotate Unlock','rotate toggle':'Rotate Toggle',
+  'orientation set portrait':'Orientation: Portrait','orientation set portrait up':'Orientation: Portrait','orientation set landscape left':'Orientation: Landscape Left','orientation set landscape':'Orientation: Landscape Left','orientation set landscape right':'Orientation: Landscape Right','orientation set portrait upside down':'Orientation: Upside Down','orientation set upside down':'Orientation: Upside Down','orientation set auto':'Orientation: Auto',
   'location on':'Location Services On','location off':'Location Services Off','location toggle':'Location Services Toggle',
   'wifi on':'WiFi On','wifi off':'WiFi Off','wifi toggle':'WiFi Toggle',
   'bluetooth on':'Bluetooth On','bluetooth off':'Bluetooth Off','bluetooth toggle':'Bluetooth Toggle',
@@ -3826,6 +4013,9 @@ const CMD_NAMES = {
   'trigger_bottom_swipe_up_left':'Bottom Swipe Up (Left)',
   'trigger_bottom_swipe_up_center':'Bottom Swipe Up (Center)',
   'trigger_bottom_swipe_up_right':'Bottom Swipe Up (Right)',
+  'trigger_statusbar_swipe_down_left':'Top Swipe Down (Left)',
+  'trigger_statusbar_swipe_down_center':'Top Swipe Down (Center)',
+  'trigger_statusbar_swipe_down_right':'Top Swipe Down (Right)',
 };
 
 
@@ -4101,6 +4291,29 @@ function nameForCmd(cmd) {
     return `${toggleInfo.name} ${toggleInfo.currentDisplaySuffix}`;
   }
   const lowCmd = cmd.toLowerCase().trim();
+  // SSH and Remote actions show the computer or client name, like the app's rows
+  if (lowCmd.startsWith('ssh-run ')) {
+    const rest = cmd.slice(8);
+    const sp = rest.indexOf(' ');
+    if (sp > 0) {
+      const hosts = (config && Array.isArray(config.sshHosts)) ? config.sshHosts : [];
+      const host = hosts.find(h => h && h.id === rest.slice(0, sp));
+      const hostName = (host && (host.name || host.host)) || 'SSH';
+      return `SSH ${hostName}: ${rest.slice(sp + 1)}`;
+    }
+    return `SSH: ${rest}`;
+  }
+  if (lowCmd.startsWith('rc-run ')) {
+    const rest = cmd.slice(7);
+    const sp = rest.indexOf(' ');
+    if (sp > 0) {
+      const clients = (config && Array.isArray(config.rcClients)) ? config.rcClients : [];
+      const client = clients.find(c => c && c.id === rest.slice(0, sp));
+      const clientName = (client && (client.name || client.host)) || 'Missing Client';
+      return `Remote ${clientName}: ${nameForCmd(rest.slice(sp + 1))}`;
+    }
+    return `Remote: ${rest}`;
+  }
   if (CMD_NAMES[lowCmd]) return CMD_NAMES[lowCmd];
   if (lowCmd.startsWith('camera') || lowCmd.startsWith('open camera')) {
     let modeName = 'Photo';
@@ -4168,6 +4381,8 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('km ') || lowCmd === 'km') return formatKMCommandName(cmd);
   if (lowCmd.startsWith('mqtt ') || lowCmd === 'mqtt') return formatMQTTCommandName(cmd);
   if (lowCmd.startsWith('http-request')) return formatRESTCommandName(cmd);
+  if (isClearNotifCmd(lowCmd)) return formatClearNotifName(cmd);
+  if (isTimerCmd(lowCmd)) return formatTimerName(cmd);
   // Recorded gestures
   if (lowCmd === 'gesture record-toggle' || lowCmd.startsWith('gesture record-toggle ')) return 'Record Gesture';
   const played = parseGestureCommand(cmd);
@@ -4301,7 +4516,7 @@ function formatHACommandName(cmd) {
 }
 
 function iconForCmd(cmd) {
-  if (!cmd) return { icon:'questionmark', cls:'icon-gray' };
+  if (!cmd) return { icon:'question', cls:'icon-gray' };
   const addOn = addOnMatch(cmd);
   if (addOn) return { icon: addOnIcon(addOn.addOn), cls: 'icon-purple' };
   if (typeof cmd === 'object') {
@@ -4309,7 +4524,7 @@ function iconForCmd(cmd) {
       return iconForCmd(cmd.command);
     }
     const t = (cmd.type||'').toLowerCase();
-    if (t === 'if' || t === 'else_if' || t === 'else') return { icon:'arrow_triangle_branch', cls:'icon-purple' };
+    if (t === 'if' || t === 'else_if' || t === 'else') return { icon:'arrow_branch', cls:'icon-purple' };
     if (t === 'end_if' || t === 'end') return { icon:'arrow_turn_up_left', cls:'icon-purple' };
     if (t === 'end_repeat') return { icon:'arrow_turn_up_left', cls:'icon-green' };
     if (t === 'exit_repeat') return { icon:'arrow_right_to_line', cls:'icon-green' };
@@ -4331,20 +4546,20 @@ function iconForCmd(cmd) {
     'airplane on':'airplane','airplane off':'airplane','airplane toggle':'airplane',
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
-    'audiomix on':'equalizer','audiomix off':'equalizer','audiomix toggle':'equalizer',
+    'audiomix on':'slider_horizontal_3','audiomix off':'slider_horizontal_3','audiomix toggle':'slider_horizontal_3',
     'audiohandoff enabled on':'headphones','audiohandoff enabled off':'headphones','audiohandoff enabled toggle':'headphones','audiohandoff auto on':'headphones','audiohandoff auto off':'headphones','audiohandoff auto toggle':'headphones',
     'respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
     'low power on':'battery_25','low power off':'battery_100',
     'autolock toggle':'timer','autolock 30s':'timer','autolock 1m':'timer','autolock 2m':'timer','autolock 3m':'timer','autolock 4m':'timer','autolock 5m':'timer','autolock never':'timer',
     'screenshot':'camera_viewfinder','haptic':'hand_raised_fill',
-    'screenrecord':'record_circle_fill','screenrecord toggle':'record_circle_fill','screenrecord start':'record_circle_fill','screenrecord stop':'stop_circle_fill',
-    'snapper':'crop','snapper open':'crop','snapper freeze':'snowflake','snapper instant':'bolt_circle_fill','snapper close':'xmark_rectangle_fill',
+    'screenrecord':'smallcircle_fill_circle_fill','screenrecord toggle':'smallcircle_fill_circle_fill','screenrecord start':'smallcircle_fill_circle_fill','screenrecord stop':'stop_circle_fill',
+    'snapper':'crop','snapper open':'crop','snapper freeze':'snow','snapper instant':'bolt_circle_fill','snapper close':'xmark_rectangle_fill',
     'sneakycam photo':'camera_filters','sneakycam video':'eye_slash_fill',
     'mute':'speaker_slash_fill','mute on':'speaker_slash_fill','mute off':'speaker_3_fill','mute toggle':'speaker_slash_fill',
   };
   const lowCmd = cmd.toLowerCase().trim();
-  if (lowCmd.startsWith('snapper freeze')) return { icon:'snowflake', cls:'icon-blue' };
+  if (lowCmd.startsWith('snapper freeze')) return { icon:'snow', cls:'icon-blue' };
   if (lowCmd.startsWith('snapper instant')) return { icon:'bolt_circle_fill', cls:'icon-orange' };
   if (lowCmd.startsWith('snapper close')) return { icon:'xmark_rectangle_fill', cls:'icon-red' };
   if (lowCmd.startsWith('snapper')) return { icon:'crop', cls:'icon-purple' };
@@ -4354,7 +4569,7 @@ function iconForCmd(cmd) {
     if (lowCmd.includes('flash') || lowCmd.includes('torch')) return { icon:'bolt_fill', cls:'icon-orange' };
     if (lowCmd.includes('front') || lowCmd.includes('selfie')) return { icon:'person_fill', cls:'icon-blue' };
     if (lowCmd.includes('portrait')) return { icon:'person_crop_square', cls:'icon-purple' };
-    if (lowCmd.includes('video') || lowCmd.includes('slomo') || lowCmd.includes('timelapse') || lowCmd.includes('cinematic') || lowCmd.includes('2x')) return { icon:'video_fill', cls:'icon-indigo' };
+    if (lowCmd.includes('video') || lowCmd.includes('slomo') || lowCmd.includes('timelapse') || lowCmd.includes('cinematic') || lowCmd.includes('2x')) return { icon:'videocam_fill', cls:'icon-indigo' };
     return { icon:'camera_fill', cls:'icon-indigo' };
   }
   if (lowCmd.startsWith('sneakycam photo') || lowCmd === 'sneakycam takephoto') return { icon:'camera_filters', cls:'icon-purple' };
@@ -4367,28 +4582,33 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('mqtt ') || lowCmd === 'mqtt') return { icon:'dot_radiowaves_left_right', cls:'icon-blue' };
   if (lowCmd.startsWith('flashlight ')) return { icon:'bolt_fill',       cls:'icon-orange' };
   if (lowCmd.startsWith('toast'))         return { icon:'text_bubble',     cls:'icon-orange' };
+  if (isClearNotifCmd(lowCmd))            return { icon:'bell_slash_fill', cls:'icon-red' };
+  if (isTimerCmd(lowCmd))                 return { icon:'timer',           cls:'icon-orange' };
   if (lowCmd.startsWith('lua:'))          return { icon:'doc_text_fill',         cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
-  if (lowCmd.startsWith('airplay connect ')) return { icon:'airplayvideo',     cls:'icon-blue' };
+  if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('unlock '))          return { icon:'lock_open_fill',    cls:'icon-dark' };
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
   if (lowCmd.startsWith('brightness '))   return { icon:'sun_max_fill',    cls:'icon-yellow' };
+  if (lowCmd.startsWith('orientation set ')) return { icon:'rotate_right', cls:'icon-blue' };
   if (lowCmd.startsWith('shortcut:'))     return { icon:'wand_stars',         cls:'icon-indigo' };
   if (lowCmd.startsWith('uiopen '))       return { icon:'app_badge_fill',  cls:'icon-pink' };
   if (lowCmd.startsWith('kill '))         return { icon:'xmark_circle_fill', cls:'icon-red' };
   if (lowCmd.startsWith('exec ') || lowCmd.startsWith('root ')) return { icon:'chevron_right_square_fill', cls:'icon-dark' };
+  if (lowCmd.startsWith('ssh-run ') || lowCmd.startsWith('rc-run ')) return { icon:'chevron_right_square_fill', cls:'icon-dark' };
+  if (lowCmd.startsWith('trigger_statusbar_swipe_down')) return { icon:'arrow_down_to_line', cls:'icon-indigo' };
   if (lowCmd.startsWith('trigger_bottom_swipe_up')) return { icon:'arrow_up_to_line', cls:'icon-indigo' };
   if (lowCmd.startsWith('trigger_bottombar')) return { icon:'square_stack_3d_up_fill', cls:'icon-gray' };
   // Recorded gestures
-  if (lowCmd.startsWith('gesture record-toggle')) return { icon:'record_circle_fill', cls:'icon-red' };
+  if (lowCmd.startsWith('gesture record-toggle')) return { icon:'smallcircle_fill_circle_fill', cls:'icon-red' };
   if (lowCmd.startsWith('gesture play')) return { icon:'hand_draw', cls:'icon-teal' };
   // Touch gestures
-  if (lowCmd.startsWith('tap '))   return { icon:'hand_tap',         cls:'icon-teal' };
-  if (lowCmd.startsWith('hold '))  return { icon:'hand_tap_fill',    cls:'icon-teal' };
+  if (lowCmd.startsWith('tap '))   return { icon:'hand_point_left',         cls:'icon-teal' };
+  if (lowCmd.startsWith('hold '))  return { icon:'hand_point_left_fill',    cls:'icon-teal' };
   if (lowCmd.startsWith('swipe')) return { icon:'hand_draw',         cls:'icon-teal' };
   return { icon:'bolt_fill', cls:'icon-dark' };
 }
@@ -4420,9 +4640,9 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Capture', actions:[
     { name:'Screenshot',        cmd:'screenshot',    icon:'camera_viewfinder' },
-    { name:'Screen Recording',  cmd:'screenrecord toggle', icon:'record_circle_fill', is_toggle:true },
+    { name:'Screen Recording',  cmd:'screenrecord toggle', icon:'smallcircle_fill_circle_fill', is_toggle:true },
     { name:'Open Camera…',       cmd:'__CAMERA_PICKER__', icon:'camera_fill', needs_input:true },
-    { name:'Open Video Camera…', cmd:'__CAMERA_VIDEO_PICKER__', icon:'video_fill', needs_input:true },
+    { name:'Open Video Camera…', cmd:'__CAMERA_VIDEO_PICKER__', icon:'videocam_fill', needs_input:true },
     { name:'Camera Shutter / Snap', cmd:'camera shutter', icon:'camera_circle_fill' },
     { name:'Camera Record Toggle', cmd:'camera record', icon:'videocam_circle_fill' },
   ]},
@@ -4432,11 +4652,11 @@ const ACTION_SECTIONS = [
     { name:'Kill Current App',  cmd:'kill current',  icon:'xmark_circle_fill' },
     { name:'Home Button',       cmd:'home',          icon:'house_fill' },
     { name:'App Switcher',      cmd:'switcher',      icon:'square_stack_3d_up_fill' },
-    { name:'Previous App',      cmd:'previous app',  icon:'arrow_uturn_backward' },
+    { name:'Previous App',      cmd:'previous app',  icon:'arrow_uturn_left' },
     { name:'Control Center',    cmd:'open control center',icon:'gear' },
     { name:'Activate Siri',     cmd:'siri',          icon:'mic_fill' },
     { name:'Play Gesture…',     cmd:'__PLAY_GESTURE__', icon:'hand_draw', needs_input:true },
-    { name:'Record Gesture',    cmd:'gesture record-toggle', icon:'record_circle_fill' },
+    { name:'Record Gesture',    cmd:'gesture record-toggle', icon:'smallcircle_fill_circle_fill' },
     { name:'Accessibility Shortcut', cmd:'accessibility shortcut', icon:'person_crop_circle' },
   ]},
   { title:'Device Controls', actions:[
@@ -4445,6 +4665,7 @@ const ACTION_SECTIONS = [
     { name:'Flashlight',        cmd:'flashlight toggle', icon:'bolt_fill', is_toggle:true },
     { name:'Flashlight Intensity…', cmd:'__SET_FLASHLIGHT__', icon:'dial_fill', needs_input:true },
     { name:'Rotation Lock',     cmd:'rotate toggle',     icon:'lock_rotation', is_toggle:true },
+    { name:'Set Orientation…',  cmd:'__SET_ORIENTATION__',icon:'rotate_right', needs_input:true, keywords:'rotate rotation landscape portrait orientation upside down screen sideways' },
     { name:'Button Triggers',   cmd:'button triggers pause 15', icon:'pause_circle', is_toggle:true },
     { name:'Lock Device',       cmd:'lock',          icon:'lock_fill' },
     { name:'Unlock Device',     cmd:'unlock',        icon:'lock_open_fill' },
@@ -4454,6 +4675,7 @@ const ACTION_SECTIONS = [
     { name:'Set Focus…',        cmd:'__FOCUS__',     icon:'moon_circle_fill', needs_input:true },
     { name:'Low Power Mode',    cmd:'low power toggle',icon:'battery_25', is_toggle:true },
     { name:'Auto-Lock (Display Sleep)', cmd:'autolock toggle', icon:'timer', is_toggle:true, keywords:'display sleep timeout screen time off autolock' },
+    { name:'Timer…',            cmd:'__TIMER__',     icon:'timer', needs_input:true, keywords:'timer countdown clock alarm watch nap reminder start stop pause resume' },
   ]},
   { title:'Connectivity', actions:[
     { name:'Wi-Fi',             cmd:'wifi toggle',  icon:'wifi', is_toggle:true },
@@ -4462,8 +4684,8 @@ const ACTION_SECTIONS = [
     { name:'Airplane Mode',     cmd:'airplane toggle',icon:'airplane', is_toggle:true },
     { name:'Connect Bluetooth…',cmd:'__BT_CONNECT__',icon:'link', needs_input:true },
     { name:'Disconnect Bluetooth…',cmd:'__BT_DISCONNECT__',icon:'xmark_circle', needs_input:true },
-    { name:'Connect AirPlay…',   cmd:'__AIRPLAY_CONNECT__',icon:'airplayaudio', needs_input:true },
-    { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'airplayaudio' },
+    { name:'Connect AirPlay…',   cmd:'__AIRPLAY_CONNECT__',icon:'speaker_2_fill', needs_input:true },
+    { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'speaker_2_fill' },
   ]},
   { title:'System', actions:[
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
@@ -4474,19 +4696,19 @@ const ACTION_SECTIONS = [
     { name:'Home Assistant: Control Entity…',  cmd:'__HA_PICKER__', icon:'lightbulb_fill', needs_input:true },
     { name:'Keyboard Maestro: Trigger Macro…',cmd:'__KM_TRIGGER__', icon:'command', needs_input:true },
     { name:'MQTT: Publish Topic…',            cmd:'__MQTT_PUBLISH__', icon:'dot_radiowaves_left_right', needs_input:true },
-    { name:'REST API Call…',                  cmd:'__HTTP_REQUEST__', icon:'network', needs_input:true, keywords:'http rest api request url webhook curl' },
+    { name:'REST API Call…',                  cmd:'__HTTP_REQUEST__', icon:'globe', needs_input:true, keywords:'http rest api request url webhook curl' },
     { name:'Shortcuts: Run Shortcut…',        cmd:'__SHORTCUT__',  icon:'wand_stars', needs_input:true },
     { name:'Snapper: Open Area',              cmd:'snapper open',  icon:'crop', group:'Snapper', groupIcon:'crop' },
-    { name:'Snapper: Freeze Screen',          cmd:'snapper freeze', icon:'snowflake', group:'Snapper', groupIcon:'crop' },
+    { name:'Snapper: Freeze Screen',          cmd:'snapper freeze', icon:'snow', group:'Snapper', groupIcon:'crop' },
     { name:'Snapper: Instant Snap',           cmd:'snapper instant', icon:'bolt_circle_fill', group:'Snapper', groupIcon:'crop' },
     { name:'Snapper: Close All',              cmd:'snapper close', icon:'xmark_rectangle_fill', group:'Snapper', groupIcon:'crop' },
     { name:'SneakyCam: Take Photo',           cmd:'sneakycam photo', icon:'camera_filters', group:'SneakyCam', groupIcon:'camera_filters' },
     { name:'SneakyCam: Toggle Video',         cmd:'sneakycam video', icon:'eye_slash_fill', group:'SneakyCam', groupIcon:'camera_filters' },
-    { name:'AudioMix: Toggle',                cmd:'audiomix toggle',icon:'equalizer', is_toggle:true },
+    { name:'AudioMix: Toggle',                cmd:'audiomix toggle',icon:'slider_horizontal_3', is_toggle:true },
     { name:'AudioHandoff: Automatic Switching', cmd:'audiohandoff enabled toggle', icon:'headphones', is_toggle:true },
   ]},
   { title:'Scripting & Logic', actions:[
-    { name:'If Condition…',     cmd:'__IF_CONDITION__',icon:'arrow_triangle_branch', needs_input:true },
+    { name:'If Condition…',     cmd:'__IF_CONDITION__',icon:'arrow_branch', needs_input:true },
     { name:'Repeat…',           cmd:'__REPEAT__',      icon:'repeat', needs_input:true },
     { name:'Repeat While…',     cmd:'__REPEAT_WHILE__',icon:'repeat', needs_input:true },
     { name:'Exit Repeat',       cmd:'__EXIT_REPEAT__', icon:'arrow_right_to_line', needs_input:true },
@@ -4496,6 +4718,7 @@ const ACTION_SECTIONS = [
     { name:'Terminal Command…', cmd:'__CUSTOM__',    icon:'chevron_right_square_fill', needs_input:true },
     { name:'Lua Script…',       cmd:'__LUA_SCRIPT__',icon:'doc_text_fill', needs_input:true },
     { name:'HUD Toast…',        cmd:'__TOAST__',     icon:'text_bubble', needs_input:true },
+    { name:'Clear Notifications…', cmd:'__CLEAR_NOTIFICATIONS__', icon:'bell_slash_fill', needs_input:true },
     { name:'Haptic Feedback',   cmd:'haptic',        icon:'hand_raised_fill' },
     { name:'Set Volume…',       cmd:'__SET_VOLUME__',icon:'slider_horizontal_3', needs_input:true },
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
@@ -4510,11 +4733,11 @@ const CONDITION_DEFS = [
   { key:'orientation',title:'Orientation',  icon:'rotate_right', section:'Device', values:[{value:'PORTRAIT',title:'Portrait'},{value:'LANDSCAPE',title:'Landscape'}] },
   { key:'rotation_lock', title:'Rotation Lock', icon:'lock_rotation', section:'Device', values:[{value:'LOCKED',title:'Locked'},{value:'UNLOCKED',title:'Unlocked'}] },
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
-  { key:'flashlight', title:'Flashlight', icon:'flashlight_on_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
-  { key:'screenrecord', title:'Screen Recording', icon:'record_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
+  { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
   { key:'proximity', title:'Proximity Sensor', icon:'ear', section:'Device', values:[{value:'NEAR',title:'Near'},{value:'FAR',title:'Far'}] },
-  { key:'screen',     title:'Screen', icon:'iphone', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'screen',     title:'Screen', icon:'device_phone_portrait', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'lpm',        title:'Low Power Mode', icon:'battery_25', section:'Power', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'charging',   title:'Charging', icon:'bolt_fill', section:'Power', values:[{value:'CHARGING',title:'Charging'},{value:'NOT_CHARGING',title:'Not Charging'}] },
   { key:'battery',    title:'Battery Level', icon:'battery_100', section:'Power', threshold:true },
@@ -4525,7 +4748,7 @@ const CONDITION_DEFS = [
   { key:'silent_vibration', title:'Silent Vibration', icon:'bell_slash', section:'Sound', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'ring_vibration',   title:'Ring Vibration',   icon:'bell', section:'Sound', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'haptics',    title:'Haptics', icon:'waveform_path_ecg', section:'Sound', values:[{value:'ALWAYS',title:'Always Play'},{value:'SILENT_ONLY',title:'Play in Silent Mode'},{value:'RING_ONLY',title:"Don't Play in Silent Mode"},{value:'NEVER',title:'Never Play'}] },
-  { key:'volume',     title:'Volume Level', icon:'speaker_wave_2_fill', section:'Sound', threshold:true },
+  { key:'volume',     title:'Volume Level', icon:'speaker_2_fill', section:'Sound', threshold:true },
   { key:'wifi',       title:'Wi-Fi',        icon:'wifi', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'wifi_network', title:'Wi-Fi Network', icon:'wifi', section:'Connectivity', freeText:true, hint:'Network name:' },
   { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
@@ -4930,7 +5153,7 @@ function computeVisibleSections() {
   TRIGGER_SECTIONS.forEach(sec => {
     let keys;
     if (sec.id === 'status') {
-      keys = allKeys.filter(k => ['trigger_device_','trigger_media_','trigger_power_','trigger_carplay_'].some(p => k.startsWith(p)));
+      keys = allKeys.filter(k => ['trigger_device_','trigger_media_','trigger_power_','trigger_carplay_'].some(p => k.startsWith(p)) && !k.startsWith('trigger_device_orientation_'));
     } else if (sec.id === 'favorites') {
       keys = favs.filter(k => triggerIsAdded(k));
     } else if (sec.dynamic) {
@@ -4995,7 +5218,7 @@ function renderAll() {
     empty.style.cssText = 'text-align:center;padding:56px 24px 40px';
     empty.innerHTML = `
       <div style="width:68px;height:68px;border-radius:34px;background:rgba(0,122,255,.12);display:flex;align-items:center;justify-content:center;margin:0 auto 18px">
-        <i class="f7-icons" style="font-size:34px;color:var(--rc-blue)">hand_tap_fill</i>
+        <i class="f7-icons" style="font-size:34px;color:var(--rc-blue)">hand_point_left_fill</i>
       </div>
       <div style="font-size:24px;font-weight:700;margin-bottom:8px">Add your first trigger</div>
       <div style="color:var(--rc-label-2);font-size:15px;line-height:1.4;max-width:300px;margin:0 auto 22px">Pick a button, gesture, app, or schedule, then choose the action it runs.</div>
@@ -5037,11 +5260,12 @@ const TRIGGER_CATEGORY_ICONS = {
   'Ringer Switch': 'bell_fill',
   'Apple Watch': 'clock',
   'Device State': 'device_phone_portrait',
+  'Physical Orientation': 'rotate_right',
   'Motion Gestures': 'waveform_path',
   'NFC Tags': 'dot_radiowaves_right',
   'WiFi Network Triggers': 'wifi',
   'Bluetooth Device Triggers': 'dot_radiowaves_left_right',
-  'Audio Output Triggers': 'airplayaudio',
+  'Audio Output Triggers': 'speaker_2_fill',
   'Notification Triggers': 'bell_circle_fill',
   'App Launch Triggers': 'arrow_up_right_square_fill',
   'App Exit Triggers': 'xmark_square_fill',
@@ -5320,7 +5544,6 @@ function promptApiTokenModal(retryAction, msg) {
       }
     },
     false,
-    false,
     true
   );
   const input = document.getElementById('dialog-input');
@@ -5428,7 +5651,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || canRenameTrigger(key) || canKeepDefault(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -5488,6 +5711,7 @@ function triggerSettingsAction(currentKey) {
   if (isWiFi) return () => promptComplexTrigger('wifi', currentKey);
   if (isBT) return () => promptComplexTrigger('bt', currentKey);
   if (isApp) return () => promptAppEdit(currentKey);
+  if (currentKey === 'trigger_sequence_edited') return () => promptSequenceEditedTrigger(currentKey);
   return null;
 }
 function promptAppEdit(key) {
@@ -5768,9 +5992,10 @@ function parseToggleCmd(cmd) {
     { key:'flashlight', name:'Flashlight', icon:'bolt_fill', prefixes:['flashlight ','flash '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
-    { key:'audiomix', name:'AudioMix', icon:'equalizer', prefixes:['audiomix '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiomix':'toggle' } },
+    { key:'audiomix', name:'AudioMix', icon:'slider_horizontal_3', prefixes:['audiomix '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiomix':'toggle' } },
     { key:'audiohandoff_enabled', name:'AudioHandoff: Automatic Switching', icon:'headphones', prefixes:['audiohandoff enabled ','audiohandoff auto '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiohandoff enabled':'toggle','audiohandoff auto':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
+    { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
     { key:'vibration_silent', name:'Silent Vibration', icon:'bell_slash', prefixes:['vibration silent-'], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'vibration_ring', name:'Ring Vibration', icon:'bell', prefixes:['vibration ring-'], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'haptics', name:'Haptics', icon:'waveform_path_ecg', prefixes:['haptics '], suffixes:['always','silent-only','ring-only','never'], displaySuffixes:['Always Play','Play in Silent Mode',"Don't Play in Silent Mode",'Never Play'] },
@@ -5779,7 +6004,7 @@ function parseToggleCmd(cmd) {
     {
       key: 'camera_video',
       name: 'Open Video Camera',
-      icon: 'video_fill',
+      icon: 'videocam_fill',
       prefixes: ['camera video '],
       suffixes: ['2x', '2x flash', '1x', '1x flash', '0.5x', 'front'],
       displaySuffixes: ['Video (2x)', 'Video (2x, Flash)', 'Video (1x)', 'Video (1x, Flash)', 'Video (0.5x)', 'Video (Front)'],
@@ -6182,7 +6407,432 @@ function saveRestDialog() {
   renderActionList();
 }
 
+// ── Timer Action ─────────────────────────────────────────────────────────────
+let g_editingTimerIdx = null;
+let g_timerMode = 'start';
+
+function isTimerCmd(lowCmd) {
+  const s = String(lowCmd || '').trim().toLowerCase();
+  return s === 'timer' || s.startsWith('timer ');
+}
+
+function tokenizeTimerArgs(raw) {
+  const tokens = [];
+  let cur = '', inDouble = false, inSingle = false, hasTok = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (inDouble) {
+      if (c === '\\' && i + 1 < raw.length && (raw[i + 1] === '"' || raw[i + 1] === '\\')) {
+        cur += raw[++i];
+      } else if (c === '"') {
+        inDouble = false;
+      } else {
+        cur += c;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (c === "'") inSingle = false;
+      else cur += c;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      if (hasTok) { tokens.push(cur); cur = ''; hasTok = false; }
+      continue;
+    }
+    hasTok = true;
+    if (c === '"') inDouble = true;
+    else if (c === "'") inSingle = true;
+    else cur += c;
+  }
+  if (hasTok) tokens.push(cur);
+  return tokens;
+}
+
+function parseTimerDurationSeconds(expr) {
+  const trimmed = String(expr || '').trim().toLowerCase();
+  if (!trimmed || trimmed.includes('{')) return -1;
+  if (trimmed.includes(':')) {
+    if (/\s/.test(trimmed)) return -1;
+    const parts = trimmed.split(':');
+    if (parts.length === 2 && /^\d+$/.test(parts[0]) && /^\d+(\.\d+)?$/.test(parts[1])) {
+      const s = parseFloat(parts[1]);
+      if (s >= 60) return -1;
+      const total = parseInt(parts[0], 10) * 60 + s;
+      return total > 0 ? total : -1;
+    }
+    if (parts.length === 3 && /^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1]) && /^\d+(\.\d+)?$/.test(parts[2])) {
+      const m = parseInt(parts[1], 10), s = parseFloat(parts[2]);
+      if (m >= 60 || s >= 60) return -1;
+      const total = parseInt(parts[0], 10) * 3600 + m * 60 + s;
+      return total > 0 ? total : -1;
+    }
+    return -1;
+  }
+  const compact = trimmed.replace(/\s+/g, '');
+  if (/^\d+(\.\d+)?$/.test(compact)) {
+    const val = parseFloat(compact);
+    return val > 0 ? val : -1;
+  }
+  const rx = /(\d+(?:\.\d+)?)(hours|hour|hrs|hr|h|minutes|minute|mins|min|m|seconds|second|secs|sec|s)/g;
+  let total = 0, cursor = 0, m;
+  while ((m = rx.exec(compact)) !== null) {
+    if (m.index !== cursor) return -1;
+    cursor = rx.lastIndex;
+    const v = parseFloat(m[1]);
+    const u = m[2];
+    if (u.startsWith('h')) total += v * 3600;
+    else if (u.startsWith('m')) total += v * 60;
+    else total += v;
+  }
+  if (cursor === 0 || cursor !== compact.length) return -1;
+  return total > 0 ? total : -1;
+}
+
+function timerCompactToken(seconds) {
+  const total = Math.max(1, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  let out = '';
+  if (h > 0) out += `${h}h`;
+  if (m > 0) out += `${m}m`;
+  if (s > 0 || !out) out += `${s}s`;
+  return out;
+}
+
+function timerDisplayDuration(seconds) {
+  if (seconds > 0 && seconds < 1) return `${Number(seconds.toFixed(1))}s`;
+  const total = Math.round(seconds);
+  if (total <= 0) return '0s';
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const parts = [];
+  if (h > 0) parts.push(`${h}h`);
+  if (m > 0) parts.push(`${m}m`);
+  if (s > 0 || !parts.length) parts.push(`${s}s`);
+  return parts.join(' ');
+}
+
+function parseTimerCmd(cmd) {
+  const tokens = tokenizeTimerArgs(String(cmd || '').trim());
+  if (!tokens.length || tokens[0].toLowerCase() !== 'timer') {
+    return { mode: 'start', duration: '15m', label: '' };
+  }
+  if (tokens.length === 1) return { mode: 'status', duration: '', label: '' };
+  let mode = 'start', idx = 1;
+  const first = tokens[1].toLowerCase();
+  if (first === 'start' || first === 'set') { mode = 'start'; idx = 2; }
+  else if (first === 'stop' || first === 'cancel' || first === 'off' || first === 'dismiss') { mode = 'stop'; idx = 2; }
+  else if (first === 'pause' || first === 'resume' || first === 'status') { mode = first; idx = 2; }
+
+  const pos = [];
+  let label = '';
+  while (idx < tokens.length) {
+    const t = tokens[idx], low = t.toLowerCase();
+    if ((low === '--label' || low === '-l' || low === '--title' || low === '-t') && idx + 1 < tokens.length) {
+      label = tokens[idx + 1];
+      idx += 2;
+      continue;
+    }
+    if (low.startsWith('--label=')) { label = t.slice(8); idx++; continue; }
+    if (low.startsWith('--title=')) { label = t.slice(8); idx++; continue; }
+    pos.push(t);
+    idx++;
+  }
+  let duration = '';
+  if (mode === 'start') duration = pos.join(' ');
+  else if (!label && pos.length) label = pos.join(' ');
+  return { mode, duration, label };
+}
+
+function formatTimerName(cmd) {
+  const p = parseTimerCmd(cmd);
+  const lbl = p.label ? ` (${p.label})` : '';
+  if (p.mode === 'stop') return `Stop Timer${lbl}`;
+  if (p.mode === 'pause') return `Pause Timer${lbl}`;
+  if (p.mode === 'resume') return `Resume Timer${lbl}`;
+  if (p.mode === 'status') return `Timer Status${lbl}`;
+  let dur = p.duration || '';
+  if (!dur.includes('{')) {
+    const secs = parseTimerDurationSeconds(dur);
+    if (secs > 0) dur = timerDisplayDuration(secs);
+  }
+  return dur ? `Start Timer ${dur}${lbl}` : `Start Timer${lbl}`;
+}
+
+function timerQuoteArg(v) {
+  return '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
+
+function updateTimerPresetHighlight() {
+  const raw = document.getElementById('timer-duration-input').value.trim();
+  const secs = raw.includes('{') ? -1 : parseTimerDurationSeconds(raw);
+  const rounded = secs > 0 && Math.abs(secs - Math.round(secs)) < 0.001 ? Math.round(secs) : -1;
+  document.querySelectorAll('#timer-presets-grid .timer-preset').forEach(btn => {
+    btn.classList.toggle('selected', parseInt(btn.dataset.secs, 10) === rounded);
+  });
+}
+
+function updateTimerSaveState() {
+  const btn = document.getElementById('timer-save-btn');
+  if (g_timerMode !== 'start') { btn.disabled = false; btn.style.opacity = ''; return; }
+  const val = document.getElementById('timer-duration-input').value.trim();
+  const ok = (val.includes('{') && val.includes('}')) || parseTimerDurationSeconds(val) > 0;
+  btn.disabled = !ok;
+  btn.style.opacity = ok ? '' : '0.4';
+}
+
+function syncTimerHmsFromSeconds(secs) {
+  const total = Math.max(0, Math.round(secs));
+  document.getElementById('timer-hr-input').value = Math.min(23, Math.floor(total / 3600));
+  document.getElementById('timer-min-input').value = Math.floor((total % 3600) / 60);
+  document.getElementById('timer-sec-input').value = total % 60;
+}
+
+function setTimerDialogMode(mode) {
+  g_timerMode = mode;
+  document.querySelectorAll('#timer-mode-seg button').forEach(b => {
+    b.classList.toggle('selected', b.dataset.mode === mode);
+  });
+  document.getElementById('timer-duration-section').style.display = mode === 'start' ? '' : 'none';
+  updateTimerSaveState();
+}
+
+function selectTimerPreset(secs) {
+  syncTimerHmsFromSeconds(secs);
+  document.getElementById('timer-duration-input').value = timerCompactToken(secs);
+  updateTimerPresetHighlight();
+  updateTimerSaveState();
+}
+
+function onTimerHmsInput() {
+  const h = Math.max(0, Math.min(23, parseInt(document.getElementById('timer-hr-input').value, 10) || 0));
+  const m = Math.max(0, Math.min(59, parseInt(document.getElementById('timer-min-input').value, 10) || 0));
+  const s = Math.max(0, Math.min(59, parseInt(document.getElementById('timer-sec-input').value, 10) || 0));
+  const total = h * 3600 + m * 60 + s;
+  document.getElementById('timer-duration-input').value = total > 0 ? timerCompactToken(total) : '';
+  updateTimerPresetHighlight();
+  updateTimerSaveState();
+}
+
+function onTimerDurationTextInput() {
+  const raw = document.getElementById('timer-duration-input').value.trim();
+  const secs = raw.includes('{') ? -1 : parseTimerDurationSeconds(raw);
+  if (secs > 0) syncTimerHmsFromSeconds(secs);
+  updateTimerPresetHighlight();
+  updateTimerSaveState();
+}
+
+function timerInsertVariable(e, id) {
+  e.stopPropagation();
+  const input = document.getElementById(id);
+  varEdOpenMenu(e.currentTarget, name => {
+    const token = `{${name}}`;
+    const s = input.selectionStart ?? input.value.length, en = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, s) + token + input.value.slice(en);
+    input.focus();
+    input.setSelectionRange(s + token.length, s + token.length);
+    if (id === 'timer-duration-input') onTimerDurationTextInput();
+  });
+}
+
+function openTimerDialog(editIdx) {
+  g_editingTimerIdx = (typeof editIdx === 'number' && !Number.isNaN(editIdx)) ? editIdx : null;
+  const existing = (g_editingTimerIdx !== null) ? actionCommand(triggerData(currentKey).actions[g_editingTimerIdx]) : '';
+  const parsed = existing ? parseTimerCmd(existing) : { mode: 'start', duration: '15m', label: '' };
+  const mode = parsed.mode === 'status' ? 'start' : parsed.mode;
+  document.getElementById('timer-dialog-title').textContent = g_editingTimerIdx !== null ? 'Edit Timer' : 'Timer';
+  document.getElementById('timer-duration-input').value = parsed.duration || '15m';
+  document.getElementById('timer-label-input').value = parsed.label || '';
+  const hasMultiTimer = !!(serverCapabilities && (serverCapabilities.multi_timer || serverCapabilities.ios17));
+  const optSec = document.getElementById('timer-options-section');
+  if (optSec) optSec.style.display = hasMultiTimer ? '' : 'none';
+  const secs = (parsed.duration && !parsed.duration.includes('{')) ? parseTimerDurationSeconds(parsed.duration) : 900;
+  syncTimerHmsFromSeconds(secs > 0 ? secs : 900);
+  setTimerDialogMode(mode);
+  updateTimerPresetHighlight();
+  updateTimerSaveState();
+  document.getElementById('timer-dialog-backdrop').classList.add('visible');
+}
+
+function closeTimerDialog() {
+  document.getElementById('timer-dialog-backdrop').classList.remove('visible');
+  g_editingTimerIdx = null;
+}
+
+function saveTimerDialog() {
+  let command = '';
+  const hasMultiTimer = !!(serverCapabilities && (serverCapabilities.multi_timer || serverCapabilities.ios17));
+  const label = hasMultiTimer ? document.getElementById('timer-label-input').value.trim() : '';
+  if (g_timerMode === 'start') {
+    let dur = document.getElementById('timer-duration-input').value.trim();
+    if (!dur) return;
+    if (!dur.includes('{')) {
+      const secs = parseTimerDurationSeconds(dur);
+      if (secs <= 0) return;
+      dur = Math.abs(secs - Math.round(secs)) < 0.001 ? timerCompactToken(Math.round(secs)) : `${secs}s`;
+    }
+    command = 'timer ' + (/\s/.test(dur) ? timerQuoteArg(dur) : dur);
+  } else {
+    command = `timer ${g_timerMode}`;
+  }
+  if (label) command += ` --label ${timerQuoteArg(label)}`;
+  const actions = triggerData(currentKey).actions || [];
+  if (g_editingTimerIdx !== null && g_editingTimerIdx < actions.length) {
+    storeCommandAt(actions, g_editingTimerIdx, command);
+  } else {
+    addActionToCurrent(command);
+  }
+  closeTimerDialog();
+  saveConfig();
+  renderActionList();
+}
+
+// ── Clear Notifications Action ───────────────────────────────────────────────
+let g_editingClearNotifIdx = null;
+let g_clearNotifApps = [];
+
+function isClearNotifCmd(lowCmd) {
+  const s = String(lowCmd || '').trim().toLowerCase();
+  return s === 'notify clear' || s.startsWith('notify clear ') ||
+         s === 'clear notification' || s.startsWith('clear notification ') ||
+         s === 'clear notifications' || s.startsWith('clear notifications ') ||
+         s === 'clear-notification' || s.startsWith('clear-notification ') ||
+         s === 'clear-notifications' || s.startsWith('clear-notifications ');
+}
+
+function parseClearNotifAction(cmd) {
+  const raw = String(cmd || '').trim();
+  const low = raw.toLowerCase();
+  if (low === 'notify clear') return { apps: ['com.saihgupr.remotecompanion'], texts: [] };
+  let payload = '';
+  for (const prefix of ['notify clear', 'clear notifications', 'clear notification', 'clear-notifications', 'clear-notification']) {
+    if (low === prefix) return { apps: [], texts: [] };
+    if (low.startsWith(prefix + ' ')) { payload = raw.slice(prefix.length).trim(); break; }
+  }
+  if (!payload) return { apps: [], texts: [] };
+  if (payload.startsWith('{')) {
+    try {
+      const obj = JSON.parse(payload);
+      if (obj && typeof obj === 'object') {
+        const apps = Array.isArray(obj.apps) ? obj.apps.filter(x => typeof x === 'string' && x.trim()) : [];
+        const texts = Array.isArray(obj.texts) ? obj.texts.filter(x => typeof x === 'string' && x.trim()) : [];
+        return { apps, texts };
+      }
+    } catch (e) {}
+  }
+  return { apps: [], texts: payload ? [payload] : [] };
+}
+
+function clearNotifAppName(bid) {
+  if (!bid) return '';
+  if (bid.toLowerCase() === 'com.saihgupr.remotecompanion') return 'RemoteCompanion';
+  const app = (cachedApps || []).find(a => (a.bundleId || '').toLowerCase() === bid.toLowerCase());
+  return app ? app.name : bid;
+}
+
+function formatClearNotifName(cmd) {
+  const parsed = parseClearNotifAction(cmd);
+  let appPart = '';
+  if (parsed.apps.length === 1) appPart = clearNotifAppName(parsed.apps[0]);
+  else if (parsed.apps.length === 2) appPart = `${clearNotifAppName(parsed.apps[0])}, ${clearNotifAppName(parsed.apps[1])}`;
+  else if (parsed.apps.length > 2) appPart = `${parsed.apps.length} Apps`;
+
+  let textPart = '';
+  if (parsed.texts.length === 1) textPart = `"${parsed.texts[0]}"`;
+  else if (parsed.texts.length > 1) textPart = `${parsed.texts.length} Filters`;
+
+  if (!appPart && !textPart) return 'Clear Notifications (All Apps)';
+  if (appPart && !textPart) return `Clear Notifications (${appPart})`;
+  if (!appPart && textPart) return `Clear Notifications (${textPart})`;
+  return `Clear Notifications (${appPart} · ${textPart})`;
+}
+
+function renderClearNotifAppChips() {
+  const box = document.getElementById('clear-notif-apps-chips');
+  if (!box) return;
+  box.innerHTML = '';
+  g_clearNotifApps.forEach((bid, i) => {
+    const chip = document.createElement('span');
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;background:var(--rc-fill);color:var(--rc-label);font-size:12px;font-weight:500;';
+    const label = document.createElement('span');
+    label.textContent = clearNotifAppName(bid);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '×';
+    btn.style.cssText = 'background:none;border:none;color:var(--rc-label-2);font-size:14px;line-height:1;padding:0;cursor:pointer;';
+    btn.onclick = () => { g_clearNotifApps.splice(i, 1); renderClearNotifAppChips(); };
+    chip.appendChild(label);
+    chip.appendChild(btn);
+    box.appendChild(chip);
+  });
+}
+
+function addClearNotifApp() {
+  const input = document.getElementById('clear-notif-app-input');
+  let val = (input.value || '').trim();
+  if (!val) return;
+  if (val.toLowerCase() === 'rc' || val.toLowerCase() === 'remotecompanion') val = 'com.saihgupr.remotecompanion';
+  const match = (cachedApps || []).find(a => (a.name || '').toLowerCase() === val.toLowerCase());
+  if (match && match.bundleId) val = match.bundleId;
+  if (!g_clearNotifApps.some(x => x.toLowerCase() === val.toLowerCase())) {
+    g_clearNotifApps.push(val);
+    renderClearNotifAppChips();
+  }
+  input.value = '';
+}
+
+function openClearNotifDialog(editIdx) {
+  g_editingClearNotifIdx = (typeof editIdx === 'number' && !Number.isNaN(editIdx)) ? editIdx : null;
+  if (typeof cachedApps === 'undefined' || !cachedApps.length) {
+    if (typeof loadAppDatalist === 'function') loadAppDatalist();
+  }
+  const existing = (g_editingClearNotifIdx !== null) ? actionCommand(triggerData(currentKey).actions[g_editingClearNotifIdx]) : '';
+  const parsed = existing ? parseClearNotifAction(existing) : { apps: [], texts: [] };
+  g_clearNotifApps = parsed.apps.slice();
+  document.getElementById('clear-notif-app-input').value = '';
+  document.getElementById('clear-notif-texts').value = parsed.texts.join('\n');
+  renderClearNotifAppChips();
+  document.getElementById('clear-notif-dialog-backdrop').classList.add('visible');
+}
+
+function closeClearNotifDialog() {
+  document.getElementById('clear-notif-dialog-backdrop').classList.remove('visible');
+  g_editingClearNotifIdx = null;
+}
+
+function saveClearNotifDialog() {
+  addClearNotifApp();
+  const seen = new Set();
+  const texts = [];
+  for (const rawLine of document.getElementById('clear-notif-texts').value.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    if (!seen.has(rawLine)) { seen.add(rawLine); texts.push(rawLine); }
+  }
+  const obj = {};
+  if (g_clearNotifApps.length) obj.apps = g_clearNotifApps.slice();
+  if (texts.length) obj.texts = texts;
+  const command = 'notify clear ' + JSON.stringify(obj);
+  const actions = triggerData(currentKey).actions || [];
+  if (g_editingClearNotifIdx !== null && g_editingClearNotifIdx < actions.length) {
+    storeCommandAt(actions, g_editingClearNotifIdx, command);
+  } else {
+    addActionToCurrent(command);
+  }
+  closeClearNotifDialog();
+  saveConfig();
+  renderActionList();
+}
+
 // Puts a command at idx, keeping any settings around it
+// An action's command: actions are stored as the command itself, or as an object carrying one
+function actionCommand(action) {
+  if (typeof action === 'string') return action;
+  return action && typeof action.command === 'string' ? action.command : '';
+}
+
 function storeCommandAt(actions, idx, command) {
   if (actions[idx] && typeof actions[idx] === 'object' && typeof actions[idx].command === 'string') actions[idx].command = command;
   else actions[idx] = command;
@@ -6927,6 +7577,10 @@ function editAction(idx) {
       editKMAction(idx);
     } else if (low.startsWith('http-request')) {
       openRestActionDialog(idx);
+    } else if (isClearNotifCmd(low)) {
+      openClearNotifDialog(idx);
+    } else if (isTimerCmd(low)) {
+      openTimerDialog(idx);
     } else {
       promptTerminalModal(act, idx, true); // any other command, as text with the + menu
     }
@@ -7320,6 +7974,8 @@ function selectPickerAction(act) {
     promptLevelAction('ringer volume ', null);
   } else if (c === '__SET_BRIGHTNESS__') {
     promptLevelAction('brightness ', null);
+  } else if (c === '__SET_ORIENTATION__') {
+    promptOrientationPicker();
   } else if (c === '__HA_PICKER__') {
     promptHAActionPicker();
   } else if (c === '__HA_TOGGLE__') {
@@ -7344,6 +8000,10 @@ function selectPickerAction(act) {
     promptMQTTActionPicker();
   } else if (c === '__HTTP_REQUEST__') {
     openRestActionDialog(null);
+  } else if (c === '__CLEAR_NOTIFICATIONS__') {
+    openClearNotifDialog(null);
+  } else if (c === '__TIMER__') {
+    openTimerDialog(null);
   } else if (c === 'unlock') {
     promptUnlockDialog(val => {
       addActionToCurrent(val);
@@ -7362,7 +8022,18 @@ function promptCameraPicker(isVideo) {
   if (!toggleInfo) return;
   const items = toggleInfo.suffixes.map((s, i) => ({
     label: toggleInfo.displaySuffixes[i],
-    icon: isVideo ? 'video_fill' : 'camera_fill',
+    icon: isVideo ? 'videocam_fill' : 'camera_fill',
+    action: () => addActionToCurrent(`${toggleInfo.prefixes[0]}${s}`)
+  }));
+  showContextMenu({ clientX: Math.max(10, window.innerWidth / 2 - 110), clientY: Math.max(10, window.innerHeight / 3), preventDefault: () => {} }, items);
+}
+
+function promptOrientationPicker() {
+  const toggleInfo = parseToggleCmd('orientation set portrait');
+  if (!toggleInfo) return;
+  const items = toggleInfo.suffixes.map((s, i) => ({
+    label: toggleInfo.displaySuffixes[i],
+    icon: 'rotate_right',
     action: () => addActionToCurrent(`${toggleInfo.prefixes[0]}${s}`)
   }));
   showContextMenu({ clientX: Math.max(10, window.innerWidth / 2 - 110), clientY: Math.max(10, window.innerHeight / 3), preventDefault: () => {} }, items);
@@ -7465,8 +8136,6 @@ const COND_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 let condPickerEditIdx = null;
 let condPickerExpandedKey = null;
 let condPickerTicked = []; // day codes, Monday first
-let condPickerBtDevices = null;
-let condPickerBtLoading = false;
 
 function condPickerExisting() {
   if (condPickerEditIdx === null) return null;
@@ -7511,11 +8180,8 @@ function openCondPicker(editIdx = null) {
     tickDaysFromCondValue(ex ? (ex.expectedValue || ex.expected || '') : '');
   }
   document.getElementById('cond-picker-search').value = '';
-  condPickerBtDevices = null;
-  condPickerBtLoading = false;
   renderCondPicker();
   document.getElementById('cond-picker-dialog-backdrop').classList.add('visible');
-  if (condPickerExpandedKey === 'bt_device') loadCondBtDevices();
   setTimeout(() => {
     const el = document.querySelector('#cond-picker-content [data-cond-key="' + condPickerExpandedKey + '"]');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -7528,17 +8194,6 @@ function closeCondPicker() {
 
 function _condPickerBackdropClick(e) {
   if (e.target === document.getElementById('cond-picker-dialog-backdrop')) closeCondPicker();
-}
-
-function loadCondBtDevices() {
-  if (condPickerBtDevices || condPickerBtLoading) return;
-  condPickerBtLoading = true;
-  fetch('/api/bt-devices').then(r => r.json()).then(devices => {
-    condPickerBtDevices = (devices || []).map(d => d.name || d.address).filter(Boolean);
-  }).catch(() => { condPickerBtDevices = []; }).finally(() => {
-    condPickerBtLoading = false;
-    if (condPickerExpandedKey === 'bt_device') renderCondPicker();
-  });
 }
 
 function selectCond(key) {
@@ -7554,7 +8209,6 @@ function selectCond(key) {
   } else {
     condPickerExpandedKey = key;
     if (key === 'day_of_week' && condPickerExistingKey() !== 'day_of_week') condPickerTicked = [];
-    if (key === 'bt_device') loadCondBtDevices();
   }
   renderCondPicker();
   setTimeout(() => {
@@ -8228,12 +8882,12 @@ const VALUE_COMMANDS = [
   ['Connectivity', [['Wi-Fi', 'wifi status', 'wifi'], ['Bluetooth', 'bt status', 'antenna_radiowaves_left_right'],
     ['Cellular Data', 'cell status', 'antenna_radiowaves_left_right'], ['Airplane Mode', 'airplane status', 'airplane'],
     ['Location Services', 'location status', 'location_fill'], ['CarPlay', 'carplay status', 'car_fill']]],
-  ['Sound', [['Ringer', 'ringer status', 'bell_fill'], ['Silent Vibrate', 'vibration silent-status', 'iphone'],
+  ['Sound', [['Ringer', 'ringer status', 'bell_fill'], ['Silent Vibrate', 'vibration silent-status', 'device_phone_portrait'],
     ['Haptics', 'haptics status', 'hand_draw'], ['Media Playing', 'is-playing', 'play_fill']]],
   ['Device', [['Lock State', 'lock status', 'lock_fill'], ['Low Power Mode', 'low power status', 'battery_25'],
     ['Flashlight', 'flashlight status', 'lightbulb_fill'], ['Do Not Disturb', 'dnd status', 'moon_fill'],
-    ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'record_circle_fill'],
-    ['Proximity', 'proximity status', 'hand_raised_fill']]],
+    ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'smallcircle_fill_circle_fill'],
+    ['Timer', 'timer status', 'timer'], ['Proximity', 'proximity status', 'hand_raised_fill']]],
   ['Display', [['Orientation', 'orientation status', 'rotate_right_fill'], ['Appearance', 'appearance status', 'circle_lefthalf_fill'],
     ['Auto-Lock', 'autolock status', 'timer']]],
 ];
@@ -8385,14 +9039,6 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
     return rows;
   }
   if (d.key === 'bt_device') {
-    if (!condPickerBtDevices) {
-      rows.push(condOptionRow('Loading devices…', 'dim', '', null));
-    } else {
-      condPickerBtDevices.forEach(name => {
-        const checked = exKey === d.key && String(exValue).toUpperCase() === String(name).toUpperCase();
-        rows.push(condOptionRow(name, '', checked ? '<i class="f7-icons cond-check">checkmark</i>' : '', () => finishCondValue(d, name, name)));
-      });
-    }
     rows.push(condOptionRow(`Other Name…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => promptCondText(d)));
     return rows;
   }
@@ -9988,18 +10634,6 @@ function editHAAction(idx) {
   showSheet(parsed ? friendlyHAEntityName(parsed.entityId) : formatHACommandName(cmd), buttons);
 }
 
-function promptManualHAEntity() {
-  const editIdx = g_haEditIdx;
-  closeHADialog();
-  showDialog('Home Assistant Action', 'Enter command (e.g. toggle light.bedroom or call light.turn_on light.bedroom):', 'toggle light.bedroom', editIdx !== null ? 'Save' : 'Add', val => {
-    if (val) {
-      let clean = val.trim();
-      if (!clean.startsWith('ha ')) clean = 'ha ' + clean;
-      updateHAAction(editIdx, clean, editIdx !== null ? '✓ Home Assistant Action Updated' : '✓ Added HA Action');
-    }
-  });
-}
-
 // ── Banners (Settings > Banners) ─────────────────────────────────────────────
 // config.bannerActions: the picked actions, in the same format the app's
 // RCBannersViewController writes (see its header comment): { id, title, icon,
@@ -10018,6 +10652,7 @@ const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'cam
 const BANNER_PLACEHOLDERS = {
   '__SET_VOLUME__': ['set-vol '],
   '__SET_BRIGHTNESS__': ['brightness '],
+  '__SET_ORIENTATION__': ['orientation set '],
   '__CAMERA_PICKER__': ['camera ', 'open camera ', 'camera', 'open camera'],
   '__CAMERA_VIDEO_PICKER__': ['camera video ', 'open camera video ', 'camera video', 'open camera video', 'camera 2x'],
   '__BT_CONNECT__': ['bt connect ', 'bluetooth connect '],
@@ -10034,6 +10669,8 @@ const BANNER_PLACEHOLDERS = {
   '__LUA_SCRIPT__': ['lua ', 'lua_eval '],
   '__SSH_COMMAND__': ['ssh-run '],
   '__HTTP_REQUEST__': ['http-request '],
+  '__CLEAR_NOTIFICATIONS__': ['notify clear ', 'notify clear', 'clear notification ', 'clear notification', 'clear notifications ', 'clear notifications', 'clear-notification ', 'clear-notification', 'clear-notifications ', 'clear-notifications'],
+  '__TIMER__': ['timer ', 'timer'],
   '__CUSTOM__': ['exec ', 'root ', 'sudo ']
 };
 
@@ -10169,6 +10806,7 @@ function exportConfig() {
   a.href = url; a.download = 'rc_triggers_backup.json';
   a.click();
   URL.revokeObjectURL(url);
+  showToast('Configuration exported. It may contain saved passwords and tokens, so keep it private.');
 }
 
 function importConfig() {
@@ -10350,6 +10988,33 @@ function saveAppTrigger(kind, names, ids, replacingKey) {
 }
 
 // ── Focus Trigger Setup ─────────────────────────────────────────────────────
+function promptControlCenterTrigger() {
+  const slots = [1, 2, 3, 4];
+  const freeSlots = slots.filter(s => !config.triggers[`trigger_cc_button_${s}`]);
+  if (!freeSlots.length) {
+    showToast('All 4 Control Center buttons are in use.');
+    return;
+  }
+  showSheet('Control Center Button Number', freeSlots.map(s => ({
+    label: `Button ${s}`,
+    action: () => {
+      showDialog('Button Name', 'Name:', `Control Center Button ${s}`, 'Next', name => {
+        name = (name || `Control Center Button ${s}`).trim();
+        showDialog('Icon (SF Symbol)', 'Symbol name (e.g. bolt.fill, lightbulb.fill):', 'bolt.fill', 'Add', icon => {
+          icon = (icon || 'bolt.fill').trim();
+          const key = `trigger_cc_button_${s}`;
+          if (!config.triggers[key]) {
+            config.triggers[key] = { enabled: true, actions: [], name, icon };
+            saveConfig();
+          }
+          renderAll();
+          openActionsPanel(key);
+        });
+      });
+    }
+  })));
+}
+
 function promptFocusTrigger() {
   showSheet('Focus', [
     { label: 'Turns On', action: () => promptFocusName('on') },
@@ -10391,6 +11056,41 @@ function promptAudioOutputName(mode) {
   });
 }
 
+// ── Action Sequence Edited Trigger Setup ─────────────────────────────────────
+// Runs when any trigger's actions change. A debounce waits for the edits to stop, so a run of
+// changes runs the sequence once. Changes to this trigger's own actions count too.
+const SEQUENCE_DEBOUNCE_OPTIONS = [0, 5, 10, 15, 30, 60, 120, 300];
+function sequenceDebounceLabel(seconds) {
+  if (!seconds) return 'Off';
+  if (seconds < 60) return `${seconds} Seconds`;
+  return `${seconds / 60} Minute${seconds >= 120 ? 's' : ''}`;
+}
+function promptSequenceEditedTrigger(editKey = null) {
+  const key = 'trigger_sequence_edited';
+  const data = editKey ? triggerData(key) : null;
+  const current = data && typeof data.debounce === 'number' ? data.debounce : 15;
+  const choose = seconds => {
+    const t = triggerData(key);
+    if (seconds > 0) t.debounce = seconds; else delete t.debounce;
+    if (!editKey) {
+      t.name = defaultNameForKey(key);
+      t.enabled = false;
+      if (!Array.isArray(t.actions)) t.actions = [];
+      t.added = true;
+    }
+    saveConfig();
+    renderAll();
+    openActionsPanel(key);
+  };
+  showSheet('Action Sequence Edited', [
+    { header: 'Debounce' },
+    ...SEQUENCE_DEBOUNCE_OPTIONS.map(v => ({
+      label: `${sequenceDebounceLabel(v)}${v === current ? ' ✓' : ''}`,
+      action() { choose(v); }
+    }))
+  ]);
+}
+
 // ── Battery Level Trigger Setup ─────────────────────────────────────────────
 function promptBatteryTrigger() {
   showSheet('Battery Level', [
@@ -10419,6 +11119,7 @@ function showAddTriggerSheet() {
     { label: 'WiFi Network Trigger', action: () => promptComplexTrigger('wifi') },
     { label: 'Bluetooth Device Trigger', action: () => promptComplexTrigger('bt') },
     { label: 'Audio Output Trigger', action: () => promptAudioOutputTrigger() },
+    { label: 'Control Center Button', action: () => promptControlCenterTrigger() },
     { label: 'Focus Trigger', action: () => promptFocusTrigger() },
     { label: 'Notification Trigger', action: () => promptNotifTrigger() },
     { label: 'App Launch Trigger', action: () => promptAppLaunchPicker() },
@@ -10426,6 +11127,7 @@ function showAddTriggerSheet() {
     { label: 'Add-on Trigger', action: () => promptAddOnTrigger() },
     { label: 'Scheduled Trigger', action: () => promptSchedTrigger() },
     { label: 'Battery Level Trigger', action: () => promptBatteryTrigger() },
+    { label: 'Action Sequence Edited Trigger', action: () => promptSequenceEditedTrigger() },
     { label: 'MQTT Topic Trigger', action: () => promptMqttTrigger() },
     { label: 'NFC Tag Trigger', action: () => promptNfcTrigger() },
   ]);
@@ -10436,14 +11138,15 @@ function showAddTriggerSheet() {
 const BUILT_IN_TRIGGER_GROUPS = [
   { title: 'Volume Buttons', keys: ['volume_up_hold','volume_down_hold','volume_both_press','volume_up_then_down','volume_down_then_up'] },
   { title: 'Power Button', keys: ['power_double_tap','power_triple_click','power_quadruple_click','power_volume_up','power_volume_down','power_long_press'] },
-  { title: 'Status Bar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap'] },
+  { title: 'Status Bar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures', keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right'] },
-  { title: 'Multi-Finger Gestures', keys: ['trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
   { title: 'Home Button', keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch', keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Motion Gestures', keys: ['shake'] },
-  { title: 'Device State', keys: ['trigger_device_lock','trigger_device_unlock','trigger_power_connect','trigger_power_disconnect','trigger_device_rotated_landscape','trigger_device_rotated_portrait','trigger_carplay_connect','trigger_carplay_disconnect','trigger_device_findmy_sound'] },
+  { title: 'Device State', keys: ['trigger_device_lock','trigger_device_unlock','trigger_power_connect','trigger_power_disconnect','trigger_device_airplane_on','trigger_device_airplane_off','trigger_device_rotated_landscape','trigger_device_rotated_portrait','trigger_carplay_connect','trigger_carplay_disconnect','trigger_device_findmy_sound'] },
+  { title: 'Physical Orientation', keys: ['trigger_device_orientation_portrait_up','trigger_device_orientation_landscape_left','trigger_device_orientation_landscape_right','trigger_device_orientation_portrait_upside_down'] },
   { title: 'Media', keys: ['trigger_media_play','trigger_media_pause','trigger_media_track_change'] },
   { title: 'Calls', keys: ['trigger_device_call_incoming','trigger_device_call_start','trigger_device_call_end'] },
   { title: 'Apple Watch', keys: ['trigger_watch_ping','trigger_watch_ping_hold'] },
@@ -10508,7 +11211,7 @@ function promptNfcTrigger() {
     }
     renderAll();
     openActionsPanel(key);
-  }, false, true); // enables Record button
+  });
 }
 
 // ── Complex Trigger Dialog (WiFi / BT) ───────────────────────────────────────
@@ -10535,13 +11238,6 @@ function promptComplexTrigger(type, editKey = null) {
     setComplexSegment('connect');
     document.getElementById('complex-dialog-input').value = '';
   }
-
-  // Populate autocomplete datalist
-  const dl = document.getElementById('complex-dialog-datalist');
-  dl.innerHTML = '';
-  const listId = type === 'wifi' ? 'wifi-datalist' : 'bt-datalist';
-  const src = document.getElementById(listId);
-  if (src) dl.innerHTML = src.innerHTML;
 
   document.getElementById('complex-dialog-backdrop').classList.add('visible');
 }
@@ -10721,30 +11417,13 @@ function notifDialogOk() {
 // ── Refresh Datalists (Deduplicated autocomplete) ────────────────────────────
 async function refreshDatalists() {
   try {
-    const [appsRes, btRes, wifiRes, airplayRes] = await Promise.all([
-      fetch('/api/apps').catch(() => null),
-      fetch('/api/bt-devices').catch(() => null),
-      fetch('/api/wifi-networks').catch(() => null),
-      fetch('/api/airplay-devices').catch(() => null)
-    ]);
+    const appsRes = await fetch('/api/apps').catch(() => null);
 
     if (appsRes && appsRes.ok) {
       const apps = await appsRes.json();
       cachedApps = apps;
       try { localStorage.setItem('rc_cached_apps', JSON.stringify(apps)); } catch(e){}
       populateDatalist('app-datalist', apps.map(a => ({ value: a.bundleId, text: a.name })));
-    }
-    if (btRes && btRes.ok) {
-      const devices = await btRes.json();
-      populateDatalist('bt-datalist', devices.map(d => ({ value: d.name || d.address })));
-    }
-    if (wifiRes && wifiRes.ok) {
-      const networks = await wifiRes.json();
-      populateDatalist('wifi-datalist', networks.map(n => ({ value: n.ssid })));
-    }
-    if (airplayRes && airplayRes.ok) {
-      const receivers = await airplayRes.json();
-      populateDatalist('airplay-datalist', receivers.map(r => ({ value: r.name })));
     }
   } catch(e) {}
 }
@@ -10855,7 +11534,6 @@ function showConfirm(title, msg, onOk, okLabel, altLabel, onAlt) {
   document.getElementById('dialog-msg').textContent = msg;
   document.getElementById('dialog-input').style.display = 'none';
   document.getElementById('dialog-autocomplete').style.display = 'none';
-  document.getElementById('dialog-record').style.display = 'none';
   document.getElementById('dialog-ok').textContent = okLabel || 'OK';
   dialogCallback = () => { if (onOk) onOk(); };
   // An optional third button, between Cancel and OK
@@ -10869,7 +11547,7 @@ function showConfirm(title, msg, onOk, okLabel, altLabel, onAlt) {
   document.getElementById('dialog-backdrop').classList.add('visible');
 }
 
-function showDialog(title, msg, defaultVal, okLabel, callback, isNumber = false, showRecordBtn = false, isPassword = false) {
+function showDialog(title, msg, defaultVal, okLabel, callback, isNumber = false, isPassword = false) {
   document.getElementById('dialog-title').textContent = title;
   document.getElementById('dialog-msg').textContent   = msg;
   const input = document.getElementById('dialog-input');
@@ -10878,9 +11556,6 @@ function showDialog(title, msg, defaultVal, okLabel, callback, isNumber = false,
   input.type  = isPassword ? 'password' : (isNumber ? 'number' : 'text');
   input.placeholder = isPassword ? 'Passcode (optional)' : '';
   document.getElementById('dialog-ok').textContent = okLabel || 'OK';
-  
-  const recBtn = document.getElementById('dialog-record');
-  recBtn.style.display = showRecordBtn ? 'inline-block' : 'none';
 
   dialogCallback = callback;
   
@@ -10893,7 +11568,7 @@ function showDialog(title, msg, defaultVal, okLabel, callback, isNumber = false,
 
   // Set modal width based on content type
   const box = document.querySelector('#dialog-backdrop .dialog-box');
-  if (isNumber || showRecordBtn || isPassword) box.classList.remove('wide');
+  if (isNumber || isPassword) box.classList.remove('wide');
   else box.classList.add('wide');
   
   document.getElementById('dialog-backdrop').classList.add('visible');
@@ -10961,28 +11636,12 @@ function dialogOk() {
   if (cb) cb(val);
 }
 
-function dialogRecord() {
-  showToast('📡 Tap NFC tag against phone now…');
-  fetch('/api/record-nfc', { method: 'POST' }).then(r => r.json()).then(data => {
-    if (data.id) {
-      document.getElementById('dialog-input').value = data.id;
-      showToast('✓ NFC Tag Recorded');
-    }
-  }).catch(() => showToast('⚠ Record Failed'));
-}
-
 function setupDialogAutocomplete(title, input, autoEl) {
   const lowTitle = title.toLowerCase();
   let listSource = [];
 
   if (lowTitle.includes('app')) {
     listSource = cachedApps.map(a => ({ name: a.name, sub: a.bundleId, val: a.bundleId }));
-  } else if (lowTitle.includes('bluetooth')) {
-    const opts = Array.from(document.querySelectorAll('#bt-datalist option'));
-    listSource = opts.map(o => ({ name: o.value, sub: '', val: o.value }));
-  } else if (lowTitle.includes('airplay')) {
-    const opts = Array.from(document.querySelectorAll('#airplay-datalist option'));
-    listSource = opts.map(o => ({ name: o.value, sub: '', val: o.value }));
   }
 
   if (listSource.length === 0) return;

@@ -4,6 +4,7 @@
 #import "RCMQTTSettingsViewController.h"
 #import "RCSSHSettingsViewController.h"
 #import "RCRCClientSettingsViewController.h"
+#import "RCIAmLazySettingsViewController.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 
@@ -87,6 +88,15 @@
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    NSInteger rows = 5;
+    if ([self iAmLazyRow] >= 0) rows++;
+    return rows;
+}
+
+// Integrations that only appear when their app or tool is installed keep their
+// place at the end of the list, in this order.
+- (NSInteger)iAmLazyRow {
+    if (![RCIAmLazySettingsViewController isIAmLazyInstalled]) return -1;
     return 5;
 }
 
@@ -142,6 +152,11 @@
         cell.detailTextLabel.text = count > 0 ? [NSString stringWithFormat:@"%lu Client%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None Configured";
         cell.imageView.image = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"];
         cell.imageView.tintColor = count > 0 ? [UIColor systemGreenColor] : [UIColor secondaryLabelColor];
+    } else if (indexPath.row == [self iAmLazyRow]) {
+        cell.textLabel.text = @"IAmLazy";
+        cell.detailTextLabel.text = @"Back up the installed tweaks";
+        cell.imageView.image = [UIImage systemImageNamed:@"archivebox.fill"];
+        cell.imageView.tintColor = [UIColor systemIndigoColor];
     }
     
     return cell;
@@ -164,6 +179,9 @@
     } else if (indexPath.row == 4) {
         RCRCClientSettingsViewController *clientsVC = [[RCRCClientSettingsViewController alloc] init];
         [self.navigationController pushViewController:clientsVC animated:YES];
+    } else if (indexPath.row == [self iAmLazyRow]) {
+        RCIAmLazySettingsViewController *backupVC = [[RCIAmLazySettingsViewController alloc] init];
+        [self.navigationController pushViewController:backupVC animated:YES];
     }
 }
 

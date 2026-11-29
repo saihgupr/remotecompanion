@@ -60,15 +60,20 @@
 - (NSString *)sectionForTrigger:(NSString *)key {
     if ([key hasPrefix:@"volume_"]) return @"Volume Buttons";
     if ([key hasPrefix:@"power_"]) return @"Power Button";
+    if ([key containsString:@"two_finger"]) return @"Multi-Finger Gestures";
     if ([key hasPrefix:@"trigger_statusbar_"]) return @"Screen Gestures";
     if ([key hasPrefix:@"trigger_edge_"]) return @"Edge Gestures";
     if ([key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_"]) return @"Bottom Bar Gestures";
     if ([key hasPrefix:@"trigger_home_"] || [key hasPrefix:@"touchid_"]) return @"Home Button";
     if ([key hasPrefix:@"trigger_ringer_"]) return @"Ringer Switch";
     if ([key hasPrefix:@"trigger_watch_"]) return @"Apple Watch";
+    // The physical orientation ones are their own group, so they don't fall in with the
+    // rotated (screen) triggers below
+    if ([key hasPrefix:@"trigger_device_orientation_"]) return @"Physical Orientation";
     if ([key hasPrefix:@"trigger_device_"] || [key hasPrefix:@"trigger_power_"] || [key hasPrefix:@"trigger_carplay_"] || [key hasPrefix:@"trigger_media_"]) return @"Device State";
     if ([key isEqualToString:@"shake"]) return @"Motion Gestures";
     if ([key hasPrefix:@"nfc_"]) return @"NFC Tags";
+    if ([key hasPrefix:@"notiftap_"] || [key hasPrefix:@"notifbtn_"]) return @"Notifications";
     if ([key hasPrefix:@"wifi_"]) return @"WiFi Network Triggers";
     if ([key hasPrefix:@"bt_"]) return @"Bluetooth Device Triggers";
     if ([key hasPrefix:@"output_"]) return @"Audio Output Triggers";
@@ -76,14 +81,15 @@
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Triggers";
     if ([key hasPrefix:@"sched_"]) return @"Scheduled Triggers";
     if ([key hasPrefix:@"mqtt_"]) return @"MQTT Triggers";
+    if ([key isEqualToString:@"trigger_sequence_edited"]) return @"Configuration";
     return @"Other";
 }
 
 - (NSArray<NSString *> *)sectionOrder {
-    return @[@"Volume Buttons", @"Power Button", @"Screen Gestures", @"Edge Gestures", @"Bottom Bar Gestures", @"Home Button",
-             @"Ringer Switch", @"Apple Watch", @"Device State", @"Motion Gestures", @"NFC Tags", @"WiFi Network Triggers",
+    return @[@"Volume Buttons", @"Power Button", @"Screen Gestures", @"Edge Gestures", @"Bottom Bar Gestures", @"Multi-Finger Gestures", @"Home Button",
+             @"Ringer Switch", @"Apple Watch", @"Device State", @"Physical Orientation", @"Motion Gestures", @"NFC Tags", @"Notifications", @"WiFi Network Triggers",
              @"Bluetooth Device Triggers", @"Audio Output Triggers", @"App Triggers", @"Notification Triggers",
-             @"Scheduled Triggers", @"MQTT Triggers", @"Other"];
+             @"Scheduled Triggers", @"MQTT Triggers", @"Configuration", @"Other"];
 }
 
 - (NSArray *)actionsForTrigger:(NSString *)key {
@@ -139,7 +145,13 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == MAX((NSInteger)self.sections.count, 1) - 1 ? self.footerText : nil;
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    // The physical orientation triggers follow how the phone is held, not the screen
+    if (section < (NSInteger)self.sections.count && [self.sectionTitles[section] isEqualToString:@"Physical Orientation"]) {
+        [lines addObject:@"Follows how the phone is held, even with rotation lock on."];
+    }
+    if (self.footerText.length && section == MAX((NSInteger)self.sections.count, 1) - 1) [lines addObject:self.footerText];
+    return lines.count ? [lines componentsJoinedByString:@"\n\n"] : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {

@@ -1,9 +1,12 @@
 #import "RCTriggersViewController.h"
 #import "RCConfigManager.h"
+#import "RCSectionCardView.h"
 #import "RCActionsViewController.h"
 #import "RCNewTriggerViewController.h"
+#import "RCNotificationTapTriggerViewController.h"
 #import "RCSettingsViewController.h"
 #import "RCFocusTriggerViewController.h"
+#import "RCControlCenterTriggerViewController.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnTriggersViewController.h"
 #import "RCNFCTriggerViewController.h"
@@ -12,6 +15,7 @@
 #import "RCBluetoothTriggerViewController.h"
 #import "RCAudioOutputTriggerViewController.h"
 #import "RCBatteryTriggerViewController.h"
+#import "RCSequenceEditedTriggerViewController.h"
 #import "RCWrapSizing.h"
 #import "RCAppPickerViewController.h"
 #import "RCNotificationTriggerViewController.h"
@@ -294,8 +298,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 }
 
 + (NSString *)iconNameForTrigger:(NSString *)triggerKey {
+    if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
+    }
+    if ([triggerKey isEqualToString:@"trigger_two_finger_tap"]) return @"hand.tap";
+    if ([triggerKey isEqualToString:@"trigger_two_finger_rotate_cw"]) return @"arrow.clockwise";
+    if ([triggerKey isEqualToString:@"trigger_two_finger_rotate_ccw"]) return @"arrow.counterclockwise";
     if ([triggerKey containsString:@"two_finger"]) return @"hand.draw";
     if ([triggerKey isEqualToString:@"volume_up_then_down"] || [triggerKey isEqualToString:@"volume_down_then_up"]) return @"arrow.up.and.down.circle.fill";
+    if ([triggerKey hasPrefix:@"trigger_statusbar_swipe_down"]) return @"chevron.compact.down";
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_up"]) return @"chevron.compact.up";
     if ([triggerKey hasPrefix:@"trigger_bottombar"]) return @"square.stack.3d.up.fill";
     if ([triggerKey containsString:@"volume"]) return @"speaker.wave.2.fill";
@@ -323,17 +335,26 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([RCAddOnCatalog isAddOnTriggerKey:triggerKey]) return [RCAddOnCatalog iconForTriggerKey:triggerKey] ?: @"puzzlepiece.extension";
     if ([triggerKey hasPrefix:@"app_launch_"]) return @"app.badge";
     if ([triggerKey hasPrefix:@"app_exit_"]) return [UIImage systemImageNamed:@"rectangle.portrait.and.arrow.right"] ? @"rectangle.portrait.and.arrow.right" : @"arrow.right.square"; // iOS 15+
+    if ([triggerKey hasPrefix:@"notiftap_"] || [triggerKey hasPrefix:@"notifbtn_"]) return @"bell.fill";
     if ([triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"]) return @"bell.badge.fill";
     if ([triggerKey hasPrefix:@"sched_"]) return @"clock.fill";
     if ([triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) return @"antenna.radiowaves.left.and.right";
     if ([triggerKey isEqualToString:@"shake"]) return @"waveform.path.ecg";
     if ([triggerKey isEqualToString:@"trigger_power_connect"]) return @"bolt.fill";
     if ([triggerKey isEqualToString:@"trigger_power_disconnect"]) return @"bolt.slash.fill";
+    if ([triggerKey isEqualToString:@"trigger_device_airplane_on"]) return @"airplane.circle.fill";
+    if ([triggerKey isEqualToString:@"trigger_device_airplane_off"]) return @"airplane.circle";
     if ([triggerKey isEqualToString:@"trigger_device_findmy_sound"]) return @"location.circle.fill";
     if ([triggerKey isEqualToString:@"trigger_carplay_connect"]) return @"car.fill";
     if ([triggerKey isEqualToString:@"trigger_carplay_disconnect"]) return @"car";
     if ([triggerKey isEqualToString:@"trigger_device_rotated_landscape"]) return @"iphone.landscape";
     if ([triggerKey isEqualToString:@"trigger_device_rotated_portrait"]) return @"iphone";
+    // Physical orientation: arrows, since a symbol can't show the phone turned (the Triggers list
+    // draws it instead: RCTriggerIcons). Apple's Landscape Left is the Home button on the right.
+    if ([triggerKey isEqualToString:@"trigger_device_orientation_portrait_up"]) return @"arrow.up";
+    if ([triggerKey isEqualToString:@"trigger_device_orientation_landscape_left"]) return @"arrow.left";
+    if ([triggerKey isEqualToString:@"trigger_device_orientation_landscape_right"]) return @"arrow.right";
+    if ([triggerKey isEqualToString:@"trigger_device_orientation_portrait_upside_down"]) return @"arrow.down";
     if ([triggerKey isEqualToString:@"trigger_device_lock"]) return @"lock.fill";
     if ([triggerKey isEqualToString:@"trigger_device_unlock"]) return @"lock.open.fill";
     if ([triggerKey isEqualToString:@"trigger_media_play"]) return @"play.fill";
@@ -342,6 +363,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey isEqualToString:@"trigger_device_call_incoming"]) return @"phone.arrow.down.left";
     if ([triggerKey isEqualToString:@"trigger_device_call_start"]) return @"phone.fill";
     if ([triggerKey isEqualToString:@"trigger_device_call_end"]) return @"phone.down.fill";
+    if ([triggerKey isEqualToString:@"trigger_sequence_edited"]) return @"square.and.pencil";
     return @"hand.tap"; // Default
 }
 
@@ -701,12 +723,12 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     // Standard Sections
     addSection(@[@"volume_up_hold", @"volume_down_hold", @"volume_both_press", @"volume_up_then_down", @"volume_down_then_up"], @"Volume Buttons", YES);
     addSection(@[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"], @"Power Button", YES);
-    addSection(@[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap"], @"Status Bar", YES);
+    addSection(@[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"], @"Status Bar", YES);
     addSection(@[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"], @"Edge Gestures", YES);
     addSection(@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"], @"Bottom Bar Gestures", YES);
     // Multi-Finger Gestures Section (Only show if added)
     NSMutableArray *multiFingerKeys = [NSMutableArray array];
-    for (NSString *key in @[@"trigger_statusbar_two_finger_swipe_down", @"trigger_bottom_two_finger_swipe_up"]) {
+    for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
         if ([[RCConfigManager sharedManager] triggerDataForKey:key]) [multiFingerKeys addObject:key];
     }
     addSection(multiFingerKeys, @"Multi-Finger Gestures", YES);
@@ -759,6 +781,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([configuredKeys containsObject:@"trigger_power_disconnect"]) {
         [deviceStateKeys addObject:@"trigger_power_disconnect"];
     }
+    for (NSString *key in @[@"trigger_device_airplane_on", @"trigger_device_airplane_off"]) {
+        if ([configuredKeys containsObject:key]) [deviceStateKeys addObject:key];
+    }
     for (NSString *key in @[@"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait"]) {
         if ([configuredKeys containsObject:key]) [deviceStateKeys addObject:key];
     }
@@ -784,10 +809,27 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         if ([configuredKeys containsObject:key]) [deviceStateKeys addObject:key];
     }
     addSection(deviceStateKeys, @"Device State", YES);
+    // Physical orientation: how the phone is held, whatever the screen does (rotation lock
+    // included). Its own section, so the rotated triggers above stay about the screen.
+    NSMutableArray *orientationKeys = [NSMutableArray array];
+    for (NSString *key in @[@"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left", @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down"]) {
+        if ([configuredKeys containsObject:key]) [orientationKeys addObject:key];
+    }
+    addSection(orientationKeys, @"Physical Orientation", YES);
+    // Control Center buttons, by number
+    NSMutableArray *ccButtonKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:RCControlCenterButtonKeyPrefix]) [ccButtonKeys addObject:key];
+    }
+    [ccButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }];
+    addSection(ccButtonKeys, @"Control Center Buttons", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
     // Dynamic Sections (Hide if empty/favorited)
     addSection([[RCConfigManager sharedManager] nfcTriggerKeys], @"NFC Tags", YES);
+    addSection([[RCConfigManager sharedManager] notificationTapTriggerKeys], @"Notifications", YES);
 
     // WiFi Section
     NSMutableArray *wifiKeys = [NSMutableArray array];
@@ -849,6 +891,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         if ([key hasPrefix:@"mqtt_sub_"] || [key hasPrefix:@"mqtt_"]) [mqttKeys addObject:key];
     }
     addSection(mqttKeys, @"MQTT Subscription Triggers", YES);
+
+    // Configuration Section
+    NSMutableArray *configKeys = [NSMutableArray array];
+    if ([[RCConfigManager sharedManager] triggerDataForKey:@"trigger_sequence_edited"]) [configKeys addObject:@"trigger_sequence_edited"];
+    addSection(configKeys, @"Configuration", YES);
 
     self.sections = sections;
     self.sectionTitles = titles;
@@ -982,10 +1029,27 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             push(vc);
         } },
         @{ @"title": @"Notification", @"icon": @"bell.badge", @"section": @"Apps", @"handler": ^{ push([[RCNotificationTriggerViewController alloc] init]); } },
+        @{ @"title": @"Notification Tap", @"icon": @"hand.tap", @"image": RCTriggerIconImage(@"notiftap_", 22), @"section": @"Apps", @"handler": ^{ push([[RCNotificationTapTriggerViewController alloc] init]); } },
         @{ @"title": @"Scheduled Trigger", @"icon": @"calendar.badge.clock", @"section": @"Time", @"handler": ^{ push([[RCScheduledTriggerViewController alloc] init]); } },
         @{ @"title": @"Battery Level", @"icon": [UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25", @"section": @"Device", @"handler": ^{ push([[RCBatteryTriggerViewController alloc] init]); } },
         @{ @"title": @"Focus", @"icon": @"moon.fill", @"section": @"Device", @"handler": ^{ push([[RCFocusTriggerViewController alloc] init]); } },
     ] mutableCopy];
+    if ([RCConfigManager supportsControlCenterButtons]) {
+        [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
+    }
+
+    // A trigger over the config itself: its settings screen adds it (and is where the debounce
+    // lives), then opens the action list
+    NSString *sequenceKey = @"trigger_sequence_edited";
+    NSMutableDictionary *sequenceItem = [@{ @"title": @"Action Sequence Edited",
+                                             @"icon": @"square.and.pencil",
+                                             @"section": @"Configuration",
+                                             @"handler": ^{
+        NSString *existing = [[RCConfigManager sharedManager] triggerDataForKey:sequenceKey] ? sequenceKey : nil;
+        push([[RCSequenceEditedTriggerViewController alloc] initWithTriggerKey:existing]);
+    } } mutableCopy];
+    if ([[RCConfigManager sharedManager] triggerDataForKey:sequenceKey]) sequenceItem[@"detail"] = @"Added";
+    [items addObject:sequenceItem];
 
     // MQTT is only worth offering once it is set up in Integrations. A topic added while it
     // was on stays in the trigger list after it is turned off; it just cannot be added again.
@@ -999,6 +1063,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         RCConfigManager *config = [RCConfigManager sharedManager];
         NSString *title = [config defaultNameForTrigger:key];
         NSMutableDictionary *item = [@{ @"title": title,
+                                        @"key": key, // What's New finds it by this
                                         @"icon": [RCTriggersViewController iconNameForTrigger:key],
                                         @"section": section,
                                         @"handler": ^{
@@ -1010,6 +1075,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             replaceMenuWith([[RCActionsViewController alloc] initWithTriggerKey:key]);
         } } mutableCopy];
         if ([config triggerDataForKey:key]) item[@"detail"] = @"Added";
+        // Compact: the icon it has in the Triggers list
+        UIImage *compactImage = RCTriggerIconImage(key, 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
+        if (compactImage) item[@"compactImage"] = compactImage;
         [items addObject:item];
     };
 
@@ -1019,7 +1087,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *key in @[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"]) {
         addBuiltIn(key, @"Power Button");
     }
-    for (NSString *key in @[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap"]) {
+    for (NSString *key in @[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"]) {
         addBuiltIn(key, @"Status Bar");
     }
     for (NSString *key in @[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"]) {
@@ -1028,7 +1096,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *key in @[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"]) {
         addBuiltIn(key, @"Bottom Bar Gestures");
     }
-    for (NSString *key in @[@"trigger_statusbar_two_finger_swipe_down", @"trigger_bottom_two_finger_swipe_up"]) {
+    for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
         addBuiltIn(key, @"Multi-Finger Gestures");
     }
     if ([RCConfigManager hasHomeButton]) {
@@ -1041,8 +1109,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     addBuiltIn(@"shake", @"Motion Gestures");
 
-    for (NSString *key in @[@"trigger_device_lock", @"trigger_device_unlock", @"trigger_power_connect", @"trigger_power_disconnect", @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait", @"trigger_carplay_connect", @"trigger_carplay_disconnect", @"trigger_device_findmy_sound"]) {
+    for (NSString *key in @[@"trigger_device_lock", @"trigger_device_unlock", @"trigger_power_connect", @"trigger_power_disconnect", @"trigger_device_airplane_on", @"trigger_device_airplane_off", @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait", @"trigger_carplay_connect", @"trigger_carplay_disconnect", @"trigger_device_findmy_sound"]) {
         addBuiltIn(key, @"Device State");
+    }
+    for (NSString *key in @[@"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left", @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down"]) {
+        addBuiltIn(key, @"Physical Orientation");
     }
     for (NSString *key in @[@"trigger_media_play", @"trigger_media_pause", @"trigger_media_track_change"]) {
         addBuiltIn(key, @"Media");
@@ -1063,8 +1134,33 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         NSMutableDictionary *item = [@{ @"title": group[@"title"], @"icon": group[@"icon"], @"image": group[@"image"], @"section": @"Add-ons", @"handler": ^{
             push([[RCAddOnTriggersViewController alloc] initWithAddOn:group[@"id"] title:group[@"title"]]);
         } } mutableCopy];
-        if (added) item[@"detail"] = [NSString stringWithFormat:@"%lu added", (unsigned long)added];
+        if (added) {
+            item[@"detail"] = [NSString stringWithFormat:@"%lu added", (unsigned long)added];
+            item[@"addedCount"] = @(added); // Compact: a count on the tile
+        }
         [items addObject:item];
+    }
+    // Compact: each kind with the icon its triggers have in the Triggers list (a key of that kind
+    // picks it), and an add-on with its own picture
+    NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Bluetooth Device": @"bt_",
+                                                          @"Audio Output": @"output_", @"App Launch": @"app_launch_", @"App Exit": @"app_exit_",
+                                                          @"Notification": @"notif_", @"Scheduled Trigger": @"sched_",
+                                                          @"Battery Level": @"trigger_device_battery_below_", @"Focus": @"trigger_device_focus_on",
+                                                          @"MQTT Topic": @"mqtt_" };
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSDictionary *item = items[i];
+        if (item[@"compactImage"]) continue;
+        UIImage *compactImage = nil;
+        if ([item[@"section"] isEqualToString:@"Add-ons"]) {
+            compactImage = [item[@"image"] isKindOfClass:[UIImage class]] ? item[@"image"] : RCTriggerSymbolImage(item[@"icon"], 26);
+        } else if (sampleKeys[item[@"title"]]) {
+            // A drawing for the kind itself (its bare key) when there is one, else its triggers' symbol
+            compactImage = RCTriggerIconImage(sampleKeys[item[@"title"]], 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:sampleKeys[item[@"title"]]], 26);
+        }
+        if (!compactImage) continue;
+        NSMutableDictionary *withImage = [item mutableCopy];
+        withImage[@"compactImage"] = compactImage;
+        items[i] = withImage;
     }
     [self.navigationController pushViewController:[[RCNewTriggerViewController alloc] initWithItems:items] animated:YES];
 }
@@ -1076,27 +1172,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 
 - (void)openGitHub {
     [[UIApplication sharedApplication] openURL:[NSURL URLWithString:@"https://github.com/saihgupr/RemoteCompanion"] options:@{} completionHandler:nil];
-}
-
-- (UIBezierPath *)fillPathForRect:(CGRect)rect
-                            first:(BOOL)isFirst
-                             last:(BOOL)isLast
-                           single:(BOOL)isSingle
-                     cornerRadius:(CGFloat)cornerRadius {
-    if (isSingle) {
-        return [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:cornerRadius];
-    }
-    if (isFirst) {
-        return [UIBezierPath bezierPathWithRoundedRect:rect
-                                     byRoundingCorners:(UIRectCornerTopLeft | UIRectCornerTopRight)
-                                           cornerRadii:CGSizeMake(cornerRadius, cornerRadius)];
-    }
-    if (isLast) {
-        return [UIBezierPath bezierPathWithRoundedRect:rect
-                                     byRoundingCorners:(UIRectCornerBottomLeft | UIRectCornerBottomRight)
-                                           cornerRadii:CGSizeMake(cornerRadius, cornerRadius)];
-    }
-    return [UIBezierPath bezierPathWithRect:rect];
 }
 
 - (void)applySectionCardStyleToCell:(UITableViewCell *)cell atIndexPath:(NSIndexPath *)indexPath {
@@ -1116,97 +1191,41 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     
     CGFloat lineWidth = 1.0;
     CGFloat cornerRadius = 12.0;
-    CGFloat horizontalInset = 0.0;
-    CGRect fillRect = CGRectInset(cell.bounds, horizontalInset, 0.0);
-    CGRect borderRect = CGRectInset(fillRect, lineWidth * 0.5, lineWidth * 0.5);
-    if (CGRectGetWidth(fillRect) <= 0 || CGRectGetHeight(fillRect) <= 0) {
-        return;
+
+    RCSectionCardPosition position = RCSectionCardPositionMiddle;
+    if (isSingle) {
+        position = RCSectionCardPositionSingle;
+    } else if (isFirst) {
+        position = RCSectionCardPositionFirst;
+    } else if (isLast) {
+        position = RCSectionCardPositionLast;
     }
-    if (CGRectGetWidth(borderRect) <= 0 || CGRectGetHeight(borderRect) <= 0) {
-        return;
-    }
-    
-    UIBezierPath *fillPath = [self fillPathForRect:fillRect
-                                             first:isFirst
-                                              last:isLast
-                                            single:isSingle
-                                      cornerRadius:cornerRadius];
-    
-    UIBezierPath *borderPath = [self fillPathForRect:borderRect
-                                             first:isFirst
-                                              last:isLast
-                                            single:isSingle
-                                      cornerRadius:cornerRadius];
-    
-    UIView *normalBackgroundView = [[UIView alloc] initWithFrame:cell.bounds];
-    normalBackgroundView.backgroundColor = [UIColor clearColor];
-    
-    CAShapeLayer *normalFillLayer = [CAShapeLayer layer];
-    normalFillLayer.frame = normalBackgroundView.bounds;
-    normalFillLayer.path = fillPath.CGPath;
-    normalFillLayer.fillColor = fillColor.CGColor;
-    [normalBackgroundView.layer addSublayer:normalFillLayer];
-    
-    CAShapeLayer *normalBorderLayer = [CAShapeLayer layer];
-    normalBorderLayer.frame = normalBackgroundView.bounds;
-    normalBorderLayer.path = borderPath.CGPath;
-    normalBorderLayer.fillColor = [UIColor clearColor].CGColor;
-    normalBorderLayer.strokeColor = borderColor.CGColor;
-    normalBorderLayer.lineWidth = lineWidth;
-    
-    if (!isSingle) {
-        CGRect maskRect = normalBorderLayer.bounds;
-        if (isFirst) {
-            maskRect.size.height = MAX(0.0, maskRect.size.height - lineWidth);
-        } else if (isLast) {
-            maskRect.origin.y = lineWidth;
-            maskRect.size.height = MAX(0.0, maskRect.size.height - lineWidth);
-        } else {
-            maskRect.origin.y = lineWidth;
-            maskRect.size.height = MAX(0.0, maskRect.size.height - (2.0 * lineWidth));
-        }
-        CAShapeLayer *maskLayer = [CAShapeLayer layer];
-        maskLayer.path = [UIBezierPath bezierPathWithRect:maskRect].CGPath;
-        normalBorderLayer.mask = maskLayer;
-    }
-    [normalBackgroundView.layer addSublayer:normalBorderLayer];
-    
-    UIView *selectedBackgroundView = [[UIView alloc] initWithFrame:cell.bounds];
-    selectedBackgroundView.backgroundColor = [UIColor clearColor];
-    
-    CAShapeLayer *selectedFillLayer = [CAShapeLayer layer];
-    selectedFillLayer.frame = selectedBackgroundView.bounds;
-    selectedFillLayer.path = fillPath.CGPath;
-    selectedFillLayer.fillColor = selectedFillColor.CGColor;
-    [selectedBackgroundView.layer addSublayer:selectedFillLayer];
-    
-    CAShapeLayer *selectedBorderLayer = [CAShapeLayer layer];
-    selectedBorderLayer.frame = selectedBackgroundView.bounds;
-    selectedBorderLayer.path = borderPath.CGPath;
-    selectedBorderLayer.fillColor = [UIColor clearColor].CGColor;
-    selectedBorderLayer.strokeColor = borderColor.CGColor;
-    selectedBorderLayer.lineWidth = lineWidth;
-    if (!isSingle) {
-        CGRect maskRect = selectedBorderLayer.bounds;
-        if (isFirst) {
-            maskRect.size.height = MAX(0.0, maskRect.size.height - lineWidth);
-        } else if (isLast) {
-            maskRect.origin.y = lineWidth;
-            maskRect.size.height = MAX(0.0, maskRect.size.height - lineWidth);
-        } else {
-            maskRect.origin.y = lineWidth;
-            maskRect.size.height = MAX(0.0, maskRect.size.height - (2.0 * lineWidth));
-        }
-        CAShapeLayer *maskLayer = [CAShapeLayer layer];
-        maskLayer.path = [UIBezierPath bezierPathWithRect:maskRect].CGPath;
-        selectedBorderLayer.mask = maskLayer;
-    }
-    [selectedBackgroundView.layer addSublayer:selectedBorderLayer];
-    
+
+    // The cards are reused with their cell, so a row configured again only
+    // updates the colours. Each view rebuilds its shape from its own bounds,
+    // which is what keeps the card the right width after a rotation.
+    RCSectionCardView *normalCard = [cell.backgroundView isKindOfClass:[RCSectionCardView class]]
+        ? (RCSectionCardView *)cell.backgroundView
+        : [[RCSectionCardView alloc] initWithFrame:cell.bounds];
+    [normalCard configureWithFillColor:fillColor
+                           borderColor:borderColor
+                           borderWidth:lineWidth
+                          cornerRadius:cornerRadius
+                              position:position];
+
+    RCSectionCardView *selectedCard = [cell.selectedBackgroundView isKindOfClass:[RCSectionCardView class]]
+        ? (RCSectionCardView *)cell.selectedBackgroundView
+        : [[RCSectionCardView alloc] initWithFrame:cell.bounds];
+    [selectedCard configureWithFillColor:selectedFillColor
+                             borderColor:borderColor
+                             borderWidth:lineWidth
+                            cornerRadius:cornerRadius
+                                position:position];
+
     cell.backgroundColor = [UIColor clearColor];
     cell.contentView.backgroundColor = [UIColor clearColor];
-    cell.backgroundView = normalBackgroundView;
-    cell.selectedBackgroundView = selectedBackgroundView;
+    cell.backgroundView = normalCard;
+    cell.selectedBackgroundView = selectedCard;
 }
 
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture {
@@ -1346,6 +1365,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     CGFloat topPadding = 0;
     if (@available(iOS 15.0, *)) topPadding = 15;
     return 40.0f + topPadding;
+}
+
+// The physical orientation triggers follow the way the phone is held; the rotated ones, the
+// screen. Said once, under their section.
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    NSInteger real = [self realSectionForDisplaySection:section];
+    if (real < (NSInteger)self.sectionTitles.count && [self.sectionTitles[real] isEqualToString:@"Physical Orientation"]) {
+        return @"Follows how the phone is held, even with rotation lock on.";
+    }
+    return nil;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -1533,7 +1562,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 // schedule (their default names don't say anything a letter could).
 + (NSString *)letterForTrigger:(NSString *)triggerKey {
     BOOL created = NO;
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_"]) {
         if ([triggerKey hasPrefix:prefix]) { created = YES; break; }
     }
     if (!created) return nil;
@@ -1547,8 +1576,13 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
                 NSRange range = [name rangeOfString:joint];
                 if (range.location != NSNotFound) { source = [name substringFromIndex:NSMaxRange(range)]; break; }
             }
-        } else if ([triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"]) {
-            // "MQTT: home/door (OPEN)": the topic; a name given when it was made: that name
+        } else if ([triggerKey hasPrefix:@"notifbtn_"]) {
+            // "Aerial › Verify": the button
+            NSRange arrow = [name rangeOfString:@" › "];
+            source = arrow.location != NSNotFound ? [name substringFromIndex:NSMaxRange(arrow)] : name;
+        } else if ([triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"notiftap_"]) {
+            // "MQTT: home/door (OPEN)": the topic; "Tap: Aerial": the notification's title; a name
+            // given when it was made: that name
             NSRange colon = [name rangeOfString:@": "];
             source = colon.location != NSNotFound ? [name substringFromIndex:NSMaxRange(colon)] : name;
         }

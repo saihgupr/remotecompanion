@@ -1,4 +1,5 @@
 #import "RCActionTile.h"
+#import "RCWhatsNew.h"
 #import "RCConfigManager.h"
 #import <objc/runtime.h>
 
@@ -10,6 +11,7 @@ static const CGFloat RCTileMinWidth = 80;
 @property (nonatomic, strong, readwrite) UIImageView *iconView;
 @property (nonatomic, strong, readwrite) UILabel *nameLabel;
 @property (nonatomic, strong) UIImageView *badgeView;
+@property (nonatomic, strong) UILabel *freshBadge;
 @property (nonatomic, strong) UILabel *countLabel;
 @property (nonatomic, strong) UIButton *favoriteButton;
 @property (nonatomic, strong) UIButton *deleteButton;
@@ -19,6 +21,18 @@ static const CGFloat RCTileMinWidth = 80;
 @end
 
 @implementation RCActionTileCell
+
+- (void)setShowsNew:(BOOL)showsNew {
+    _showsNew = showsNew;
+    if (showsNew && !self.freshBadge) {
+        // Tight on the tile's own top right corner
+        self.freshBadge = [RCWhatsNew newTag];
+        // (the cell's own edges: Auto Layout saw the content view as zero wide here)
+        [RCWhatsNew pinTag:self.freshBadge toCornerOf:self in:self];
+    }
+    self.freshBadge.hidden = !showsNew;
+    if (showsNew) [self bringSubviewToFront:self.freshBadge];
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
@@ -96,6 +110,11 @@ static const CGFloat RCTileMinWidth = 80;
 
 - (void)setChecked:(BOOL)checked {
     _checked = checked;
+    [self applyLook];
+}
+
+- (void)setPlainChecked:(BOOL)plainChecked {
+    _plainChecked = plainChecked;
     [self applyLook];
 }
 
@@ -198,9 +217,10 @@ static const CGFloat RCTileMinWidth = 80;
 - (void)applyLook {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *tile = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    self.contentView.backgroundColor = self.checked ? [[UIColor systemBlueColor] colorWithAlphaComponent:0.22] : tile;
-    self.contentView.layer.borderWidth = self.checked ? 1.5 : 0;
-    self.iconView.tintColor = self.checked ? [UIColor systemBlueColor] : self.dimmed ? [UIColor tertiaryLabelColor] : [UIColor labelColor];
+    BOOL tint = self.checked && !self.plainChecked;
+    self.contentView.backgroundColor = tint ? [[UIColor systemBlueColor] colorWithAlphaComponent:0.22] : tile;
+    self.contentView.layer.borderWidth = tint ? 1.5 : 0;
+    self.iconView.tintColor = tint ? [UIColor systemBlueColor] : self.dimmed ? [UIColor tertiaryLabelColor] : [UIColor labelColor];
     self.iconView.alpha = self.dimmed && !self.checked ? 0.6 : 1; // an app's own icon isn't tinted
     self.nameLabel.textColor = self.dimmed && !self.checked ? [UIColor secondaryLabelColor] : [UIColor labelColor];
     self.countLabel.hidden = self.count <= 0 || self.editing;
@@ -234,8 +254,10 @@ static const CGFloat RCTileMinWidth = 80;
 
 - (void)prepareForReuse {
     [super prepareForReuse];
+    self.showsNew = NO;
     _opensMore = NO;
     _checked = NO;
+    _plainChecked = NO;
     _dimmed = NO;
     _count = 0;
     self.countLabel.hidden = YES;
@@ -255,9 +277,39 @@ static const CGFloat RCTileMinWidth = 80;
 @property (nonatomic, strong, readwrite) UILabel *label;
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) NSLayoutConstraint *labelLeading;
+@property (nonatomic, strong) UIButton *endButton;
+@property (nonatomic, copy) void (^endHandler)(void);
 @end
 
 @implementation RCActionGridHeader
+
+- (void)setButtonTitle:(NSString *)title handler:(void (^)(void))handler {
+    self.endHandler = handler;
+    if (!title.length) { self.endButton.hidden = YES; return; }
+    if (!self.endButton) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.translatesAutoresizingMaskIntoConstraints = NO;
+        button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        [button addTarget:self action:@selector(endTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:button];
+        [NSLayoutConstraint activateConstraints:@[
+            [button.trailingAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.trailingAnchor constant:-(RCGridSide + 4)],
+            [button.centerYAnchor constraintEqualToAnchor:self.label.centerYAnchor],
+        ]];
+        self.endButton = button;
+    }
+    [self.endButton setTitle:title forState:UIControlStateNormal];
+    self.endButton.hidden = NO;
+}
+
+- (void)endTapped {
+    if (self.endHandler) self.endHandler();
+}
+
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self setButtonTitle:nil handler:nil];
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
@@ -347,9 +399,23 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
 @property (nonatomic, strong) UILabel *nameLabel;
 @property (nonatomic, strong) UIImageView *accessoryImage;
 @property (nonatomic, strong) UIView *separator;
+@property (nonatomic, strong) UIView *freshBadge;
+@property (nonatomic, strong) NSLayoutConstraint *iconWidth;
+@property (nonatomic, strong) NSLayoutConstraint *iconHeight;
 @end
 
 @implementation RCActionRowCell
+
+- (void)setShowsNew:(BOOL)showsNew {
+    _showsNew = showsNew;
+    if (showsNew && !self.freshBadge) {
+        // A red dot on the icon's top right corner
+        self.freshBadge = [RCWhatsNew newDot];
+        [RCWhatsNew pinTag:self.freshBadge toIcon:self.iconView in:self.contentView];
+    }
+    self.freshBadge.hidden = !showsNew;
+    if (showsNew) [self.contentView bringSubviewToFront:self.freshBadge];
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
@@ -382,8 +448,8 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
         [NSLayoutConstraint activateConstraints:@[
             [_iconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
             [_iconView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [_iconView.widthAnchor constraintEqualToConstant:28],
-            [_iconView.heightAnchor constraintEqualToConstant:28],
+            (_iconWidth = [_iconView.widthAnchor constraintEqualToConstant:28]),
+            (_iconHeight = [_iconView.heightAnchor constraintEqualToConstant:28]),
             [_nameLabel.leadingAnchor constraintEqualToAnchor:_iconView.trailingAnchor constant:14],
             [_nameLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
             [_nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_accessoryImage.leadingAnchor constant:-8],
@@ -428,6 +494,15 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
     self.separator.hidden = last;
 }
 
+- (void)setLargeIcon:(BOOL)largeIcon {
+    if (largeIcon == _largeIcon) return;
+    _largeIcon = largeIcon;
+    self.iconView.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:largeIcon ? 22 : 18 weight:UIImageSymbolWeightRegular];
+    self.iconView.tintColor = largeIcon ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+    self.iconWidth.constant = largeIcon ? 34 : 28;
+    self.iconHeight.constant = largeIcon ? 34 : 28;
+}
+
 - (void)applyLook {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     self.contentView.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
@@ -454,6 +529,7 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
 
 - (void)prepareForReuse {
     [super prepareForReuse];
+    self.showsNew = NO;
     _opensMore = NO;
     _checked = NO;
     [self applyLook];
@@ -474,6 +550,7 @@ CGSize RCActionRowSize(CGFloat listWidth, CGFloat height) {
 NSString *const RCLayoutTriggers = @"triggers";
 NSString *const RCLayoutActionPicker = @"actionPicker";
 NSString *const RCLayoutBanners = @"banners";
+NSString *const RCLayoutNewTrigger = @"newTrigger";
 NSString *const RCLayoutTriggerColumns = @"triggerColumns";
 NSString *const RCLayoutTriggerSections = @"triggerSectionsHidden";
 NSString *const RCLayoutCategoryBarLines = @"categoryBarTwoLines";
@@ -516,7 +593,7 @@ void RCLayoutSetTriggerColumnCount(NSInteger count) {
 
 NSArray<NSArray<NSString *> *> *RCLayoutScreens(void) {
     return @[@[@"Triggers", RCLayoutTriggers], @[@"Triggers per Row", RCLayoutTriggerColumns], @[@"Compact Sections", RCLayoutTriggerSections], @[@"Category Bar Lines", RCLayoutCategoryBarLines],
-             @[@"Select Action", RCLayoutActionPicker], @[@"Banners", RCLayoutBanners]];
+             @[@"New Trigger", RCLayoutNewTrigger], @[@"Select Action", RCLayoutActionPicker], @[@"Banners", RCLayoutBanners]];
 }
 
 // The segmented control's target: it carries its screen's key

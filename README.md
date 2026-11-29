@@ -1,15 +1,17 @@
-# RemoteCompanion <img src="images/Icon.png" width="80" align="right" alt="RemoteCompanion" />
+# RemoteCompanion <img src="docs/images/Icon.png" width="80" align="right" alt="RemoteCompanion" />
 
 RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What’s New in v4.5.0**
-> - **Full Backup**: Export Configuration writes one file with everything on this device, including settings, integrations, triggers, add-ons, gestures, notification filters and variables. Import it on a new device to put it all back, and `rc export` / `rc import` do the same from a terminal.
-> - **Triggers only when added**: the Triggers screen starts empty and every built-in trigger lives in the + menu, so the list holds only what you use. Removing a trigger puts it back in the menu.
-> - **Remote RC actions**: add another device under Settings > Integrations > Remote RC Clients, then run any RC command on it over its Web UI, with the same pickers and editors as local actions.
-> - **Duplicate actions**: the long-press action menu can duplicate a row in place, whole If and Repeat blocks included, and the Web UI's right-click menu has the same.
-> - **iOS 18 and 26 fixes**: Control Center and App Switcher work on iOS 18, Quick Shortcuts and Camera modes work on iOS 26, and `objc_call` with arguments no longer crashes SpringBoard.
-> - **Smaller fixes**: a trigger's title updates as soon as its schedule changes, two-finger slides and Bluetooth triggers have their own icons, and Test Kit finds Spotlight and the Today view on iOS 26.
+> **What’s New in v4.6.0**
+> - **Screen text actions**: Copy Text on Screen (drag a rectangle over the words), Copy All Text on Screen, Tap Text on Screen, Wait for Text, and a Text on Screen condition for If and Wait Until. Any text drawn in any app counts, and matching ignores case.
+> - **Real touch gestures**: the `gesture` family (tap, hold, swipe, drag, two-finger swipe, pinch, rotate) drives the touchscreen itself, so apps that ignored the older simulated taps respond. Plus `screen capture` and `screen settle`.
+> - **MCP server for assistants**: `tools/rc-mcp` lets an MCP client read the screen, tap, swipe, type and run any RC command over SSH, with an offline command index, one-call state, full trigger and config control, and debugging tools.
+> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center and Apple Watch, with pause, resume, stop, status and labels.
+> - **Standard iOS notifications**: `notify` posts real notifications with a title, message, icon, buttons, Time Sensitive and Wait for Response, whether or not the app is running, and Notification Tap triggers run from them.
+> - **Control Center buttons**: up to four named buttons with SF Symbol icons, each running its own action sequence from Control Center. Needs CCSupport and iOS 17 or earlier.
+> - **New triggers and actions**: Airplane Mode On and Off, Physical Orientation from the accelerometer, Set Orientation, and Action Sequence Edited with a debounce.
+> - **Smaller polish**: a compact New Trigger menu, banner categories, Clear Notifications for any app with text filters, a Test Kit passcode that can last Forever, and tighter bar gesture zones.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -32,7 +34,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 ## Features
 - **Hardware Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), or the Ringer Switch.
 - **Only Unlock Out of Pocket**: an off-by-default option in Settings > Advanced Settings > Options that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
-- **New Triggers**: Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
+- **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
 - **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
 - **Two-Finger Slides**: two-finger slide up from the bottom bar and slide down from the status bar are their own triggers, with distance-based firing, a widened landing zone, and an optional Lock Scrolling During Gestures toggle.
 - **Compact Layout and Trigger Icons**: Triggers, Select Action and Settings > Banners can each show a grid of tiles instead of a list (Advanced Settings > Layout, list stays default). Button and gesture triggers show a small phone or screen-area icon, app triggers show the app icon, and "Screen Gestures" now reads "Status Bar".
@@ -63,12 +65,12 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any computer or tablet on your local network.
 
 <p align="center">
-  <img src="images/webui.png" width="600" alt="Web UI Interface" />
+  <img src="docs/images/webui.png" width="600" alt="Web UI Interface" />
 </p>
 
 <p align="center">
-  <img src="images/logs.png" width="380" alt="System & Trigger Logs" />
-  <img src="images/health.png" width="380" alt="Device Diagnostics & Health" />
+  <img src="docs/images/logs.png" width="380" alt="System & Trigger Logs" />
+  <img src="docs/images/health.png" width="380" alt="Device Diagnostics & Health" />
 </p>
 
 > [!TIP]
@@ -106,10 +108,12 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc unlock [pin]` - Wakes and unlocks the device (or wakes screen if pin omitted). With Settings > Advanced Settings > Options > Only Unlock Out of Pocket on, it skips the unlock while the proximity sensor is covered.
 - `rc lock-toggle [pin]` / `rc lock toggle [pin]` - Toggle screen lock/unlock state (unlocks with optional passcode if locked).
 - `rc autolock [toggle|30s|1m|2m|3m|4m|5m|never|off]` / `rc display sleep [duration]` / `rc display time off` - Configure display sleep / auto-lock timeout.
+- `rc timer <duration|stop|pause|resume|status> [--label "Name"]` - Start (e.g. `20m`, `1h30m`, `45s`, `20:00`), pause, resume, stop, or inspect a real Apple Clock timer (mirrors to Lock Screen and Apple Watch).
 - `rc button [power|lock|home|volup|voldown|mute]` - Simulate physical button presses.
 - `rc brightness 0-100` - Set screen brightness.
 - `rc flashlight [on|off|toggle]` - Control the torch.
 - `rc rotate [lock|unlock|toggle]` - Orientation lock control.
+- `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved.
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.
@@ -143,6 +147,10 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc type "Text"` - Type text (supports symbols).
 - `rc paste "Text"` - Paste into clipboard.
 - `rc toast "Title" ["Subtitle"] ["SF Symbol"]` - Display a HUD toast notification. *(Use single quotes if passing special characters like `!` to prevent shell history expansion).*
+- `rc notify "Title" ["Message"] [--urgent] [--remove-after SECONDS] [--image "sf:NAME"|"app:BUNDLE"] [--image-url URL] [--wait SECONDS]` - Post a standard iOS notification (banner, sound, Notification Center), also when the app is closed. `--urgent` makes it Time Sensitive; `--remove-after` takes it out of Notification Center after that many seconds; `--image` shows a symbol or an app's icon in place of RC's; `--image-url` attaches a photo from the web, shown beside the notification and larger when it is held; `--wait` waits for a tap, button, clear or the time limit and prints the answer (in a trigger it becomes `{notify_response}`). Allow notifications for RC when asked (the first Notification action you save asks).
+- `rc notify clear` - Remove all of RC's notifications from Notification Center.
+- `rc clear notification [--all] [--app BUNDLE|rc] [--text TEXT] [FILE.txt|TEXT...]` - Clear notifications across any app or selected apps, optionally matching text in their title, subtitle, or message (accepts inline filter phrases or a line-by-line `.txt` file).
+- **Notification triggers**: New Trigger > Notification Tap lists your Notification actions and their buttons (shown when the notification is held); the actions you give one run when the notification is tapped or the button pressed, with RC closed. They're listed under Notifications. In commands, `--tap ID` on `notify` runs the trigger `notiftap_ID`, and `--button "ID|Name|flags"` (flags `red`, `unlock`) adds a button that runs `notifbtn_ID`.
 - `rc key <hex>` - Specific keyboard keys (e.g., `0x04` for 'A', `0x28` for Enter).
 - `rc log` - View the RemoteCompanion server logs.
 
@@ -177,6 +185,15 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc button triggers pause [minutes]` / `rc button triggers resume` - Temporarily return buttons and gestures to stock behavior.
 - `rc nfc scanner [pause|resume|toggle]` - Pause or resume NFC tag scanning.
 
+### Backup
+- `rc export [path]` - Export the same JSON as Settings > Backup > Export Configuration. The file lands wherever `rc` runs, on your computer or on the device over SSH.
+  ```bash
+  rc export                    # ./rc_config_20261111_0716.json
+  rc export ~/Desktop          # ~/Desktop/rc_config_20261111_0716.json
+  rc export ~/Desktop/rc.json  # ~/Desktop/rc.json, overwrites if it exists
+  ```
+  The export includes any saved passwords and tokens in plain text (Home Assistant, Keyboard Maestro, MQTT, SSH, and the Web UI API). Only the integrations you have set up are included. Keep backups private and treat them like passwords.
+
 <details>
 <summary><b>Hardware Triggers Reference (Tweak App)</b></summary>
 
@@ -206,8 +223,11 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Calls**: Incoming Call, Call Started and Call Ended, for Phone, FaceTime and other calling apps.
   - **Battery Level**: Fire once when the battery drops to or rises to a chosen level from 1 to 100%.
   - **Focus**: Run when a chosen Focus, or any Focus, turns on or off.
+  - **Airplane Mode**: Airplane Mode On and Airplane Mode Off, when Airplane Mode flips on or off.
   - **Find My Sound**: Run when Play Sound is sent to the phone from Find My or iCloud.com.
-  - **Rotation**: Rotated to Landscape / Portrait, after a half-second settle.
+  - **Rotation**: Rotated to Landscape / Portrait, after a half-second settle. These follow the screen, so orientation lock and the app in front decide when they fire.
+  - **Physical Orientation**: Portrait Up, Landscape Left, Landscape Right or Portrait Upside Down, from the accelerometer, so it fires however the phone is actually held even with orientation lock on. Face up and face down are ignored.
+  - **Action Sequence Edited**: Run when any trigger's actions change, including this trigger's own, with an optional debounce (15 seconds by default) so a run of edits runs it once.
 
 </details>
 
@@ -240,18 +260,30 @@ Combine status queries with actions for smart automation:
 </details>
 
 <details>
-<summary><b>Export &amp; Import CLI Commands</b></summary>
+<summary><b>Backup & Export CLI Commands</b></summary>
 
-### Export & Import
+### Configuration Export & Import
 - `rc export [path]` - Save everything on the device in one JSON file: settings, integrations, triggers, add-ons, gestures, notification filters, variables and the app blacklist. Import it from Settings > Backup > Import Configuration, or with `rc import`.
   ```bash
-  rc export                    # ./rc_export_20261111_0930.json
-  rc export ~/Desktop          # ~/Desktop/rc_export_20261111_0930.json
+  rc export                    # ./rc_export_20261114_1500.json
+  rc export ~/Desktop          # ~/Desktop/rc_export_20261114_1500.json
   rc export ~/Desktop/rc.json  # ~/Desktop/rc.json, overwrites if it exists
   ```
-- `rc import <path>` - Put an exported file back on the device exactly as it was.
+- `rc import <path>` (or `rc restore <path>`) - Put an exported configuration file back on the device exactly as it was.
 
-The file is plain text and may include saved passwords and tokens. Keep it private.
+The exported JSON file is plain text and holds your passwords and tokens. Keep it private.
+
+### IAmLazy Tweak Backups
+Requires `me.lightmann.iamlazy-cli` (`/var/jb/usr/local/bin/ial`) on the device.
+- `rc backup [path]` - Run an IAmLazy standard tweak backup on the device, verify the archive size after copying it to your Mac, and delete the `.tar.gz` from the device.
+  ```bash
+  rc backup                    # ./IAL-20261114_1.tar.gz
+  rc backup /Volumes/Backups   # /Volumes/Backups/IAL-20261114_1.tar.gz
+  rc backup ~/Desktop/my.tar.gz
+  ```
+- `rc pull-backup [dir]` - Move the newest existing IAmLazy archive (`.tar.gz`, or `.tar.xz` from older versions) from the device to `<dir>` (default: `~/Desktop/RC-Backups/iamlazy`), deleting it from the device once verified.
+- `rc ialazy backup` - Start an on-device IAmLazy backup in the background (leaving the `.tar.gz` on the device).
+- `rc ialazy list` - List `.tar.gz` archives currently in the device's IAmLazy backup folder.
 
 </details>
 
@@ -290,7 +322,7 @@ Enable two-way automation between your iOS device and Home Assistant:
 4. Click **Test Connection** to verify setup.
 
 <p align="center">
-  <img src="images/4.1.0/05_home_assistant.png" width="220" alt="Home Assistant Setup" />
+  <img src="docs/images/4.1.0/05_home_assistant.png" width="220" alt="Home Assistant Setup" />
 </p>
 
 Once configured:
@@ -333,7 +365,7 @@ Trigger macros on your Mac directly from iPhone hardware gestures, buttons, NFC 
 6. Click **Test Connection** to verify connectivity.
 
 <p align="center">
-  <img src="images/4.1.0/06_keyboard_maestro.png" width="220" alt="Keyboard Maestro Setup" />
+  <img src="docs/images/4.1.0/06_keyboard_maestro.png" width="220" alt="Keyboard Maestro Setup" />
 </p>
 
 Once configured:
@@ -358,6 +390,31 @@ To run something there, add a **Remote RC: Run Command...** action to any trigge
 - The target device only needs Wi-Fi and its Web UI enabled, no SSH or Shortcuts setup.
 - Privileged commands (`root`, `exec`, `ssh-run`) need the target's API token.
 - The token is stored in the shared config (mode `0600`) and masked in `/api/config` for unauthenticated callers.
+
+</details>
+
+<details>
+<summary><b>SSH Hosts (Running Commands on Another Machine)</b></summary>
+
+### Adding a host
+
+1. In the RemoteCompanion iOS App, go to **Settings &rarr; Integrations &rarr; SSH Hosts** and tap **+**.
+2. Enter a name, the address (an IP or a `.local` name), the port, and the login user.
+3. Pick an auth type:
+   - **Password**: uses `sshpass`, which RemoteCompanion installs as a dependency. If it is ever missing after a jailbreak rebuild, `sudo apt-get install sshpass` puts it back.
+   - **Key**: needs a private key file on the device. Put its path in the host editor; `~` is expanded.
+
+### Running a command from a trigger
+
+Add an **SSH: Run Remote Command...** action to any trigger, pick the host, and type the command to run on it. The action is saved as `ssh-run <hostId> <command>`, and the same thing works from a terminal or the Web UI:
+
+```bash
+rc "ssh-run <hostId> uptime"
+```
+
+The device runs `ssh` itself with `StrictHostKeyChecking=no`, `UserKnownHostsFile=/dev/null` and a five second connect timeout. The remote command is single-quoted, so it reaches the other machine untouched.
+
+**If an SSH action does nothing:** it still reports "Executing SSH command on ..." even when the command is dropped, so check the logs (`rc logs`, or the Logs view in the app or Web UI) for `[RCSSH]`. The usual causes are a missing `sshpass` on password hosts (it comes with the package; reinstall it with `sudo apt-get install sshpass` after a jailbreak rebuild) and a missing or unreadable key file on key hosts.
 
 </details>
 
@@ -419,6 +476,8 @@ cd remotecompanion
 ./build.sh
 ```
 By default, `./build.sh` builds the unified rootless `.deb` package (companion app, web UI, CLI, and tweak). You can also pass `--rootful`, `--roothide`, `--all`, or `--clean`.
+
+Always package through `./build.sh`. It stages the companion app, `rc` and the web UI into `Tweak/layout` on every run; `Tweak/layout` is generated and no longer tracked, so running `make package` in `Tweak/` by hand on a fresh clone would produce a package missing them.
 
 
 ### 3. Usage Methods
@@ -616,6 +675,15 @@ If you experience the "Updating Cards" screen or other conflicts with Apple Pay 
 2. Toggle off **NFC Scanning**.
 
 This ensures the tweak does not attempt to access the NFC controller on wake, resolving conflicts with system services.
+
+### Notifications Not Appearing
+If a Notification action or `rc notify` posts nothing, and Settings > Notifications > RemoteCompanion already shows notifications as allowed, iOS is likely holding a permission left over from an earlier install. Reinstalling the app resets it:
+
+1. Remove RemoteCompanion in Sileo or Zebra, or run `sudo dpkg -r com.saihgupr.remotecompanion`.
+2. Respring.
+3. Install it again and open the app once, so it can ask for notification permission.
+
+`rc notify` prints `OK` as soon as the command is accepted, before iOS has had a chance to drop it, so a missing banner is the only sign that this has happened.
 
 ### iOS 14 Architecture Compatibility
 RemoteCompanion ships as fat universal binaries containing both `arm64` and `arm64e` slices:

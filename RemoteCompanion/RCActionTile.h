@@ -3,12 +3,16 @@
 // The action picker's and Banners' grid: square tiles (an icon over a name) under section titles.
 
 @interface RCActionTileCell : UICollectionViewCell
+// What's New: a NEW badge on the tile's top right corner
+@property (nonatomic, assign) BOOL showsNew;
 @property (nonatomic, strong, readonly) UIImageView *iconView;
 @property (nonatomic, strong, readonly) UILabel *nameLabel;
 // A small chevron in the corner: tapping opens another screen or asks for more
 @property (nonatomic, assign) BOOL opensMore;
-// Banners: a tinted tile with a checkmark
+// Banners: a checkmark
 @property (nonatomic, assign) BOOL checked;
+// Checked without tinting the whole tile: the check stays, the background and icon do not change
+@property (nonatomic, assign) BOOL plainChecked;
 - (void)setName:(NSString *)name icon:(NSString *)icon;
 // image: a picture of its own (an add-on's), shown instead of the symbol
 - (void)setName:(NSString *)name icon:(NSString *)icon image:(UIImage *)image;
@@ -29,6 +33,8 @@
 // The same, with an icon before the title (nil: none)
 - (void)setTitle:(NSString *)title icon:(UIImage *)icon;
 - (void)setNote:(NSString *)note;
+// A button at the header's end ("Dismiss All"); nil title takes it away
+- (void)setButtonTitle:(NSString *)title handler:(void (^)(void))handler;
 @end
 
 // The layout both grids use
@@ -43,6 +49,10 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth);
 // The List layout of the same screens: a row per action (an icon, its name, a chevron or a
 // checkmark), grouped into rounded cards like an inset-grouped table
 @interface RCActionRowCell : UICollectionViewCell
+// New Trigger and Select Action: the icon larger and in the text's color, as on the Compact tiles
+@property (nonatomic, assign) BOOL largeIcon;
+// What's New: a red dot on the icon's top right
+@property (nonatomic, assign) BOOL showsNew;
 @property (nonatomic, assign) BOOL opensMore;
 @property (nonatomic, assign) BOOL checked;
 - (void)setName:(NSString *)name icon:(NSString *)icon image:(UIImage *)image;
@@ -62,6 +72,8 @@ CGSize RCActionRowSize(CGFloat listWidth, CGFloat height);
 extern NSString *const RCLayoutTriggers;
 extern NSString *const RCLayoutActionPicker;
 extern NSString *const RCLayoutBanners;
+// The + menu on Triggers (New Trigger)
+extern NSString *const RCLayoutNewTrigger;
 // Triggers in Compact: how many per row, 2, 3 or 4 (its setting row is keyed by this)
 extern NSString *const RCLayoutTriggerColumns;
 NSInteger RCLayoutTriggerColumnCount(void);
