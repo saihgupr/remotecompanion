@@ -61,6 +61,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"low power mode ",
     @"lpm ",
     @"lua ",
+    @"lua:",
     @"lua_eval ",
     @"mqtt ",
     @"mute ",
