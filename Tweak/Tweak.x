@@ -8242,6 +8242,176 @@ static UIDeviceOrientation rc_physical_orientation_from_acceleration(double x, d
 
 static BOOL g_rcOrientationForcedUnlocked = NO;
 
+// iOS 17 and later decide the screen's orientation in SpringBoard's traits pipeline, which reads the
+// phone's orientation from -[SBTraitsEmbeddedDisplayPipelineManager inputs]. _setDeviceOrientation:
+// alone only turns SpringBoard's own windows there: the app stays as it was, and the Dynamic Island
+// is drawn for landscape on a portrait screen until a respring. So on those versions the orientation
+// asked for also replaces the phone's in the pipeline's inputs, and the pipeline runs again. The
+// phone takes over again as soon as its own reading changes, as a turn does on earlier versions.
+@interface TRAArbitrationDeviceOrientationInputs : NSObject
+- (instancetype)initWithCurrentDeviceOrientation:(long long)current nonFlatDeviceOrientation:(long long)nonFlat;
+- (long long)currentDeviceOrientation;
+- (long long)nonFlatDeviceOrientation;
+@end
+
+@interface TRAArbitrationInputs : NSObject
+- (TRAArbitrationDeviceOrientationInputs *)deviceOrientationInputs;
+- (id)interfaceIdiomInputs;
+- (id)userInterfaceStyleInputs;
+- (id)keyboardInputs;
+- (id)ambientPresentationInputs;
+@end
+
+@interface TRAArbiter : NSObject
+- (void)_setNeedsUpdateArbitrationWithReason:(NSString *)reason animated:(BOOL)animated;
+- (void)updateArbitrationIfNeeded;
+@end
+
+@interface SBTraitsEmbeddedDisplayPipelineManager : NSObject
+- (TRAArbitrationInputs *)inputs;
+- (TRAArbiter *)arbiter;
+- (void)_noteInputsNeedUpdateAnimated:(BOOL)animated reason:(NSString *)reason;
+@end
+
+static BOOL g_rcPipelineOrientation = NO;          // the hook below is installed (iOS 17 and later)
+static BOOL g_rcPipelineBroken = NO;               // replacing the inputs failed once: never again
+static __weak SBTraitsEmbeddedDisplayPipelineManager *g_rcPipelineManager = nil;
+static long long g_rcPipelineForced = 0;           // the orientation asked for, 0 to follow the phone
+static long long g_rcPipelineForcedFrom = 0;       // the phone's reading when it was asked for
+static long long g_rcPipelinePhone = 0;            // the phone's latest reading
+
+static long long rc_pipeline_phone_orientation(TRAArbitrationDeviceOrientationInputs *orientation) {
+    // Not flat: lying on a table, or a slight tilt while held, is no turn
+    if ([orientation respondsToSelector:@selector(nonFlatDeviceOrientation)]) return [orientation nonFlatDeviceOrientation];
+    return [orientation currentDeviceOrientation];
+}
+
+// A copy with one instance variable changed, for classes without a usable initializer. Never the
+// object itself (an immutable class may return itself from -copy), so SpringBoard's own stays as it was.
+static id rc_pipeline_copy_setting(id object, const char *name, void (^set)(id copy, Ivar ivar)) {
+    Ivar ivar = object ? class_getInstanceVariable([object class], name) : NULL;
+    if (!ivar || ![object conformsToProtocol:@protocol(NSCopying)]) return nil;
+    id copy = [object copy];
+    if (copy == object) return nil;
+    set(copy, ivar);
+    return copy;
+}
+
+// The inputs with the phone's orientation replaced, or nil. The initializers differ between iOS versions.
+static id rc_pipeline_inputs_with_orientation(TRAArbitrationInputs *inputs, long long orientation) {
+    Class orientationClass = objc_getClass("TRAArbitrationDeviceOrientationInputs");
+    id forced = nil;
+    if ([orientationClass instancesRespondToSelector:@selector(initWithCurrentDeviceOrientation:nonFlatDeviceOrientation:)]) {
+        forced = [[orientationClass alloc] initWithCurrentDeviceOrientation:orientation nonFlatDeviceOrientation:orientation];
+    } else {
+        forced = rc_pipeline_copy_setting([inputs deviceOrientationInputs], "_currentDeviceOrientation", ^(id copy, Ivar ivar) {
+            *(long long *)((__bridge void *)copy + ivar_getOffset(ivar)) = orientation;
+            Ivar nonFlat = class_getInstanceVariable([copy class], "_nonFlatDeviceOrientation");
+            if (nonFlat) *(long long *)((__bridge void *)copy + ivar_getOffset(nonFlat)) = orientation;
+        });
+    }
+    if (!forced) return nil;
+
+    Class inputsClass = [inputs class];
+    id idiom = [inputs respondsToSelector:@selector(interfaceIdiomInputs)] ? [inputs interfaceIdiomInputs] : nil;
+    id style = [inputs respondsToSelector:@selector(userInterfaceStyleInputs)] ? [inputs userInterfaceStyleInputs] : nil;
+    id keyboard = [inputs respondsToSelector:@selector(keyboardInputs)] ? [inputs keyboardInputs] : nil;
+    BOOL hasAmbient = [inputs respondsToSelector:@selector(ambientPresentationInputs)];
+    id ambient = hasAmbient ? [inputs ambientPresentationInputs] : nil;
+    SEL withStyleAndAmbient = NSSelectorFromString(@"initWithInterfaceIdiomInputs:userInterfaceStyleInputs:deviceOrientationInputs:keyboardInputs:ambientPresentationInputs:");
+    SEL withStyle = NSSelectorFromString(@"initWithInterfaceIdiomInputs:userInterfaceStyleInputs:deviceOrientationInputs:keyboardInputs:");
+    SEL withAmbient = NSSelectorFromString(@"initWithInterfaceIdiomInputs:deviceOrientationInputs:keyboardInputs:ambientPresentationInputs:");
+    SEL plain = NSSelectorFromString(@"initWithInterfaceIdiomInputs:deviceOrientationInputs:keyboardInputs:");
+    if (hasAmbient && [inputsClass instancesRespondToSelector:withStyleAndAmbient]) {
+        return ((id (*)(id, SEL, id, id, id, id, id))objc_msgSend)([inputsClass alloc], withStyleAndAmbient, idiom, style, forced, keyboard, ambient);
+    }
+    if ([inputsClass instancesRespondToSelector:withStyle]) {
+        return ((id (*)(id, SEL, id, id, id, id))objc_msgSend)([inputsClass alloc], withStyle, idiom, style, forced, keyboard);
+    }
+    if (hasAmbient && [inputsClass instancesRespondToSelector:withAmbient]) {
+        return ((id (*)(id, SEL, id, id, id, id))objc_msgSend)([inputsClass alloc], withAmbient, idiom, forced, keyboard, ambient);
+    }
+    if ([inputsClass instancesRespondToSelector:plain]) {
+        return ((id (*)(id, SEL, id, id, id))objc_msgSend)([inputsClass alloc], plain, idiom, forced, keyboard);
+    }
+    return rc_pipeline_copy_setting(inputs, "_deviceOrientationInputs", ^(id copy, Ivar ivar) { object_setIvar(copy, ivar, forced); });
+}
+
+static void rc_pipeline_update(void) {
+    SBTraitsEmbeddedDisplayPipelineManager *manager = g_rcPipelineManager;
+    if ([manager respondsToSelector:@selector(_noteInputsNeedUpdateAnimated:reason:)]) {
+        [manager _noteInputsNeedUpdateAnimated:YES reason:@"RemoteCompanion"];
+        return;
+    }
+    TRAArbiter *arbiter = [manager respondsToSelector:@selector(arbiter)] ? [manager arbiter] : nil;
+    if ([arbiter respondsToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)] &&
+        [arbiter respondsToSelector:@selector(updateArbitrationIfNeeded)]) {
+        [arbiter _setNeedsUpdateArbitrationWithReason:@"RemoteCompanion" animated:YES];
+        [arbiter updateArbitrationIfNeeded];
+    }
+}
+
+// Asking for the orientation the phone is in hands the screen back to the phone
+static void rc_pipeline_set_orientation(long long value) {
+    if (!g_rcPipelineOrientation || g_rcPipelineBroken || !g_rcPipelineManager) return;
+    if (value == g_rcPipelinePhone) {
+        if (g_rcPipelineForced) SRLog(@"📱 [RCSystem] Orientation pipeline: following the phone (%lld)", value);
+        g_rcPipelineForced = 0;
+    } else {
+        g_rcPipelineForced = value;
+        g_rcPipelineForcedFrom = g_rcPipelinePhone;
+        SRLog(@"📱 [RCSystem] Orientation pipeline: %lld (phone %lld)", value, g_rcPipelinePhone);
+    }
+    rc_pipeline_update();
+}
+
+// Set Orientation with rotation lock on, iOS 17 and later: puts the lock back on once the screen shows
+// the orientation asked for (checked every 0.1 s, for up to a second). lock: from unlocked holds the
+// orientation given.
+static void rc_orientation_relock(long value, int tries) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+        BOOL turned = ![sb respondsToSelector:@selector(activeInterfaceOrientation)] || (long)[sb activeInterfaceOrientation] == value;
+        if (!turned && tries < 9) {
+            rc_orientation_relock(value, tries + 1);
+            return;
+        }
+        SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+        if (![manager isUserLocked]) [manager lock:value];
+        SRLog(@"📱 [RCSystem] Orientation lock back on (%@)", turned ? @"turned" : @"not turned in 1 s");
+    });
+}
+
+%group RCOrientationPipeline
+%hook SBTraitsEmbeddedDisplayPipelineManager
+- (TRAArbitrationInputs *)inputs {
+    TRAArbitrationInputs *inputs = %orig;
+    if (!g_rcPipelineManager) g_rcPipelineManager = self;
+    if (self != g_rcPipelineManager || g_rcPipelineBroken || ![inputs respondsToSelector:@selector(deviceOrientationInputs)]) return inputs;
+    @try {
+        long long phone = rc_pipeline_phone_orientation([inputs deviceOrientationInputs]);
+        g_rcPipelinePhone = phone;
+        if (!g_rcPipelineForced) return inputs;
+        if (phone != g_rcPipelineForcedFrom) {
+            // The phone turned: it decides again
+            SRLog(@"📱 [RCSystem] Orientation pipeline: phone turned to %lld, following it", phone);
+            g_rcPipelineForced = 0;
+            return inputs;
+        }
+        id forced = rc_pipeline_inputs_with_orientation(inputs, g_rcPipelineForced);
+        if (forced) return forced;
+        g_rcPipelineBroken = YES;
+        SRLogMin(@"📱 [RCSystem] Orientation pipeline: no way to replace the inputs here, off");
+    } @catch (NSException *e) {
+        g_rcPipelineBroken = YES;
+        SRLogMin(@"📱 [RCSystem] Orientation pipeline error, off: %@ %@", e.name, e.reason);
+    }
+    g_rcPipelineForced = 0;
+    return inputs;
+}
+%end
+%end
+
 // Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
 // Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
 // sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
@@ -8268,6 +8438,7 @@ static void rc_apply_device_orientation(long value) {
     if ([app respondsToSelector:@selector(setWantsOrientationEvents:logMessage:)]) {
         ((void (*)(id, SEL, BOOL, id))objc_msgSend)(app, @selector(setWantsOrientationEvents:logMessage:), YES, @"RemoteCompanion");
     }
+    rc_pipeline_set_orientation(value);
     [UIViewController attemptRotationToDeviceOrientation];
 }
 
@@ -14925,10 +15096,20 @@ static NSString *handle_command(NSString *cmd) {
 
             if (wasLocked) {
                 g_rcOrientationForcedUnlocked = NO;
-                if ([manager respondsToSelector:@selector(lock:)]) {
-                    [manager lock:value];
+                if (g_rcPipelineOrientation && [manager respondsToSelector:@selector(unlock)] && [manager respondsToSelector:@selector(lock:)]) {
+                    // iOS 17 and later: lock: doesn't move a lock that is already on. So the lock
+                    // comes off, the screen turns, and the lock goes back on in the new orientation
+                    [manager unlock];
+                    rc_apply_device_orientation(value);
+                    rc_orientation_relock(value, 0);
+                } else if (g_rcPipelineOrientation) {
+                    rc_apply_device_orientation(value);
+                } else {
+                    if ([manager respondsToSelector:@selector(lock:)]) {
+                        [manager lock:value];
+                    }
+                    rc_apply_device_orientation(value);
                 }
-                rc_apply_device_orientation(value);
             } else {
                 rc_apply_device_orientation(value);
                 if (manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked] &&
@@ -24868,6 +25049,17 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         %init(_ungrouped);
+
+        // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
+        Class pipelineClass = objc_getClass("SBTraitsEmbeddedDisplayPipelineManager");
+        if ([pipelineClass instancesRespondToSelector:@selector(inputs)] &&
+            [objc_getClass("TRAArbitrationInputs") instancesRespondToSelector:@selector(deviceOrientationInputs)] &&
+            [objc_getClass("TRAArbitrationDeviceOrientationInputs") instancesRespondToSelector:@selector(currentDeviceOrientation)] &&
+            ([pipelineClass instancesRespondToSelector:@selector(_noteInputsNeedUpdateAnimated:reason:)] ||
+             [objc_getClass("TRAArbiter") instancesRespondToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)])) {
+            %init(RCOrientationPipeline);
+            g_rcPipelineOrientation = YES;
+        }
         
         SRLog(@"Tweak Loaded in %@ - Starting Initialization...", bundleID);
 
