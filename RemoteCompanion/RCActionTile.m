@@ -657,22 +657,23 @@ void RCLayoutSetNamesHidden(NSString *screen, BOOL hidden) {
 
 NSInteger RCLayoutBarLines(NSString *screen) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSInteger count = [defaults integerForKey:RCLayoutKey(screen, RCLayoutOptionBarLines)];
-    if (count >= 1 && count <= 3) return count;
+    id saved = [defaults objectForKey:RCLayoutKey(screen, RCLayoutOptionBarLines)];
+    NSInteger count = [saved respondsToSelector:@selector(integerValue)] ? [saved integerValue] : -1;
+    if (count >= 0 && count <= 3) return count; // 0 = Off: no category bar on that screen
     if ([screen isEqualToString:RCLayoutIcons]) return 2; // its nine categories on two lines
     if (!RCLayoutIsTriggers(screen)) return RCLayoutBarLines(RCLayoutTriggers); // the one setting all screens had
     return [defaults boolForKey:@"RCCompactLayout.categoryBarTwoLines"] ? 2 : 1; // the earlier 1 / 2 switch
 }
 
 void RCLayoutSetBarLines(NSString *screen, NSInteger lines) {
-    [[NSUserDefaults standardUserDefaults] setInteger:MAX(1, MIN(3, lines)) forKey:RCLayoutKey(screen, RCLayoutOptionBarLines)];
+    [[NSUserDefaults standardUserDefaults] setInteger:MAX(0, MIN(3, lines)) forKey:RCLayoutKey(screen, RCLayoutOptionBarLines)];
     RCLayoutPostChange(screen, RCLayoutOptionBarLines);
 }
 
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
     if ([screen isEqualToString:RCLayoutIcons]) {
         // Always a grid in one piece: no List, no headings
-        return @[@[@"Per Row", RCLayoutOptionPerRow], @[@"Tile Names", RCLayoutOptionNames], @[@"Category Bar Lines", RCLayoutOptionBarLines]];
+        return @[@[@"Per Row", RCLayoutOptionPerRow], @[@"Tile Names", RCLayoutOptionNames], @[@"Category Bar", RCLayoutOptionBarLines]];
     }
     NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"Layout", RCLayoutOptionCompact]];
     if (RCLayoutIsCompact(screen)) {
@@ -680,7 +681,7 @@ NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
         [rows addObject:@[@"Section Headings", RCLayoutOptionSections]];
         [rows addObject:@[@"Tile Names", RCLayoutOptionNames]];
     }
-    [rows addObject:@[@"Category Bar Lines", RCLayoutOptionBarLines]];
+    [rows addObject:@[@"Category Bar", RCLayoutOptionBarLines]];
     return rows;
 }
 
@@ -695,7 +696,7 @@ NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
 - (void)changed:(UISegmentedControl *)control {
     NSInteger i = control.selectedSegmentIndex;
     if ([self.option isEqualToString:RCLayoutOptionPerRow]) RCLayoutSetPerRow(self.screen, RCLayoutPerRowChoices(self.screen)[i].integerValue);
-    else if ([self.option isEqualToString:RCLayoutOptionBarLines]) RCLayoutSetBarLines(self.screen, i + 1);
+    else if ([self.option isEqualToString:RCLayoutOptionBarLines]) RCLayoutSetBarLines(self.screen, i); // Off, 1, 2, 3
     else if ([self.option isEqualToString:RCLayoutOptionSections]) RCLayoutSetSectionsHidden(self.screen, i == 1);
     else if ([self.option isEqualToString:RCLayoutOptionNames]) RCLayoutSetNamesHidden(self.screen, i == 1);
     else RCLayoutSetCompact(self.screen, i == 1);
@@ -715,19 +716,22 @@ UITableViewCell *RCLayoutOptionCell(NSString *title, NSString *screen, NSString 
     BOOL showHide = [option isEqualToString:RCLayoutOptionSections] || [option isEqualToString:RCLayoutOptionNames];
     NSMutableArray *items = [NSMutableArray array];
     if (perRow) for (NSNumber *n in RCLayoutPerRowChoices(screen)) [items addObject:n.stringValue];
-    else if (lines) [items addObjectsFromArray:@[@"1", @"2", @"3"]];
+    else if (lines) [items addObjectsFromArray:@[@"Off", @"1", @"2", @"3"]];
     else if (showHide) [items addObjectsFromArray:@[@"Show", @"Hide"]];
     else [items addObjectsFromArray:@[@"List", @"Compact"]];
     UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:items];
     if (perRow) control.selectedSegmentIndex = [RCLayoutPerRowChoices(screen) indexOfObject:@(RCLayoutPerRow(screen))];
-    else if (lines) control.selectedSegmentIndex = RCLayoutBarLines(screen) - 1;
+    else if (lines) control.selectedSegmentIndex = RCLayoutBarLines(screen);
     else if ([option isEqualToString:RCLayoutOptionSections]) control.selectedSegmentIndex = RCLayoutSectionsHidden(screen) ? 1 : 0;
     else if ([option isEqualToString:RCLayoutOptionNames]) control.selectedSegmentIndex = RCLayoutNamesHidden(screen) ? 1 : 0;
     else control.selectedSegmentIndex = RCLayoutIsCompact(screen) ? 1 : 0;
     control.accessibilityLabel = title;
-    if (perRow || lines) {
+    if (perRow) {
         // Short choices: together as wide as List / Compact, so the controls line up
         for (NSInteger i = 0; i < 3; i++) [control setWidth:48 forSegmentAtIndex:i];
+    } else if (lines) {
+        [control setWidth:42 forSegmentAtIndex:0];
+        for (NSInteger i = 1; i < 4; i++) [control setWidth:34 forSegmentAtIndex:i];
     }
     RCLayoutSegmentTarget *target = [[RCLayoutSegmentTarget alloc] init];
     target.screen = screen;
