@@ -141,7 +141,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc tweaks power-haptics [on|off|toggle]` - Stop the charging vibration and chime when power connects.
 - `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work.
 - `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked.
-- `rc tweaks keep-audio [on|off|toggle]` - Keep supported video app audio playing when the phone or iPad locks (Xfinity Stream and Tubi), the way Picture in Picture does.
+- `rc tweaks keep-audio [on|off|toggle]` - Keep supported video app audio playing when the phone or iPad locks, the way Picture in Picture does.
 - `rc tweaks all on|off` - Set every switch at once.
 
 ### Apps, URLs & Shortcuts
