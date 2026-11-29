@@ -381,7 +381,7 @@ static CGFloat RCPreviewScale(CGFloat width) {
     [canvas addSubview:title];
     CGFloat y = CGRectGetMaxY(title.frame) + 6;
 
-    // Its category bar, with as many lines as Category Bar Lines
+    // Its category bar, with as many lines as Category Bar sets (none when Off)
     RCCategoryBar *bar = [[RCCategoryBar alloc] initWithWidth:width screen:self.screen];
     NSArray *chipTitles = triggers ? @[@"Favorites", @"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Apple Watch", @"Device State"]
                                    : [self.screen isEqualToString:RCLayoutNewTrigger] ? @[@"Buttons", @"Screen", @"Device State", @"Apple Watch", @"Connections", @"Apps"]
