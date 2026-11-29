@@ -8271,6 +8271,7 @@ static BOOL g_rcOrientationForcedUnlocked = NO;
 - (TRAArbitrationInputs *)inputs;
 - (TRAArbiter *)arbiter;
 - (void)_noteInputsNeedUpdateAnimated:(BOOL)animated reason:(NSString *)reason;
+- (void)accelerometer:(id)accelerometer didChangeDeviceOrientation:(long long)orientation; // iOS 16
 @end
 
 static BOOL g_rcPipelineOrientation = NO;          // the hook below is installed (iOS 17 and later)
@@ -8412,15 +8413,41 @@ static void rc_orientation_relock(long value, int tries) {
 %end
 %end
 
+// iOS 16 has the traits pipeline without iOS 17's orientation inputs: a turn reaches the pipeline manager
+// through accelerometer:didChangeDeviceOrientation:, which hands it on to SpringBoard's orientation update.
+// Set Orientation calls it the same way; the phone's next turn arrives through it too and takes over.
+// The manager and its accelerometer are only known once a turn has come through here; until then Set
+// Orientation takes the older path. Not tested on a phone with iOS 16.
+static BOOL g_rcPipelineEvents = NO;               // the hook below is installed (iOS 16)
+static __weak SBTraitsEmbeddedDisplayPipelineManager *g_rcPipelineEventsManager = nil;
+static __weak id g_rcPipelineEventsAccelerometer = nil;
+
+%group RCOrientationPipelineEvents
+%hook SBTraitsEmbeddedDisplayPipelineManager
+- (void)accelerometer:(id)accelerometer didChangeDeviceOrientation:(long long)orientation {
+    if (!g_rcPipelineEventsManager) g_rcPipelineEventsManager = self;
+    if (self == g_rcPipelineEventsManager && accelerometer) g_rcPipelineEventsAccelerometer = accelerometer;
+    %orig;
+}
+%end
+%end
+
 // Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
 // Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
 // sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
 // if it already matches `value` so UIDeviceOrientationDidChangeNotification is always posted.
 static void rc_apply_device_orientation(long value) {
-    // iOS 17 and later: the traits pipeline only. _setDeviceOrientation: there turns SpringBoard's own
+    // iOS 16 and later: the traits pipeline only. _setDeviceOrientation: on iOS 17 turns SpringBoard's own
     // windows on top, and the Dynamic Island stays drawn for landscape on a portrait screen.
     if (g_rcPipelineOrientation && !g_rcPipelineBroken && g_rcPipelineManager) {
         rc_pipeline_set_orientation(value);
+        return;
+    }
+    SBTraitsEmbeddedDisplayPipelineManager *eventsManager = g_rcPipelineEvents ? g_rcPipelineEventsManager : nil;
+    id accelerometer = g_rcPipelineEventsAccelerometer;
+    if (eventsManager && accelerometer) {
+        SRLog(@"📱 [RCSystem] Orientation pipeline (iOS 16): %ld", value);
+        [eventsManager accelerometer:accelerometer didChangeDeviceOrientation:value];
         return;
     }
     UIApplication *app = [UIApplication sharedApplication];
@@ -25064,6 +25091,10 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
              [objc_getClass("TRAArbiter") instancesRespondToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)])) {
             %init(RCOrientationPipeline);
             g_rcPipelineOrientation = YES;
+        } else if ([pipelineClass instancesRespondToSelector:@selector(accelerometer:didChangeDeviceOrientation:)]) {
+            // iOS 16 (see rc_apply_device_orientation)
+            %init(RCOrientationPipelineEvents);
+            g_rcPipelineEvents = YES;
         }
         
         SRLog(@"Tweak Loaded in %@ - Starting Initialization...", bundleID);
