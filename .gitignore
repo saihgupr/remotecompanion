@@ -52,3 +52,6 @@ Tweak/layout/Library/Application Support/RemoteCompanion/site.webmanifest
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local release prep drafts
+.release-*/
