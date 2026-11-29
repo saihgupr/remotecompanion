@@ -44,6 +44,13 @@ static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
                         @{ @"name": @"Status Bar Double Tap", @"icon": @"hand.tap" }, @{ @"name": @"Status Bar Swipe Left", @"icon": @"arrow.left" },
                         @{ @"name": @"Status Bar Swipe Right", @"icon": @"arrow.right" }, @{ @"name": @"Status Bar Center Hold", @"icon": @"hand.point.up.left" } ] } ];
     }
+    if ([screen isEqualToString:RCLayoutConditions]) {
+        return @[ @{ @"title": @"Time", @"items": @[
+                        @{ @"name": @"Time of Day (Between)", @"icon": @"clock" }, @{ @"name": @"Day of the Week", @"icon": @"calendar" } ] },
+                  @{ @"title": @"Device", @"items": @[
+                        @{ @"name": @"Orientation", @"icon": @"rotate.right" }, @{ @"name": @"Rotation Lock", @"icon": @"lock.rotation" },
+                        @{ @"name": @"Front Application", @"icon": @"square.grid.2x2" }, @{ @"name": @"Flashlight", @"icon": @"flashlight.on.fill" } ] } ];
+    }
     if ([screen isEqualToString:RCLayoutNewTrigger]) {
         return @[ @{ @"title": @"Buttons", @"items": @[
                         @{ @"name": @"Volume Buttons", @"icon": @"speaker.wave.2.fill" }, @{ @"name": @"Power Button", @"icon": @"power" },
@@ -118,7 +125,7 @@ static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     NSArray *items = [self sections][indexPath.section][@"items"];
     NSDictionary *item = items[indexPath.item];
     BOOL checked = [self banners] && indexPath.item % 2 == 0; // some banners ticked
-    BOOL more = [self.screen isEqualToString:RCLayoutNewTrigger];
+    BOOL more = [self.screen isEqualToString:RCLayoutNewTrigger] || [self.screen isEqualToString:RCLayoutConditions];
     if (![self compact]) {
         RCActionRowCell *row = [collectionView dequeueReusableCellWithReuseIdentifier:@"Row" forIndexPath:indexPath];
         [row setName:item[@"name"] icon:item[@"icon"] image:nil];
@@ -386,11 +393,14 @@ static CGFloat RCPreviewScale(CGFloat width) {
     NSArray *chipTitles = triggers ? @[@"Favorites", @"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Apple Watch", @"Device State"]
                                    : [self.screen isEqualToString:RCLayoutNewTrigger] ? @[@"Buttons", @"Screen", @"Device State", @"Apple Watch", @"Connections", @"Apps"]
                                    : [self.screen isEqualToString:RCLayoutChainSteps] ? @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures", @"Motion Gestures"]
+                                   : [self.screen isEqualToString:RCLayoutConditions] ? @[@"Time", @"Device", @"Power", @"Sound", @"Connectivity", @"Variables"]
                                    : icons ? @[@"Common", @"Media", @"Devices", @"Connectivity", @"Home", @"Weather & Time", @"Life", @"Symbols"]
                                    : @[@"Media", @"Sound", @"Capture", @"Device Controls", @"Connectivity", @"System"];
     NSMutableArray *chipIcons = [NSMutableArray array];
     for (NSString *chip in chipTitles) {
-        UIImage *icon = icons ? RCSymbolCategoryIcon(chip) : (RCTriggerCategoryIcon(chip) ?: RCActionCategoryIcon(chip));
+        UIImage *icon = icons ? RCSymbolCategoryIcon(chip)
+                      : [self.screen isEqualToString:RCLayoutConditions] ? RCConditionCategoryIcon(chip)
+                      : (RCTriggerCategoryIcon(chip) ?: RCActionCategoryIcon(chip));
         [chipIcons addObject:icon ?: (id)[NSNull null]];
     }
     [bar setChipTitles:chipTitles icons:chipIcons];
