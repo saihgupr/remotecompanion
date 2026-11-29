@@ -25,10 +25,10 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="images/4.1.0/01_dashboard.png" width="200" alt="Main Dashboard" />
-  <img src="images/4.5.0/new-trigger-picker.png" width="200" alt="New Trigger Screen" />
-  <img src="images/4.1.0/03_action_conditions.png" width="200" alt="Conditional Logic" />
-  <img src="images/4.5.0/settings-webui.png" width="200" alt="Settings & Web UI" />
+  <img src="docs/images/4.6.0/02_new_trigger.png" width="200" alt="New Trigger Menu" />
+  <img src="docs/images/4.6.0/03_select_action_new.png" width="200" alt="Select Action Menu" />
+  <img src="docs/images/4.6.0/04_timer_editor.png" width="200" alt="Timer Editor" />
+  <img src="docs/images/4.6.0/05_notification_editor.png" width="200" alt="Notification Editor" />
 </p>
 
 ## Features
