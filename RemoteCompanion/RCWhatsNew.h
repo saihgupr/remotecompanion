@@ -13,6 +13,11 @@
 // "What's New in 4.6"
 + (NSString *)whatsNewTitle;
 + (void)showWhatsNewFrom:(UIViewController *)host;
+// "4.8.0" -> "4.8"
++ (NSString *)currentRelease;
+// Every version's highlights up to this one, newest first (Settings > Version History)
++ (BOOL)hasVersionHistory;
++ (UIViewController *)versionHistoryViewController;
 
 // "New" in New Trigger: a built-in trigger by its key, any other kind by its menu title
 + (BOOL)isNewTrigger:(NSString *)itemId;

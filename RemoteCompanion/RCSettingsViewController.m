@@ -108,51 +108,92 @@ NSString *const RCSettingsSubpageBackup = @"backup";
     [self applyTweaks];
 }
 
-// At the top: this version's What's New, as a row like the others (opens the card again)
+// At the top: this version's What's New (opens the card again) and Version History, as one group
+// of rows like the others
 - (void)setupWhatsNewHeader {
-    if (![RCWhatsNew hasWhatsNew]) return;
+    NSMutableArray<NSArray *> *items = [NSMutableArray array];
+    if ([RCWhatsNew hasWhatsNew]) [items addObject:@[[RCWhatsNew whatsNewTitle], @"sparkles", [UIColor systemYellowColor], NSStringFromSelector(@selector(openWhatsNew))]];
+    if ([RCWhatsNew hasVersionHistory]) [items addObject:@[@"Version History", @"clock.arrow.circlepath", [UIColor systemBlueColor], NSStringFromSelector(@selector(openVersionHistory))]];
+    if (!items.count) return;
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    CGFloat width = self.view.bounds.size.width;
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 72)];
+    CGFloat rowHeight = 48;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 24 + rowHeight * items.count)];
     header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    UIControl *row = [[UIControl alloc] init];
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    row.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    row.layer.cornerRadius = 10;
-    row.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
-    row.layer.borderWidth = 1.0;
-    row.isAccessibilityElement = YES;
-    row.accessibilityTraits = UIAccessibilityTraitButton;
-    row.accessibilityLabel = [RCWhatsNew whatsNewTitle];
-    [row addTarget:self action:@selector(openWhatsNew) forControlEvents:UIControlEventTouchUpInside];
-    [header addSubview:row];
-    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
-    icon.tintColor = [UIColor systemYellowColor];
-    icon.contentMode = UIViewContentModeScaleAspectFit;
-    icon.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel *label = [[UILabel alloc] init];
-    label.text = [RCWhatsNew whatsNewTitle];
-    label.textColor = [UIColor labelColor];
-    label.translatesAutoresizingMaskIntoConstraints = NO;
-    UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
-    chevron.tintColor = [UIColor tertiaryLabelColor];
-    chevron.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
-    chevron.translatesAutoresizingMaskIntoConstraints = NO;
-    for (UIView *view in @[icon, label, chevron]) { view.userInteractionEnabled = NO; [row addSubview:view]; }
+    UIView *group = [[UIView alloc] init];
+    group.translatesAutoresizingMaskIntoConstraints = NO;
+    group.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    group.layer.cornerRadius = 10;
+    group.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
+    group.layer.borderWidth = 1.0;
+    group.clipsToBounds = YES;
+    [header addSubview:group];
     [NSLayoutConstraint activateConstraints:@[
-        [row.leadingAnchor constraintEqualToAnchor:header.safeAreaLayoutGuide.leadingAnchor constant:20],
-        [row.trailingAnchor constraintEqualToAnchor:header.safeAreaLayoutGuide.trailingAnchor constant:-20],
-        [row.topAnchor constraintEqualToAnchor:header.topAnchor constant:16],
-        [row.heightAnchor constraintEqualToConstant:48],
-        [icon.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
-        [icon.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [icon.widthAnchor constraintEqualToConstant:24],
-        [label.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:14],
-        [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [chevron.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
-        [chevron.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [group.leadingAnchor constraintEqualToAnchor:header.safeAreaLayoutGuide.leadingAnchor constant:20],
+        [group.trailingAnchor constraintEqualToAnchor:header.safeAreaLayoutGuide.trailingAnchor constant:-20],
+        [group.topAnchor constraintEqualToAnchor:header.topAnchor constant:16],
+        [group.heightAnchor constraintEqualToConstant:rowHeight * items.count],
     ]];
+    [items enumerateObjectsUsingBlock:^(NSArray *item, NSUInteger i, BOOL *stop) {
+        UIControl *row = [[UIControl alloc] init];
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        row.isAccessibilityElement = YES;
+        row.accessibilityTraits = UIAccessibilityTraitButton;
+        row.accessibilityLabel = item[0];
+        [row addTarget:self action:NSSelectorFromString(item[3]) forControlEvents:UIControlEventTouchUpInside];
+        // Dims while held, as a table row does
+        [row addTarget:self action:@selector(headerRowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+        [row addTarget:self action:@selector(headerRowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+        [group addSubview:row];
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:item[1]]];
+        icon.tintColor = item[2];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        UILabel *label = [[UILabel alloc] init];
+        label.text = item[0];
+        label.textColor = [UIColor labelColor];
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        chevron.tintColor = [UIColor tertiaryLabelColor];
+        chevron.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+        chevron.translatesAutoresizingMaskIntoConstraints = NO;
+        for (UIView *view in @[icon, label, chevron]) { view.userInteractionEnabled = NO; [row addSubview:view]; }
+        [NSLayoutConstraint activateConstraints:@[
+            [row.leadingAnchor constraintEqualToAnchor:group.leadingAnchor],
+            [row.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],
+            [row.topAnchor constraintEqualToAnchor:group.topAnchor constant:rowHeight * i],
+            [row.heightAnchor constraintEqualToConstant:rowHeight],
+            [icon.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
+            [icon.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [icon.widthAnchor constraintEqualToConstant:24],
+            [label.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:14],
+            [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [chevron.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
+            [chevron.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        ]];
+        if (i > 0) {
+            // A separator from under the label to the right edge
+            UIView *line = [[UIView alloc] init];
+            line.translatesAutoresizingMaskIntoConstraints = NO;
+            line.backgroundColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
+            line.userInteractionEnabled = NO;
+            [row addSubview:line];
+            [NSLayoutConstraint activateConstraints:@[
+                [line.leadingAnchor constraintEqualToAnchor:label.leadingAnchor],
+                [line.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+                [line.topAnchor constraintEqualToAnchor:row.topAnchor],
+                [line.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
+            ]];
+        }
+    }];
     self.tableView.tableHeaderView = header;
+}
+
+- (void)headerRowDown:(UIControl *)row {
+    row.backgroundColor = [UIColor colorWithWhite:0.5 alpha:0.18];
+}
+
+- (void)headerRowUp:(UIControl *)row {
+    [UIView animateWithDuration:0.25 animations:^{ row.backgroundColor = [UIColor clearColor]; }];
 }
 
 - (void)setupFooterView {
@@ -713,6 +754,10 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 - (void)openWhatsNew {
     [RCWhatsNew showWhatsNewFrom:self];
+}
+
+- (void)openVersionHistory {
+    [self.navigationController pushViewController:[RCWhatsNew versionHistoryViewController] animated:YES];
 }
 
 - (void)openGitHub {
