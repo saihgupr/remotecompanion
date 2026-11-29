@@ -1,6 +1,7 @@
 #import "RCConditionPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
+#import "RCVariableIcon.h"
 
 // Day of the Week: stored as a list of day codes ("MON,WED,FRI"), Monday first
 static NSArray<NSString *> *RCDayCodes(void) { return @[@"MON", @"TUE", @"WED", @"THU", @"FRI", @"SAT", @"SUN"]; }
@@ -253,7 +254,15 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
     if ([kind isEqualToString:@"condition"]) {
         cell.textLabel.text = condition[@"title"];
         UIImage *custom = [condition[@"image"] isKindOfClass:[UIImage class]] ? condition[@"image"] : nil;
-        cell.imageView.image = custom ?: [UIImage systemImageNamed:condition[@"icon"] ?: @"questionmark.circle"];
+        // The Variable condition is stored under the square root symbol the Set Variable rows use;
+        // draw it with the Variables menu's italic x instead, as those rows do
+        if (custom) {
+            cell.imageView.image = custom;
+        } else if ([condition[@"icon"] isEqualToString:@"x.squareroot"]) {
+            cell.imageView.image = RCVariableMenuIconActionSized(22);
+        } else {
+            cell.imageView.image = [UIImage systemImageNamed:condition[@"icon"] ?: @"questionmark.circle"];
+        }
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
         BOOL expanded = [condition[@"key"] isEqualToString:self.expandedKey];
         UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:expanded ? @"chevron.up" : @"chevron.down"]];
