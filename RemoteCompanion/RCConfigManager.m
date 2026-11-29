@@ -443,6 +443,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add keepAudioPlayingWhenLocked (default to NO: video apps pause on lock as usual)
+        if (_config[@"keepAudioPlayingWhenLocked"] == nil) {
+            _config[@"keepAudioPlayingWhenLocked"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -459,6 +465,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"disablePowerConnectedHaptics": @NO,
             @"disableUnlockedNotificationVibration": @NO,
             @"sendNotificationsToWatchWhenUnlocked": @NO,
+            @"keepAudioPlayingWhenLocked": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -834,6 +841,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setSendNotificationsToWatchWhenUnlocked:(BOOL)sendNotificationsToWatchWhenUnlocked {
     _config[@"sendNotificationsToWatchWhenUnlocked"] = @(sendNotificationsToWatchWhenUnlocked);
+    [self saveConfig];
+}
+
+- (BOOL)keepAudioPlayingWhenLocked {
+    return [_config[@"keepAudioPlayingWhenLocked"] boolValue];
+}
+
+- (void)setKeepAudioPlayingWhenLocked:(BOOL)keepAudioPlayingWhenLocked {
+    _config[@"keepAudioPlayingWhenLocked"] = @(keepAudioPlayingWhenLocked);
     [self saveConfig];
 }
 

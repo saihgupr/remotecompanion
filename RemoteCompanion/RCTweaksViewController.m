@@ -29,6 +29,12 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                @{ @"id": @"watchUnlocked", @"title": @"Send to Watch When Unlocked", @"symbol": @"applewatch", @"color": [UIColor systemGreenColor],
                   @"get": ^BOOL{ return cm.sendNotificationsToWatchWhenUnlocked; }, @"set": ^(BOOL on) { cm.sendNotificationsToWatchWhenUnlocked = on; } },
            ] },
+        @{ @"title": @"Playback", @"symbol": @"play.circle.fill",
+           @"footer": @"Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.",
+           @"rows": @[
+               @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
+                  @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },
+           ] },
     ];
 }
 
