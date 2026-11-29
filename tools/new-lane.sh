@@ -96,4 +96,4 @@ echo "  1. Open a new OpenCode session in: $LANE"
 echo "  2. Or move the current session there."
 echo "  3. Build without touching the phone: ./deploy.sh --no-install"
 echo
-echo "See docs/PARALLEL_SESSIONS.md for the daily loop and cleanup."
+echo "See .opencode/PARALLEL_SESSIONS.md for the daily loop and cleanup."
