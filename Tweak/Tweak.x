@@ -8885,7 +8885,7 @@ static void rc_pipeline_set_orientation(long long value) {
     rc_pipeline_update();
 }
 
-// Set Orientation with rotation lock on, iOS 17 and later: puts the lock back on once the screen shows
+// Set Orientation with rotation lock on, iOS 16 and later: puts the lock back on once the screen shows
 // the orientation asked for (checked every 0.1 s, for up to a second). lock: from unlocked holds the
 // orientation given.
 static void rc_orientation_relock(long value, int tries) {
@@ -8934,22 +8934,38 @@ static void rc_orientation_relock(long value, int tries) {
 
 // iOS 16 has the traits pipeline without iOS 17's orientation inputs: a turn reaches the pipeline manager
 // through accelerometer:didChangeDeviceOrientation:, which hands it on to SpringBoard's orientation update.
-// Set Orientation calls it the same way; the phone's next turn arrives through it too and takes over.
-// The manager and its accelerometer are only known once a turn has come through here; until then Set
-// Orientation takes the older path. Not tested on a phone with iOS 16.
-static BOOL g_rcPipelineEvents = NO;               // the hook below is installed (iOS 16)
-static __weak SBTraitsEmbeddedDisplayPipelineManager *g_rcPipelineEventsManager = nil;
-static __weak id g_rcPipelineEventsAccelerometer = nil;
+// Set Orientation calls it the same way, with the manager's own accelerometer; the phone's next turn
+// arrives through it too and takes over. The manager is the main window scene's.
+static BOOL g_rcPipelineEvents = NO; // iOS 16
 
-%group RCOrientationPipelineEvents
-%hook SBTraitsEmbeddedDisplayPipelineManager
-- (void)accelerometer:(id)accelerometer didChangeDeviceOrientation:(long long)orientation {
-    if (!g_rcPipelineEventsManager) g_rcPipelineEventsManager = self;
-    if (self == g_rcPipelineEventsManager && accelerometer) g_rcPipelineEventsAccelerometer = accelerometer;
-    %orig;
+static SBTraitsEmbeddedDisplayPipelineManager *rc_pipeline_events_manager(id *accelerometer) {
+    if (!g_rcPipelineEvents) return nil;
+    @try {
+        UIApplication *app = [UIApplication sharedApplication];
+        SEL sceneManagerSel = NSSelectorFromString(@"windowSceneManager");
+        SEL sceneSel = NSSelectorFromString(@"embeddedDisplayWindowScene");
+        SEL pipelineSel = NSSelectorFromString(@"traitsPipelineManager");
+        id sceneManager = [app respondsToSelector:sceneManagerSel] ? ((id (*)(id, SEL))objc_msgSend)(app, sceneManagerSel) : nil;
+        id scene = [sceneManager respondsToSelector:sceneSel] ? ((id (*)(id, SEL))objc_msgSend)(sceneManager, sceneSel) : nil;
+        id manager = [scene respondsToSelector:pipelineSel] ? ((id (*)(id, SEL))objc_msgSend)(scene, pipelineSel) : nil;
+        if (![manager isKindOfClass:objc_getClass("SBTraitsEmbeddedDisplayPipelineManager")] ||
+            ![manager respondsToSelector:@selector(accelerometer:didChangeDeviceOrientation:)]) return nil;
+        Ivar ivar = class_getInstanceVariable([manager class], "_accelerometer");
+        id found = ivar ? object_getIvar(manager, ivar) : nil;
+        if (!found) return nil;
+        *accelerometer = found;
+        return manager;
+    } @catch (__unused NSException *e) {
+        return nil;
+    }
 }
-%end
-%end
+
+// Whether Set Orientation turns the screen through the traits pipeline (iOS 16 and later)
+static BOOL rc_pipeline_in_use(void) {
+    if (g_rcPipelineOrientation) return !g_rcPipelineBroken && g_rcPipelineManager;
+    id accelerometer = nil;
+    return rc_pipeline_events_manager(&accelerometer) != nil;
+}
 
 // Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
 // Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
@@ -8962,9 +8978,9 @@ static void rc_apply_device_orientation(long value) {
         rc_pipeline_set_orientation(value);
         return;
     }
-    SBTraitsEmbeddedDisplayPipelineManager *eventsManager = g_rcPipelineEvents ? g_rcPipelineEventsManager : nil;
-    id accelerometer = g_rcPipelineEventsAccelerometer;
-    if (eventsManager && accelerometer) {
+    id accelerometer = nil;
+    SBTraitsEmbeddedDisplayPipelineManager *eventsManager = rc_pipeline_events_manager(&accelerometer);
+    if (eventsManager) {
         SRLog(@"📱 [RCSystem] Orientation pipeline (iOS 16): %ld", value);
         [eventsManager accelerometer:accelerometer didChangeDeviceOrientation:value];
         return;
@@ -16477,14 +16493,13 @@ static NSString *handle_command(NSString *cmd) {
 
             if (wasLocked) {
                 g_rcOrientationForcedUnlocked = NO;
-                if (g_rcPipelineOrientation && [manager respondsToSelector:@selector(unlock)] && [manager respondsToSelector:@selector(lock:)]) {
-                    // iOS 17 and later: lock: doesn't move a lock that is already on. So the lock
-                    // comes off, the screen turns, and the lock goes back on in the new orientation
+                if (rc_pipeline_in_use() && [manager respondsToSelector:@selector(unlock)] && [manager respondsToSelector:@selector(lock:)]) {
+                    // iOS 16 and later: with the lock already on, the screen ends up one Set
+                    // Orientation behind. So the lock comes off, the screen turns, and the lock goes
+                    // back on in the new orientation
                     [manager unlock];
                     rc_apply_device_orientation(value);
                     rc_orientation_relock(value, 0);
-                } else if (g_rcPipelineOrientation) {
-                    rc_apply_device_orientation(value);
                 } else {
                     if ([manager respondsToSelector:@selector(lock:)]) {
                         [manager lock:value];
@@ -26808,10 +26823,9 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
              [objc_getClass("TRAArbiter") instancesRespondToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)])) {
             %init(RCOrientationPipeline);
             g_rcPipelineOrientation = YES;
-        } else if ([pipelineClass instancesRespondToSelector:@selector(accelerometer:didChangeDeviceOrientation:)]) {
-            // iOS 16 (see rc_apply_device_orientation)
-            %init(RCOrientationPipelineEvents);
-            g_rcPipelineEvents = YES;
+        } else if ([pipelineClass instancesRespondToSelector:@selector(accelerometer:didChangeDeviceOrientation:)] &&
+                   class_getInstanceVariable(pipelineClass, "_accelerometer")) {
+            g_rcPipelineEvents = YES; // iOS 16 (see rc_pipeline_events_manager)
         }
         
         SRLog(@"Tweak Loaded in %@ - Starting Initialization...", bundleID);
