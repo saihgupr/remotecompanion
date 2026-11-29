@@ -388,7 +388,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__KM_TRIGGER__": @[@"km "],
             @"__MQTT_PUBLISH__": @[@"mqtt "],
             @"__SHORTCUT_PICKER__": @[@"shortcut:"],
-            @"__LUA_SCRIPT__": @[@"lua ", @"lua_eval "],
+            @"__LUA_SCRIPT__": @[@"lua ", @"lua_eval ", @"lua:"],
             @"__SSH_COMMAND__": @[@"ssh-run "],
             @"__REMOTE_RC_COMMAND__": @[@"rc-run "],
             @"__HTTP_REQUEST__": @[@"http-request "],

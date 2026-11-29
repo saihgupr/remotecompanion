@@ -355,9 +355,11 @@ static NSDictionary *RCTKProbeWith(BOOL light) {
     probe[@"bluetoothPowered"] = RCTKSendBool(RCTKShared(@"BluetoothManager", @"sharedInstance"), @"powered") ?: [NSNull null];
     probe[@"lowPowerMode"] = @([NSProcessInfo processInfo].isLowPowerModeEnabled);
 
-    id torch = ((id (*)(id, SEL, NSString *))objc_msgSend)(NSClassFromString(@"AVCaptureDevice"), NSSelectorFromString(@"defaultDeviceWithMediaType:"), @"vide");
-    NSNumber *torchMode = RCTKSendLong(torch, @"torchMode");
-    probe[@"flashlightOn"] = torchMode ? @((BOOL)(torchMode.longValue == 1)) : [NSNull null];
+    // The flashlight as RemoteCompanion reads it: it lights the torch through iOS's own flashlight
+    // controller (so Siri and Control Center can turn it off), and the camera's torchMode doesn't
+    // see a torch the controller holds - it read OFF with the light on
+    NSString *flashlight = RCHandleCommand(@"flashlight status") ?: @"";
+    probe[@"flashlightOn"] = [flashlight hasPrefix:@"Flashlight ON"] ? @YES : [flashlight hasPrefix:@"Flashlight OFF"] ? @NO : (id)[NSNull null];
 
     id mc = RCTKShared(@"MCProfileConnection", @"sharedConnection");
     id maxInactivity = [mc respondsToSelector:NSSelectorFromString(@"userValueForSetting:")]

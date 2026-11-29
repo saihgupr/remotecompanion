@@ -248,7 +248,8 @@ static long rc_boot_time(void) {
 // Learned from the first real touch after SpringBoard starts, and saved for the rest of the boot
 static void rc_learn_sender(RCHIDEventRef event) {
     uint64_t sender = IOHIDEventGetSenderID(event);
-    if (!sender || sender == g_touchSender) return;
+    // Not RemoteCompanion's own made-up touches (the test kit's): only a finger's
+    if (!sender || sender == g_touchSender || sender == 0xDEFACEDBEEFFECE5ULL) return;
     g_touchSender = sender;
     uint64_t saved = sender;
     long boot = rc_boot_time();
@@ -257,7 +258,16 @@ static void rc_learn_sender(RCHIDEventRef event) {
     });
 }
 
+uint64_t RCDigitizerSenderID(void);
+
+// The touchscreen's own ID, looked up from its HID service; else the one learned from a real touch
+// (kept per boot). The lookup comes first: a touch RemoteCompanion makes up can arrive before any
+// real one, and the learned ID was then that touch's, so no later gesture reached an app.
 static uint64_t rc_touch_sender(void) {
+    static uint64_t looked;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ looked = RCDigitizerSenderID(); });
+    if (looked) return looked;
     if (g_touchSender) return g_touchSender;
     NSDictionary *cache = [NSDictionary dictionaryWithContentsOfFile:kRCSenderCachePath];
     if (labs([cache[@"boot"] longValue] - rc_boot_time()) <= 2) g_touchSender = [cache[@"sender"] unsignedLongLongValue];
