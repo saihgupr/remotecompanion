@@ -78,7 +78,7 @@ extern NSString *const RCLayoutBanners;
 // The + menu on Triggers (New Trigger)
 extern NSString *const RCLayoutNewTrigger;
 // The icon picker (a Show Banner action's Icon, Control Center buttons, notifications): always a grid,
-// so it has Per Row, Tile Names and Category Bar Lines only
+// so it has Per Row, Tile Names and Category Bar only
 extern NSString *const RCLayoutIcons;
 // A Chained Trigger's Add Step page
 extern NSString *const RCLayoutChainSteps;
@@ -113,7 +113,7 @@ NSInteger RCLayoutBarLines(NSString *screen);
 void RCLayoutSetBarLines(NSString *screen, NSInteger lines);
 
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
-// Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar Lines).
+// Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen);
 // A settings row for one option of one screen: its title and a segmented control
 UITableViewCell *RCLayoutOptionCell(NSString *title, NSString *screen, NSString *option);
