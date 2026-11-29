@@ -82,7 +82,7 @@
 // Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL disablePowerConnectedHaptics;
 // Turn off notification vibration while the device is unlocked (banners and sounds still work).
-// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL disableUnlockedNotificationVibration;
 // Forward notifications to a paired Apple Watch even while the iPhone is unlocked.
 // Off by default (Settings > iOS Tweaks, shown as the opposite switch).
