@@ -8761,6 +8761,69 @@ static UIDeviceOrientation rc_physical_orientation_from_acceleration(double x, d
 
 static BOOL g_rcOrientationForcedUnlocked = NO;
 
+// iOS 15: with rotation lock off, SpringBoard puts the screen straight back the way the phone is held
+// after a Set Orientation (iOS 14 keeps it). So Set Orientation turns rotation lock on in the orientation
+// asked for, and turns it off again when the phone turns (or with Auto). Only a lock this put on counts
+// as its own.
+static BOOL g_rcOrientationLegacy = NO;       // iOS 15 (set at load)
+static BOOL g_rcOrientationHeldByLock = NO;
+static long g_rcOrientationHeldValue = 0;
+
+// The way the phone is held: the motion sensor's reading, else SpringBoard's (0 when neither knows)
+static long rc_orientation_phone_held(void) {
+    long physical = (long)g_rcPhysicalOrientation;
+    if (physical >= UIDeviceOrientationPortrait && physical <= UIDeviceOrientationLandscapeRight) return physical;
+    UIApplication *app = [UIApplication sharedApplication];
+    if ([app respondsToSelector:@selector(rawDeviceOrientationIgnoringOrientationLocks)]) {
+        long raw = [app rawDeviceOrientationIgnoringOrientationLocks];
+        if (raw >= UIDeviceOrientationPortrait && raw <= UIDeviceOrientationLandscapeRight) return raw;
+    }
+    return 0;
+}
+
+// While Set Orientation holds the lock, this file says so: SpringBoard saves the lock, and a respring or
+// crash in the meantime would otherwise bring the phone back locked in landscape (see
+// rc_orientation_clear_saved_hold, run as RemoteCompanion loads)
+#define RC_ORIENTATION_HOLD_FILE @"/var/mobile/Documents/rc_orientation_hold"
+
+static void rc_orientation_set_held(BOOL held, long value) {
+    g_rcOrientationHeldByLock = held;
+    g_rcOrientationHeldValue = held ? value : 0;
+    if (held) {
+        [[NSString stringWithFormat:@"%ld", value] writeToFile:RC_ORIENTATION_HOLD_FILE atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    } else {
+        [[NSFileManager defaultManager] removeItemAtPath:RC_ORIENTATION_HOLD_FILE error:nil];
+    }
+}
+
+// SpringBoard restores its saved lock as it starts. If Set Orientation's lock was still on when it last
+// stopped, the saved lock is taken off before then, unless it has changed since (then it is the user's).
+static void rc_orientation_clear_saved_hold(void) {
+    NSString *saved = [NSString stringWithContentsOfFile:RC_ORIENTATION_HOLD_FILE encoding:NSUTF8StringEncoding error:nil];
+    if (!saved) return;
+    [[NSFileManager defaultManager] removeItemAtPath:RC_ORIENTATION_HOLD_FILE error:nil];
+    CFStringRef key = CFSTR("SBLastRotationLockedOrientation");
+    CFStringRef domain = CFSTR("com.apple.springboard");
+    CFPropertyListRef locked = CFPreferencesCopyAppValue(key, domain);
+    long lockedValue = 0;
+    if (locked && CFGetTypeID(locked) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)locked, kCFNumberLongType, &lockedValue);
+    if (locked) CFRelease(locked);
+    if (lockedValue == 0 || lockedValue != [saved integerValue]) return;
+    long unlocked = 0;
+    CFNumberRef zero = CFNumberCreate(NULL, kCFNumberLongType, &unlocked);
+    CFPreferencesSetAppValue(key, zero, domain);
+    CFPreferencesAppSynchronize(domain);
+    CFRelease(zero);
+    SRLogMin(@"📱 [RCSystem] Rotation lock from Set Orientation (%ld) was still saved: taken off", lockedValue);
+}
+
+static BOOL rc_orientation_hold_is_ours(void) {
+    if (!g_rcOrientationHeldByLock) return NO;
+    SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+    if (![manager respondsToSelector:@selector(isUserLocked)] || ![manager isUserLocked]) return NO;
+    return ![manager respondsToSelector:@selector(userLockOrientation)] || [manager userLockOrientation] == g_rcOrientationHeldValue;
+}
+
 // iOS 17 and later decide the screen's orientation in SpringBoard's traits pipeline, which reads the
 // phone's orientation from -[SBTraitsEmbeddedDisplayPipelineManager inputs]. _setDeviceOrientation:
 // only turns SpringBoard's own windows there: the app stays as it was, and the Dynamic Island is
@@ -9024,6 +9087,12 @@ static void rc_physical_orientation_maybe_changed(UIDeviceOrientation orientatio
             g_rcOrientationForcedUnlocked = NO;
             SBOrientationLockManager *mgr = [objc_getClass("SBOrientationLockManager") sharedInstance];
             BOOL locked = mgr && [mgr respondsToSelector:@selector(isUserLocked)] && [mgr isUserLocked];
+            if (locked && rc_orientation_hold_is_ours() && [mgr respondsToSelector:@selector(unlock)]) {
+                SRLog(@"📱 [RCSystem] Phone turned: rotation lock from Set Orientation off");
+                [mgr unlock];
+                locked = NO;
+            }
+            rc_orientation_set_held(NO, 0);
             SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
             if (!locked && (![sb respondsToSelector:@selector(activeInterfaceOrientation)] || [sb activeInterfaceOrientation] != (UIInterfaceOrientation)orientation)) {
                 SRLog(@"📱 [RCSystem] Handing orientation back to sensor: %@", rc_physical_orientation_label(orientation));
@@ -16467,11 +16536,13 @@ static NSString *handle_command(NSString *cmd) {
                 [manager respondsToSelector:@selector(setLockOverrideEnabled:forReason:)]) {
                 [manager setLockOverrideEnabled:NO forReason:@"RemoteCompanionOrientation"];
             }
-            BOOL wasLocked = manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked];
+            BOOL heldByUs = rc_orientation_hold_is_ours(); // a lock Set Orientation put on isn't the user's
+            BOOL wasLocked = !heldByUs && manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked];
+            if (heldByUs || g_rcOrientationHeldByLock) rc_orientation_set_held(NO, 0);
 
             if (autoRotate) {
                 g_rcOrientationForcedUnlocked = NO;
-                if (wasLocked && [manager respondsToSelector:@selector(unlock)]) {
+                if ((wasLocked || heldByUs) && [manager respondsToSelector:@selector(unlock)]) {
                     [manager unlock];
                 }
                 if ([manager respondsToSelector:@selector(updateLockOverrideForCurrentDeviceOrientation)]) {
@@ -16506,12 +16577,19 @@ static NSString *handle_command(NSString *cmd) {
                     }
                     rc_apply_device_orientation(value);
                 }
-            } else {
+            } else if (g_rcOrientationLegacy && value != rc_orientation_phone_held() && [manager respondsToSelector:@selector(lock:)]) {
+                // iOS 15: held by rotation lock until the phone turns (see g_rcOrientationLegacy)
+                [manager lock:value];
                 rc_apply_device_orientation(value);
+                rc_orientation_set_held(YES, value);
+                g_rcOrientationForcedUnlocked = YES;
+            } else {
+                // A lock still on here is Set Orientation's own (iOS 15): off first, then turn
                 if (manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked] &&
                     [manager respondsToSelector:@selector(unlock)]) {
                     [manager unlock];
                 }
+                rc_apply_device_orientation(value);
                 g_rcOrientationForcedUnlocked = YES;
             }
             SRLogMin(@"📱 [RCSystem] Orientation set: %@ (%@)", label, wasLocked ? @"lock held" : @"lock off");
@@ -16529,6 +16607,9 @@ static NSString *handle_command(NSString *cmd) {
         __block NSString *result = nil;
         void (^rotateBlock)(void) = ^{
             SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+            if ([arg isEqualToString:@"lock"] || [arg isEqualToString:@"unlock"] || [arg isEqualToString:@"toggle"]) {
+                if (g_rcOrientationHeldByLock) rc_orientation_set_held(NO, 0); // the lock is the user's from here
+            }
             if ([arg isEqualToString:@"lock"]) {
                 [manager lock];
                 result = @"Orientation Locked\n";
@@ -26812,6 +26893,7 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
+        rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
 
         // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
@@ -26826,6 +26908,8 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
         } else if ([pipelineClass instancesRespondToSelector:@selector(accelerometer:didChangeDeviceOrientation:)] &&
                    class_getInstanceVariable(pipelineClass, "_accelerometer")) {
             g_rcPipelineEvents = YES; // iOS 16 (see rc_pipeline_events_manager)
+        } else if (!pipelineClass && [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}]) {
+            g_rcOrientationLegacy = YES; // iOS 15
         }
         
         SRLog(@"Tweak Loaded in %@ - Starting Initialization...", bundleID);
