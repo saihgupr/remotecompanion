@@ -1365,7 +1365,7 @@ static NSString *RCActionCommand(id item) {
 // topic) can have a name of their own; the built-in ones (Power Double Click...) keep theirs, so
 // they always say what they are
 + (BOOL)canRenameTrigger:(NSString *)triggerKey {
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_", @"chain_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_", @"chain_", @"loc_arrive_", @"loc_leave_"]) {
         if ([triggerKey hasPrefix:prefix]) return YES;
     }
     return NO;
@@ -1582,6 +1582,9 @@ static NSString *RCActionCommand(id item) {
         return _config[@"triggers"][triggerKey][@"name"] ?: @"Chained Trigger";
     }
 
+    if ([triggerKey hasPrefix:@"loc_arrive_"] || [triggerKey hasPrefix:@"loc_leave_"]) {
+        return _config[@"triggers"][triggerKey][@"name"] ?: ([triggerKey hasPrefix:@"loc_arrive_"] ? @"Arrive at a Place" : @"Leave a Place");
+    }
     if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }

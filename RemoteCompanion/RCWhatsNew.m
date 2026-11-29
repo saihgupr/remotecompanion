@@ -27,10 +27,12 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                    @"title": @"Spotlight and Reachability", @"text": @"Open Spotlight, or bring the screen down within reach." },
                 @{ @"symbols": @[@"flashlight.on.fill"], @"color": @"yellow",
                    @"title": @"Flashlight Levels and Dance Party", @"text": @"Set the torch's brightness, or let it follow the music." },
+                @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
+                   @"title": @"Location Triggers", @"text": @"Run a trigger when you arrive at or leave a place." },
                 @{ @"symbols": @[@"gearshape.2.fill", @"gearshape.fill"], @"color": @"green",
                    @"title": @"New Settings", @"text": @"Settings laid out like iOS, and Layout set screen by screen." },
             ],
-            @"triggers": @[@"Chained Trigger", @"trigger_island_tap", @"trigger_island_hold"],
+            @"triggers": @[@"Chained Trigger", @"Location", @"trigger_island_tap", @"trigger_island_hold"],
             @"actions": @[@"__CHOOSE_MENU__", @"spotlight", @"reachability", @"dance party toggle"],
         },
         @"4.6": @{
