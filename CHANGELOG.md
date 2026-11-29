@@ -44,6 +44,7 @@ All notable changes to this project will be documented in this file.
 - **Settings spacing**: the first section header sits closer under the large title, matching the Triggers screen, while the gaps between the rest of the sections stay the same.
 
 ### Fixed
+- **The app crashed at launch on some phones (#240)**: on an iPhone 15 Pro Max with iOS 17.0, every version after 4.1.0 closed as soon as it opened, and Settings crashed on 4.1.0. The app wasn't allowed to use the GPU, so drawing a styled icon in a list fell back to an OpenGL path that crashed. It may now use the GPU and the shared graphics buffers.
 - **SSH Host's Password / Private Key choice**: it fills its row again, instead of sitting small at the left.
 - **Add-on changes need the API token**: `addons root`, `addons set`, `addons enable` and `addons disable` could be sent through the Web UI's command address by any device that reached it, without the token. Run as Root lets an add-on's programs run with full access to the phone, so these now need the token, like `exec` and `var`. Listing, reloading, checking and reading settings don't, and the app and the phone itself are unaffected.
 - **Running a trigger by its key needs the API token when its actions do**: `trigger:NAME`, or a trigger's key on its own, sent through the Web UI's command address ran that trigger without the check `trigger NAME` gets, so a trigger with Terminal or root actions could be run from another device without the token. All three forms are checked the same way now.
