@@ -19,7 +19,7 @@
 // Actions that show a banner of their own (Camera, Home Assistant, ...) are listed too,
 // ticked unless switched off: their banners stay their own, and switching one off adds
 // it to the config's "bannerOptOut", which the tweak checks before showing it.
-@interface RCBannersViewController () <UICollectionViewDelegateFlowLayout>
+@interface RCBannersViewController () <UICollectionViewDelegateFlowLayout, UISearchResultsUpdating>
 @property (nonatomic, strong) NSArray<NSString *> *sectionTitles;
 @property (nonatomic, strong) NSArray<NSArray<NSDictionary *> *> *sections;      // the catalog, by category
 // What the table shows: the checked actions first ("Enabled"), then the rest by category. Ticking
@@ -31,6 +31,7 @@
 // All, Enabled, then a chip per category; the chip picked (nil: All)
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
 @property (nonatomic, copy) NSString *selectedCategory;
+@property (nonatomic, strong) UISearchController *searchController;
 @end
 
 static NSString *const RCBannersEnabledTitle = @"Enabled";
@@ -234,6 +235,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     self.view.backgroundColor = bg;
     self.collectionView.backgroundColor = bg;
     self.collectionView.alwaysBounceVertical = YES;
+    self.collectionView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.collectionView registerClass:[RCActionTileCell class] forCellWithReuseIdentifier:@"Tile"];
     [self.collectionView registerClass:[RCActionRowCell class] forCellWithReuseIdentifier:@"Row"];
     // List or Compact (Settings), followed while open
@@ -241,6 +243,14 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     [self.collectionView registerClass:[RCActionGridHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"Header"];
     [self.collectionView registerClass:[RCActionGridHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionFooter withReuseIdentifier:@"Footer"];
     [self.collectionView registerClass:[RCBannersTopHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"TopHeader"];
+
+    self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
+    self.searchController.searchResultsUpdater = self;
+    self.searchController.obscuresBackgroundDuringPresentation = NO;
+    self.searchController.searchBar.placeholder = @"Search Actions";
+    self.navigationItem.searchController = self.searchController;
+    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    self.definesPresentationContext = YES;
 
     NSArray *titles = nil;
     self.sections = RCBannerCatalog(&titles);
@@ -297,9 +307,52 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     [self.categoryBar layoutInScrollView:self.collectionView];
 }
 
+#pragma mark - Search
+
+- (BOOL)isSearching {
+    return self.searchController.isActive && self.searchController.searchBar.text.length > 0;
+}
+
+// What a search looks through: the picked chip's actions, or the whole catalog on All
+- (NSArray<NSDictionary *> *)actionsForSearch {
+    NSUInteger category = self.selectedCategory ? [self.sectionTitles indexOfObject:self.selectedCategory] : NSNotFound;
+    if (category != NSNotFound) return self.sections[category];
+    BOOL enabledOnly = [self.selectedCategory isEqualToString:RCBannersEnabledTitle];
+    NSMutableArray<NSDictionary *> *actions = [NSMutableArray array];
+    for (NSArray<NSDictionary *> *section in self.sections) {
+        for (NSDictionary *item in section) {
+            if (enabledOnly && ![self isChecked:item[@"command"]]) continue;
+            [actions addObject:item];
+        }
+    }
+    return actions;
+}
+
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
+    [self buildDisplaySections];
+    [self.collectionView reloadData];
+}
+
 // The checked actions in one section at the top, and each category without them (empty ones left out).
 // With a category chip picked: that category, checked actions included. With Enabled: the checked ones.
+// A search keeps to the chip picked above and shows its matches under one Search Results heading.
 - (void)buildDisplaySections {
+    if ([self isSearching]) {
+        NSString *query = [self.searchController.searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSMutableArray<NSDictionary *> *matches = [NSMutableArray array];
+        for (NSDictionary *item in [self actionsForSearch]) {
+            for (NSString *key in @[@"name", @"shortName", @"command", @"keywords"]) {
+                id value = item[key];
+                if (![value isKindOfClass:[NSString class]]) continue;
+                if ([(NSString *)value rangeOfString:query options:NSCaseInsensitiveSearch].location == NSNotFound) continue;
+                [matches addObject:item];
+                break;
+            }
+        }
+        self.displayTitles = @[@"Search Results"];
+        self.displaySections = @[matches];
+        return;
+    }
     NSUInteger category = self.selectedCategory ? [self.sectionTitles indexOfObject:self.selectedCategory] : NSNotFound;
     if (category != NSNotFound) {
         self.displayTitles = @[self.sectionTitles[category]];
@@ -476,7 +529,7 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 
 // Wake Screen sits above the list on All (not over one chip's actions)
 - (BOOL)showsWakeCardInSection:(NSInteger)section {
-    return section == 0 && !self.selectedCategory;
+    return section == 0 && !self.selectedCategory && ![self isSearching];
 }
 
 - (BOOL)compact {
@@ -494,7 +547,9 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 - (NSString *)nameForItem:(NSDictionary *)item inSection:(NSInteger)section {
     // (one grid without headings mixes them too)
     BOOL mixed = section < (NSInteger)self.displayTitles.count &&
-                 ([self.displayTitles[section] isEqualToString:@"Enabled"] || ![self.displayTitles[section] length]);
+                 ([self.displayTitles[section] isEqualToString:@"Enabled"] ||
+                  [self.displayTitles[section] isEqualToString:@"Search Results"] ||
+                  ![self.displayTitles[section] length]);
     NSString *shortName = item[@"shortName"];
     return !mixed && [shortName isKindOfClass:[NSString class]] && shortName.length ? shortName : item[@"name"];
 }
@@ -552,7 +607,7 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 
 - (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout referenceSizeForFooterInSection:(NSInteger)section {
     CGFloat width = collectionView.bounds.size.width;
-    return CGSizeMake(width, section == 0 ? RCActionGridNoteHeight(RCBannersNote, width) : 0);
+    return CGSizeMake(width, (section == 0 && ![self isSearching]) ? RCActionGridNoteHeight(RCBannersNote, width) : 0);
 }
 
 - (UIEdgeInsets)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewFlowLayout *)layout insetForSectionAtIndex:(NSInteger)section {
