@@ -70,7 +70,7 @@ RCWatchNotify_CFLAGS = -fobjc-arc
 RCFindMyPing_FILES = RCFindMyPing.m
 RCFindMyPing_CFLAGS = -fobjc-arc
 
-# Loaded into Xfinity Stream, where it keeps audio playing when the device locks (see
+# Loaded into supported video apps, where it keeps audio playing when the device locks (see
 # RCBackgroundAudio.m)
 RCBackgroundAudio_FILES = RCBackgroundAudio.m
 RCBackgroundAudio_CFLAGS = -fobjc-arc

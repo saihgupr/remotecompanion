@@ -87,7 +87,7 @@
 // Forward notifications to a paired Apple Watch even while the iPhone is unlocked.
 // Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL sendNotificationsToWatchWhenUnlocked;
-// Keep Xfinity Stream's audio playing when the device locks, the way Picture in Picture does.
+// Keep audio playing when the device locks in supported video apps, the way Picture in Picture does.
 // Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL keepAudioPlayingWhenLocked;
 @property (nonatomic, assign) BOOL haEnabled;
