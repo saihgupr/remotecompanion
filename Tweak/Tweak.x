@@ -9030,11 +9030,30 @@ static BOOL rc_pipeline_in_use(void) {
     return rc_pipeline_events_manager(&accelerometer) != nil;
 }
 
+// Other tweaks running in SpringBoard (ConfirmRotate Reborn, which holds the screen) need to tell Set
+// Orientation's turns from the phone's: before each turn, this notification's state is set to the
+// orientation (the low 8 bits) and a count that goes up by one each time (the bits above), then it is
+// posted. notify_get_state on it from inside SpringBoard reads the new state during the turn itself.
+#define RC_ORIENTATION_NOTIFICATION "com.saihgupr.remotecompanion/orientation"
+
+static void rc_orientation_announce(long value) {
+    static int token = -1;
+    static uint64_t count = 0;
+    if (token == -1 && notify_register_check(RC_ORIENTATION_NOTIFICATION, &token) != NOTIFY_STATUS_OK) {
+        token = -1;
+        return;
+    }
+    count++;
+    notify_set_state(token, (count << 8) | ((uint64_t)value & 0xff));
+    notify_post(RC_ORIENTATION_NOTIFICATION);
+}
+
 // Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
 // Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
 // sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
 // if it already matches `value` so UIDeviceOrientationDidChangeNotification is always posted.
 static void rc_apply_device_orientation(long value) {
+    rc_orientation_announce(value);
     // iOS 16 and later: the traits pipeline only. _setDeviceOrientation: on iOS 17 turns SpringBoard's own
     // windows on top, and the Dynamic Island stays drawn for landscape on a portrait screen.
     if (g_rcPipelineOrientation && !g_rcPipelineBroken && g_rcPipelineManager) {
