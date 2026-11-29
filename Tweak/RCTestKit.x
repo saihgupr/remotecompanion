@@ -929,6 +929,7 @@ static NSArray<NSString *> *RCTKCapturedSince(unsigned long long since) {
 // values under "ranWithDefaults", so a result there can be told apart from one at the defaults.
 static NSArray<NSString *> *RCTKTuningKeys(void) {
     return @[@"powerClickWindow", @"homeClickWindow", @"volumeSequenceWindow", @"volumeHoldTime", @"powerHoldTime", @"touchIdHoldTime",
+             @"statusBarHoldTime",
              @"swipeEdgeStrip", @"swipeEdgeDistance", @"swipeStatusBarDistance", @"swipeTopDownDistance", @"swipeBottomBarDistance",
              @"swipeBottomUpDistance", @"swipeTopTwoFingerDistance", @"swipeBottomTwoFingerDistance", @"swipeTwoFingerDistance",
              @"swipeStatusBarHeight", @"swipeStatusBarLeftZone", @"swipeStatusBarRightZone",

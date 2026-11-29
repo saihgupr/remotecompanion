@@ -2682,6 +2682,9 @@
     <div class="action-list-header" style="margin-top:28px">Zones and Distances</div>
     <div class="action-list-card" id="swipe-settings-card"></div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">How far a swipe goes before a swipe trigger runs, and where a status bar, edge or bottom swipe has to start. Longer distances and smaller zones leave more room for the Home swipe and other gestures. Settings &gt; Swipe Triggers &gt; Adjust on Screen in the app draws them over any app.</div>
+    <div class="action-list-header">Holds</div>
+    <div class="action-list-card" id="hold-settings-card"></div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">How long a touch is held before it counts as a hold rather than a tap.</div>
     <div class="action-list-header">While Swiping</div>
     <div class="action-list-card">
       <div class="settings-row">
@@ -4029,7 +4032,6 @@ const TRIGGER_SECTIONS = [
   { title: 'Volume Buttons',         id: 'volume',    keys: ['volume_up_hold','volume_down_hold','volume_both_press','volume_up_then_down','volume_down_then_up'] },
   { title: 'Power Button',           id: 'power',     keys: ['power_double_tap','power_triple_click','power_quadruple_click','power_volume_up','power_volume_down','power_long_press'] },
   { title: 'Status Bar',             id: 'statusbar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
-  { title: 'Dynamic Island',         id: 'island',    keys: ['trigger_island_tap','trigger_island_hold'] },
   { title: 'Edge Gestures',          id: 'edge',      keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures',    id: 'bottombar', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
   { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
@@ -4062,7 +4064,6 @@ const TRIGGER_NAMES = {
   power_triple_click:'Power Triple Click', power_quadruple_click:'Power Quadruple Click',
   power_volume_up:'Power + Volume Up', power_volume_down:'Power + Volume Down',
   trigger_statusbar_left_hold:'Status Bar Left Hold', trigger_statusbar_center_hold:'Status Bar Center Hold',
-  trigger_island_tap:'Dynamic Island Tap', trigger_island_hold:'Dynamic Island Hold',
   trigger_statusbar_right_hold:'Status Bar Right Hold', trigger_statusbar_swipe_left:'Status Bar Swipe Left',
   trigger_statusbar_swipe_right:'Status Bar Swipe Right', trigger_statusbar_double_tap:'Status Bar Double Tap', trigger_statusbar_left_tap:'Status Bar Tap (Left)', trigger_statusbar_center_tap:'Status Bar Tap (Center)', trigger_statusbar_right_tap:'Status Bar Tap (Right)', trigger_statusbar_left_double_tap:'Status Bar Double Tap (Left)', trigger_statusbar_center_double_tap:'Status Bar Double Tap (Center)', trigger_statusbar_right_double_tap:'Status Bar Double Tap (Right)', trigger_statusbar_left_swipe_left:'Status Bar Swipe Left (Left)', trigger_statusbar_left_swipe_right:'Status Bar Swipe Right (Left)', trigger_statusbar_center_swipe_left:'Status Bar Swipe Left (Center)', trigger_statusbar_center_swipe_right:'Status Bar Swipe Right (Center)', trigger_statusbar_right_swipe_left:'Status Bar Swipe Left (Right)', trigger_statusbar_right_swipe_right:'Status Bar Swipe Right (Right)',
   trigger_statusbar_swipe_down_left:'Top Swipe Down (Left)', trigger_statusbar_swipe_down_center:'Top Swipe Down (Center)', trigger_statusbar_swipe_down_right:'Top Swipe Down (Right)',
@@ -4113,8 +4114,6 @@ const TRIGGER_ICONS = {
   power_volume_down:  { icon:'minus_circle_fill',        cls:'icon-indigo' },
   trigger_statusbar_left_hold:   { icon:'hand_draw',     cls:'icon-gray' },
   trigger_statusbar_center_hold: { icon:'hand_draw',     cls:'icon-gray' },
-  trigger_island_tap:            { icon:'capsule_fill',  cls:'icon-gray' },
-  trigger_island_hold:           { icon:'capsule_fill',  cls:'icon-gray' },
   trigger_statusbar_right_hold:  { icon:'hand_draw',     cls:'icon-gray' },
   trigger_statusbar_swipe_left:  { icon:'arrow_left_to_line', cls:'icon-gray' },
   trigger_statusbar_swipe_right: { icon:'arrow_right_to_line',cls:'icon-gray' },
@@ -4205,8 +4204,6 @@ const PHONE_ICONS = (() => {
     power_long_press: { buttons: ['power'], mark: hold },
     trigger_statusbar_left_hold: { zone: 'top', dot: 'L' },
     trigger_statusbar_center_hold: { zone: 'top', dot: 'C' },
-    trigger_island_tap: { island: true, mark: '1×' },
-    trigger_island_hold: { island: true, mark: hold },
     trigger_statusbar_right_hold: { zone: 'top', dot: 'R' },
     trigger_statusbar_swipe_left: { zone: 'top', arrow: 'left' },
     trigger_statusbar_swipe_right: { zone: 'top', arrow: 'right' },
@@ -4282,7 +4279,6 @@ function phoneIconSVG(spec) {
     const buttons = { ringer: [5, 5, 3.4, 5], volUp: [5, 12, 3.4, 7], volDown: [5, 21, 3.4, 7], power: [31.6, 11, 3.4, 10] };
     (spec.buttons || []).forEach(b => { const r = buttons[b]; if (r) rect(r[0], r[1], r[2], r[3], 1.4); });
     if (spec.home) parts.push('<circle cx="20" cy="33.5" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/>');
-    if (spec.island) rect(14.5, 4, 11, 4.4, 2.2); // the Dynamic Island's pill
     const zones = { top: [11, 3, 18, 8], bottom: [11, 29, 18, 8], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
     const zone = zones[spec.zone];
     if (zone) rect(zone[0], zone[1], zone[2], zone[3], 3, 'fill="currentColor" fill-opacity="0.42"');
@@ -5414,7 +5410,7 @@ const CONDITION_DEFS = [
 let serverCapabilities = { snapper: false, sneakycam: false, audiostream: false, audiohandoff: false };
 // The Apple Watch entries only exist when the phone has a Watch app. Before the
 // capabilities arrive the dictionary is empty, so the entries stay, as with home_button.
-// The Dynamic Island's triggers and condition, only on phones that have one
+// The Dynamic Island condition, only on phones that have one
 function islandAvailable() { return typeof serverCapabilities !== 'undefined' && serverCapabilities.dynamic_island === true; }
 function watchAvailable() { return !(typeof serverCapabilities !== 'undefined' && serverCapabilities.watch === false); }
 // ── Add-ons (ADDONS.md) ──────────────────────────────────────────────────────
@@ -5822,7 +5818,6 @@ function computeVisibleSections() {
     }
     if (sec.id !== 'favorites') keys = keys.filter(k => !favs.includes(k));
     if (sec.id === 'home' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
-    if (sec.id === 'island' && !islandAvailable()) return;
     if (keys.length === 0) return;
     out.push({ sec, keys });
   });
@@ -6346,18 +6341,21 @@ function keepDefaultKeys() {
   return pings.concat(home
     ? ['trigger_home_triple_click', 'trigger_home_double_click', 'trigger_home_hold', 'trigger_home_power']
     : ['power_long_press', 'power_triple_click', 'power_volume_up', 'power_double_tap',
-       'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right',
-       'trigger_island_tap', 'trigger_island_hold']);
+       'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right']);
 }
 function canKeepDefault(key) { return keepDefaultKeys().includes(key); }
 function keepsDefault(key) {
   const stored = triggerData(key).keepDefault;
-  // Find My Sound keeps the system ping unless turned off, as in the app
-  return stored === undefined ? key === 'trigger_device_findmy_sound' : !!stored;
+  // Find My Sound keeps the default unless turned off, as in the app
+  return stored === undefined ? keepsDefaultUnlessOff(key) : !!stored;
+}
+function keepsDefaultUnlessOff(key) {
+  return key === 'trigger_device_findmy_sound';
 }
 function setKeepsDefault(key, keep) {
   const data = triggerData(key);
-  if (keep) data.keepDefault = true; else delete data.keepDefault;
+  if (keepsDefaultUnlessOff(key)) { if (keep) delete data.keepDefault; else data.keepDefault = false; }
+  else if (keep) data.keepDefault = true; else delete data.keepDefault;
   saveConfig();
 }
 
@@ -10322,7 +10320,6 @@ function defaultHapticsForTrigger(key) {
   if (key.startsWith('trigger_bottom_two_finger_')) return true;
   if (key.startsWith('trigger_two_finger_')) return true;
   if (key.startsWith('trigger_edge_')) return true;
-  if (key.startsWith('trigger_island_')) return true;
   return false;
 }
 
@@ -10591,7 +10588,29 @@ function rcSliderRow({ title, value, min, max, step, def, format, onCommit, lock
   return row;
 }
 
+// Swipe Triggers > Holds, in seconds, within the range the tweak accepts
+const HOLD_SETTINGS = [
+  { key: 'statusBarHoldTime', title: 'Status Bar Hold', def: 0.30, min: 0.20, max: 0.80 },
+];
+
+function renderHoldSettings() {
+  const card = document.getElementById('hold-settings-card');
+  if (!card || !config) return;
+  card.innerHTML = '';
+  HOLD_SETTINGS.forEach(opt => {
+    const raw = parseFloat(config[opt.key]);
+    const current = isNaN(raw) ? opt.def : Math.min(opt.max, Math.max(opt.min, raw));
+    card.appendChild(rcSliderRow({
+      title: opt.title, value: current, min: opt.min, max: opt.max, step: 0.01, def: opt.def,
+      format: v => `${v.toFixed(2)} s`,
+      lockKey: opt.key,
+      onCommit: v => { config[opt.key] = v; saveConfig(); },
+    }));
+  });
+}
+
 function renderSwipeSettings() {
+  renderHoldSettings();
   const card = document.getElementById('swipe-settings-card');
   if (!card || !config) return;
   card.innerHTML = '';
@@ -13671,7 +13690,6 @@ const BUILT_IN_TRIGGER_GROUPS = [
   { title: 'Volume Buttons', keys: ['volume_up_hold','volume_down_hold','volume_both_press','volume_up_then_down','volume_down_then_up'] },
   { title: 'Power Button', keys: ['power_double_tap','power_triple_click','power_quadruple_click','power_volume_up','power_volume_down','power_long_press'] },
   { title: 'Status Bar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
-  { title: 'Dynamic Island', keys: ['trigger_island_tap','trigger_island_hold'] },
   { title: 'Edge Gestures', keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
   { title: 'Multi-Finger Gestures', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
@@ -13700,7 +13718,6 @@ function showBuiltInTriggerSheet() {
   const rows = [];
   BUILT_IN_TRIGGER_GROUPS.forEach(group => {
     if (group.title === 'Home Button' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
-    if (group.title === 'Dynamic Island' && !islandAvailable()) return;
     if (group.title === 'Apple Watch' && !watchAvailable()) return;
     rows.push({ header: group.title });
     group.keys.forEach(key => {
