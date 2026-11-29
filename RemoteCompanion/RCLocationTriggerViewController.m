@@ -372,6 +372,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     self.locationManager.delegate = self;
     [self buildMap];
     [self askForLocation];
+    [self showAccessNote];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyTweaks) name:@"RCConfigTweaksChangedNotification" object:nil];
     [self applyTweaks];
@@ -826,6 +827,82 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     CLAuthorizationStatus status = [self authorization];
     if (status == kCLAuthorizationStatusAuthorizedWhenInUse) [self.locationManager requestAlwaysAuthorization];
     self.mapView.showsUserLocation = status == kCLAuthorizationStatusAuthorizedAlways || status == kCLAuthorizationStatusAuthorizedWhenInUse;
+    [self showAccessNote];
+}
+
+- (void)openLocationSettings {
+    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
+}
+
+// At the top while Location access isn't Always (and iOS isn't about to ask): the trigger can't run
+// in the background until it is. Off again as soon as it changes, back from Settings too.
+- (void)showAccessNote {
+    CLAuthorizationStatus status = [self authorization];
+    if (status == kCLAuthorizationStatusAuthorizedAlways || status == kCLAuthorizationStatusNotDetermined) {
+        self.tableView.tableHeaderView = nil;
+        return;
+    }
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    UIView *header = [[UIView alloc] init];
+    UIView *box = [[UIView alloc] init];
+    box.translatesAutoresizingMaskIntoConstraints = NO;
+    box.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    box.layer.cornerRadius = 10;
+    [header addSubview:box];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"location.slash.fill"]];
+    icon.tintColor = [UIColor systemOrangeColor];
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    [icon setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UILabel *label = [[UILabel alloc] init];
+    label.text = @"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always.";
+    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.textColor = [UIColor secondaryLabelColor];
+    label.numberOfLines = 0;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:@"Open Settings" forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [button addTarget:self action:@selector(openLocationSettings) forControlEvents:UIControlEventTouchUpInside];
+    for (UIView *view in @[icon, label, button]) [box addSubview:view];
+    [NSLayoutConstraint activateConstraints:@[
+        [box.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
+        [box.bottomAnchor constraintEqualToAnchor:header.bottomAnchor],
+        [box.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],
+        [box.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor],
+        [icon.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:14],
+        [icon.topAnchor constraintEqualToAnchor:box.topAnchor constant:13],
+        [icon.widthAnchor constraintEqualToConstant:20],
+        [label.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:12],
+        [label.trailingAnchor constraintEqualToAnchor:box.trailingAnchor constant:-14],
+        [label.topAnchor constraintEqualToAnchor:box.topAnchor constant:12],
+        [button.leadingAnchor constraintEqualToAnchor:label.leadingAnchor],
+        [button.topAnchor constraintEqualToAnchor:label.bottomAnchor constant:4],
+        [button.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-6],
+    ]];
+    self.tableView.tableHeaderView = header;
+    [self sizeAccessNote];
+}
+
+// A table header keeps the frame it's given: its height from the text at the table's width
+- (void)sizeAccessNote {
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat width = self.tableView.bounds.size.width;
+    if (!header || width <= 0) return;
+    header.layoutMargins = UIEdgeInsetsMake(0, self.tableView.layoutMargins.left, 0, self.tableView.layoutMargins.right);
+    CGSize size = [header systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
+                        withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    if (fabs(header.frame.size.height - size.height) < 0.5 && fabs(header.frame.size.width - width) < 0.5) return;
+    header.frame = CGRectMake(0, 0, width, size.height);
+    self.tableView.tableHeaderView = header;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self sizeAccessNote];
 }
 
 #pragma mark - Save
