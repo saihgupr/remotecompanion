@@ -512,6 +512,7 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             @"NFC Tags": @[@"wave.3.right"],
             @"Notifications": @[@"bell.fill"],
             @"WiFi Network Triggers": @[@"wifi"],
+            @"Location Triggers": @[@"location.fill"],
             @"Bluetooth Device Triggers": @[@"dot.radiowaves.left.and.right"],
             @"Audio Output Triggers": @[@"airplayaudio"],
             @"Notification Triggers": @[@"bell.badge.fill"],
