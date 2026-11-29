@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- The GPU and shared graphics buffers: MapKit draws its map with Metal, and a platform app
-         can't open these without naming them -->
+    <!-- The GPU and shared graphics buffers: a platform app can't open them without naming them, so
+         Metal isn't there. Core Image then falls back to OpenGL to style images in lists, which
+         crashed the app at launch on an iPhone 15 Pro Max (#240), and MapKit can't draw its map -->
     <key>com.apple.security.iokit-user-client-class</key>
     <array>
         <string>AGXDeviceUserClient</string>
