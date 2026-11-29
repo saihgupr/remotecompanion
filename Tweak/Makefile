@@ -19,7 +19,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix
+TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix RCBackgroundAudio
 
 # Lua source files
 LUA_FILES = $(wildcard lua/*.c)
@@ -69,6 +69,12 @@ RCWatchNotify_CFLAGS = -fobjc-arc
 # (Find My Sound trigger, see RCFindMyPing.m)
 RCFindMyPing_FILES = RCFindMyPing.m
 RCFindMyPing_CFLAGS = -fobjc-arc
+
+# Loaded into supported video apps, where it keeps audio playing when the device locks (see
+# RCBackgroundAudio.m)
+RCBackgroundAudio_FILES = RCBackgroundAudio.m
+RCBackgroundAudio_CFLAGS = -fobjc-arc
+RCBackgroundAudio_FRAMEWORKS = UIKit Foundation AVFoundation
 
 # Loaded into ial (IAmLazy CLI) to avoid its mainQueue NSNotificationCenter deadlock
 RCIAmLazyFix_FILES = RCIAmLazyFix.m
