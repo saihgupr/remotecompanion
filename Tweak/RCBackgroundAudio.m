@@ -19,13 +19,22 @@
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing"
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock"
 
+#if DEBUG
+#define RCAudioDiagnostics 1
+#else
+#define RCAudioDiagnostics 0
+#endif
+
 static NSHashTable<AVPlayerLayer *> *gRCAudioLayers = nil;
 static NSMapTable<AVPlayerLayer *, AVPlayer *> *gRCAudioDetached = nil;
 static NSObject *gRCAudioLock = nil;
 static volatile BOOL gRCAudioOn = NO;
 static volatile BOOL gRCAudioProtectPlayback = NO;
 static CFAbsoluteTime gRCAudioProtectUntil = 0;
+#if RCAudioDiagnostics
 static volatile int gRCAudioSetPlayerLogs = 0;
+#endif
+static BOOL gRCAudioAudioHooksInstalled = NO;
 static int gRCAudioEnabledToken = NOTIFY_TOKEN_INVALID;
 static int gRCAudioLockToken = NOTIFY_TOKEN_INVALID;
 static int gRCAudioBlankToken = NOTIFY_TOKEN_INVALID;
@@ -42,9 +51,10 @@ static void (*gRCAudioOriginalReplaceItem)(id, SEL, AVPlayerItem *) = NULL;
 static void (*gRCAudioOriginalSetCurrentItem)(id, SEL, AVPlayerItem *) = NULL;
 static void (*gRCAudioOriginalRemoveAllItems)(id, SEL) = NULL;
 
+#if RCAudioDiagnostics
 // A diagnostic trail in the app's own Documents folder. The app is sandboxed, so this is the
 // one place it can leave a log the phone can read over SSH. NSFileProtectionNone keeps writes
-// working while the device is locked.
+// working while the device is locked. This is compiled out of release builds.
 static void RCAudioFileLog(NSString *format, ...) {
     va_list args;
     va_start(args, format);
@@ -78,7 +88,11 @@ static void RCAudioFileLog(NSString *format, ...) {
         }
     }
 }
+#else
+#define RCAudioFileLog(...) do {} while (0)
+#endif
 
+#if RCAudioDiagnostics
 static void RCAudioLogAudioSession(NSString *tag) {
     AVAudioSession *session = [AVAudioSession sharedInstance];
     BOOL active = NO;
@@ -89,6 +103,9 @@ static void RCAudioLogAudioSession(NSString *tag) {
     RCAudioFileLog(@"%@ audioSession category=%@ mode=%@ active=%d otherAudio=%d outputVolume=%.2f",
                    tag, session.category, session.mode, active, session.isOtherAudioPlaying, session.outputVolume);
 }
+#else
+#define RCAudioLogAudioSession(...) do {} while (0)
+#endif
 
 static void RCAudioApplyBackgroundPolicy(AVPlayer *player) {
     if (!player) return;
@@ -97,9 +114,17 @@ static void RCAudioApplyBackgroundPolicy(AVPlayer *player) {
     }
 }
 
+#if RCAudioDiagnostics
 static NSUInteger RCAudioLayerCount(void) {
     @synchronized (gRCAudioLock) {
         return gRCAudioLayers.count;
+    }
+}
+#endif
+
+static BOOL RCAudioHasDetachedPlayers(void) {
+    @synchronized (gRCAudioLock) {
+        return gRCAudioDetached.count > 0;
     }
 }
 
@@ -133,6 +158,7 @@ static BOOL RCAudioShouldProtectPlayer(AVPlayer *player) {
     return NO;
 }
 
+#if RCAudioDiagnostics
 static void RCAudioLogPlayerState(AVPlayer *player, NSString *tag) {
     if (!player) return;
     AVPlayerItem *item = player.currentItem;
@@ -142,10 +168,14 @@ static void RCAudioLogPlayerState(AVPlayer *player, NSString *tag) {
                    player.isMuted, player.volume, (long)item.status,
                    (unsigned long)audioTracks, item.error);
 }
+#else
+#define RCAudioLogPlayerState(...) do {} while (0)
+#endif
 
 // Replaces -[AVPlayerLayer setPlayer:]
 static void RCAudioSetPlayer(id self, SEL _cmd, AVPlayer *player) {
     if (gRCAudioOriginalSetPlayer) gRCAudioOriginalSetPlayer(self, _cmd, player);
+#if RCAudioDiagnostics
     if (gRCAudioSetPlayerLogs < 120) {
         gRCAudioSetPlayerLogs++;
         if (player) {
@@ -155,11 +185,16 @@ static void RCAudioSetPlayer(id self, SEL _cmd, AVPlayer *player) {
             RCAudioFileLog(@"setPlayer layer=%p player=nil", self);
         }
     }
+#endif
     RCAudioRememberLayer((AVPlayerLayer *)self, player);
 }
 
 // Diagnostic only: tells us whether the app itself (or AVFoundation) pauses the player.
 static void RCAudioPause(id self, SEL _cmd) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalPause) gRCAudioOriginalPause(self, _cmd);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     if (RCAudioShouldProtectPlayer(player)) {
         RCAudioLogPlayerState(player, @"pause SUPPRESSED");
@@ -167,13 +202,19 @@ static void RCAudioPause(id self, SEL _cmd) {
     }
     RCAudioFileLog(@"AVPlayer pause player=%p rate=%.2f status=%ld",
                    player, player.rate, (long)player.timeControlStatus);
+#if RCAudioDiagnostics
     NSArray<NSString *> *stack = [NSThread callStackSymbols];
     if (stack.count > 15) stack = [stack subarrayWithRange:NSMakeRange(0, 15)];
     RCAudioFileLog(@"pause stack:\n%@", [stack componentsJoinedByString:@"\n"]);
+#endif
     if (gRCAudioOriginalPause) gRCAudioOriginalPause(self, _cmd);
 }
 
 static void RCAudioSetRate(id self, SEL _cmd, float rate) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalSetRate) gRCAudioOriginalSetRate(self, _cmd, rate);
+        return;
+    }
     if (rate == 0.0f) {
         AVPlayer *player = (AVPlayer *)self;
         if (RCAudioShouldProtectPlayer(player)) {
@@ -182,14 +223,19 @@ static void RCAudioSetRate(id self, SEL _cmd, float rate) {
         }
         RCAudioFileLog(@"AVPlayer setRate:0 player=%p currentRate=%.2f status=%ld",
                        player, player.rate, (long)player.timeControlStatus);
+#if RCAudioDiagnostics
         NSArray<NSString *> *stack = [NSThread callStackSymbols];
         if (stack.count > 15) stack = [stack subarrayWithRange:NSMakeRange(0, 15)];
         RCAudioFileLog(@"setRate:0 stack:\n%@", [stack componentsJoinedByString:@"\n"]);
+#endif
     }
     if (gRCAudioOriginalSetRate) gRCAudioOriginalSetRate(self, _cmd, rate);
 }
 
 static BOOL RCAudioSetActive(id self, SEL _cmd, BOOL active, NSError **error) {
+    if (!gRCAudioOn) {
+        return gRCAudioOriginalSetActive ? gRCAudioOriginalSetActive(self, _cmd, active, error) : NO;
+    }
     if (!active && RCAudioProtectionActive()) {
         RCAudioFileLog(@"setActive:NO SUPPRESSED");
         return YES;
@@ -201,6 +247,9 @@ static BOOL RCAudioSetActive(id self, SEL _cmd, BOOL active, NSError **error) {
 }
 
 static BOOL RCAudioSetActiveOptions(id self, SEL _cmd, BOOL active, NSUInteger options, NSError **error) {
+    if (!gRCAudioOn) {
+        return gRCAudioOriginalSetActiveOptions ? gRCAudioOriginalSetActiveOptions(self, _cmd, active, options, error) : NO;
+    }
     if (!active && RCAudioProtectionActive()) {
         RCAudioFileLog(@"setActive:NO options=%lu SUPPRESSED", (unsigned long)options);
         return YES;
@@ -212,6 +261,9 @@ static BOOL RCAudioSetActiveOptions(id self, SEL _cmd, BOOL active, NSUInteger o
 }
 
 static BOOL RCAudioSetActiveOne(id self, SEL _cmd, BOOL active) {
+    if (!gRCAudioOn) {
+        return gRCAudioOriginalSetActiveOne ? gRCAudioOriginalSetActiveOne(self, _cmd, active) : YES;
+    }
     if (!active && RCAudioProtectionActive()) {
         RCAudioFileLog(@"setActive:NO (one-arg) SUPPRESSED");
         return YES;
@@ -223,6 +275,9 @@ static BOOL RCAudioSetActiveOne(id self, SEL _cmd, BOOL active) {
 }
 
 static BOOL RCAudioSetCategory(id self, SEL _cmd, id category, id mode, NSUInteger options, NSError **error) {
+    if (!gRCAudioOn) {
+        return gRCAudioOriginalSetCategory ? gRCAudioOriginalSetCategory(self, _cmd, category, mode, options, error) : NO;
+    }
     RCAudioFileLog(@"setCategory:%@ mode:%@ options=%lu before", category, mode, (unsigned long)options);
     BOOL result = gRCAudioOriginalSetCategory ? gRCAudioOriginalSetCategory(self, _cmd, category, mode, options, error) : NO;
     RCAudioFileLog(@"setCategory:%@ mode:%@ options=%lu after result=%d", category, mode, (unsigned long)options, result);
@@ -230,6 +285,10 @@ static BOOL RCAudioSetCategory(id self, SEL _cmd, id category, id mode, NSUInteg
 }
 
 static void RCAudioSetMuted(id self, SEL _cmd, BOOL muted) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalSetMuted) gRCAudioOriginalSetMuted(self, _cmd, muted);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     RCAudioFileLog(@"AVPlayer setMuted:%d player=%p rate=%.2f status=%ld", muted, player, player.rate, (long)player.timeControlStatus);
     if (muted && RCAudioShouldProtectPlayer(player)) {
@@ -240,6 +299,10 @@ static void RCAudioSetMuted(id self, SEL _cmd, BOOL muted) {
 }
 
 static void RCAudioSetVolume(id self, SEL _cmd, float volume) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalSetVolume) gRCAudioOriginalSetVolume(self, _cmd, volume);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     RCAudioFileLog(@"AVPlayer setVolume:%.2f player=%p rate=%.2f status=%ld", volume, player, player.rate, (long)player.timeControlStatus);
     if (volume <= 0.0f && RCAudioShouldProtectPlayer(player)) {
@@ -252,6 +315,10 @@ static void RCAudioSetVolume(id self, SEL _cmd, float volume) {
 // Some players tear the item down as part of their stop. Keep the current item while the
 // device is locking; replacing it with nil would silence the player even with rate at 1.
 static void RCAudioReplaceItem(id self, SEL _cmd, AVPlayerItem *item) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalReplaceItem) gRCAudioOriginalReplaceItem(self, _cmd, item);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     RCAudioFileLog(@"AVPlayer replaceCurrentItem:%p player=%p rate=%.2f status=%ld",
                    item, player, player.rate, (long)player.timeControlStatus);
@@ -263,6 +330,10 @@ static void RCAudioReplaceItem(id self, SEL _cmd, AVPlayerItem *item) {
 }
 
 static void RCAudioSetCurrentItem(id self, SEL _cmd, AVPlayerItem *item) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalSetCurrentItem) gRCAudioOriginalSetCurrentItem(self, _cmd, item);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     RCAudioFileLog(@"AVPlayer setCurrentItem:%p player=%p rate=%.2f status=%ld",
                    item, player, player.rate, (long)player.timeControlStatus);
@@ -274,6 +345,10 @@ static void RCAudioSetCurrentItem(id self, SEL _cmd, AVPlayerItem *item) {
 }
 
 static void RCAudioRemoveAllItems(id self, SEL _cmd) {
+    if (!gRCAudioOn) {
+        if (gRCAudioOriginalRemoveAllItems) gRCAudioOriginalRemoveAllItems(self, _cmd);
+        return;
+    }
     AVPlayer *player = (AVPlayer *)self;
     RCAudioFileLog(@"AVQueuePlayer removeAllItems player=%p rate=%.2f status=%ld",
                    player, player.rate, (long)player.timeControlStatus);
@@ -322,7 +397,9 @@ static void RCAudioDetachNow(BOOL force) {
     NSUInteger detached = 0;
     for (AVPlayerLayer *layer in layers) {
         AVPlayer *player = layer.player;
-        if (!player) continue;
+        // A paused video has no audio to preserve; detaching it would only wake the audio
+        // session and do pointless bookkeeping.
+        if (!player || player.rate <= 0.0f) continue;
         RCAudioApplyBackgroundPolicy(player);
         @synchronized (gRCAudioLock) {
             [gRCAudioDetached setObject:player forKey:layer];
@@ -346,6 +423,8 @@ static void RCAudioDetachNow(BOOL force) {
         BOOL activeOK = [session setActive:YES error:&activeError];
         RCAudioFileLog(@"activate audio session category=%d active=%d categoryError=%@ activeError=%@",
                        categoryOK, activeOK, categoryError, activeError);
+        (void)categoryOK;
+        (void)activeOK;
     }
     RCAudioLogAudioSession(@"after detach");
 }
@@ -355,6 +434,10 @@ static void RCAudioDetach(void) {
 }
 
 static void RCAudioReattach(void) {
+    if (!RCAudioHasDetachedPlayers()) {
+        gRCAudioProtectPlayback = NO;
+        return;
+    }
     RCAudioLogAudioSession(@"before reattach");
     NSMutableArray<NSArray *> *pairs = [NSMutableArray array];
     @synchronized (gRCAudioLock) {
@@ -378,133 +461,9 @@ static void RCAudioReattach(void) {
     RCAudioLogAudioSession(@"after reattach");
 }
 
-static void RCAudioReadEnabled(void) {
-    uint64_t state = 0;
-    if (gRCAudioEnabledToken == NOTIFY_TOKEN_INVALID) {
-        RCAudioFileLog(@"switch state unreadable: no token");
-        return;
-    }
-    uint32_t status = notify_get_state(gRCAudioEnabledToken, &state);
-    if (status != NOTIFY_STATUS_OK) {
-        RCAudioFileLog(@"switch state unreadable: notify_get_state=%u", status);
-        return;
-    }
-    BOOL on = state != 0;
-    if (on == gRCAudioOn) return;
-    gRCAudioOn = on;
-    RCAudioFileLog(@"Keep Audio When Locked %@", on ? @"on" : @"off");
-    if (!on) {
-        gRCAudioProtectPlayback = NO;
-        return;
-    }
-    // Players made while the switch was off keep whatever policy the app gave them; bring
-    // the ones already on screen up to date now.
-    NSArray<AVPlayerLayer *> *layers = nil;
-    @synchronized (gRCAudioLock) {
-        layers = gRCAudioLayers.allObjects;
-    }
-    for (AVPlayerLayer *layer in layers) RCAudioApplyBackgroundPolicy(layer.player);
-}
-
-static BOOL RCAudioAppIsActive(void) {
-    return [UIApplication sharedApplication].applicationState == UIApplicationStateActive;
-}
-
-// Between willResignActive and didEnterBackground, when a late lock notification can still be
-// acted on. In the background the app may already be in Picture in Picture, whose layer must be
-// left alone.
-static BOOL RCAudioAppIsInactive(void) {
-    return [UIApplication sharedApplication].applicationState == UIApplicationStateInactive;
-}
-
-static void RCAudioStart(void) {
-    gRCAudioLock = [NSObject new];
-    gRCAudioLayers = [NSHashTable weakObjectsHashTable];
-    gRCAudioDetached = [NSMapTable weakToStrongObjectsMapTable];
-
-    uint32_t enabledStatus = NOTIFY_STATUS_OK;
-    uint32_t lockStatus = NOTIFY_STATUS_OK;
-    uint32_t blankStatus = NOTIFY_STATUS_OK;
-    int token = NOTIFY_TOKEN_INVALID;
-    enabledStatus = notify_register_check(kRCKeepAudioPlayingLocked, &token);
-    if (enabledStatus == NOTIFY_STATUS_OK) {
-        gRCAudioEnabledToken = token;
-    }
-    token = NOTIFY_TOKEN_INVALID;
-    lockStatus = notify_register_check("com.apple.springboard.lockstate", &token);
-    if (lockStatus == NOTIFY_STATUS_OK) {
-        gRCAudioLockToken = token;
-    }
-    token = NOTIFY_TOKEN_INVALID;
-    blankStatus = notify_register_check("com.apple.springboard.hasBlankedScreen", &token);
-    if (blankStatus == NOTIFY_STATUS_OK) {
-        gRCAudioBlankToken = token;
-    }
-    RCAudioReadEnabled();
-    RCAudioFileLog(@"start bundle=%@ tokens(switch=%u/%d lock=%u/%d blank=%u/%d) on=%d",
-                   [NSBundle mainBundle].bundleIdentifier,
-                   enabledStatus, gRCAudioEnabledToken,
-                   lockStatus, gRCAudioLockToken,
-                   blankStatus, gRCAudioBlankToken,
-                   gRCAudioOn);
-
-    int dispatchToken = NOTIFY_TOKEN_INVALID;
-    notify_register_dispatch(kRCKeepAudioPlayingLocked, &dispatchToken, dispatch_get_main_queue(), ^(int t) {
-        RCAudioReadEnabled();
-        // Turning the switch off while the app is in the background leaves the layer detached
-        // until the app is active again; attaching it in the background would pause the audio.
-        if (!gRCAudioOn && RCAudioAppIsActive()) RCAudioReattach();
-    });
-
-    // SpringBoard posts this just before it locks, earlier than willResignActive. Only a
-    // foreground app detaches: with Picture in Picture already up the app is in the background
-    // and its PiP layer must be left alone.
-    int willLockToken = NOTIFY_TOKEN_INVALID;
-    notify_register_dispatch(kRCDeviceWillLock, &willLockToken, dispatch_get_main_queue(), ^(int t) {
-        RCAudioFileLog(@"device_will_lock appState=%ld lock=%d blank=%d layers=%lu",
-                       (long)[UIApplication sharedApplication].applicationState,
-                       RCAudioReadNotifyState(gRCAudioLockToken),
-                       RCAudioReadNotifyState(gRCAudioBlankToken),
-                       (unsigned long)RCAudioLayerCount());
-        if (!RCAudioAppIsActive() && !RCAudioAppIsInactive()) {
-            RCAudioFileLog(@"device_will_lock ignored: app not foreground/inactive");
-            return;
-        }
-        RCAudioDetachNow(YES);
-        // A lock can be refused (a call is up, say). If the app is still in front and the
-        // device never locked, put the video back instead of leaving it blank.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (RCAudioAppIsActive() && !RCAudioDeviceLocking()) {
-                RCAudioFileLog(@"lock did not happen; reattaching");
-                RCAudioReattach();
-            }
-        });
-    });
-
-    // A lock that arrives a moment after the app resigns is still caught.
-    dispatchToken = NOTIFY_TOKEN_INVALID;
-    notify_register_dispatch("com.apple.springboard.lockstate", &dispatchToken, dispatch_get_main_queue(), ^(int t) {
-        uint64_t state = 0;
-        notify_get_state(t, &state);
-        RCAudioFileLog(@"lockstate=%llu appState=%ld", (unsigned long long)state,
-                       (long)[UIApplication sharedApplication].applicationState);
-        if (RCAudioAppIsInactive()) RCAudioDetach();
-    });
-    dispatchToken = NOTIFY_TOKEN_INVALID;
-    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &dispatchToken, dispatch_get_main_queue(), ^(int t) {
-        uint64_t state = 0;
-        notify_get_state(t, &state);
-        RCAudioFileLog(@"hasBlankedScreen=%llu appState=%ld", (unsigned long long)state,
-                       (long)[UIApplication sharedApplication].applicationState);
-        if (RCAudioAppIsInactive()) RCAudioDetach();
-    });
-
-    Method setPlayer = class_getInstanceMethod([AVPlayerLayer class], @selector(setPlayer:));
-    if (setPlayer) {
-        gRCAudioOriginalSetPlayer = (void *)method_getImplementation(setPlayer);
-        method_setImplementation(setPlayer, (IMP)RCAudioSetPlayer);
-    }
-    RCAudioFileLog(@"AVPlayerLayer setPlayer hook %@", setPlayer ? @"installed" : @"missing");
+static void RCAudioInstallAudioHooks(void) {
+    if (gRCAudioAudioHooksInstalled) return;
+    gRCAudioAudioHooksInstalled = YES;
 
     Method pause = class_getInstanceMethod([AVPlayer class], @selector(pause));
     if (pause) {
@@ -569,16 +528,151 @@ static void RCAudioStart(void) {
                    setActive ? @"installed" : @"missing", setActiveOptions ? @"installed" : @"missing",
                    setActiveOne ? @"installed" : @"missing", setCategory ? @"installed" : @"missing");
     RCAudioFileLog(@"AVPlayerViewController %@", NSClassFromString(@"AVPlayerViewController") ? @"present" : @"absent");
+}
+
+static void RCAudioReadEnabled(void) {
+    uint64_t state = 0;
+    if (gRCAudioEnabledToken == NOTIFY_TOKEN_INVALID) {
+        RCAudioFileLog(@"switch state unreadable: no token");
+        return;
+    }
+    uint32_t status = notify_get_state(gRCAudioEnabledToken, &state);
+    if (status != NOTIFY_STATUS_OK) {
+        RCAudioFileLog(@"switch state unreadable: notify_get_state=%u", status);
+        return;
+    }
+    BOOL on = state != 0;
+    if (on == gRCAudioOn) return;
+    gRCAudioOn = on;
+    RCAudioFileLog(@"Keep Audio When Locked %@", on ? @"on" : @"off");
+    if (!on) {
+        gRCAudioProtectPlayback = NO;
+        return;
+    }
+    RCAudioInstallAudioHooks();
+    // Players made while the switch was off keep whatever policy the app gave them; bring
+    // the ones already on screen up to date now.
+    NSArray<AVPlayerLayer *> *layers = nil;
+    @synchronized (gRCAudioLock) {
+        layers = gRCAudioLayers.allObjects;
+    }
+    for (AVPlayerLayer *layer in layers) RCAudioApplyBackgroundPolicy(layer.player);
+}
+
+static BOOL RCAudioAppIsActive(void) {
+    return [UIApplication sharedApplication].applicationState == UIApplicationStateActive;
+}
+
+// Between willResignActive and didEnterBackground, when a late lock notification can still be
+// acted on. In the background the app may already be in Picture in Picture, whose layer must be
+// left alone.
+static BOOL RCAudioAppIsInactive(void) {
+    return [UIApplication sharedApplication].applicationState == UIApplicationStateInactive;
+}
+
+static void RCAudioStart(void) {
+    gRCAudioLock = [NSObject new];
+    gRCAudioLayers = [NSHashTable weakObjectsHashTable];
+    gRCAudioDetached = [NSMapTable weakToStrongObjectsMapTable];
+
+    uint32_t enabledStatus = NOTIFY_STATUS_OK;
+    uint32_t lockStatus = NOTIFY_STATUS_OK;
+    uint32_t blankStatus = NOTIFY_STATUS_OK;
+    int token = NOTIFY_TOKEN_INVALID;
+    enabledStatus = notify_register_check(kRCKeepAudioPlayingLocked, &token);
+    if (enabledStatus == NOTIFY_STATUS_OK) {
+        gRCAudioEnabledToken = token;
+    }
+    token = NOTIFY_TOKEN_INVALID;
+    lockStatus = notify_register_check("com.apple.springboard.lockstate", &token);
+    if (lockStatus == NOTIFY_STATUS_OK) {
+        gRCAudioLockToken = token;
+    }
+    token = NOTIFY_TOKEN_INVALID;
+    blankStatus = notify_register_check("com.apple.springboard.hasBlankedScreen", &token);
+    if (blankStatus == NOTIFY_STATUS_OK) {
+        gRCAudioBlankToken = token;
+    }
+    RCAudioReadEnabled();
+    RCAudioFileLog(@"start bundle=%@ tokens(switch=%u/%d lock=%u/%d blank=%u/%d) on=%d",
+                   [NSBundle mainBundle].bundleIdentifier,
+                   enabledStatus, gRCAudioEnabledToken,
+                   lockStatus, gRCAudioLockToken,
+                   blankStatus, gRCAudioBlankToken,
+                   gRCAudioOn);
+
+    int dispatchToken = NOTIFY_TOKEN_INVALID;
+    notify_register_dispatch(kRCKeepAudioPlayingLocked, &dispatchToken, dispatch_get_main_queue(), ^(int t) {
+        RCAudioReadEnabled();
+        // Turning the switch off while the app is in the background leaves the layer detached
+        // until the app is active again; attaching it in the background would pause the audio.
+        if (!gRCAudioOn && RCAudioAppIsActive()) RCAudioReattach();
+    });
+
+    // SpringBoard posts this just before it locks, earlier than willResignActive. Only a
+    // foreground app detaches: with Picture in Picture already up the app is in the background
+    // and its PiP layer must be left alone.
+    int willLockToken = NOTIFY_TOKEN_INVALID;
+    notify_register_dispatch(kRCDeviceWillLock, &willLockToken, dispatch_get_main_queue(), ^(int t) {
+        if (!gRCAudioOn) return;
+        RCAudioFileLog(@"device_will_lock appState=%ld lock=%d blank=%d layers=%lu",
+                       (long)[UIApplication sharedApplication].applicationState,
+                       RCAudioReadNotifyState(gRCAudioLockToken),
+                       RCAudioReadNotifyState(gRCAudioBlankToken),
+                       (unsigned long)RCAudioLayerCount());
+        if (!RCAudioAppIsActive() && !RCAudioAppIsInactive()) {
+            RCAudioFileLog(@"device_will_lock ignored: app not foreground/inactive");
+            return;
+        }
+        RCAudioDetachNow(YES);
+        // A lock can be refused (a call is up, say). If the app is still in front and the
+        // device never locked, put the video back instead of leaving it blank.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (RCAudioAppIsActive() && !RCAudioDeviceLocking()) {
+                RCAudioFileLog(@"lock did not happen; reattaching");
+                RCAudioReattach();
+            }
+        });
+    });
+
+    // A lock that arrives a moment after the app resigns is still caught.
+    dispatchToken = NOTIFY_TOKEN_INVALID;
+    notify_register_dispatch("com.apple.springboard.lockstate", &dispatchToken, dispatch_get_main_queue(), ^(int t) {
+        if (!gRCAudioOn) return;
+        uint64_t state = 0;
+        notify_get_state(t, &state);
+        RCAudioFileLog(@"lockstate=%llu appState=%ld", (unsigned long long)state,
+                       (long)[UIApplication sharedApplication].applicationState);
+        if (RCAudioAppIsInactive()) RCAudioDetach();
+    });
+    dispatchToken = NOTIFY_TOKEN_INVALID;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &dispatchToken, dispatch_get_main_queue(), ^(int t) {
+        if (!gRCAudioOn) return;
+        uint64_t state = 0;
+        notify_get_state(t, &state);
+        RCAudioFileLog(@"hasBlankedScreen=%llu appState=%ld", (unsigned long long)state,
+                       (long)[UIApplication sharedApplication].applicationState);
+        if (RCAudioAppIsInactive()) RCAudioDetach();
+    });
+
+    Method setPlayer = class_getInstanceMethod([AVPlayerLayer class], @selector(setPlayer:));
+    if (setPlayer) {
+        gRCAudioOriginalSetPlayer = (void *)method_getImplementation(setPlayer);
+        method_setImplementation(setPlayer, (IMP)RCAudioSetPlayer);
+    }
+    RCAudioFileLog(@"AVPlayerLayer setPlayer hook %@", setPlayer ? @"installed" : @"missing");
+
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        if (!gRCAudioOn) return;
         RCAudioFileLog(@"willResignActive appState=%ld lock=%d blank=%d layers=%lu",
                        (long)[UIApplication sharedApplication].applicationState,
                        RCAudioReadNotifyState(gRCAudioLockToken),
                        RCAudioReadNotifyState(gRCAudioBlankToken),
                        (unsigned long)RCAudioLayerCount());
         RCAudioLogAudioSession(@"willResignActive");
-        if (gRCAudioOn) RCAudioDetach();
+        RCAudioDetach();
     }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         RCAudioFileLog(@"didBecomeActive appState=%ld", (long)[UIApplication sharedApplication].applicationState);
