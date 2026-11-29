@@ -57,6 +57,222 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     };
 }
 
+// Version History (Settings): every version's highlights, newest first. A version with a What's New
+// entry shows that card's rows; the rest have theirs here. Only versions up to this build's show.
+static NSArray<NSDictionary *> *RCVersionHistory(void) {
+    NSDictionary *releases = RCWhatsNewReleases();
+    return @[
+        @{ @"version": @"4.8", @"features": releases[@"4.8"][@"features"] },
+        @{ @"version": @"4.7", @"date": @"December 2026", @"features": @[
+            @{ @"symbols": @[@"rectangle.split.3x1.fill", @"rectangle.split.3x1"], @"color": @"blue",
+               @"title": @"Status Bar Zones", @"text": @"Tap, double tap or swipe one part of the status bar." },
+            @{ @"symbols": @[@"arrow.down.circle.fill", @"arrow.down"], @"color": @"indigo",
+               @"title": @"Swipe Down Triggers", @"text": @"Swipe down at the top or bottom edge to run a trigger." },
+            @{ @"symbols": @[@"bell.fill"], @"color": @"teal",
+               @"title": @"Notification Center Action", @"text": @"Open or close Notification Center from any trigger." },
+            @{ @"symbols": @[@"applewatch"], @"color": @"green",
+               @"title": @"Apple Watch", @"text": @"Run triggers from the watch, and control it from actions." },
+            @{ @"symbols": @[@"hand.point.up.left.fill", @"hand.tap.fill"], @"color": @"orange",
+               @"title": @"Long Press App Icon", @"text": @"Hold an app's icon on the Home Screen to run a trigger." },
+            @{ @"symbols": @[@"wand.and.stars"], @"color": @"purple",
+               @"title": @"Tweaks", @"text": @"Optional iOS behavior changes, off until turned on." },
+            @{ @"symbols": @[@"arrow.uturn.backward.circle.fill", @"arrow.uturn.backward"], @"color": @"blue",
+               @"title": @"Undo and Redo", @"text": @"Step back through changes to an action sequence." },
+        ] },
+        @{ @"version": @"4.6", @"date": @"November 2026", @"features": releases[@"4.6"][@"features"] },
+        @{ @"version": @"4.5", @"date": @"November 2026", @"features": @[
+            @{ @"symbols": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"], @"color": @"green",
+               @"title": @"Add-ons", @"text": @"Other tweaks and apps can add actions and triggers of their own." },
+            @{ @"symbols": @[@"externaldrive.fill", @"tray.full.fill"], @"color": @"blue",
+               @"title": @"Full Backup and Restore", @"text": @"One file holds everything, for a new phone or a fresh start." },
+            @{ @"symbols": @[@"plus.circle.fill"], @"color": @"orange",
+               @"title": @"A Clean Start", @"text": @"Triggers appear only once they're added." },
+            @{ @"symbols": @[@"antenna.radiowaves.left.and.right"], @"color": @"indigo",
+               @"title": @"Remote RC", @"text": @"Run actions on another device with RemoteCompanion." },
+            @{ @"symbols": @[@"plus.square.on.square"], @"color": @"teal",
+               @"title": @"Duplicate Actions", @"text": @"Copy an action in place from its menu." },
+        ] },
+        @{ @"version": @"4.4", @"date": @"November 2026", @"features": @[
+            @{ @"symbols": @[@"square.grid.2x2.fill"], @"color": @"blue",
+               @"title": @"Compact Layout", @"text": @"Show triggers and actions as a grid of tiles." },
+            @{ @"symbols": @[@"iphone"], @"color": @"indigo",
+               @"title": @"Trigger Icons", @"text": @"Each trigger is drawn as the button or gesture it uses." },
+            @{ @"symbols": @[@"hand.draw.fill", @"hand.draw"], @"color": @"orange",
+               @"title": @"Gesture Recorder", @"text": @"Record taps and swipes, then play them back from an action." },
+            @{ @"symbols": @[@"phone.circle.fill", @"phone.fill"], @"color": @"green",
+               @"title": @"Calls, Focus and Battery", @"text": @"Triggers for phone calls, Focus changes and charge levels." },
+            @{ @"symbols": @[@"repeat.circle.fill", @"repeat"], @"color": @"purple",
+               @"title": @"Loops and Variables", @"text": @"Repeat blocks, wait on conditions and keep values between steps." },
+            @{ @"symbols": @[@"clock.arrow.circlepath"], @"color": @"teal",
+               @"title": @"Run History", @"text": @"See what's running now and what ran before." },
+            @{ @"symbols": @[@"network"], @"color": @"red",
+               @"title": @"REST API Call", @"text": @"Call any web address with a method, headers and body." },
+        ] },
+        @{ @"version": @"4.1", @"date": @"October 2026", @"features": @[
+            @{ @"symbols": @[@"car.fill"], @"color": @"blue",
+               @"title": @"CarPlay", @"text": @"Triggers and a condition for connecting to CarPlay." },
+            @{ @"symbols": @[@"checkmark.seal.fill"], @"color": @"green",
+               @"title": @"Test Kit", @"text": @"Check triggers, toggles and gestures right on the phone." },
+            @{ @"symbols": @[@"square.stack.fill"], @"color": @"indigo",
+               @"title": @"Shortcuts Built In", @"text": @"Run shortcuts in the background without SpringCuts." },
+            @{ @"symbols": @[@"arrow.clockwise.circle.fill", @"arrow.clockwise"], @"color": @"orange",
+               @"title": @"When Triggered Again", @"text": @"Choose what a running trigger does when it fires again." },
+            @{ @"symbols": @[@"arrow.triangle.branch"], @"color": @"teal",
+               @"title": @"Keep Default Action", @"text": @"A button can run actions and still do what iOS does." },
+            @{ @"symbols": @[@"wave.3.right.circle.fill", @"wave.3.right"], @"color": @"purple",
+               @"title": @"NFC Tags", @"text": @"An experimental tag reader that keeps Apple Pay working." },
+            @{ @"symbols": @[@"lock.shield.fill", @"lock.fill"], @"color": @"red",
+               @"title": @"Web UI Access", @"text": @"Choose which networks can reach the Web UI." },
+        ] },
+        @{ @"version": @"4.0", @"date": @"October 2026", @"features": @[
+            @{ @"symbols": @[@"timer"], @"color": @"orange",
+               @"title": @"Button Timing", @"text": @"Tune how quickly presses and holds are recognized." },
+            @{ @"symbols": @[@"speaker.wave.2.fill"], @"color": @"pink",
+               @"title": @"Sound and Haptics", @"text": @"Ringer, haptics and noise control actions in one place." },
+            @{ @"symbols": @[@"rectangle.stack.fill"], @"color": @"blue",
+               @"title": @"A New Look", @"text": @"Redesigned screens, with categories to jump between." },
+            @{ @"symbols": @[@"app.badge.fill", @"app.fill"], @"color": @"green",
+               @"title": @"App Exit and Audio Output", @"text": @"Triggers for leaving an app or changing where sound plays." },
+            @{ @"symbols": @[@"questionmark.diamond.fill", @"questionmark.diamond"], @"color": @"purple",
+               @"title": @"More Conditions", @"text": @"More ways to decide what an action sequence does." },
+        ] },
+        @{ @"version": @"3.7", @"date": @"October 2026", @"features": @[
+            @{ @"symbols": @[@"wrench.and.screwdriver.fill", @"wrench.fill"], @"color": @"blue",
+               @"title": @"Reliability", @"text": @"Steadier buttons and gestures, and better support for iOS 17." },
+        ] },
+        @{ @"version": @"3.6", @"date": @"September 2026", @"features": @[
+            @{ @"symbols": @[@"antenna.radiowaves.left.and.right"], @"color": @"green",
+               @"title": @"MQTT", @"text": @"Send and receive MQTT messages as actions and triggers." },
+            @{ @"symbols": @[@"speaker.wave.3.fill"], @"color": @"blue",
+               @"title": @"Volume Sequences", @"text": @"Press the volume buttons in a pattern to run a trigger." },
+            @{ @"symbols": @[@"camera.fill"], @"color": @"indigo",
+               @"title": @"Lock Screen Camera", @"text": @"Run a trigger when the camera opens from the lock screen." },
+            @{ @"symbols": @[@"location.fill"], @"color": @"teal",
+               @"title": @"Location Services", @"text": @"Turn Location Services on or off from an action." },
+            @{ @"symbols": @[@"pause.circle.fill"], @"color": @"orange",
+               @"title": @"Disable Actions", @"text": @"Turn an action off without deleting it." },
+            @{ @"symbols": @[@"exclamationmark.shield.fill", @"shield.fill"], @"color": @"red",
+               @"title": @"Safe Mode", @"text": @"Enter Safe Mode from an action or the Web UI." },
+        ] },
+        @{ @"version": @"3.5", @"date": @"August 2026", @"features": @[
+            @{ @"symbols": @[@"bolt.fill"], @"color": @"yellow",
+               @"title": @"Power Triggers", @"text": @"Run a trigger when a charger connects or disconnects." },
+            @{ @"symbols": @[@"music.note"], @"color": @"pink",
+               @"title": @"SneakyCam and AudioStream", @"text": @"Actions for two more apps." },
+            @{ @"symbols": @[@"doc.text.magnifyingglass"], @"color": @"teal",
+               @"title": @"Live Log", @"text": @"Watch the phone's log as it happens in the Web UI." },
+        ] },
+        @{ @"version": @"3.4", @"date": @"June 2026", @"features": @[
+            @{ @"symbols": @[@"text.bubble.fill"], @"color": @"blue",
+               @"title": @"Toasts", @"text": @"A banner drops down to confirm an action." },
+            @{ @"symbols": @[@"sensor.fill", @"iphone.radiowaves.left.and.right"], @"color": @"green",
+               @"title": @"Pocket Detection", @"text": @"Know when the phone is in a pocket, and act on it." },
+            @{ @"symbols": @[@"arrow.triangle.branch"], @"color": @"purple",
+               @"title": @"Else If", @"text": @"Check one condition after another." },
+            @{ @"symbols": @[@"circle.lefthalf.filled", @"circle.lefthalf.fill"], @"color": @"indigo",
+               @"title": @"Appearance", @"text": @"Switch between light and dark from an action." },
+            @{ @"symbols": @[@"hand.tap.fill"], @"color": @"orange",
+               @"title": @"Status Bar Double Tap", @"text": @"Double tap the status bar to run a trigger." },
+        ] },
+        @{ @"version": @"3.3", @"date": @"June 2026", @"features": @[
+            @{ @"symbols": @[@"lock.fill"], @"color": @"blue",
+               @"title": @"Lock and Unlock Triggers", @"text": @"Run a trigger when the phone locks or unlocks." },
+            @{ @"symbols": @[@"play.circle.fill"], @"color": @"pink",
+               @"title": @"Media Triggers", @"text": @"Run a trigger when music plays, pauses or changes track." },
+            @{ @"symbols": @[@"arrow.uturn.left.circle.fill"], @"color": @"orange",
+               @"title": @"Previous App", @"text": @"Go back to the app used just before." },
+        ] },
+        @{ @"version": @"3.2", @"date": @"May 2026", @"features": @[
+            @{ @"symbols": @[@"shield.lefthalf.filled", @"shield.fill"], @"color": @"purple",
+               @"title": @"Roothide", @"text": @"Works on Roothide jailbreaks too." },
+            @{ @"symbols": @[@"cursorarrow.click.2", @"cursorarrow.click"], @"color": @"blue",
+               @"title": @"Right-Click Menus", @"text": @"Manage actions faster in the Web UI." },
+            @{ @"symbols": @[@"paintpalette.fill"], @"color": @"orange",
+               @"title": @"New Icons", @"text": @"Refreshed icons throughout." },
+        ] },
+        @{ @"version": @"3.1", @"date": @"May 2026", @"features": @[
+            @{ @"symbols": @[@"lock.open.fill"], @"color": @"green",
+               @"title": @"Steadier Unlocking", @"text": @"Unlock Device works more reliably." },
+            @{ @"symbols": @[@"link"], @"color": @"blue",
+               @"title": @"Better Links", @"text": @"Web addresses open more reliably." },
+        ] },
+        @{ @"version": @"3.0", @"date": @"April 2026", @"features": @[
+            @{ @"symbols": @[@"calendar.badge.clock", @"calendar"], @"color": @"red",
+               @"title": @"Scheduled Triggers", @"text": @"Run actions at set times on chosen days." },
+            @{ @"symbols": @[@"bell.badge.fill"], @"color": @"pink",
+               @"title": @"Notification Triggers", @"text": @"Run actions when an app sends a notification." },
+            @{ @"symbols": @[@"globe.americas.fill", @"globe"], @"color": @"indigo",
+               @"title": @"Triggers in the Web UI", @"text": @"Create, rename and delete triggers from a browser." },
+            @{ @"symbols": @[@"airplayaudio"], @"color": @"blue",
+               @"title": @"AirPlay", @"text": @"Connect to AirPlay speakers and TVs from an action." },
+            @{ @"symbols": @[@"flashlight.on.fill"], @"color": @"yellow",
+               @"title": @"Flashlight Brightness", @"text": @"Set how bright the torch shines." },
+        ] },
+        @{ @"version": @"2.4", @"date": @"March 2026", @"features": @[
+            @{ @"symbols": @[@"iphone.radiowaves.left.and.right"], @"color": @"orange",
+               @"title": @"Shake", @"text": @"Shake the phone to run a trigger." },
+            @{ @"symbols": @[@"arrow.up.forward.app.fill", @"app.fill"], @"color": @"blue",
+               @"title": @"App Launch", @"text": @"Run a trigger when an app opens." },
+            @{ @"symbols": @[@"arrow.triangle.branch"], @"color": @"purple",
+               @"title": @"Else", @"text": @"An If can run other actions when its condition isn't met." },
+        ] },
+        @{ @"version": @"2.3", @"date": @"March 2026", @"features": @[
+            @{ @"symbols": @[@"wave.3.right.circle.fill", @"wave.3.right"], @"color": @"purple",
+               @"title": @"NFC, Wi-Fi and Bluetooth", @"text": @"Run actions from a tag, a network or a nearby device." },
+            @{ @"symbols": @[@"questionmark.diamond.fill", @"questionmark.diamond"], @"color": @"green",
+               @"title": @"If", @"text": @"Run actions only when a condition is met." },
+            @{ @"symbols": @[@"paintbrush.fill"], @"color": @"indigo",
+               @"title": @"A Refined Look", @"text": @"A monochrome design, with colors to adjust." },
+        ] },
+        @{ @"version": @"2.2", @"date": @"February 2026", @"features": @[
+            @{ @"symbols": @[@"star.fill"], @"color": @"yellow",
+               @"title": @"Favorites", @"text": @"Keep the most used triggers at the top." },
+            @{ @"symbols": @[@"arrow.left.and.right"], @"color": @"blue",
+               @"title": @"Bottom Bar Swipes", @"text": @"Swipe along the bottom bar to run a trigger." },
+            @{ @"symbols": @[@"terminal.fill"], @"color": @"red",
+               @"title": @"Run as Root", @"text": @"Terminal commands can run as root." },
+            @{ @"symbols": @[@"chevron.left.forwardslash.chevron.right", @"curlybraces"], @"color": @"purple",
+               @"title": @"Lua Bridge", @"text": @"Lua scripts can call into iOS directly." },
+        ] },
+        @{ @"version": @"2.1", @"date": @"February 2026", @"features": @[
+            @{ @"symbols": @[@"pencil.circle.fill"], @"color": @"blue",
+               @"title": @"Edit Actions", @"text": @"Tap an action to change it." },
+            @{ @"symbols": @[@"iphone"], @"color": @"green",
+               @"title": @"iOS 14 and Rootful", @"text": @"Works on iOS 14 and rootful jailbreaks." },
+            @{ @"symbols": @[@"ipad.landscape", @"ipad"], @"color": @"indigo",
+               @"title": @"iPad", @"text": @"Full support for iPad, in either orientation." },
+            @{ @"symbols": @[@"curlybraces"], @"color": @"orange",
+               @"title": @"Code Editor", @"text": @"A redesigned editor for Terminal and Lua." },
+        ] },
+        @{ @"version": @"2.0", @"date": @"February 2026", @"features": @[
+            @{ @"symbols": @[@"touchid"], @"color": @"red",
+               @"title": @"Touch ID Triggers", @"text": @"Tap or hold the sensor to run a trigger." },
+            @{ @"symbols": @[@"plus.circle.fill"], @"color": @"orange",
+               @"title": @"Power and Volume", @"text": @"Press Power with a volume button to run a trigger." },
+            @{ @"symbols": @[@"bell.slash.fill"], @"color": @"pink",
+               @"title": @"Ringer Switch", @"text": @"Run a trigger when the switch moves." },
+            @{ @"symbols": @[@"mic.circle.fill", @"mic.fill"], @"color": @"purple",
+               @"title": @"Siri", @"text": @"Activate Siri from an action." },
+            @{ @"symbols": @[@"magnifyingglass"], @"color": @"blue",
+               @"title": @"Search", @"text": @"Find actions and shortcuts by name." },
+        ] },
+        @{ @"version": @"1.1", @"date": @"January 2026", @"features": @[
+            @{ @"symbols": @[@"speaker.wave.2.fill"], @"color": @"blue",
+               @"title": @"Volume Combo", @"text": @"Press both volume buttons together to run a trigger." },
+        ] },
+        @{ @"version": @"1.0", @"date": @"January 2026", @"features": @[
+            @{ @"symbols": @[@"house.circle.fill", @"house.fill"], @"color": @"blue",
+               @"title": @"Home Button Clicks", @"text": @"Several quick clicks each run their own trigger." },
+            @{ @"symbols": @[@"arrow.up.forward.app.fill", @"app.fill"], @"color": @"green",
+               @"title": @"Open App", @"text": @"Open any app from a trigger." },
+            @{ @"symbols": @[@"terminal.fill"], @"color": @"orange",
+               @"title": @"RC Commands", @"text": @"Control the phone from a terminal or a Custom Command." },
+            @{ @"symbols": @[@"switch.2"], @"color": @"indigo",
+               @"title": @"Toggles", @"text": @"Turn system settings on or off from an action." },
+        ] },
+    ];
+}
+
 // A first install: what RemoteCompanion is, on the same card
 static NSArray<NSDictionary *> *RCWhatsNewWelcomeFeatures(void) {
     return @[
@@ -132,6 +348,43 @@ static UIImage *RCWhatsNewDrawn(NSString *name, CGFloat side) {
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
+// One feature: its icon, then its title over a line of text
+static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
+    UIColor *color = RCWhatsNewColor(feature[@"color"]);
+    UIImage *drawn = RCWhatsNewDrawn(feature[@"drawn"], 40);
+    UIImageView *icon = [[UIImageView alloc] initWithImage:drawn ?: RCWhatsNewSymbol(feature[@"symbols"])];
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightRegular];
+    // Two tones of its color where iOS has them (15 and later), as Apple's own What's New does
+    if (@available(iOS 15.0, *)) size = [size configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationWithHierarchicalColor:color]];
+    icon.preferredSymbolConfiguration = size;
+    icon.tintColor = color;
+    icon.contentMode = drawn ? UIViewContentModeScaleAspectFit : UIViewContentModeCenter;
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    [icon.widthAnchor constraintEqualToConstant:46].active = YES;
+    [icon.heightAnchor constraintEqualToConstant:40].active = YES;
+
+    UILabel *title = [[UILabel alloc] init];
+    title.text = feature[@"title"];
+    title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    title.numberOfLines = 0;
+    UILabel *text = [[UILabel alloc] init];
+    text.text = feature[@"text"];
+    text.font = [UIFont systemFontOfSize:15];
+    text.textColor = [UIColor secondaryLabelColor];
+    text.numberOfLines = 0;
+    UIStackView *words = [[UIStackView alloc] initWithArrangedSubviews:@[title, text]];
+    words.axis = UILayoutConstraintAxisVertical;
+    words.spacing = 2;
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, words]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 16;
+    row.isAccessibilityElement = YES;
+    row.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", feature[@"title"], feature[@"text"]];
+    return row;
+}
+
 @implementation RCWhatsNewViewController
 
 - (instancetype)initWithTitle:(NSString *)title subtitle:(NSString *)subtitle features:(NSArray<NSDictionary *> *)features button:(NSString *)button {
@@ -181,7 +434,7 @@ static UIImage *RCWhatsNewDrawn(NSString *name, CGFloat side) {
 
     NSMutableArray *rows = [NSMutableArray array];
     for (NSDictionary *feature in self.features) {
-        UIView *row = [self rowForFeature:feature];
+        UIView *row = RCWhatsNewFeatureRow(feature);
         [stack addArrangedSubview:row];
         [rows addObject:row];
     }
@@ -217,42 +470,6 @@ static UIImage *RCWhatsNewDrawn(NSString *name, CGFloat side) {
     ]];
 }
 
-- (UIView *)rowForFeature:(NSDictionary *)feature {
-    UIColor *color = RCWhatsNewColor(feature[@"color"]);
-    UIImage *drawn = RCWhatsNewDrawn(feature[@"drawn"], 40);
-    UIImageView *icon = [[UIImageView alloc] initWithImage:drawn ?: RCWhatsNewSymbol(feature[@"symbols"])];
-    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightRegular];
-    // Two tones of its color where iOS has them (15 and later), as Apple's own What's New does
-    if (@available(iOS 15.0, *)) size = [size configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationWithHierarchicalColor:color]];
-    icon.preferredSymbolConfiguration = size;
-    icon.tintColor = color;
-    icon.contentMode = drawn ? UIViewContentModeScaleAspectFit : UIViewContentModeCenter;
-    icon.translatesAutoresizingMaskIntoConstraints = NO;
-    [icon.widthAnchor constraintEqualToConstant:46].active = YES;
-    [icon.heightAnchor constraintEqualToConstant:40].active = YES;
-
-    UILabel *title = [[UILabel alloc] init];
-    title.text = feature[@"title"];
-    title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    title.numberOfLines = 0;
-    UILabel *text = [[UILabel alloc] init];
-    text.text = feature[@"text"];
-    text.font = [UIFont systemFontOfSize:15];
-    text.textColor = [UIColor secondaryLabelColor];
-    text.numberOfLines = 0;
-    UIStackView *words = [[UIStackView alloc] initWithArrangedSubviews:@[title, text]];
-    words.axis = UILayoutConstraintAxisVertical;
-    words.spacing = 2;
-
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, words]];
-    row.axis = UILayoutConstraintAxisHorizontal;
-    row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 16;
-    row.isAccessibilityElement = YES;
-    row.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", feature[@"title"], feature[@"text"]];
-    return row;
-}
-
 // The rows come in one after another the first time the card shows (still with Reduce Motion)
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
@@ -278,6 +495,65 @@ static UIImage *RCWhatsNewDrawn(NSString *name, CGFloat side) {
 
 - (void)done {
     [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+@end
+
+#pragma mark - Version History
+
+@interface RCVersionHistoryViewController : UIViewController
+@property (nonatomic, copy) NSArray<NSDictionary *> *versions;
+@end
+
+@implementation RCVersionHistoryViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Version History";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
+    self.view.backgroundColor = [cm tweakColorForKey:@"settingsBackground" defaultVal:mainBG];
+
+    UIScrollView *scroll = [[UIScrollView alloc] init];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.alwaysBounceVertical = YES;
+    [self.view addSubview:scroll];
+    UIStackView *stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 22;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [scroll addSubview:stack];
+
+    NSString *current = [RCWhatsNew currentRelease];
+    for (NSDictionary *version in self.versions) {
+        UILabel *heading = [[UILabel alloc] init];
+        heading.text = [@"Version " stringByAppendingString:version[@"version"]];
+        heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+        heading.adjustsFontForContentSizeCategory = YES;
+        heading.accessibilityTraits = UIAccessibilityTraitHeader;
+        UILabel *when = [[UILabel alloc] init];
+        when.text = [version[@"version"] isEqualToString:current] ? @"This Version" : version[@"date"];
+        when.font = [UIFont systemFontOfSize:15];
+        when.textColor = [UIColor secondaryLabelColor];
+        UIStackView *head = [[UIStackView alloc] initWithArrangedSubviews:when.text.length ? @[heading, when] : @[heading]];
+        head.axis = UILayoutConstraintAxisVertical;
+        head.spacing = 2;
+        if (version != self.versions.firstObject) [stack setCustomSpacing:44 afterView:stack.arrangedSubviews.lastObject];
+        [stack addArrangedSubview:head];
+        for (NSDictionary *feature in version[@"features"]) [stack addArrangedSubview:RCWhatsNewFeatureRow(feature)];
+    }
+
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-40],
+        [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:28],
+        [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-28],
+    ]];
 }
 
 @end
@@ -315,6 +591,30 @@ static UIImage *RCWhatsNewDrawn(NSString *name, CGFloat side) {
     NSDictionary *entry = [self currentEntry];
     if (![entry[@"features"] count]) return;
     [self present:[[RCWhatsNewViewController alloc] initWithTitle:[self whatsNewTitle] subtitle:nil features:entry[@"features"] button:@"Continue"] from:host];
+}
+
+// "4.6" < "4.10": compared part by part
++ (BOOL)release:(NSString *)release isAtMost:(NSString *)other {
+    return [release compare:other options:NSNumericSearch] != NSOrderedDescending;
+}
+
++ (NSArray<NSDictionary *> *)historyUpToNow {
+    NSString *current = [self currentRelease];
+    NSMutableArray *shown = [NSMutableArray array];
+    for (NSDictionary *version in RCVersionHistory()) {
+        if ([version[@"features"] count] && [self release:version[@"version"] isAtMost:current]) [shown addObject:version];
+    }
+    return shown;
+}
+
++ (BOOL)hasVersionHistory {
+    return [self historyUpToNow].count > 0;
+}
+
++ (UIViewController *)versionHistoryViewController {
+    RCVersionHistoryViewController *controller = [[RCVersionHistoryViewController alloc] init];
+    controller.versions = [self historyUpToNow];
+    return controller;
 }
 
 + (void)showIfNeededFrom:(UIViewController *)host {
