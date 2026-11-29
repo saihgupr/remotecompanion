@@ -8244,9 +8244,9 @@ static BOOL g_rcOrientationForcedUnlocked = NO;
 
 // iOS 17 and later decide the screen's orientation in SpringBoard's traits pipeline, which reads the
 // phone's orientation from -[SBTraitsEmbeddedDisplayPipelineManager inputs]. _setDeviceOrientation:
-// alone only turns SpringBoard's own windows there: the app stays as it was, and the Dynamic Island
-// is drawn for landscape on a portrait screen until a respring. So on those versions the orientation
-// asked for also replaces the phone's in the pipeline's inputs, and the pipeline runs again. The
+// only turns SpringBoard's own windows there: the app stays as it was, and the Dynamic Island is
+// drawn for landscape on a portrait screen until a respring. So on those versions the orientation
+// asked for replaces the phone's in the pipeline's inputs instead, and the pipeline runs again. The
 // phone takes over again as soon as its own reading changes, as a turn does on earlier versions.
 @interface TRAArbitrationDeviceOrientationInputs : NSObject
 - (instancetype)initWithCurrentDeviceOrientation:(long long)current nonFlatDeviceOrientation:(long long)nonFlat;
@@ -8417,6 +8417,12 @@ static void rc_orientation_relock(long value, int tries) {
 // sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
 // if it already matches `value` so UIDeviceOrientationDidChangeNotification is always posted.
 static void rc_apply_device_orientation(long value) {
+    // iOS 17 and later: the traits pipeline only. _setDeviceOrientation: there turns SpringBoard's own
+    // windows on top, and the Dynamic Island stays drawn for landscape on a portrait screen.
+    if (g_rcPipelineOrientation && !g_rcPipelineBroken && g_rcPipelineManager) {
+        rc_pipeline_set_orientation(value);
+        return;
+    }
     UIApplication *app = [UIApplication sharedApplication];
     @try {
         id dm = [app valueForKey:@"_deviceOrientationManager"];
@@ -8438,7 +8444,6 @@ static void rc_apply_device_orientation(long value) {
     if ([app respondsToSelector:@selector(setWantsOrientationEvents:logMessage:)]) {
         ((void (*)(id, SEL, BOOL, id))objc_msgSend)(app, @selector(setWantsOrientationEvents:logMessage:), YES, @"RemoteCompanion");
     }
-    rc_pipeline_set_orientation(value);
     [UIViewController attemptRotationToDeviceOrientation];
 }
 
