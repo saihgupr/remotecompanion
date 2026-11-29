@@ -30,7 +30,7 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                   @"get": ^BOOL{ return cm.sendNotificationsToWatchWhenUnlocked; }, @"set": ^(BOOL on) { cm.sendNotificationsToWatchWhenUnlocked = on; } },
            ] },
         @{ @"title": @"Playback", @"symbol": @"play.circle.fill",
-           @"footer": @"Keep Audio When Locked keeps Xfinity Stream's audio playing when the phone or iPad locks, the way Picture in Picture does. The video comes back when you unlock. Nothing is resumed after a pause.",
+           @"footer": @"Keep Audio When Locked keeps audio playing when the phone or iPad locks in supported video apps, the way Picture in Picture does. The video comes back when you unlock. Nothing is resumed after a pause. Works with Xfinity Stream and Tubi.",
            @"rows": @[
                @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
                   @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },

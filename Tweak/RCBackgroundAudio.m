@@ -1,4 +1,4 @@
-// RCBackgroundAudio is loaded into Xfinity Stream (com.comcast.cim.x2) by RCBackgroundAudio.plist.
+// RCBackgroundAudio is loaded into supported video apps by RCBackgroundAudio.plist.
 //
 // Settings > iOS Tweaks > Keep Audio When Locked turns it on. iOS pauses an AVPlayer that is
 // still attached to a visible AVPlayerLayer when the device locks. Picture in Picture detaches
@@ -120,9 +120,9 @@ static BOOL RCAudioProtectionActive(void) {
     return YES;
 }
 
-// Xfinity's PlayerPlatform calls stop on its own when the app backgrounds, which reaches
-// -[AVPlayer pause]. While the device is locking, that stop is held off for the detached
-// player for a few seconds; nothing is resumed later because nothing was allowed to pause.
+// A player can call stop on its own when the app backgrounds, which reaches -[AVPlayer pause].
+// While the device is locking, that stop is held off for the detached player for a few seconds;
+// nothing is resumed later because nothing was allowed to pause.
 static BOOL RCAudioShouldProtectPlayer(AVPlayer *player) {
     if (!player || !gRCAudioOn || !RCAudioProtectionActive()) return NO;
     @synchronized (gRCAudioLock) {
@@ -158,7 +158,7 @@ static void RCAudioSetPlayer(id self, SEL _cmd, AVPlayer *player) {
     RCAudioRememberLayer((AVPlayerLayer *)self, player);
 }
 
-// Diagnostic only: tells us whether Xfinity itself (or AVFoundation) pauses the player.
+// Diagnostic only: tells us whether the app itself (or AVFoundation) pauses the player.
 static void RCAudioPause(id self, SEL _cmd) {
     AVPlayer *player = (AVPlayer *)self;
     if (RCAudioShouldProtectPlayer(player)) {
@@ -249,7 +249,7 @@ static void RCAudioSetVolume(id self, SEL _cmd, float volume) {
     if (gRCAudioOriginalSetVolume) gRCAudioOriginalSetVolume(self, _cmd, volume);
 }
 
-// PlayerPlatform tears the item down as part of its stop. Keep the current item while the
+// Some players tear the item down as part of their stop. Keep the current item while the
 // device is locking; replacing it with nil would silence the player even with rate at 1.
 static void RCAudioReplaceItem(id self, SEL _cmd, AVPlayerItem *item) {
     AVPlayer *player = (AVPlayer *)self;
@@ -338,7 +338,7 @@ static void RCAudioDetachNow(BOOL force) {
     if (detached > 0) {
         gRCAudioProtectPlayback = YES;
         gRCAudioProtectUntil = CFAbsoluteTimeGetCurrent() + 8.0;
-        RCAudioFileLog(@"holding Xfinity's stop for %lu detached player(s) for 8s", (unsigned long)detached);
+        RCAudioFileLog(@"holding the app's stop for %lu detached player(s) for 8s", (unsigned long)detached);
         AVAudioSession *session = [AVAudioSession sharedInstance];
         NSError *categoryError = nil;
         NSError *activeError = nil;
@@ -590,12 +590,7 @@ static void RCAudioStart(void) {
 __attribute__((constructor)) static void RCBackgroundAudioInit(void) {
     @autoreleasepool {
         RCAudioFileLog(@"loaded into %@", [NSBundle mainBundle].bundleIdentifier);
-        // The filter loads this dylib only in the app below; the check keeps a copied plist
-        // from putting it into another app.
-        if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.comcast.cim.x2"]) {
-            RCAudioFileLog(@"wrong bundle, skipping");
-            return;
-        }
+        // The filter is the allowlist; it loads this dylib only into supported apps.
         RCAudioStart();
     }
 }

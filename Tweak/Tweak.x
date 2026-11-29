@@ -2351,8 +2351,8 @@ static void rc_sync_watch_notify_unlocked_state(BOOL enabled) {
     }
 }
 
-// The switch is read by RCBackgroundAudio inside Xfinity Stream, which cannot read the config
-// file from its sandbox. Its state is published here instead.
+// The switch is read by RCBackgroundAudio inside supported video apps, which cannot read the
+// config file from their sandbox. Its state is published here instead.
 static void rc_sync_keep_audio_playing_state(BOOL enabled) {
     static int token = NOTIFY_TOKEN_INVALID;
     static dispatch_once_t once;
