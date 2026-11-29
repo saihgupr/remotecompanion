@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [4.6.0] - 2026-11-28
+## [4.6.1] - 2026-11-29
 
 ### Added
 - **What's New**: the first launch after an update shows a card with the version's new features, and a first install shows a short welcome on the same card. Settings has What's New at the top to see it again. New Trigger and Select Action list the version's new triggers and actions first, under New, each marked (a red dot in a list, a NEW badge on a tile) until it's used or dismissed (the cross or a swipe in a list, touch and hold on a tile, or Dismiss All).
@@ -32,6 +32,7 @@ All notable changes to this project will be documented in this file.
 - **Tighter bar gesture zones**: the status bar and bottom bar gesture areas now cover 25pt from the edge instead of 50pt, so a touch has to land closer to the bar. Two-finger slides keep their wider 75pt landing zone.
 
 ### Fixed
+- **The app crashed at launch on some phones (#240)**: on an iPhone 15 Pro Max with iOS 17.0, every version after 4.1.0 closed as soon as it opened, and Settings crashed on 4.1.0. The app wasn't allowed to use the GPU, so drawing a styled icon in a list fell back to an OpenGL path that crashed. It may now use the GPU and the shared graphics buffers.
 - **Running a trigger by its key needs the API token when its actions do**: `trigger:NAME`, or a trigger's key on its own, sent through the Web UI's command address ran that trigger without the check `trigger NAME` gets, so a trigger with Terminal or root actions could be run from another device without the token. All three forms are checked the same way now.
 - **Add-on changes need the API token**: `addons root`, `addons set`, `addons enable` and `addons disable` could be sent through the Web UI's command address by any device that reached it, without the token. Run as Root lets an add-on's programs run with full access to the phone, so these now need the token, like `exec` and `var`. Listing, reloading, checking and reading settings don't, and the app and the phone itself are unaffected.
 - **Swiping up on a notification in landscape ran a status bar swipe** (#209): a banner over a landscape app reports its touches turned with the app, and they were read as if the phone were upright, so swiping the banner away could run Status Bar Swipe Left or Right. Touches in a turned window are now turned back first, for every swipe and edge trigger.

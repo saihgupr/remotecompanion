@@ -3,7 +3,7 @@
 RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What’s New in v4.6.0**
+> **What’s New in v4.6.1**
 > - **Screen text actions**: Copy Text on Screen (drag a rectangle over the words), Copy All Text on Screen, Tap Text on Screen, Wait for Text, and a Text on Screen condition for If and Wait Until. Any text drawn in any app counts, and matching ignores case.
 > - **Real touch gestures**: the `gesture` family (tap, hold, swipe, drag, two-finger swipe, pinch, rotate) drives the touchscreen itself, so apps that ignored the older simulated taps respond. Plus `screen capture` and `screen settle`.
 > - **MCP server for assistants**: `tools/rc-mcp` lets an MCP client read the screen, tap, swipe, type and run any RC command over SSH, with an offline command index, one-call state, full trigger and config control, and debugging tools.
@@ -12,6 +12,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 > - **Control Center buttons**: up to four named buttons with SF Symbol icons, each running its own action sequence from Control Center. Needs CCSupport and iOS 17 or earlier.
 > - **New triggers and actions**: Airplane Mode On and Off, Physical Orientation from the accelerometer, Set Orientation, and Action Sequence Edited with a debounce.
 > - **Smaller polish**: a compact New Trigger menu, banner categories, Clear Notifications for any app with text filters, a Test Kit passcode that can last Forever, and tighter bar gesture zones.
+> - **iPhone 15 Pro / Pro Max crash fix**: grants GPU entitlements (`AGXDeviceUserClient` and `IOSurfaceRootUserClient`) to fix the launch and Settings crash on iOS 17.0 (#240).
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
