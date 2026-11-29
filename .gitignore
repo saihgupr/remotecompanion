@@ -56,3 +56,12 @@ __pycache__/
 
 # Local release prep drafts
 .release-*/
+
+# Local OpenCode / agent lanes & dev helpers
+.opencode/
+.ignore
+tools/new-lane.sh
+tools/remove-lane.sh
+tools/capture_screen.sh
+tools/delay-montage.py
+tools/test_dev_annotate.py
