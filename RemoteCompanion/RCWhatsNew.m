@@ -13,6 +13,18 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"4.9": @{
+            @"features": @[
+                @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
+                   @"title": @"Location Triggers", @"text": @"Run a trigger when you arrive at or leave a place." },
+                @{ @"symbols": @[@"square.grid.2x2.fill"], @"color": @"blue",
+                   @"title": @"Category Bar Off", @"text": @"Hide the category filter bar screen by screen in Layout." },
+                @{ @"symbols": @[@"clock.arrow.circlepath"], @"color": @"indigo",
+                   @"title": @"Version History", @"text": @"Browse past release highlights from the top of Settings." },
+            ],
+            @"triggers": @[@"Location"],
+            @"actions": @[],
+        },
         @"4.8": @{
             @"features": @[
                 @{ @"symbols": @[@"link.circle.fill", @"link"], @"color": @"indigo",
@@ -27,12 +39,10 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                    @"title": @"Spotlight and Reachability", @"text": @"Open Spotlight, or bring the screen down within reach." },
                 @{ @"symbols": @[@"flashlight.on.fill"], @"color": @"yellow",
                    @"title": @"Flashlight Levels and Dance Party", @"text": @"Set the torch's brightness, or let it follow the music." },
-                @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
-                   @"title": @"Location Triggers", @"text": @"Run a trigger when you arrive at or leave a place." },
                 @{ @"symbols": @[@"gearshape.2.fill", @"gearshape.fill"], @"color": @"green",
                    @"title": @"New Settings", @"text": @"Settings laid out like iOS, and Layout set screen by screen." },
             ],
-            @"triggers": @[@"Chained Trigger", @"Location", @"trigger_island_tap", @"trigger_island_hold"],
+            @"triggers": @[@"Chained Trigger", @"trigger_island_tap", @"trigger_island_hold"],
             @"actions": @[@"__CHOOSE_MENU__", @"spotlight", @"reachability", @"dance party toggle"],
         },
         @"4.6": @{
@@ -64,6 +74,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
 static NSArray<NSDictionary *> *RCVersionHistory(void) {
     NSDictionary *releases = RCWhatsNewReleases();
     return @[
+        @{ @"version": @"4.9", @"features": releases[@"4.9"][@"features"] },
         @{ @"version": @"4.8", @"features": releases[@"4.8"][@"features"] },
         @{ @"version": @"4.7", @"date": @"December 2026", @"features": @[
             @{ @"symbols": @[@"rectangle.split.3x1.fill", @"rectangle.split.3x1"], @"color": @"blue",
