@@ -45,6 +45,7 @@
 #import "RCChainTriggerViewController.h"
 #import "RCNotificationTriggerViewController.h"
 #import "RCWiFiTriggerViewController.h"
+#import "RCLocationTriggerViewController.h"
 #import "RCActionsViewController+Selection.h"
 #import "RCBluetoothTriggerViewController.h"
 #import "RCAudioOutputTriggerViewController.h"
@@ -2375,6 +2376,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                           [_triggerKey hasPrefix:@"trigger_device_focus_"] ||
                           [_triggerKey hasPrefix:RCControlCenterButtonKeyPrefix] ||
                           [_triggerKey hasPrefix:@"wifi_"] ||
+                          [_triggerKey hasPrefix:@"loc_"] ||
                           [_triggerKey hasPrefix:@"bt_"] ||
                           [_triggerKey hasPrefix:@"output_"] ||
                           [_triggerKey hasPrefix:@"trigger_device_battery_"] ||
@@ -2672,6 +2674,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         vc = [[RCNotificationTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"wifi_"]) {
         vc = [[RCWiFiTriggerViewController alloc] initWithTriggerKey:_triggerKey];
+    } else if ([_triggerKey hasPrefix:@"loc_arrive_"] || [_triggerKey hasPrefix:@"loc_leave_"]) {
+        vc = [[RCLocationTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"bt_"]) {
         vc = [[RCBluetoothTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"output_"]) {

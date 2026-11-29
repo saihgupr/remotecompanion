@@ -48,6 +48,7 @@
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 #import "RCQuickActions.h"
+#import "RCLocationTriggers.h"
 #import "RCTwoFingerGestures.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
@@ -2712,6 +2713,12 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"trigger_watch_battery_below_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_watch_battery_above_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
+    if (RCIsLocationTriggerKey(key)) {
+        NSString *place = g_triggerConfig[@"triggers"][key][@"place"][@"name"];
+        BOOL arrive = [key hasPrefix:@"loc_arrive_"];
+        if (![place isKindOfClass:[NSString class]] || !place.length) return arrive ? @"Arrive at a Place" : @"Leave a Place";
+        return [NSString stringWithFormat:arrive ? @"Arrive at %@" : @"Leave %@", place];
+    }
     
     return key;
 }
@@ -4616,6 +4623,7 @@ static void config_changed_callback(CFNotificationCenterRef center, void *observ
             RCNFCConfigChanged();
             RCWatchPingConfigChanged();
             RCFindMyConfigChanged();
+            RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
             SRLog(@"Edge gestures updated. Checking schedule timer...");
             start_schedule_timer();
             SRLog(@"Checking MQTT subscriber...");
@@ -9804,6 +9812,7 @@ static void register_system_event_observers() {
     RCWatchPingConfigChanged();
     RCFindMyConfigChanged();
     rc_findmy_start_watching();
+    RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
 
     // Media State changes (Darwin Notifications)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 
@@ -13357,6 +13366,7 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"Connectivity", @"rows": @[
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
+            @[@"places", @"Location triggers: permission and places watched"],
             @[@"bluetooth [on|off|toggle|status]", @"Bluetooth"],
             @[@"cellular [on|off|toggle|status]", @"Cellular Data"],
             @[@"location [on|off|toggle|status]", @"Location Services"],
@@ -17162,6 +17172,12 @@ static NSString *handle_command(NSString *cmd) {
             return @"WiFi Enabled\n";
         }
         return @"Error: SBWiFiManager not found\n";
+    } else if ([cleanCmd isEqualToString:@"places"] || [cleanCmd isEqualToString:@"places status"]) {
+        // Location triggers: the app's permission and each place being watched
+        __block NSString *status = nil;
+        if ([NSThread isMainThread]) status = RCLocationTriggersStatus();
+        else dispatch_sync(dispatch_get_main_queue(), ^{ status = RCLocationTriggersStatus(); });
+        return [status stringByAppendingString:@"\n"];
     } else if ([cleanCmd isEqualToString:@"wifi status"] || [cleanCmd isEqualToString:@"wi status"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
