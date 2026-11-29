@@ -11,7 +11,7 @@ Task: $2
 
 You are switching this session into an isolated RemoteCompanion lane.
 
-1. Read AGENTS.md and docs/PARALLEL_SESSIONS.md.
+1. Read AGENTS.md and .opencode/PARALLEL_SESSIONS.md.
 2. If the current path is already inside `.slim/worktrees/`, stop and tell me which lane this session is in. Do not create a nested lane.
 3. If `.slim/worktrees/$1` already exists, verify it is a git worktree with `git -C ".slim/worktrees/$1" rev-parse --is-inside-work-tree`. If it is, reuse it exactly as it is. If it is not, stop and tell me. Do not reset, clean, or delete anything.
 4. Otherwise create it from `alpha-4.5` with the shell tool:
