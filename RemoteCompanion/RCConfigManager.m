@@ -539,7 +539,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"trigger_sequence_edited"
         ] mutableCopy];
         [list addObjectsFromArray:[self multiFingerTriggerKeys]];
-        if ([self hasDynamicIsland]) [list addObjectsFromArray:[self dynamicIslandTriggerKeys]];
         keys = [list copy];
     });
     return keys;
@@ -736,6 +735,8 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (void)setPowerHoldTime:(double)seconds { _config[@"powerHoldTime"] = @(seconds); [self saveConfig]; }
 - (double)touchIdHoldTime { return [self timingForKey:@"touchIdHoldTime" fallback:0.35 min:0.2 max:0.8]; }
 - (void)setTouchIdHoldTime:(double)seconds { _config[@"touchIdHoldTime"] = @(seconds); [self saveConfig]; }
+- (double)statusBarHoldTime { return [self timingForKey:@"statusBarHoldTime" fallback:0.3 min:0.2 max:0.8]; }
+- (void)setStatusBarHoldTime:(double)seconds { _config[@"statusBarHoldTime"] = @(seconds); [self saveConfig]; }
 
 - (NSArray<NSDictionary *> *)bannerActions {
     id list = _config[@"bannerActions"];
@@ -1389,7 +1390,7 @@ static NSString *RCActionCommand(id item) {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
     for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
                                @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
-                               @"trigger_ringer_", @"trigger_two_finger_", @"trigger_island_",
+                               @"trigger_ringer_", @"trigger_two_finger_",
                                @"nfc_", @"trigger_cc_button_"]) {
         if ([key hasPrefix:prefix]) return YES;
     }
@@ -1483,8 +1484,6 @@ static NSString *RCActionCommand(id item) {
         @"power_volume_down": @"Power + Volume Down",
         @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
         @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-        @"trigger_island_tap": @"Dynamic Island Tap",
-        @"trigger_island_hold": @"Dynamic Island Hold",
         @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
         @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
         @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
@@ -1652,7 +1651,6 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_island_"]) return YES;
     return NO;
 }
 
@@ -3059,10 +3057,6 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     NSMutableArray *keys = [@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"] mutableCopy];
     if (![self hasHomeButton]) [keys addObjectsFromArray:@[@"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"]];
     return keys;
-}
-
-+ (NSArray<NSString *> *)dynamicIslandTriggerKeys {
-    return @[@"trigger_island_tap", @"trigger_island_hold"];
 }
 
 // Phones with the Dynamic Island, by model: the 14 Pro on, except the 16e (iPhone17,5), which
