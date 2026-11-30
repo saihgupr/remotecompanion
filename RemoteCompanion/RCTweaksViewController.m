@@ -6,8 +6,9 @@
 @property (nonatomic, strong) UITableView *tableView;
 @end
 
-// Each switch reads as what it turns on, so on means the iOS behaviour is kept: the config keeps
-// its "disable" settings, and the switch shows the opposite.
+// Wake Screen on Power and Charging Haptics read as what they keep on, so on means the iOS
+// behaviour is kept: the config keeps its "disable" settings, and those switches show the opposite.
+// Disable Vibration When Unlocked is named for the tweak, so its switch reads the setting directly.
 // Rows: {id, title, symbol, color, get, set}; sections: {title, symbol, rows, footer}
 static NSArray<NSDictionary *> *RCTweaksSections(void) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -22,12 +23,18 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                   @"get": ^BOOL{ return !cm.disablePowerConnectedHaptics; }, @"set": ^(BOOL on) { cm.disablePowerConnectedHaptics = !on; } },
            ] },
         @{ @"title": @"Notifications", @"symbol": @"bell.fill",
-           @"footer": @"Vibrate When Unlocked lets notifications vibrate while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are the same either way. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.",
+           @"footer": @"Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.",
            @"rows": @[
-               @{ @"id": @"vibrateUnlocked", @"title": @"Vibrate When Unlocked", @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor],
-                  @"get": ^BOOL{ return !cm.disableUnlockedNotificationVibration; }, @"set": ^(BOOL on) { cm.disableUnlockedNotificationVibration = !on; } },
+               @{ @"id": @"disableUnlockedVibration", @"title": @"Disable Vibration When Unlocked", @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor],
+                  @"get": ^BOOL{ return cm.disableUnlockedNotificationVibration; }, @"set": ^(BOOL on) { cm.disableUnlockedNotificationVibration = on; } },
                @{ @"id": @"watchUnlocked", @"title": @"Send to Watch When Unlocked", @"symbol": @"applewatch", @"color": [UIColor systemGreenColor],
                   @"get": ^BOOL{ return cm.sendNotificationsToWatchWhenUnlocked; }, @"set": ^(BOOL on) { cm.sendNotificationsToWatchWhenUnlocked = on; } },
+           ] },
+        @{ @"title": @"Playback", @"symbol": @"play.circle.fill",
+           @"footer": @"Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.",
+           @"rows": @[
+               @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
+                  @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },
            ] },
     ];
 }
