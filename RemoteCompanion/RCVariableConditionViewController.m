@@ -40,9 +40,9 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
 #pragma mark - Comparison chips
 
 static const CGFloat RCVariableChipHeight = 44.0;
-static const CGFloat RCVariableChipPadding = 14.0;
+static const CGFloat RCVariableChipPadding = 13.0;
 static const CGFloat RCVariableChipIconGap = 7.0;
-static const CGFloat RCVariableChipSpacing = 9.0;
+static const CGFloat RCVariableChipSpacing = 8.0;
 
 // One comparison as a capsule: its symbol, then its name
 @interface RCVariableChip : UIControl
