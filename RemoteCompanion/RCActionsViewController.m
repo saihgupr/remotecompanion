@@ -4247,18 +4247,19 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (![RCConfigManager supportsFocus]) {
         conditions = [conditions filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"key != 'focus'"]];
     }
-    RCConditionPickerViewController *picker = [[RCConditionPickerViewController alloc] initWithConditions:conditions title:title existing:existing];
     __weak typeof(self) weakSelf = self;
     NSString *actionType = type ?: @"if";
-    picker.onValueSelected = ^(NSDictionary *condition, NSDictionary *value) {
-        [weakSelf applyIfAction:@{ @"type": actionType, @"conditionKey": condition[@"key"] ?: @"", @"conditionTitle": condition[@"title"] ?: @"Condition",
-                                   @"expectedValue": value[@"value"] ?: @"", @"expectedTitle": value[@"title"] ?: @"Value" }
-                  existingIndex:existingIndex insertIndex:insertIndex];
-    };
-    // Time range, names, levels, apps: the editor's own prompts
-    picker.onInputRequested = ^(NSDictionary *condition) {
-        [weakSelf presentIfValuePickerForCondition:condition existingIndex:existingIndex insertIndex:insertIndex type:type];
-    };
+    // The list, or (Settings > Layout > Conditions: Compact) the grid
+    UIViewController *picker = [RCConditionPickerViewController pickerWithConditions:conditions title:title existing:existing
+        onValueSelected:^(NSDictionary *condition, NSDictionary *value) {
+            [weakSelf applyIfAction:@{ @"type": actionType, @"conditionKey": condition[@"key"] ?: @"", @"conditionTitle": condition[@"title"] ?: @"Condition",
+                                       @"expectedValue": value[@"value"] ?: @"", @"expectedTitle": value[@"title"] ?: @"Value" }
+                      existingIndex:existingIndex insertIndex:insertIndex];
+        }
+        // Time range, names, levels, apps: the editor's own prompts
+        onInputRequested:^(NSDictionary *condition) {
+            [weakSelf presentIfValuePickerForCondition:condition existingIndex:existingIndex insertIndex:insertIndex type:type];
+        }];
     [[self flowNavigationController] pushViewController:picker animated:YES];
 }
 
