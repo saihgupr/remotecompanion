@@ -930,7 +930,8 @@ static NSArray<NSString *> *RCTKCapturedSince(unsigned long long since) {
 static NSArray<NSString *> *RCTKTuningKeys(void) {
     return @[@"powerClickWindow", @"homeClickWindow", @"volumeSequenceWindow", @"volumeHoldTime", @"powerHoldTime", @"touchIdHoldTime",
              @"swipeEdgeStrip", @"swipeEdgeDistance", @"swipeStatusBarDistance", @"swipeTopDownDistance", @"swipeBottomBarDistance",
-             @"swipeBottomUpDistance", @"swipeStatusBarHeight", @"swipeStatusBarLeftZone", @"swipeStatusBarRightZone",
+             @"swipeBottomUpDistance", @"swipeTopTwoFingerDistance", @"swipeBottomTwoFingerDistance", @"swipeTwoFingerDistance",
+             @"swipeStatusBarHeight", @"swipeStatusBarLeftZone", @"swipeStatusBarRightZone",
              @"swipeBottomZoneHeight", @"swipeBottomLeftZone", @"swipeBottomRightZone"];
 }
 

@@ -50,6 +50,9 @@ static NSArray<RCZoneSetting *> *RCZoneSettings(void) {
             RCZoneMake(@"swipeEdgeDistance", @"Edge Swipe", 30, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeBottomBarDistance", @"Bottom Bar Swipe", 60, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeBottomUpDistance", @"Bottom Swipe Up", 45, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeTopTwoFingerDistance", @"2-Finger Top Slide", 28, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeBottomTwoFingerDistance", @"2-Finger Bottom Slide", 28, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeTwoFingerDistance", @"2-Finger Swipe", 32, 10, 250, NO, RCZonesModeDistances),
         ];
     });
     return settings;
@@ -274,7 +277,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         BOOL active = o.dragging && [o.selectedKey isEqualToString:s.key];
         BOOL selected = [o.selectedKey isEqualToString:s.key];
         UIColor *tint = [UIColor systemOrangeColor];
-        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key isEqualToString:@"swipeTopDownDistance"]) tint = [UIColor systemBlueColor];
+        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key hasPrefix:@"swipeTop"]) tint = [UIColor systemBlueColor];
         if ([s.key hasPrefix:@"swipeBottom"]) tint = [UIColor systemGreenColor];
         NSString *value = RCZoneValueText(s, [o value:s.key]);
 
@@ -511,6 +514,9 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     else if ([key isEqualToString:@"swipeEdgeDistance"]) { *from = CGPointMake(MAX(edge / 2, 14), H * 0.3); *dir = CGPointMake(0, 1); }
     else if ([key isEqualToString:@"swipeBottomBarDistance"]) { *from = CGPointMake(W * 0.12, H - bottom - 48); *dir = CGPointMake(1, 0); }
     else if ([key isEqualToString:@"swipeBottomUpDistance"]) { *from = CGPointMake(W * 0.84, H - bottom / 2); *dir = CGPointMake(0, -1); }
+    else if ([key isEqualToString:@"swipeTopTwoFingerDistance"]) { *from = CGPointMake(W * 0.5, top / 2); *dir = CGPointMake(0, 1); }
+    else if ([key isEqualToString:@"swipeBottomTwoFingerDistance"]) { *from = CGPointMake(W * 0.5, H - bottom / 2); *dir = CGPointMake(0, -1); }
+    else if ([key isEqualToString:@"swipeTwoFingerDistance"]) { *from = CGPointMake(W * 0.3, H * 0.5); *dir = CGPointMake(1, 0); }
 }
 
 // Where a handle is drawn: a tab inside the screen joined to the line it moves (see
