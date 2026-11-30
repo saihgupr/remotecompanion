@@ -97,6 +97,12 @@ def main():
         assert "enum" in by_name["rc_trigger"]["inputSchema"]["properties"]["action"], "rc_trigger action needs an enum"
         assert "set" in by_name["rc_config"]["inputSchema"]["properties"]["action"]["enum"], \
             "rc_config action should include set"
+        testkit = by_name["rc_testkit"]["inputSchema"]["properties"]
+        for action in ("capture", "replay"):
+            assert action in testkit["action"].get("enum", []), \
+                "rc_testkit should offer %s" % action
+        for argument in ("on", "sequence", "execute", "confirm", "settle", "jitter"):
+            assert argument in testkit, "rc_testkit is missing the %s argument" % argument
         checks += 1
 
         # 2b. The six touch tools are one gesture tool, with a kind enum and its points checked first
@@ -117,6 +123,12 @@ def main():
         for name, arguments, expected in (
                 ("rc_dev", {}, "logs, runs, history, file, screenshot"),
                 ("rc_testkit", {"action": "bogus"}, "info, probe"),
+                ("rc_testkit", {"action": "capture"}, "capture needs on"),
+                ("rc_testkit", {"action": "replay"}, "replay needs sequence"),
+                ("rc_testkit", {"action": "replay", "sequence": "vU@0", "execute": True},
+                 "confirm: true"),
+                ("rc_testkit", {"action": "replay", "sequence": "vP@0 ^P@100"},
+                 "confirm: true"),
                 ("rc_addon", {"action": "validate"}, "validate needs file"),
                 ("rc_config", {"action": "set", "value": "x"}, "set needs key")):
             text, failed = server.tool(name, arguments)
@@ -222,6 +234,55 @@ def main():
                 "a successful command should return its reply"
         finally:
             rc_mcp.ssh = real_ssh
+            if saved_phones is None:
+                os.environ.pop("RC_PHONES", None)
+            else:
+                os.environ["RC_PHONES"] = saved_phones
+        checks += 1
+
+        # 11. rc_testkit capture/replay map to the Test Kit endpoints, offline
+        saved_phones = os.environ.get("RC_PHONES")
+        os.environ["RC_PHONES"] = "test=127.0.0.1"
+        real_web = rc_mcp.web
+        calls = []
+
+        def fake_web(phone, path, body=None, timeout=40, seconds=None):
+            calls.append((phone, path, body))
+            if path.startswith("/api/testkit/capture"):
+                return {"capture": path.endswith("on=1")}
+            return {"sent": "vU@0 vD@7", "fired": ["volume_up_hold@120"],
+                    "capture": "capture=1" in path}
+
+        rc_mcp.web = fake_web
+        try:
+            text = rc_mcp.t_rc_testkit({"action": "capture", "on": True})
+            assert "Capture is on" in text, "capture on should say so: %s" % text
+            assert calls[-1][1] == "/api/testkit/capture?on=1", calls[-1][1]
+            assert calls[-1][2] == "", "capture should POST an empty body"
+
+            text = rc_mcp.t_rc_testkit({"action": "capture", "on": False})
+            assert "Capture is off" in text, "capture off should say so: %s" % text
+            assert calls[-1][1] == "/api/testkit/capture?on=0", calls[-1][1]
+
+            text = rc_mcp.t_rc_testkit({"action": "replay", "sequence": "vU@0 vD@7",
+                                        "settle": 2000, "jitter": 5, "execute": True,
+                                        "confirm": True})
+            assert "ran the trigger actions" in text and "volume_up_hold@120" in text, text
+            assert "also reached iOS" in text, text
+            assert calls[-1][1] == "/api/testkit/replay?capture=0&settle=2000&jitter=5", calls[-1][1]
+            assert calls[-1][2] == "vU@0 vD@7", "replay should send the sequence as the body"
+
+            text = rc_mcp.t_rc_testkit({"action": "replay", "sequence": "vU@0"})
+            assert "trigger actions were captured" in text, text
+            assert "still reached iOS" in text, text
+            assert calls[-1][1] == "/api/testkit/replay?capture=1&settle=1500&jitter=0", calls[-1][1]
+
+            text = rc_mcp.t_rc_testkit({"action": "replay", "sequence": "vP@0 ^P@100",
+                                        "confirm": True})
+            assert "still reached iOS" in text, text
+            assert calls[-1][1] == "/api/testkit/replay?capture=1&settle=1500&jitter=0", calls[-1][1]
+        finally:
+            rc_mcp.web = real_web
             if saved_phones is None:
                 os.environ.pop("RC_PHONES", None)
             else:

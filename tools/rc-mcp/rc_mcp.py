@@ -1404,8 +1404,8 @@ def t_rc_sequence(args):
 # ---- debugging, the app's Test Kit, and add-ons ----
 
 DEV_ACTIONS = ("logs", "runs", "history", "file", "screenshot")
-TESTKIT_ACTIONS = ("info", "probe", "run", "journal", "mark", "suites", "suite", "report", "reports",
-                   "snapshot", "restore")
+TESTKIT_ACTIONS = ("info", "probe", "run", "capture", "replay", "journal", "mark", "suites", "suite",
+                   "report", "reports", "snapshot", "restore")
 ADDON_ACTIONS = ("list", "validate", "parse", "trace", "reload", "enable", "disable", "settings", "set")
 
 
@@ -1530,6 +1530,37 @@ def t_rc_testkit(args):
     action = str(args.get("action") or "").strip().lower()
     if action not in TESTKIT_ACTIONS:
         raise ToolError("action must be %s (got '%s')." % (", ".join(TESTKIT_ACTIONS), action or "nothing"))
+
+    # Validate before touching the phone, as the other tools do: a missing argument is a local
+    # error, not a connection failure.
+    on = None
+    sequence = ""
+    execute = False
+    confirm = False
+    settle = 0
+    jitter = 0
+    if action == "capture":
+        if args.get("on") is None:
+            raise ToolError("capture needs on: true records triggers without running their actions, "
+                            "false lets them run again.")
+        on = flag(args, "on", True)
+    if action == "replay":
+        sequence = str(args.get("sequence") or "").strip()
+        if not sequence:
+            raise ToolError('replay needs sequence: presses at exact times, e.g. "vU@0 vD@7 ^D@125 ^U@147".')
+        execute = flag(args, "execute", False)
+        confirm = flag(args, "confirm", False)
+        settle = int_arg(args, "settle", 1500, 0, 60000)
+        jitter = int_arg(args, "jitter", 0, 0, 1000)
+        power = "P" in re.findall(r"(?:^|\s)[v^]([UDHP])@", sequence)
+        if not confirm and (execute or power):
+            reasons = []
+            if execute:
+                reasons.append("execute: true runs the trigger actions")
+            if power:
+                reasons.append("the sequence presses Power (P), which can lock or wake the phone")
+            raise ToolError("replay needs confirm: true because %s. The presses are real HID events; "
+                            "capture only stops RemoteCompanion's actions." % " and ".join(reasons))
     phone = phone_for(args.get("phone"))
     if action in ("info", "probe", "suites", "reports", "snapshot"):
         return pretty(web(phone, "/api/testkit/" + action))
@@ -1545,6 +1576,34 @@ def t_rc_testkit(args):
         return ("Ran it on the phone (%s ms). Output:\n%s"
                 % ("%.0f" % ms if isinstance(ms, (int, float)) else "?",
                    output if output else "(no output)"))
+    if action == "capture":
+        reply = web(phone, query_path("/api/testkit/capture", [("on", 1 if on else 0)]), body="")
+        active = reply.get("capture") if isinstance(reply, dict) else None
+        if active:
+            return ("Capture is on: RemoteCompanion's triggers are recorded and their actions don't run "
+                    "until capture is turned off. Physical presses still reach iOS.\n%s" % pretty(reply))
+        return "Capture is off: triggers run their actions again.\n%s" % pretty(reply)
+    if action == "replay":
+        # The request waits for the whole timeline, then settle: size the curl/ssh timeouts from the
+        # largest @ms in the sequence so a long replay isn't cut off.
+        times = [int(m) for m in re.findall(r"@(\d+)", sequence)]
+        seconds = min(300, max(15, (max(times) if times else 0) // 1000 + settle // 1000 + 20))
+        reply = web(phone, query_path("/api/testkit/replay",
+                                      [("capture", 0 if execute else 1), ("settle", settle),
+                                       ("jitter", jitter)]),
+                    body=sequence, timeout=seconds + 5, seconds=seconds)
+        if isinstance(reply, dict) and reply.get("error"):
+            raise ToolError(str(reply["error"]))
+        fired = reply.get("fired") if isinstance(reply, dict) else None
+        lines = ["Replay %s: %s." % (
+            sequence,
+            "ran the trigger actions; the presses also reached iOS" if execute
+            else "RemoteCompanion's trigger actions were captured; the presses still reached iOS")]
+        if isinstance(fired, list) and fired:
+            lines.append("Fired: " + ", ".join(str(item) for item in fired))
+        else:
+            lines.append("No triggers fired within %d ms of the last press." % settle)
+        return "\n".join(lines) + "\n" + pretty(reply)
     if action == "journal":
         since = int_arg(args, "since", 0, 0, 10 ** 9)
         params = [("since", since), ("type", args.get("type") or None),
@@ -1822,10 +1881,18 @@ TOOLS = [
       "quality": {"type": "number", "description": "screenshot: JPEG quality (default 0.9)."}},
      ["action"]),
     ("rc_testkit", t_rc_testkit,
-     "App's Test Kit: info, probe, run (runs a command), journal, mark, suites, suite (up to 5 minutes), "
-     "report, reports, snapshot, restore. run and restore change the phone.",
+     "App's Test Kit: info, probe, run (runs a command), capture (dry-run on/off), replay (real button "
+     "presses at exact times), journal, mark, suites, suite (up to 5 minutes), report, reports, snapshot, "
+     "restore. capture, run, every replay, and restore change the phone; replay with execute, or with "
+     "Power, needs confirm: true.",
      {"action": {"type": "string", "enum": list(TESTKIT_ACTIONS)},
       "command": {"type": "string", "description": "run: the command to run."},
+      "on": {"type": "boolean", "description": "capture: true records triggers without running their actions; false lets them run again."},
+      "sequence": {"type": "string", "description": "replay: presses at exact times, e.g. \"vU@0 vD@7 ^D@125 ^U@147\" (v/^ down/up; U/D/H/P Volume Up/Down, Home, Power)."},
+      "execute": {"type": "boolean", "description": "replay: run the trigger actions (default false: capture the actions only; the presses still reach iOS)."},
+      "confirm": {"type": "boolean", "description": "replay: true confirms running the trigger actions (execute) or pressing Power; required for either."},
+      "settle": {"type": "number", "description": "replay: ms to collect triggers after the last press (default 1500)."},
+      "jitter": {"type": "number", "description": "replay: +/- ms jitter on every gap, keeping the order (default 0)."},
       "since": {"type": "number", "description": "journal: start after seq (default 0)."},
       "type": {"type": "string", "description": "journal: type prefix, e.g. trigger.captured."},
       "limit": {"type": "number", "description": "journal: max events (default 80)."},
