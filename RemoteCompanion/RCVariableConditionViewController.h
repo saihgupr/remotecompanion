@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 // The Variable condition editor (If, Else If, Repeat While, Wait Until) on one screen:
-// the comparison as tiles, the variable from a menu (or a typed name), and the value
+// the comparison as chips, the variable from a menu (or a typed name), and the value
 // to compare with. Present it inside a navigation controller.
 @interface RCVariableConditionViewController : UITableViewController
 
