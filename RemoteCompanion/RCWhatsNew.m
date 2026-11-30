@@ -23,6 +23,8 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                    @"title": @"Control Center Button", @"text": @"A Control Center button of your own that runs a trigger." },
                 @{ @"symbols": @[@"text.viewfinder", @"doc.text.viewfinder"], @"color": @"green",
                    @"title": @"Text on Screen", @"text": @"Tap, wait for or copy any text on screen, and check for it in If." },
+                @{ @"symbols": @[@"sparkles"], @"color": @"purple",
+                   @"title": @"MCP Server", @"text": @"Let an AI assistant see the screen and run commands from your computer." },
                 @{ @"symbols": @[@"timer.circle.fill", @"timer"], @"color": @"red",
                    @"title": @"Timer", @"text": @"Start a Clock timer from an action." },
                 @{ @"symbols": @[@"bell.badge.fill"], @"color": @"pink",
