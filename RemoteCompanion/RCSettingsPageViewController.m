@@ -78,7 +78,7 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
 @end
 
 // Row IDs: a fixed name for each row, "layout:<option>" for the Layout rows of the screen being set
-// up, "timing:<n>" for the Button Timing rows by position, and "swipe:<config key>" for the Swipe
+// up, "timing:<n>" for the Button Timing rows by position, "hold:<n>" for the Swipe Triggers Holds rows, and "swipe:<config key>" for the Swipe
 // Triggers values
 static NSString *const RCRowBanners = @"banners";
 static NSString *const RCRowWakeScreen = @"wakeScreen";
@@ -173,7 +173,8 @@ static NSString *const RCRowTestKit = @"testKit";
             return @[ @{ @"title": @"Timing", @"rows": rows,
                          @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." } ];
         case RCSettingsPageSwipeTriggers: {
-            NSMutableArray *zones = [NSMutableArray array], *distances = [NSMutableArray array];
+            NSMutableArray *zones = [NSMutableArray array], *distances = [NSMutableArray array], *holds = [NSMutableArray array];
+            for (NSUInteger i = 0; i < [self holdRows].count; i++) [holds addObject:[NSString stringWithFormat:@"hold:%lu", (unsigned long)i]];
             for (NSDictionary *row in [self swipeRows]) {
                 NSString *rowID = [@"swipe:" stringByAppendingString:row[@"key"]];
                 [([row[@"key"] hasSuffix:@"Distance"] ? distances : zones) addObject:rowID];
@@ -185,6 +186,8 @@ static NSString *const RCRowTestKit = @"testKit";
                    @"footer": @"Where a status bar, edge or bottom swipe has to start. Smaller zones leave more room for the Home swipe and other gestures." },
                 @{ @"title": @"Distances", @"rows": distances,
                    @"footer": @"How far a swipe goes before its trigger runs. Longer distances leave more room for other gestures." },
+                @{ @"title": @"Holds", @"rows": holds,
+                   @"footer": @"How long a touch is held before it counts as a hold rather than a tap." },
                 @{ @"title": @"While Swiping", @"rows": @[RCRowLockScrolling] },
             ];
         }
@@ -237,7 +240,7 @@ static NSString *const RCRowTestKit = @"testKit";
         for (NSArray *row in RCLayoutOptionRows([self currentLayoutScreen])) if ([row[1] isEqualToString:option]) return row[0];
         return @"";
     }
-    if ([rowID hasPrefix:@"timing:"]) return [self timingRows][[self indexFromRowID:rowID prefix:@"timing:"]][@"title"];
+    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) return [self timingRowForRowID:rowID][@"title"];
     if ([rowID hasPrefix:@"swipe:"]) return [self swipeRowForRowID:rowID][@"title"];
     NSDictionary *titles = @{ RCRowBanners: @"Notification Banners", RCRowWakeScreen: @"Wake Screen", RCRowWaitScreen: @"Wait Until Screen Turns On", RCRowNFCScanning: @"NFC Scanning",
                               RCRowNFCExperimental: @"Experimental NFC", RCRowNFCScreenOff: @"NFC With Screen Off",
@@ -474,7 +477,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     if ([rowID hasPrefix:@"layout:"]) {
         return RCLayoutOptionCell([self titleForRowID:rowID], [self currentLayoutScreen], [rowID substringFromIndex:@"layout:".length]);
     }
-    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"swipe:"]) return [self sliderCellForRowID:rowID];
+    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [self sliderCellForRowID:rowID];
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
@@ -524,8 +527,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.allowDirectRootHelper action:@selector(directRootToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowDeveloperMode]) {
         toggle = [self switchOn:cm.developerMode action:@selector(developerModeToggleChanged:)];
-    } else if ([rowID hasPrefix:@"timing:"]) {
-        double (^get)(void) = [self timingRows][[self indexFromRowID:rowID prefix:@"timing:"]][@"get"];
+    } else if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) {
+        double (^get)(void) = [self timingRowForRowID:rowID][@"get"];
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%.2f s", get()];
     } else if ([rowID hasPrefix:@"swipe:"]) {
         NSDictionary *row = [self swipeRowForRowID:rowID];
@@ -541,7 +544,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *rowID = [self rowIDAtIndexPath:indexPath];
-    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"swipe:"]) return [RCSliderCell rowHeight];
+    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [RCSliderCell rowHeight];
     return RCSettingsRowHeight(tableView, [self tableView:tableView cellForRowAtIndexPath:indexPath]);
 }
 
@@ -562,8 +565,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     cell.layer.borderWidth = 1.0;
     cell.layer.masksToBounds = YES;
     cell.presenter = self;
-    if ([rowID hasPrefix:@"timing:"]) {
-        NSDictionary *row = [self timingRows][[self indexFromRowID:rowID prefix:@"timing:"]];
+    if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) {
+        NSDictionary *row = [self timingRowForRowID:rowID];
         double (^get)(void) = row[@"get"];
         void (^set)(double) = row[@"set"];
         [cell setTitle:row[@"title"] value:get() min:[row[@"min"] doubleValue] max:[row[@"max"] doubleValue]
@@ -656,6 +659,22 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     return rows;
 }
 
+// The Swipe Triggers > Holds rows, shaped like the Button Timing rows
+- (NSArray<NSDictionary *> *)holdRows {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    NSMutableArray *rows = [NSMutableArray array];
+    [rows addObject:@{ @"title": @"Status Bar Hold", @"key": @"statusBarHoldTime",
+        @"message": @"How long a touch on the status bar is held before it counts as a hold.", @"default": @0.30, @"min": @0.20, @"max": @0.80,
+        @"get": ^double{ return cm.statusBarHoldTime; }, @"set": ^(double v) { cm.statusBarHoldTime = v; } }];
+    return rows;
+}
+
+// A Button Timing or Holds row, by its row ID ("timing:<n>" or "hold:<n>")
+- (NSDictionary *)timingRowForRowID:(NSString *)rowID {
+    if ([rowID hasPrefix:@"hold:"]) return [self holdRows][[self indexFromRowID:rowID prefix:@"hold:"]];
+    return [self timingRows][[self indexFromRowID:rowID prefix:@"timing:"]];
+}
+
 // The Swipe Triggers rows: each a config key, its default (the size the tweak always used) and
 // the values to pick from, in points unless the row has its own format (the zone shares, in percent)
 - (NSArray<NSDictionary *> *)swipeRows {
@@ -672,6 +691,12 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
            @"message": @"How far a swipe left or right along the bottom of the screen goes before its trigger runs.", },
         @{ @"title": @"Bottom Swipe Up", @"key": @"swipeBottomUpDistance", @"min": @10, @"max": @250, @"default": @45,
            @"message": @"How far a swipe up from the bottom goes before its trigger runs.", },
+        @{ @"title": @"2-Finger Top Slide", @"key": @"swipeTopTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
+           @"message": @"How far two fingers slide down from the top before 2-Finger Top Slide Down runs.", },
+        @{ @"title": @"2-Finger Bottom Slide", @"key": @"swipeBottomTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
+           @"message": @"How far two fingers slide up from the bottom before 2-Finger Bottom Slide Up runs.", },
+        @{ @"title": @"2-Finger Swipe", @"key": @"swipeTwoFingerDistance", @"min": @10, @"max": @250, @"default": @32,
+           @"message": @"How far two fingers move together before a 2-finger swipe runs.", },
         @{ @"title": @"Status Bar Height", @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
            @"message": @"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits.", },
         @{ @"title": @"Status Bar Left Zone", @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",

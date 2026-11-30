@@ -2240,6 +2240,10 @@ static NSObject *rc_trigger_config_lock(void) {
 }
 
 static volatile uint32_t g_twoFingerConfiguredMask = 0;
+// Swipe Triggers > 2-Finger Swipe, read when the config loads: the touchscreen thread uses it on
+// every frame, so it doesn't look it up there
+static volatile double g_twoFingerSwipeDistance = 32;
+static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 static volatile BOOL g_rcDisableWakeOnPower = NO;
 static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
 static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
@@ -2274,7 +2278,7 @@ static BOOL rc_chain_step_kind_allowed(NSString *key) {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
     for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
                                @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
-                               @"trigger_ringer_", @"trigger_two_finger_", @"trigger_island_", @"nfc_", @"trigger_cc_button_"]) {
+                               @"trigger_ringer_", @"trigger_two_finger_", @"nfc_", @"trigger_cc_button_"]) {
         if ([key hasPrefix:prefix]) return YES;
     }
     return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
@@ -2387,6 +2391,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
         g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
+        g_twoFingerSwipeDistance = RC_SwipeSetting(@"swipeTwoFingerDistance", 32);
         g_rcDisableWakeOnPower = [config isKindOfClass:[NSDictionary class]] && [config[@"disableWakeOnPower"] boolValue];
         g_rcDisablePowerConnectedHaptics = [config isKindOfClass:[NSDictionary class]] && [config[@"disablePowerConnectedHaptics"] boolValue];
         g_rcDisableUnlockedNotificationVibration = [config isKindOfClass:[NSDictionary class]] && [config[@"disableUnlockedNotificationVibration"] boolValue];
@@ -2417,6 +2422,8 @@ static NSTimeInterval RC_VolumeHoldTime(void)   { return RC_ConfigTiming(@"volum
 static NSTimeInterval RC_PowerHoldTime(void)    { return RC_ConfigTiming(@"powerHoldTime", 0.5, 0.3, 0.75); }
 // How long a finger rests on the Touch ID sensor before it counts as a Hold rather than a Tap
 static NSTimeInterval RC_TouchIDHoldTime(void)  { return RC_ConfigTiming(@"touchIdHoldTime", 0.35, 0.2, 0.8); }
+// A touch hold (Settings > Swipe Triggers > Holds)
+static NSTimeInterval RC_StatusBarHoldTime(void) { return RC_ConfigTiming(@"statusBarHoldTime", 0.3, 0.2, 0.8); }
 
 // Find config file - check shared path first, then search app containers
 static NSString *find_config_path() {
@@ -2656,8 +2663,6 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
             @"power_volume_down": @"Power + Volume Down",
             @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
             @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-            @"trigger_island_tap": @"Dynamic Island Tap",
-            @"trigger_island_hold": @"Dynamic Island Hold",
             @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
             @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
             @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
@@ -20741,7 +20746,6 @@ static BOOL RC_DefaultHapticsForTrigger(NSString *triggerKey) {
     if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_island_"]) return YES;
     return NO;
 }
 
@@ -23859,6 +23863,8 @@ static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal) {
 #define RC_TOP_DOWN_DISTANCE() RC_SwipeSetting(@"swipeTopDownDistance", 45)
 #define RC_BOTTOM_BAR_DISTANCE() RC_SwipeSetting(@"swipeBottomBarDistance", 60)
 #define RC_BOTTOM_UP_DISTANCE() RC_SwipeSetting(@"swipeBottomUpDistance", 45)
+#define RC_TWO_FINGER_TOP_DISTANCE() RC_SwipeSetting(@"swipeTopTwoFingerDistance", 28)
+#define RC_TWO_FINGER_BOTTOM_DISTANCE() RC_SwipeSetting(@"swipeBottomTwoFingerDistance", 28)
 // The bottom strip (bottom bar swipes and the bottom swipe-up zones); RC_ZoneForProgress splits it
 #define RC_BOTTOM_ZONE_HEIGHT() RC_SwipeSetting(@"swipeBottomZoneHeight", 25)
 
@@ -24010,7 +24016,7 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
 
     RCTFTrigger trig = RCTFProcessFrame(&g_twoFingerHIDState, mask, xs, ys, now, S, L,
                                         rc_tf_orientation(uiOrient), configMask,
-                                        barTopPriority, barBottomPriority);
+                                        barTopPriority, barBottomPriority, g_twoFingerSwipeDistance);
     NSString *triggerKey = rc_two_finger_key_for_trigger(trig);
     if (!triggerKey) return;
 
@@ -24278,123 +24284,6 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     return RC_TriggerIsActionable(triggerKey);
 }
 
-// ============ DYNAMIC ISLAND TAP + HOLD ============
-// A touch that starts on the island (in portrait, with the island not expanded) runs Dynamic Island
-// Tap when it's let go quickly, or Dynamic Island Hold after half a second, and the status bar's
-// zones don't see it. SpringBoard gets each touch twice: through the system gesture window, and on
-// the island's own window. Unless the triggers set keep the default action, the island's copy is
-// held back, so iOS doesn't open or expand the Live Activity as well.
-typedef NS_ENUM(NSInteger, RCIslandTouch) { RCIslandTouchNotOurs, RCIslandTouchOurs, RCIslandTouchHeldBack };
-static BOOL g_islandTouchActive = NO;
-static BOOL g_islandHoldFired = NO;
-static BOOL g_islandMovedAway = NO;
-static BOOL g_islandHoldBack = NO;
-static BOOL g_islandSawGestureCopy = NO; // the system gesture window's copy, which ends when the finger lifts
-static NSTimeInterval g_islandTouchBeganTime = 0;
-static CGPoint g_islandTouchStart;
-static NSTimer *g_islandHoldTimer = nil;
-static NSHashTable<UITouch *> *g_islandHeldBackTouches = nil;
-
-static BOOL rc_island_expanded(void) {
-    for (id element in rc_island_elements()) {
-        if (rc_island_element_layout_mode(element) >= 3) return YES;
-    }
-    return NO;
-}
-
-static void rc_island_end_touch(void) {
-    g_islandTouchActive = NO;
-    [g_islandHoldTimer invalidate];
-    g_islandHoldTimer = nil;
-}
-
-static RCIslandTouch rc_island_handle_touch(UITouch *touch, UIInterfaceOrientation orientation) {
-    BOOL onIslandWindow = [touch.window isKindOfClass:objc_getClass("SBSystemApertureWindow")];
-    if (!g_islandHeldBackTouches) g_islandHeldBackTouches = [NSHashTable weakObjectsHashTable];
-    BOOL heldBack = onIslandWindow && [g_islandHeldBackTouches containsObject:touch];
-    CGPoint loc = [touch locationInView:nil];
-
-    if (touch.phase == UITouchPhaseBegan) {
-        // The second copy of a touch already being followed
-        BOOL sameTouch = g_islandTouchActive && fabs(touch.timestamp - g_islandTouchBeganTime) < 0.05 &&
-                         hypot(loc.x - g_islandTouchStart.x, loc.y - g_islandTouchStart.y) < 3;
-        if (!sameTouch) {
-            rc_island_end_touch();
-            if (orientation != UIInterfaceOrientationPortrait || loc.y > 90) return RCIslandTouchNotOurs;
-            load_trigger_config();
-            BOOL tapOn = rc_status_bar_trigger_enabled(@"trigger_island_tap");
-            BOOL holdOn = rc_status_bar_trigger_enabled(@"trigger_island_hold");
-            if (!tapOn && !holdOn) return RCIslandTouchNotOurs;
-            CGRect island = rc_island_frame();
-            if (CGRectIsNull(island)) return RCIslandTouchNotOurs;
-            // A little room around it, and up to the top edge
-            CGRect hit = CGRectMake(CGRectGetMinX(island) - 10, 0, CGRectGetWidth(island) + 20, CGRectGetMaxY(island) + 8);
-            if (!CGRectContainsPoint(hit, loc) || rc_island_expanded()) return RCIslandTouchNotOurs;
-
-            g_islandTouchActive = YES;
-            g_islandHoldFired = NO;
-            g_islandMovedAway = NO;
-            g_islandTouchBeganTime = touch.timestamp;
-            g_islandTouchStart = loc;
-            g_islandSawGestureCopy = NO;
-            g_islandHoldBack = (tapOn && ![g_triggerConfig[@"triggers"][@"trigger_island_tap"][@"keepDefault"] boolValue]) ||
-                               (holdOn && ![g_triggerConfig[@"triggers"][@"trigger_island_hold"][@"keepDefault"] boolValue]);
-            SRLogMin(@"[RCIsland] Touch began at (%.0f, %.0f), tap=%d hold=%d holdBack=%d", loc.x, loc.y, tapOn, holdOn, g_islandHoldBack);
-            if (holdOn) {
-                g_islandHoldTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:NO block:^(NSTimer *timer) {
-                    g_islandHoldTimer = nil;
-                    if (!g_islandTouchActive || g_islandMovedAway) return;
-                    g_islandHoldFired = YES;
-                    SRLogMin(@"[RCIsland] Hold");
-                    RCTriggerHapticFor(@"trigger_island_hold");
-                    RCExecuteTrigger(@"trigger_island_hold");
-                    SRLog(@"trigger_island_hold FIRED!");
-                }];
-            }
-        }
-        if (!g_islandTouchActive) return RCIslandTouchNotOurs;
-        if (!onIslandWindow) g_islandSawGestureCopy = YES;
-        if (onIslandWindow && g_islandHoldBack) {
-            [g_islandHeldBackTouches addObject:touch];
-            return RCIslandTouchHeldBack;
-        }
-        return RCIslandTouchOurs;
-    }
-
-    if (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled) {
-        if (heldBack) [g_islandHeldBackTouches removeObject:touch];
-        if (g_islandTouchActive) {
-            SRLogMin(@"[RCIsland] Touch %@ on %@ after %.2f s", touch.phase == UITouchPhaseEnded ? @"ended" : @"cancelled",
-                     NSStringFromClass([touch.window class]), touch.timestamp - g_islandTouchBeganTime);
-            // The island's own copy ends early when iOS takes the touch for its long press; the finger
-            // is still down until the system gesture window's copy ends
-            if (onIslandWindow && g_islandSawGestureCopy) return heldBack ? RCIslandTouchHeldBack : RCIslandTouchOurs;
-        }
-        if (g_islandTouchActive) {
-            if (touch.phase == UITouchPhaseEnded && !g_islandHoldFired && !g_islandMovedAway &&
-                rc_status_bar_trigger_enabled(@"trigger_island_tap")) {
-                RCTriggerHapticFor(@"trigger_island_tap");
-                RCExecuteTrigger(@"trigger_island_tap");
-                SRLog(@"trigger_island_tap FIRED!");
-            }
-            rc_island_end_touch();
-            return heldBack ? RCIslandTouchHeldBack : RCIslandTouchOurs;
-        }
-        return heldBack ? RCIslandTouchHeldBack : RCIslandTouchNotOurs;
-    }
-
-    // Moved or still: a touch that slides off isn't a tap or a hold
-    if (g_islandTouchActive && !g_islandMovedAway &&
-        hypot(loc.x - g_islandTouchStart.x, loc.y - g_islandTouchStart.y) > 15) {
-        g_islandMovedAway = YES;
-        [g_islandHoldTimer invalidate];
-        g_islandHoldTimer = nil;
-    }
-    if (heldBack) return RCIslandTouchHeldBack;
-    return g_islandTouchActive ? RCIslandTouchOurs : RCIslandTouchNotOurs;
-}
-
-
 %hook UIApplication
 
 - (void)sendEvent:(UIEvent *)event {
@@ -24405,14 +24294,6 @@ static RCIslandTouch rc_island_handle_touch(UITouch *touch, UIInterfaceOrientati
         if (!touch) {
             %orig;
             return;
-        }
-
-        // The Dynamic Island comes before the status bar's zones
-        if (allTouches.count == 1) {
-            UIInterfaceOrientation islandOrientation = g_rcLatchedTouchOrientationValid && touch.phase != UITouchPhaseBegan ? g_rcLatchedTouchOrientation : get_current_interface_orientation();
-            RCIslandTouch island = rc_island_handle_touch(touch, islandOrientation);
-            if (island == RCIslandTouchHeldBack) return;
-            if (island == RCIslandTouchOurs) { %orig; return; }
         }
 
         UIInterfaceOrientation orientation = g_rcLatchedTouchOrientationValid ? g_rcLatchedTouchOrientation : get_current_interface_orientation();
@@ -24580,8 +24461,8 @@ static RCIslandTouch rc_island_handle_touch(UITouch *touch, UIInterfaceOrientati
                         g_statusBarHoldTimer = nil;
                     }
                     
-                    // Start 0.3s hold timer
-                    g_statusBarHoldTimer = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:NO block:^(NSTimer *timer) {
+                    // Start the hold timer (Status Bar Hold, 0.3 s by default)
+                    g_statusBarHoldTimer = [NSTimer scheduledTimerWithTimeInterval:RC_StatusBarHoldTime() repeats:NO block:^(NSTimer *timer) {
                         g_statusBarHoldTimer = nil;
                         
                         // Ignore stale timer callbacks (e.g., touch already ended/cancelled).
@@ -24669,7 +24550,8 @@ static RCIslandTouch rc_island_handle_touch(UITouch *touch, UIInterfaceOrientati
                     if (isVertDown && RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down")) {
                         RC_FreezeGestureScrolling();
                     }
-                    if ((user_dy >= 28 && isVertDown) || (isEnded && user_dy >= 20 && isVertDown)) {
+                    CGFloat topDistance = RC_TWO_FINGER_TOP_DISTANCE(); // 20 of 28 when the fingers lift
+                    if ((user_dy >= topDistance && isVertDown) || (isEnded && user_dy >= topDistance * 20.0 / 28.0 && isVertDown)) {
                         load_trigger_config();
                         BOOL enabled = RC_MasterEnabled() && 
                                        rc_trigger_on(@"trigger_statusbar_two_finger_swipe_down");
@@ -24690,7 +24572,8 @@ static RCIslandTouch rc_island_handle_touch(UITouch *touch, UIInterfaceOrientati
                     if (isVertUp && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up")) {
                         RC_FreezeGestureScrolling();
                     }
-                    if ((user_dy <= -28 && isVertUp) || (isEnded && user_dy <= -20 && isVertUp)) {
+                    CGFloat bottomDistance = RC_TWO_FINGER_BOTTOM_DISTANCE(); // 20 of 28 when the fingers lift
+                    if ((user_dy <= -bottomDistance && isVertUp) || (isEnded && user_dy <= -bottomDistance * 20.0 / 28.0 && isVertUp)) {
                         load_trigger_config();
                         BOOL enabled = RC_MasterEnabled() && 
                                        rc_trigger_on(@"trigger_bottom_two_finger_swipe_up");

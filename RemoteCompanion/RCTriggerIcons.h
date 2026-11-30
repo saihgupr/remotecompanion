@@ -30,6 +30,8 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle);
 
 // The same for an action category ("Media", "Connectivity"...), and "Enabled". nil for an unknown one.
 UIImage *RCActionCategoryIcon(NSString *sectionTitle);
+// The same for Select Condition's sections (Time, Device, Power, Sound, Connectivity, Variables)
+UIImage *RCConditionCategoryIcon(NSString *sectionTitle);
 
 // Any trigger icon (a template image) with a letter in the bottom-right corner, cut out of a filled
 // circle as a created trigger's letter is. The image as it is for no letter.

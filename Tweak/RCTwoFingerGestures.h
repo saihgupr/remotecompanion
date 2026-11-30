@@ -124,6 +124,8 @@ static inline uint32_t RCTFMaskBitForTrigger(RCTFTrigger trigger) {
 // Evaluates one HID digitizer snapshot and returns a trigger once recognized.
 // `barTopPriority` / `barBottomPriority` are computed by the caller when two
 // fingers first settle so bar-specific 2-finger slides win in their zones.
+// `swipeDistance`: how far, in points, the two fingers move on average before a swipe counts
+// (Settings > Swipe Triggers > 2-Finger Swipe, 32 by default); each finger has to move 7/8 of it.
 static inline RCTFTrigger RCTFProcessFrame(
     RCTFState *s,
     uint32_t mask,
@@ -135,7 +137,8 @@ static inline RCTFTrigger RCTFProcessFrame(
     RCTFOrientation orientation,
     uint32_t configMask,
     bool barTopPriority,
-    bool barBottomPriority
+    bool barBottomPriority,
+    double swipeDistance
 ) {
     if (!(configMask & RCTFMaskAnyTrigger) || S <= 0 || L <= 0) {
         RCTFReset(s);
@@ -150,8 +153,8 @@ static inline RCTFTrigger RCTFProcessFrame(
     const double kTapMaxDuration     = 0.280;
     const double kTapMaxMove         = 15.0;
     const double kOneDownMaxMove     = 20.0;
-    const double kSwipeMinFingerMove = 28.0;
-    const double kSwipeMinAvgMove    = 32.0;
+    const double kSwipeMinAvgMove    = swipeDistance > 0 ? swipeDistance : 32.0;
+    const double kSwipeMinFingerMove = kSwipeMinAvgMove * 0.875; // 28 of 32
     const double kSwipeAxisRatio     = 1.50;
     const double kSwipeMinCos        = 0.50;
     const double kSwipeMaxSepRatio   = 0.65;

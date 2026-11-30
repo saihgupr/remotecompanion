@@ -2,14 +2,61 @@
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCVariableIcon.h"
+#import "RCActionTile.h"
+#import "RCCategoryBar.h"
+#import "RCTriggerIcons.h"
 
 // Day of the Week: stored as a list of day codes ("MON,WED,FRI"), Monday first
 static NSArray<NSString *> *RCDayCodes(void) { return @[@"MON", @"TUE", @"WED", @"THU", @"FRI", @"SAT", @"SUN"]; }
 static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @"Wednesday", @"Thursday", @"Friday", @"Saturday", @"Sunday"]; }
 
+NSArray<NSDictionary *> *RCConditionSections(NSArray<NSDictionary *> *conditions) {
+    // Conditions defined without an icon / section (e.g. Auto-Lock, from its own PR)
+    NSDictionary *fallback = @{ @"autolock": @{ @"icon": @"timer", @"section": @"Device" } };
+    // Group by each definition's "section", in this order; anything else goes last
+    NSMutableArray *titles = [@[@"Time", @"Device", @"Power", @"Sound", @"Connectivity"] mutableCopy];
+    NSMutableDictionary<NSString *, NSMutableArray *> *groups = [NSMutableDictionary dictionary];
+    for (NSDictionary *definition in conditions) {
+        NSMutableDictionary *condition = [definition mutableCopy];
+        NSDictionary *f = fallback[definition[@"key"]];
+        if (!condition[@"icon"] && f[@"icon"]) condition[@"icon"] = f[@"icon"];
+        if (!condition[@"section"] && f[@"section"]) condition[@"section"] = f[@"section"];
+        NSString *section = condition[@"section"] ?: @"Other";
+        if (![titles containsObject:section]) [titles addObject:section];
+        if (!groups[section]) groups[section] = [NSMutableArray array];
+        [groups[section] addObject:condition];
+    }
+    NSMutableArray *sections = [NSMutableArray array];
+    for (NSString *section in titles) {
+        if (groups[section].count) [sections addObject:@{ @"title": section, @"conditions": groups[section] }];
+    }
+    return sections;
+}
+
+// The category bar over the list or the grid: a chip per section, showing just that section
+static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> *titles, UIColor *background) {
+    RCCategoryBar *bar = [[RCCategoryBar alloc] initWithWidth:width screen:RCLayoutConditions];
+    NSMutableArray *icons = [NSMutableArray array];
+    for (NSString *title in titles) [icons addObject:RCConditionCategoryIcon(title) ?: (id)[NSNull null]];
+    [bar setChipTitles:titles icons:icons];
+    bar.selectedIndex = -1;
+    bar.backgroundColor = background;
+    return bar;
+}
+
+@interface RCConditionGridViewController : UICollectionViewController <UISearchResultsUpdating, UICollectionViewDelegateFlowLayout>
+- (instancetype)initWithConditions:(NSArray<NSDictionary *> *)conditions title:(NSString *)title existing:(NSDictionary *)existing;
+@property (nonatomic, copy) void (^onValueSelected)(NSDictionary *condition, NSDictionary *value);
+@property (nonatomic, copy) void (^onInputRequested)(NSDictionary *condition);
+@end
+
 @interface RCConditionPickerViewController () <UISearchResultsUpdating>
 @property (nonatomic, strong) NSArray<NSString *> *sectionTitles;
 @property (nonatomic, strong) NSArray<NSArray<NSDictionary *> *> *sections;
+@property (nonatomic, strong) NSArray<NSString *> *allSectionTitles;
+@property (nonatomic, strong) NSArray<NSArray<NSDictionary *> *> *allSections;
+@property (nonatomic, strong) RCCategoryBar *categoryBar;
+@property (nonatomic, copy) NSDictionary *singleCondition; // one condition's options alone
 @property (nonatomic, strong) NSArray<NSDictionary *> *filtered;
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, copy) NSString *expandedKey;          // the condition showing its options
@@ -25,6 +72,31 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
 
 @implementation RCConditionPickerViewController
 
++ (UIViewController *)pickerWithConditions:(NSArray<NSDictionary *> *)conditions title:(NSString *)title existing:(NSDictionary *)existing
+                            onValueSelected:(void (^)(NSDictionary *, NSDictionary *))onValueSelected
+                           onInputRequested:(void (^)(NSDictionary *))onInputRequested {
+    if (RCLayoutIsCompact(RCLayoutConditions)) {
+        RCConditionGridViewController *grid = [[RCConditionGridViewController alloc] initWithConditions:conditions title:title existing:existing];
+        grid.onValueSelected = onValueSelected;
+        grid.onInputRequested = onInputRequested;
+        return grid;
+    }
+    RCConditionPickerViewController *picker = [[RCConditionPickerViewController alloc] initWithConditions:conditions title:title existing:existing];
+    picker.onValueSelected = onValueSelected;
+    picker.onInputRequested = onInputRequested;
+    return picker;
+}
+
+- (instancetype)initWithCondition:(NSDictionary *)condition existing:(NSDictionary *)existing {
+    self = [self initWithConditions:@[condition] title:condition[@"title"] existing:existing];
+    if (self) {
+        _singleCondition = [self.sections.firstObject.firstObject copy] ?: [condition copy];
+        _expandedKey = _singleCondition[@"key"];
+        if ([_expandedKey isEqualToString:@"day_of_week"] && ![_existingKey isEqualToString:@"day_of_week"]) [_tickedDays removeAllObjects];
+    }
+    return self;
+}
+
 - (instancetype)initWithConditions:(NSArray<NSDictionary *> *)conditions title:(NSString *)title existing:(NSDictionary *)existing {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
@@ -36,29 +108,14 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
         _tickedDays = [NSMutableOrderedSet orderedSet];
         if ([_existingKey isEqualToString:@"day_of_week"]) [self tickDaysFromValue:_existingValue];
 
-        // Conditions defined without an icon / section (e.g. Auto-Lock, from its own PR)
-        NSDictionary *fallback = @{ @"autolock": @{ @"icon": @"timer", @"section": @"Device" } };
-        // Group by each definition's "section", in this order; anything else goes last
-        NSMutableArray *titles = [@[@"Time", @"Device", @"Power", @"Sound", @"Connectivity"] mutableCopy];
-        NSMutableDictionary<NSString *, NSMutableArray *> *groups = [NSMutableDictionary dictionary];
-        for (NSDictionary *definition in conditions) {
-            NSMutableDictionary *condition = [definition mutableCopy];
-            NSDictionary *f = fallback[definition[@"key"]];
-            if (!condition[@"icon"] && f[@"icon"]) condition[@"icon"] = f[@"icon"];
-            if (!condition[@"section"] && f[@"section"]) condition[@"section"] = f[@"section"];
-            NSString *section = condition[@"section"] ?: @"Other";
-            if (![titles containsObject:section]) [titles addObject:section];
-            if (!groups[section]) groups[section] = [NSMutableArray array];
-            [groups[section] addObject:condition];
-        }
         NSMutableArray *sectionTitles = [NSMutableArray array];
         NSMutableArray *sections = [NSMutableArray array];
-        for (NSString *section in titles) {
-            if (groups[section].count) {
-                [sectionTitles addObject:section];
-                [sections addObject:groups[section]];
-            }
+        for (NSDictionary *section in RCConditionSections(conditions)) {
+            [sectionTitles addObject:section[@"title"]];
+            [sections addObject:section[@"conditions"]];
         }
+        _allSectionTitles = sectionTitles;
+        _allSections = sections;
         _sectionTitles = sectionTitles;
         _sections = sections;
     }
@@ -77,6 +134,8 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
 
+    if (self.singleCondition) return; // one condition's options: nothing to search or filter
+
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
@@ -84,6 +143,29 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
+
+    // Settings > Layout > Conditions > Category Bar: a chip shows just its section
+    self.categoryBar = RCConditionCategoryBar(self.view.bounds.size.width, self.allSectionTitles, bg);
+    __weak typeof(self) weakSelf = self;
+    self.categoryBar.onSelect = ^(NSInteger index) { [weakSelf showSectionAtIndex:index]; };
+    [self.categoryBar attachToTableView:self.tableView];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self.categoryBar layoutInScrollView:self.tableView];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [self.categoryBar scrollViewDidScroll:scrollView];
+}
+
+// A chip: that section alone; All (-1): every section
+- (void)showSectionAtIndex:(NSInteger)index {
+    BOOL one = index >= 0 && index < (NSInteger)self.allSections.count;
+    self.sectionTitles = one ? @[self.allSectionTitles[index]] : self.allSectionTitles;
+    self.sections = one ? @[self.allSections[index]] : self.allSections;
+    [self.tableView reloadData];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -184,7 +266,7 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
 - (NSArray<NSDictionary *> *)rowsInSection:(NSInteger)section {
     NSMutableArray *rows = [NSMutableArray array];
     for (NSDictionary *condition in [self conditionsInSection:section]) {
-        [rows addObject:@{ @"kind": @"condition", @"condition": condition }];
+        if (!self.singleCondition) [rows addObject:@{ @"kind": @"condition", @"condition": condition }];
         if ([condition[@"key"] isEqualToString:self.expandedKey]) {
             for (NSDictionary *option in [self optionRowsForCondition:condition]) {
                 NSMutableDictionary *row = [option mutableCopy];
@@ -213,7 +295,7 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
     NSString *text = searchController.searchBar.text;
     NSMutableArray *matches = [NSMutableArray array];
     if (text.length) {
-        for (NSArray *section in self.sections) {
+        for (NSArray *section in self.allSections) {
             for (NSDictionary *condition in section) {
                 if ([condition[@"title"] rangeOfString:text options:NSCaseInsensitiveSearch].location != NSNotFound) [matches addObject:condition];
             }
@@ -234,6 +316,7 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (self.singleCondition) return nil;
     return [self isSearching] ? @"Search Results" : self.sectionTitles[section];
 }
 
@@ -271,8 +354,8 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
         return cell;
     }
 
-    // Options sit indented under their condition
-    cell.indentationLevel = 1;
+    // Options sit indented under their condition (on its own page they're the whole list)
+    cell.indentationLevel = self.singleCondition ? 0 : 1;
     cell.indentationWidth = 44;
     if ([kind isEqualToString:@"value"]) {
         cell.textLabel.text = row[@"value"][@"title"];
@@ -441,8 +524,172 @@ static NSArray<NSString *> *RCDayNames(void) { return @[@"Monday", @"Tuesday", @
     UINavigationController *nav = self.navigationController;
     [CATransaction begin];
     [CATransaction setCompletionBlock:next];
-    [nav popViewControllerAnimated:YES];
+    if (self.returnTo && [nav.viewControllers containsObject:self.returnTo]) [nav popToViewController:self.returnTo animated:YES];
+    else [nav popViewControllerAnimated:YES];
     [CATransaction commit];
+}
+
+@end
+
+#pragma mark - Compact: the conditions as tiles
+
+@interface RCConditionGridViewController ()
+@property (nonatomic, copy) NSDictionary *existing;
+@property (nonatomic, copy) NSString *existingKey;
+@property (nonatomic, strong) NSArray<NSDictionary *> *allSections;   // {title, conditions}
+@property (nonatomic, strong) NSArray<NSDictionary *> *shownSections; // the same, as shown now
+@property (nonatomic, copy) NSString *selectedSection;
+@property (nonatomic, copy) NSString *query;
+@property (nonatomic, strong) RCCategoryBar *categoryBar;
+@property (nonatomic, strong) UISearchController *searchController;
+@end
+
+@implementation RCConditionGridViewController
+
+- (instancetype)initWithConditions:(NSArray<NSDictionary *> *)conditions title:(NSString *)title existing:(NSDictionary *)existing {
+    self = [super initWithCollectionViewLayout:RCActionGridLayout()];
+    if (self) {
+        self.title = title;
+        _existing = [existing copy];
+        _existingKey = [existing[@"conditionKey"] isKindOfClass:[NSString class]] ? existing[@"conditionKey"] : nil;
+        _allSections = RCConditionSections(conditions);
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
+    UIColor *bg = [cm tweakColorForKey:@"actionPickerBackground" defaultVal:mainBG];
+    self.view.backgroundColor = bg;
+    self.collectionView.backgroundColor = bg;
+    self.collectionView.alwaysBounceVertical = YES;
+    [self.collectionView registerClass:[RCActionTileCell class] forCellWithReuseIdentifier:@"Tile"];
+    [self.collectionView registerClass:[RCActionGridHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"Header"];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutChanged:) name:RCLayoutChangedNotification object:nil];
+
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSDictionary *section in self.allSections) [titles addObject:section[@"title"]];
+    self.categoryBar = RCConditionCategoryBar(self.view.bounds.size.width, titles, bg);
+    __weak typeof(self) weakSelf = self;
+    self.categoryBar.onSelect = ^(NSInteger index) {
+        weakSelf.selectedSection = (index >= 0 && index < (NSInteger)titles.count) ? titles[index] : nil;
+        [weakSelf rebuild];
+    };
+    [self.categoryBar attachToScrollView:self.collectionView];
+
+    self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
+    self.searchController.searchResultsUpdater = self;
+    self.searchController.obscuresBackgroundDuringPresentation = NO;
+    self.searchController.searchBar.placeholder = @"Search Conditions";
+    self.navigationItem.searchController = self.searchController;
+    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    self.definesPresentationContext = YES;
+    [self rebuild];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self.categoryBar layoutInScrollView:self.collectionView];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [self.categoryBar scrollViewDidScroll:scrollView];
+}
+
+- (void)layoutChanged:(NSNotification *)note {
+    if (![note.object isEqual:RCLayoutConditions]) return;
+    [self rebuild];
+}
+
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
+    NSString *query = searchController.searchBar.text ?: @"";
+    if ([query isEqualToString:self.query ?: @""]) return;
+    self.query = query;
+    [self rebuild];
+}
+
+// What's shown: one chip's section, or all of them (one grid with Section Headings: Hide); with a
+// search, only the conditions whose name has it
+- (void)rebuild {
+    NSMutableArray *shown = [NSMutableArray array];
+    for (NSDictionary *section in self.allSections) {
+        if (self.selectedSection && ![section[@"title"] isEqualToString:self.selectedSection]) continue;
+        NSArray *conditions = section[@"conditions"];
+        if (self.query.length) {
+            conditions = [conditions filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *condition, NSDictionary *bindings) {
+                return [condition[@"title"] rangeOfString:self.query options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location != NSNotFound;
+            }]];
+        }
+        if (conditions.count) [shown addObject:@{ @"title": section[@"title"], @"conditions": conditions }];
+    }
+    if (RCLayoutSectionsHidden(RCLayoutConditions) && !self.selectedSection && shown.count) {
+        NSMutableArray *all = [NSMutableArray array];
+        for (NSDictionary *section in shown) [all addObjectsFromArray:section[@"conditions"]];
+        shown = [@[@{ @"title": @"", @"conditions": all }] mutableCopy];
+    }
+    self.shownSections = shown;
+    [self.collectionView.collectionViewLayout invalidateLayout];
+    [self.collectionView reloadData];
+}
+
+- (NSDictionary *)conditionAtIndexPath:(NSIndexPath *)indexPath {
+    return self.shownSections[indexPath.section][@"conditions"][indexPath.item];
+}
+
+- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)collectionView { return self.shownSections.count; }
+
+- (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
+    return [self.shownSections[section][@"conditions"] count];
+}
+
+- (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
+    NSDictionary *condition = [self conditionAtIndexPath:indexPath];
+    RCActionTileCell *tile = [collectionView dequeueReusableCellWithReuseIdentifier:@"Tile" forIndexPath:indexPath];
+    tile.iconOnly = RCLayoutNamesHidden(RCLayoutConditions);
+    UIImage *custom = [condition[@"image"] isKindOfClass:[UIImage class]] ? condition[@"image"] : nil;
+    [tile setName:condition[@"title"] icon:custom ? nil : (condition[@"icon"] ?: @"questionmark.circle") image:custom];
+    tile.opensMore = YES;
+    // The condition of the block being edited
+    tile.plainChecked = YES;
+    tile.checked = [condition[@"key"] isEqualToString:self.existingKey];
+    return tile;
+}
+
+- (UICollectionReusableView *)collectionView:(UICollectionView *)collectionView viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)indexPath {
+    RCActionGridHeader *header = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"Header" forIndexPath:indexPath];
+    NSString *title = self.shownSections[indexPath.section][@"title"];
+    [header setTitle:title icon:title.length ? RCConditionCategoryIcon(title) : nil];
+    return header;
+}
+
+- (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
+    return RCActionTileSizeForScreen(RCGridWidth(collectionView), RCLayoutConditions);
+}
+
+- (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout referenceSizeForHeaderInSection:(NSInteger)section {
+    if (![self.shownSections[section][@"title"] length]) return CGSizeMake(collectionView.bounds.size.width, 8); // one grid, no heading
+    return CGSizeMake(collectionView.bounds.size.width, 38);
+}
+
+// A tile: its options on a page of their own; picking one comes back past this grid
+- (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
+    [collectionView deselectItemAtIndexPath:indexPath animated:YES];
+    NSDictionary *condition = [self conditionAtIndexPath:indexPath];
+    RCConditionPickerViewController *page = [[RCConditionPickerViewController alloc] initWithCondition:condition existing:self.existing];
+    page.onValueSelected = self.onValueSelected;
+    page.onInputRequested = self.onInputRequested;
+    NSArray *stack = self.navigationController.viewControllers;
+    NSUInteger at = [stack indexOfObject:self];
+    page.returnTo = (at != NSNotFound && at > 0) ? stack[at - 1] : nil;
+    if (self.searchController.isActive) self.searchController.active = NO;
+    [self.navigationController pushViewController:page animated:YES];
 }
 
 @end

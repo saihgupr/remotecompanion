@@ -82,6 +82,9 @@ extern NSString *const RCLayoutNewTrigger;
 extern NSString *const RCLayoutIcons;
 // A Chained Trigger's Add Step page
 extern NSString *const RCLayoutChainSteps;
+// Select Condition (If, Else If, Repeat While, Wait Until). In Compact, a condition's tile opens
+// its choices on a page of their own. It starts as a list with no category bar, as it was.
+extern NSString *const RCLayoutConditions;
 // The screens, in order: @[title, key]
 NSArray<NSArray<NSString *> *> *RCLayoutScreens(void);
 

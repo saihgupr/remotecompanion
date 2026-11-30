@@ -1,5 +1,4 @@
 #import "RCChainTriggerViewController.h"
-#import <objc/message.h>
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCTriggersViewController.h"
@@ -50,7 +49,7 @@ static const double kRCChainWithinMax = 10.0;
                         @[@"trigger_edge_", @"Edge Gestures"], @[@"trigger_bottombar_", @"Bottom Bar Gestures"],
                         @[@"trigger_bottom_", @"Bottom Bar Gestures"], @[@"trigger_home_", @"Home Button"], @[@"touchid_", @"Home Button"],
                         @[@"trigger_ringer_", @"Ringer Switch"], @[@"trigger_two_finger_", @"Multi-Finger Gestures"],
-                        @[@"trigger_island_", @"Dynamic Island"], @[@"trigger_watch_", @"Apple Watch"],
+                        @[@"trigger_watch_", @"Apple Watch"],
                         @[@"nfc_", @"NFC Tags"], @[@"trigger_cc_button_", @"Control Center Buttons"] ];
     for (NSArray *rule in rules) if ([key hasPrefix:rule[0]]) return rule[1];
     return @"Motion Gestures"; // Shake
@@ -77,13 +76,6 @@ static const double kRCChainWithinMax = 10.0;
 
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
     NSMutableArray<NSString *> *candidates = [[RCConfigManager builtInTriggerKeys] mutableCopy];
-    // The Dynamic Island's triggers, on a phone with one (looked up by name: not every build has them)
-    SEL islandKeys = NSSelectorFromString(@"dynamicIslandTriggerKeys"), hasIsland = NSSelectorFromString(@"hasDynamicIsland");
-    if ([RCConfigManager respondsToSelector:islandKeys] && [RCConfigManager respondsToSelector:hasIsland] &&
-        ((BOOL (*)(id, SEL))objc_msgSend)([RCConfigManager class], hasIsland)) {
-        NSArray *island = ((id (*)(id, SEL))objc_msgSend)([RCConfigManager class], islandKeys);
-        if ([island isKindOfClass:[NSArray class]]) [candidates addObjectsFromArray:island];
-    }
     BOOL home = [RCConfigManager hasHomeButton];
     for (NSString *key in candidates) {
         if ([keys containsObject:key] || ![RCConfigManager canBeChainStep:key]) continue;
