@@ -45,6 +45,8 @@
 // Seconds a finger rests on the Touch ID sensor before it counts as a Hold rather than a Tap:
 // 0.2 to 0.8, default 0.35
 @property (nonatomic, assign) double touchIdHoldTime;
+// Seconds a touch on the status bar is held before it counts as a hold: 0.2 to 0.8, default 0.3
+@property (nonatomic, assign) double statusBarHoldTime;
 // Settings > Banners: actions that show a banner when a trigger runs them (built by RCBannersViewController)
 @property (nonatomic, copy) NSArray<NSDictionary *> *bannerActions;
 // Actions with a banner of their own that have been switched off in Settings > Banners
@@ -82,7 +84,7 @@
 // Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL disablePowerConnectedHaptics;
 // Turn off notification vibration while the device is unlocked (banners and sounds still work).
-// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL disableUnlockedNotificationVibration;
 // Forward notifications to a paired Apple Watch even while the iPhone is unlocked.
 // Off by default (Settings > iOS Tweaks, shown as the opposite switch).
@@ -218,8 +220,7 @@
 + (BOOL)canBeChainStep:(NSString *)triggerKey;
 // A step of a Chained Trigger with no actions of its own (not listed on the Triggers screen)
 - (BOOL)isChainStepOnly:(NSString *)triggerKey;
-// The Dynamic Island's triggers, and whether this phone has one
-+ (NSArray<NSString *> *)dynamicIslandTriggerKeys;
+// Whether this phone has the Dynamic Island (for its condition)
 + (BOOL)hasDynamicIsland;
 + (NSArray<NSString *> *)bottomBarTriggerKeys;
 // Whether the Apple Watch app is installed, so Watch features make sense on this device

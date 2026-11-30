@@ -320,6 +320,21 @@ static NSString *const kRCNewSectionTitle = @"New";
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     self.navigationController.delegate = self;
+    // Coming back from a screen with a small title (Notification Tap's Notification, Focus and the
+    // like), the bar takes the large title's full height as soon as the swipe starts, and in its own
+    // color it showed as a dark band over the top of that screen until the swipe ended. It's
+    // see-through for the length of the swipe (the screen behind it shows), then itself again.
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    UIViewController *from = [coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
+    if (!self.isMovingToParentViewController && bar && coordinator &&
+        from.navigationItem.largeTitleDisplayMode == UINavigationItemLargeTitleDisplayModeNever) {
+        UIColor *barColor = bar.backgroundColor;
+        bar.backgroundColor = [UIColor clearColor];
+        [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            bar.backgroundColor = barColor;
+        }];
+    }
 }
 
 #pragma mark - Navigation

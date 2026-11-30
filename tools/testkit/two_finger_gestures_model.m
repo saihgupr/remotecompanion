@@ -16,7 +16,7 @@ static void expect(bool cond, const char *msg) {
 static RCTFTrigger step(RCTFState *s, uint32_t mask, const double *xs, const double *ys,
                         double now, RCTFOrientation orient, uint32_t cfg,
                         bool barTop, bool barBottom) {
-    return RCTFProcessFrame(s, mask, xs, ys, now, kTestS, kTestL, orient, cfg, barTop, barBottom);
+    return RCTFProcessFrame(s, mask, xs, ys, now, kTestS, kTestL, orient, cfg, barTop, barBottom, 32.0);
 }
 
 static void feedLiftAll(RCTFState *s, double now, uint32_t cfg) {
