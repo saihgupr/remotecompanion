@@ -574,6 +574,7 @@ NSString *const RCLayoutBanners = @"banners";
 NSString *const RCLayoutNewTrigger = @"newTrigger";
 NSString *const RCLayoutIcons = @"icons";
 NSString *const RCLayoutChainSteps = @"chainSteps";
+NSString *const RCLayoutConditions = @"conditions";
 NSString *const RCLayoutOptionCompact = @"compact";
 NSString *const RCLayoutOptionPerRow = @"perRow";
 NSString *const RCLayoutOptionSections = @"sections";
@@ -584,7 +585,8 @@ NSString *const RCLayoutChangedNotification = @"RCLayoutChangedNotification";
 
 NSArray<NSArray<NSString *> *> *RCLayoutScreens(void) {
     return @[@[@"Triggers", RCLayoutTriggers], @[@"New Trigger", RCLayoutNewTrigger],
-             @[@"Select Action", RCLayoutActionPicker], @[@"Banners", RCLayoutBanners], @[@"Icons", RCLayoutIcons], @[@"Chain Trigger", RCLayoutChainSteps]];
+             @[@"Select Action", RCLayoutActionPicker], @[@"Conditions", RCLayoutConditions], @[@"Banners", RCLayoutBanners],
+             @[@"Icons", RCLayoutIcons], @[@"Chain Trigger", RCLayoutChainSteps]];
 }
 
 static BOOL RCLayoutIsTriggers(NSString *screen) { return !screen || [screen isEqualToString:RCLayoutTriggers]; }
@@ -661,6 +663,7 @@ NSInteger RCLayoutBarLines(NSString *screen) {
     NSInteger count = [saved respondsToSelector:@selector(integerValue)] ? [saved integerValue] : -1;
     if (count >= 0 && count <= 3) return count; // 0 = Off: no category bar on that screen
     if ([screen isEqualToString:RCLayoutIcons]) return 2; // its nine categories on two lines
+    if ([screen isEqualToString:RCLayoutConditions]) return 0; // it had none
     if (!RCLayoutIsTriggers(screen)) return RCLayoutBarLines(RCLayoutTriggers); // the one setting all screens had
     return [defaults boolForKey:@"RCCompactLayout.categoryBarTwoLines"] ? 2 : 1; // the earlier 1 / 2 switch
 }

@@ -572,6 +572,26 @@ UIImage *RCActionCategoryIcon(NSString *sectionTitle) {
     return nil;
 }
 
+UIImage *RCConditionCategoryIcon(NSString *sectionTitle) {
+    static NSDictionary<NSString *, NSArray<NSString *> *> *icons;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        icons = @{
+            @"Time": @[@"clock.fill"],
+            @"Device": @[@"iphone"],
+            @"Power": @[@"bolt.fill"],
+            @"Sound": @[@"speaker.wave.2.fill"],
+            @"Connectivity": @[@"wifi"],
+            @"Variables": @[@"curlybraces"],
+        };
+    });
+    for (NSString *name in icons[sectionTitle ?: @""]) {
+        UIImage *image = [UIImage systemImageNamed:name];
+        if (image) return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    }
+    return RCActionCategoryIcon(sectionTitle);
+}
+
 void RCTriggerDrawLetterBadge(CGContextRef context, CGRect square, NSString *letter) {
     if (!letter.length) return;
     CGFloat k = square.size.width / 40.0;
