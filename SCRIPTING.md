@@ -55,6 +55,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `volume down` | Volume down one step |
 | `set-vol 75` | Set volume to 75% (0–100) |
 | `brightness 50` | Set screen brightness to 50% (0–100) |
+| `brightness up [N]` / `brightness down [N]` | Step screen brightness by N percent (10 by default) |
+| `brightness` / `brightness status` | Print the current screen brightness percentage |
 
 ### System
 | Command | What it does |

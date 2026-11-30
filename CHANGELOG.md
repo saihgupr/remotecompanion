@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Brightness Up and Down**: `rc brightness up [N]` and `rc brightness down [N]` step the screen brightness by N percent (10 by default) and print the level they land on, the way the volume steps do, and `rc brightness` (or `rc brightness status`) prints the current level. Both steps are in the app's action picker and the Web UI under Device Controls, with their own banner toggle and a result banner showing the new percentage.
 - **Search in Notification Banners**: Settings > Banners has a search field over its list, finding actions by name as you type, within the category picked above.
 - **Keep Audio When Locked**: Settings > iOS Tweaks has a Playback switch that keeps audio playing when the phone or iPad locks in supported video apps, the way Picture in Picture does, and puts the video back when the app is active again. It detaches the playing AVPlayer from its on-screen layer and holds the app's own pause and item-teardown calls while the device locks, so nothing is paused and resumed. It is off until switched on; the Web UI and `rc tweaks keep-audio [on|off|toggle]` control the same switch.
 - **Test Kit Coverage**: Test Kit has a Coverage page listing every trigger in the New Trigger menu, every action in the action picker and every If condition, each with the suites that test it on this phone or marked Not Tested (a filter shows only those). `testkit coverage` (`/api/testkit/coverage`) gives the same from the tweak.

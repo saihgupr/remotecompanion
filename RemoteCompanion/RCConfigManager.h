@@ -204,6 +204,8 @@
 - (UIColor *)tweakColorForKey:(NSString *)key defaultVal:(CGFloat)defaultVal;
 
 // Command Helpers
+// A Brightness Up/Down command's optional step, trimmed; NO for any other command
++ (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;

@@ -2029,6 +2029,21 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     return [NSString stringWithFormat:@"%@ %@ %@", name, words[comparison] ?: @"is", value];
 }
 
++ (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step {
+    if (![command isKindOfClass:[NSString class]]) return NO;
+    NSString *lower = [command lowercaseString];
+    BOOL isUp = [lower hasPrefix:@"brightness up"];
+    if (!isUp && ![lower hasPrefix:@"brightness down"]) return NO;
+    NSUInteger prefixLength = isUp ? 14 : 16;
+    if (up) *up = isUp;
+    if (step) {
+        *step = lower.length > prefixLength
+            ? [[command substringFromIndex:prefixLength] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+            : @"";
+    }
+    return YES;
+}
+
 - (NSString *)nameForCommand:(id)cmdId truncate:(BOOL)shouldTruncate {
     if ([cmdId isKindOfClass:[NSDictionary class]]) {
         NSDictionary *dict = (NSDictionary *)cmdId;
@@ -2125,6 +2140,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"prev": @"Previous Track",
         @"volume up": @"Volume Up",
         @"volume down": @"Volume Down",
+        @"brightness": @"Brightness",
+        @"brightness status": @"Brightness",
+        @"brightness up": @"Brightness Up",
+        @"brightness down": @"Brightness Down",
         @"flashlight": @"Flashlight Toggle",
         @"flashlight on": @"Flashlight On",
         @"flashlight off": @"Flashlight Off",
@@ -2364,6 +2383,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     NSString *result = names[cmd];
     
     if (!result) {
+        BOOL brightnessUp = NO;
+        NSString *brightnessStep = nil;
         if ([cmd hasPrefix:@"camera"] || [cmd hasPrefix:@"open camera"]) {
             NSString *low = [cmd lowercaseString];
             NSString *modeName = @"Photo";
@@ -2481,6 +2502,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
             result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
+        } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
+            NSString *direction = brightnessUp ? @"Up" : @"Down";
+            result = brightnessStep.length ? [NSString stringWithFormat:@"Brightness %@ %@%%", direction, brightnessStep]
+                                           : [NSString stringWithFormat:@"Brightness %@", direction];
         } else if ([cmd hasPrefix:@"brightness "]) {
             result = [NSString stringWithFormat:@"Set Brightness %@", [cmd substringFromIndex:11]];
         } else if ([cmd hasPrefix:@"orientation set "] && cmd.length > 16) {
@@ -2842,7 +2867,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
-    if ([cmd hasPrefix:@"brightness "]) return @"sun.max.fill";
+    if ([cmd hasPrefix:@"brightness down"]) return ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill");
+    if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"] || [cmd hasPrefix:@"brightness "]) return @"sun.max.fill";
     if ([cmd hasPrefix:@"orientation rotate "]) {
         BOOL ccw = [cmd containsString:@"counter"] || [cmd hasSuffix:@"ccw"] || [cmd containsString:@"anti"];
         NSString *name = ccw ? @"rotate.left" : @"rotate.right";
