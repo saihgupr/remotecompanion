@@ -526,8 +526,21 @@ def word_check(action, strict):
     elif first in NUMBERED:
         low, high = NUMBERED[first]
         second = (text.lower().split() + [""])[1]
-        if second in ("up", "down") or (first == "volume" and not rest):
-            pass  # volume up / volume down, or volume on its own to read it
+        if first == "brightness" and second in ("up", "down"):
+            # An optional step: the tweak takes 1 to 100 percent and rejects anything else
+            step = (text.lower().split() + [""])[2]
+            if step:
+                try:
+                    value = float(step)
+                except ValueError:
+                    problems.append("%s %s needs a step in percent (got '%s')" % (first, second, step))
+                else:
+                    if value <= 0 or value > 100:
+                        problems.append("%s %s needs a step from 1 to 100 (got '%s')" % (first, second, step))
+        elif second in ("up", "down"):
+            pass  # volume up/down and the other numbered commands, as before
+        elif (first in ("volume", "brightness") and not rest) or (first == "brightness" and second == "status"):
+            pass  # either on its own to read it; brightness status too
         elif not rest:
             problems.append("%s needs a number from %d to %d" % (first, low, high))
         else:

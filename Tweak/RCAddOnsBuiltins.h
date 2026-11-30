@@ -160,6 +160,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"bluetooth on",
     @"bluetooth status",
     @"bluetooth toggle",
+    @"brightness status",
     @"bt list",
     @"bt off",
     @"bt on",

@@ -158,6 +158,16 @@ def main():
         assert "wifi on" in text, "a typo should suggest the closest command:\n%s" % text
         checks += 1
 
+        # 6b. Brightness: reading, status and steps pass; an out-of-range step is named
+        text, failed = server.tool("rc_sequence", {"action": "validate",
+                                                   "sequence": ["brightness", "brightness status", "brightness up",
+                                                                "brightness up 20", "brightness down 15"]})
+        assert not failed, "good brightness actions failed: %s" % text
+        text, failed = server.tool("rc_sequence", {"action": "validate", "sequence": ["brightness up 101"]})
+        assert failed, "an out-of-range brightness step should fail:\n%s" % text
+        assert "1 to 100" in text, "the step error should name its range:\n%s" % text
+        checks += 1
+
         # 7. The server doesn't need a phone for help, and it stops cleanly
         text, failed = server.tool("rc_help", {"query": "trigger"})
         assert not failed and "trigger:" in text, "rc_help trigger should show trigger:<id>:\n%s" % text

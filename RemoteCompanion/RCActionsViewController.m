@@ -1421,6 +1421,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     NSString *paramText = nil;
     
     UIColor *accentColor = [UIColor systemBlueColor];
+    BOOL brightnessUp = NO;
+    NSString *brightnessStep = nil;
+    BOOL isBrightnessStep = [RCConfigManager brightnessStepForCommand:cmd up:&brightnessUp step:&brightnessStep];
     
     NSString *addOnSummary = [RCAddOnCatalog summaryForCommand:cmd];
     if (addOnSummary) {
@@ -1432,6 +1435,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"ringer volume "]) {
         baseText = @"Set Ringer Volume ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:14]];
+    } else if ([lower isEqualToString:@"brightness"] || [lower isEqualToString:@"brightness status"]) {
+        baseText = @"Brightness";
+    } else if (isBrightnessStep) {
+        baseText = brightnessUp ? @"Brightness Up" : @"Brightness Down";
+        if (brightnessStep.length) {
+            baseText = [baseText stringByAppendingString:@" "];
+            paramText = [NSString stringWithFormat:@"%@%%", brightnessStep];
+        }
     } else if ([lower hasPrefix:@"brightness "]) {
         baseText = @"Set Brightness ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:11]];

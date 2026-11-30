@@ -4950,6 +4950,17 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd === 'brightness up')         return 'Brightness Up';
+  if (lowCmd === 'brightness down')       return 'Brightness Down';
+  if (lowCmd.startsWith('brightness up ')) {
+    const step = cmd.slice(14).trim();
+    return step ? `Brightness Up ${step}%` : 'Brightness Up';
+  }
+  if (lowCmd.startsWith('brightness down ')) {
+    const step = cmd.slice(16).trim();
+    return step ? `Brightness Down ${step}%` : 'Brightness Down';
+  }
+  if (lowCmd === 'brightness' || lowCmd === 'brightness status') return 'Brightness';
   if (lowCmd.startsWith('brightness '))   return `Set Brightness ${cmd.slice(11)}%`;
   if (lowCmd.startsWith('shortcut:')) {
     const sc = parseShortcutAction(cmd);
@@ -5212,7 +5223,8 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
-  if (lowCmd.startsWith('brightness '))   return { icon:'sun_max_fill',    cls:'icon-yellow' };
+  if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
+  if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
   if (lowCmd.startsWith('safari clear-history') || lowCmd.startsWith('safari clear history')) return { icon:'clock_fill', cls:'icon-orange' };
   if (lowCmd.startsWith('safari ')) return { icon:'globe', cls:'icon-blue' };
@@ -5291,6 +5303,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
+    { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
     { name:'Flashlight',        cmd:'flashlight toggle', icon:'bolt_fill', is_toggle:true },
     { name:'Flashlight Intensity…', cmd:'__SET_FLASHLIGHT__', icon:'dial_fill', needs_input:true },
@@ -10447,6 +10461,62 @@ function importDialogOk() {
   const raw = document.getElementById('import-dialog-textarea').value.trim();
   if (!raw) { closeImportDialog(); return; }
 
+  let imported = [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) imported = parsed;
+    else if (typeof parsed === 'string') imported = [parsed];
+  } catch(e) {
+    // Fall back to line-separated commands
+    imported = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  }
+
+  if (imported.length === 0) {
+    showToast('⚠ No valid actions found');
+    closeImportDialog();
+    return;
+  }
+
+  const actions = triggerData(currentKey).actions || [];
+  actions.push(...imported);
+  triggerData(currentKey).actions = actions;
+  saveConfig();
+  renderActionList();
+  closeImportDialog();
+  showToast(`✓ Imported ${imported.length} actions`);
+}
+
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function onApiTokenChange(val) {
+  const trimmed = (val || '').trim();
+  if (trimmed) {
+    localStorage.setItem('rc_api_token', trimmed);
+    config.webUIApiToken = trimmed;
+  } else {
+    localStorage.removeItem('rc_api_token');
+    delete config.webUIApiToken;
+  }
+  saveConfig();
+  loadData();
+}
+
+// Swipe Triggers: each a config key, its default (the size the tweak always used) and its range
+// (the same as Adjust on Screen's), in points unless unit says percent (the zones' shares). The
+// default removes the key, so the tweak keeps its own default.
+const SWIPE_SETTINGS = [
+  { key: 'swipeEdgeStrip', title: 'Edge Strip', def: 25, min: 10, max: 60 },
+  { key: 'swipeEdgeDistance', title: 'Edge Swipe', def: 30, min: 10, max: 250 },
+  { key: 'swipeStatusBarDistance', title: 'Status Bar Swipe', def: 50, min: 10, max: 250 },
+  { key: 'swipeTopDownDistance', title: 'Top Swipe Down', def: 45, min: 10, max: 250 },
   { key: 'swipeBottomBarDistance', title: 'Bottom Bar Swipe', def: 60, min: 10, max: 250 },
   { key: 'swipeBottomUpDistance', title: 'Bottom Swipe Up', def: 45, min: 10, max: 250 },
   { key: 'swipeStatusBarHeight', title: 'Status Bar Height', def: 25, min: 10, max: 100 },
@@ -12405,7 +12475,10 @@ function bannerPatterns(cmd) {
   if (BANNER_PLACEHOLDERS[id]) return { patterns: BANNER_PLACEHOLDERS[id], toggle: false };
   const info = parseToggleCmd(cmd);
   if (info && info.prefixes && info.prefixes.length) return { patterns: info.prefixes.map(p => p.toLowerCase()), toggle: true };
-  return { patterns: [cmd.toLowerCase()], toggle: false };
+  const low = cmd.toLowerCase();
+  // Brightness Up/Down take an optional step, so their banner covers the step too
+  if (low === 'brightness up' || low === 'brightness down') return { patterns: [low, `${low} `], toggle: false };
+  return { patterns: [low], toggle: false };
 }
 
 function bannerEntryFor(action) {
