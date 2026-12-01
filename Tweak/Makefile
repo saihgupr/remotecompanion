@@ -19,7 +19,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix RCBackgroundAudio RCAssistiveTouch
+TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix RCBackgroundAudio RCAssistiveTouch RCYouTube
 
 # Lua source files
 LUA_FILES = $(wildcard lua/*.c)
@@ -81,6 +81,11 @@ RCBackgroundAudio_FRAMEWORKS = UIKit Foundation AVFoundation
 RCAssistiveTouch_FILES = RCAssistiveTouch.m
 RCAssistiveTouch_CFLAGS = -fobjc-arc
 RCAssistiveTouch_FRAMEWORKS = UIKit Foundation
+# Loaded into YouTube, where it adds the playing video's watch URL to its Now Playing info
+# (player transfer / player pull, see RCYouTube.m)
+RCYouTube_FILES = RCYouTube.m
+RCYouTube_CFLAGS = -fobjc-arc
+RCYouTube_FRAMEWORKS = Foundation MediaPlayer UIKit
 
 # Loaded into ial (IAmLazy CLI) to avoid its mainQueue NSNotificationCenter deadlock
 RCIAmLazyFix_FILES = RCIAmLazyFix.m

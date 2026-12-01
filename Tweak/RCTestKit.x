@@ -1959,7 +1959,7 @@ static void RCTKSuiteDifferential(NSMutableDictionary *run) {
 
 static NSString *RCTKSuiteTitle(NSString *suite) {
     return @{ @"conditions": @"If Conditions", @"toggles": @"Toggle Actions", @"all": @"Conditions + Toggles",
-              @"guided": @"Gestures & Sensors", @"replay": @"Button Triggers", @"differential": @"Stock vs Tweak", @"addons": @"Add-ons" }[suite ?: @""];
+              @"guided": @"Gestures & Sensors", @"replay": @"Button Triggers", @"differential": @"Stock vs Tweak", @"addons": @"Add-ons", @"handoff": @"Handoff" }[suite ?: @""];
 }
 
 static NSDictionary *RCTKSuites(void) {
@@ -1971,6 +1971,7 @@ static NSDictionary *RCTKSuites(void) {
         @{ @"name": @"replay", @"changesState": @YES, @"description": @"Button Triggers: each button trigger, with the presses sent by the tweak - exact, then with varied timing; hands off. Power presses are limited for safety. Triggers are swapped for test ones (with capture on) and put back" },
         @{ @"name": @"differential", @"changesState": @YES, @"description": @"Stock vs Tweak: each button press twice - master switch off, then with the tweak armed but not claiming it - and what iOS does must match, or match the tweak's defined behaviour. replay=1: the tweak does the presses and adds a timing sweep" },
         @{ @"name": @"addons", @"changesState": @NO, @"description": @"Add-ons: the loader accepts a valid add-on file and refuses each kind of broken one (checked with files written for the test), and the add-ons installed load without problems" },
+        @{ @"name": @"handoff", @"changesState": @NO, @"description": @"Handoff: what this device has to hand off, and whether the other device set up as a Remote RC Client answers /api/nowplaying. Play something with a handoff link on both, then run it on each device; no playback is changed" },
     ] };
 }
 
@@ -2051,11 +2052,50 @@ static void RCTKSuiteAddOns(NSMutableDictionary *run) {
     [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
 }
 
+// Handoff: both ends of player transfer / player pull, checked without changing what is playing.
+// Nothing is sent to the other device and no playback is touched; a misspelled client must be
+// refused instead of sent anywhere. What was playing (titles, links) is left out of the report.
+static void RCTKSuiteHandoff(NSMutableDictionary *run) {
+    NSString *reply = RCHandleCommand(@"player handoff --raw") ?: @"";
+    id json = [reply dataUsingEncoding:NSUTF8StringEncoding] ? [NSJSONSerialization JSONObjectWithData:[reply dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    NSDictionary *report = [json isKindOfClass:[NSDictionary class]] ? json : nil;
+    RCTKRecordResult(run, @"handoff.report", report ? @"pass" : @"fail",
+                     @{ @"expected": @"JSON with here and peer", @"got": report ? @"JSON with here and peer" : @"nothing usable" }, -1);
+    if (!report) return;
+
+    NSDictionary *here = report[@"here"] ?: @{};
+    NSDictionary *peer = report[@"peer"] ?: @{};
+    BOOL herePlaying = [here[@"playing"] boolValue];
+    BOOL linked = [here[@"url"] length] > 0;
+    RCTKRecordResult(run, @"handoff.here", herePlaying ? @"pass" : @"skip",
+                     @{ @"expected": @"something playing on this device", @"got": herePlaying ? (here[@"app"] ?: @"playing") : @"nothing is playing; play something and run it again" }, -1);
+    RCTKRecordResult(run, @"handoff.link", linked ? @"pass" : @"skip",
+                     @{ @"expected": @"a handoff link for what is playing", @"got": linked ? @"a handoff link is ready" : (herePlaying ? @"the app publishes no link; player info --raw shows what it does" : @"nothing is playing") }, -1);
+
+    BOOL set = [peer[@"name"] length] > 0;
+    RCTKRecordResult(run, @"handoff.client", set ? @"pass" : @"skip",
+                     @{ @"expected": @"a Remote RC Client for the other device", @"got": set ? @"set up" : (peer[@"error"] ?: @"none is set up") }, -1);
+    if (!set) return;
+
+    BOOL answers = [peer[@"answers"] boolValue];
+    RCTKRecordResult(run, @"handoff.peer", answers ? @"pass" : @"fail",
+                     @{ @"expected": @"the other device answers /api/nowplaying", @"got": answers ? @"answered" : (peer[@"error"] ?: @"no answer") }, -1);
+    RCTKRecordResult(run, @"handoff.transfer", [report[@"transferReady"] boolValue] ? @"pass" : @"skip",
+                     @{ @"expected": @"ready to transfer", @"got": answers ? (linked ? @"ready" : @"no handoff link here") : @"the other device did not answer" }, -1);
+    RCTKRecordResult(run, @"handoff.pull", [report[@"pullReady"] boolValue] ? @"pass" : @"skip",
+                     @{ @"expected": @"ready to pull", @"got": answers ? @"nothing there has a handoff link" : @"the other device did not answer" }, -1);
+
+    // A name that is not set up is refused rather than sent somewhere
+    NSString *bad = RCHandleCommand(@"player transfer --to rctk-no-such-client") ?: @"";
+    RCTKRecordResult(run, @"handoff.unknownClient", [bad hasPrefix:@"Error:"] && [bad rangeOfString:@"Remote RC Client"].location != NSNotFound ? @"pass" : @"fail",
+                     @{ @"expected": @"refused", @"got": [bad stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] }, -1);
+}
+
 static void RCTKSuiteReplay(NSMutableDictionary *run);
 
 static NSDictionary *RCTKRunSuite(NSString *name, NSDictionary *params) {
     BOOL disruptive = [params[@"disruptive"] boolValue], wait = [params[@"wait"] boolValue];
-    if (![@[@"conditions", @"toggles", @"all", @"guided", @"differential", @"replay", @"addons"] containsObject:name ?: @""]) {
+    if (![@[@"conditions", @"toggles", @"all", @"guided", @"differential", @"replay", @"addons", @"handoff"] containsObject:name ?: @""]) {
         return @{ @"error": [NSString stringWithFormat:@"unknown suite '%@'", name ?: @""], @"suites": RCTKSuites()[@"suites"] };
     }
     NSMutableDictionary *run;
@@ -2083,7 +2123,7 @@ static NSDictionary *RCTKRunSuite(NSString *name, NSDictionary *params) {
 
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL changesState = ![name isEqualToString:@"conditions"] && ![name isEqualToString:@"addons"];
+        BOOL changesState = ![@[@"conditions", @"addons", @"handoff"] containsObject:name ?: @""];
         if (changesState) RCTKTakeSnapshot();
         if ([name isEqualToString:@"conditions"] || [name isEqualToString:@"all"]) RCTKSuiteConditions(run);
         if ([name isEqualToString:@"toggles"] || [name isEqualToString:@"all"]) RCTKSuiteToggles(run, disruptive);
@@ -2091,6 +2131,7 @@ static NSDictionary *RCTKRunSuite(NSString *name, NSDictionary *params) {
         if ([name isEqualToString:@"differential"]) RCTKSuiteDifferential(run);
         if ([name isEqualToString:@"replay"]) RCTKSuiteReplay(run);
         if ([name isEqualToString:@"addons"]) RCTKSuiteAddOns(run);
+        if ([name isEqualToString:@"handoff"]) RCTKSuiteHandoff(run);
         if (g_tkStopRun) {
             @synchronized (run) { run[@"stopped"] = @YES; }
             RCShowPrompt(RCTKSuiteTitle(name) ?: @"Test", @"Stopped", @"stop.circle", 2.0);
