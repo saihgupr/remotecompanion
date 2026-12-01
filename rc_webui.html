@@ -10464,17 +10464,21 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function onApiTokenChange(val) {
+// Saved with the token in use until now, which is the one the phone checks, and only then put to use
+// and reloaded: a reload during the save brought the old token back. If it isn't saved, the old one
+// goes back, so a later save doesn't change the token.
+async function onApiTokenChange(val) {
   const trimmed = (val || '').trim();
-  if (trimmed) {
-    localStorage.setItem('rc_api_token', trimmed);
-    config.webUIApiToken = trimmed;
-  } else {
-    localStorage.removeItem('rc_api_token');
-    delete config.webUIApiToken;
-  }
-  saveConfig();
-  loadData();
+  const before = config.webUIApiToken;
+  if (trimmed) config.webUIApiToken = trimmed;
+  else delete config.webUIApiToken;
+  if (await saveConfig()) {
+    if (trimmed) localStorage.setItem('rc_api_token', trimmed);
+    else localStorage.removeItem('rc_api_token');
+    await loadData();
+  } else if (before === undefined) delete config.webUIApiToken;
+  else config.webUIApiToken = before;
+  renderAccessPanel();
 }
 
 // Swipe Triggers: each a config key, its default (the size the tweak always used) and its range
