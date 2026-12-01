@@ -66,6 +66,7 @@ static const NSInteger kRCClearAllTag = 9001;
         @"differential": @"Stock vs Tweak",
         @"replay": @"Button Triggers",
         @"addons": @"Add-ons",
+        @"handoff": @"Handoff",
     };
     return names[suite ?: @""] ?: suite ?: @"Test";
 }
@@ -93,6 +94,7 @@ static NSString *RCSuiteBlurb(NSString *suite) {
         @"differential": @"Compares each button press with the tweak off and on.",
         @"replay": @"Checks that each button trigger fires once, with the presses done by the tweak.",
         @"addons": @"Checks that add-on files are accepted or refused as they should be, and that the installed ones load.",
+        @"handoff": @"Checks this device's handoff link and that the other device answers, without changing playback.",
     };
     return blurbs[suite] ?: @"";
 }
@@ -101,7 +103,8 @@ static NSString *RCSuiteIcon(NSString *suite) {
     NSString *checklist = [UIImage systemImageNamed:@"checklist"] ? @"checklist" : @"list.bullet.rectangle"; // iOS 15+
     NSDictionary *icons = @{ @"conditions": @"questionmark.diamond", @"toggles": @"switch.2", @"all": checklist,
                              @"guided": @"hand.point.up.left", @"differential": @"square.split.2x1",
-                             @"replay": @"play.circle", @"addons": [RCAddOnCatalog defaultSymbol] };
+                             @"replay": @"play.circle", @"addons": [RCAddOnCatalog defaultSymbol],
+                             @"handoff": @"arrow.left.arrow.right" };
     return icons[suite] ?: checklist;
 }
 

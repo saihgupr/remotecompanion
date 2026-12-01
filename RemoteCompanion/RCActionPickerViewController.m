@@ -267,6 +267,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             [media addObject:@{ @"name": @"Queue Album (Playing App)", @"command": @"player queue album", @"icon": @"music.note.list" }];
             [media addObject:@{ @"name": @"Queue Artist (Playing App)", @"command": @"player queue artist", @"icon": @"music.mic" }];
             [media addObject:@{ @"name": @"Like Song (Playing App)", @"command": @"player like", @"icon": @"heart.fill" }];
+            [media addObject:@{ @"name": @"Transfer Playback (Playing App)", @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": @"Pull Playback (Playing App)", @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
             media;
         }),
         // Sound
