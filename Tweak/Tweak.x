@@ -15621,10 +15621,130 @@ static NSString *rc_player_youtube_verified_link(NSDictionary *now, NSString **e
     return nil;
 }
 
+static double rc_player_clock(void) {
+    return [NSDate timeIntervalSinceReferenceDate];
+}
+
+// Whether a now-playing snapshot is the item a handoff sent, playing or paused. Under
+// YTKace/YTLite the link can lag behind the title, so either one naming the same video is
+// enough.
+static BOOL rc_player_state_is_item(NSDictionary *state, NSString *link, NSString *title, NSString *bundleID) {
+    if (![state isKindOfClass:[NSDictionary class]]) return NO;
+    NSString *stateBundle = state[@"bundle"];
+    if (bundleID.length && [stateBundle isKindOfClass:[NSString class]] && stateBundle.length && ![stateBundle isEqualToString:bundleID]) return NO;
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"]) {
+        NSString *wanted = rc_player_youtube_id(link);
+        NSString *playing = rc_player_youtube_id(state[@"url"]);
+        if (wanted.length == 11 && playing.length == 11) return [wanted isEqualToString:playing];
+        if (title.length && [state[@"title"] isKindOfClass:[NSString class]] && [state[@"title"] length]) {
+            return rc_player_titles_match(state[@"title"], title);
+        }
+        return wanted.length == 0;
+    }
+    if (link.length && [state[@"url"] isEqual:link]) return YES;
+    if (title.length && [state[@"title"] isKindOfClass:[NSString class]] && [state[@"title"] length]) {
+        return rc_player_titles_match(state[@"title"], title);
+    }
+    return link.length == 0 && title.length == 0;
+}
+
+// Waits for the other device to report the handoff item, playing or paused (it may already
+// have the same video up). Opening a link is the slow part, especially a cold YouTube, so
+// nothing here runs on a fixed delay.
+static NSDictionary *rc_player_wait_for_peer(NSDictionary *client, NSString *link, NSString *title, NSString *bundleID, NSTimeInterval timeout, NSString **lastError) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSString *fetchError = nil;
+        NSDictionary *remote = rc_player_fetch(client, &fetchError);
+        if (remote) {
+            if (rc_player_state_is_item(remote, link, title, bundleID)) return remote;
+        } else if (fetchError.length && lastError) {
+            *lastError = fetchError;
+        }
+        if (rc_player_clock() >= deadline) return nil;
+        usleep(500 * 1000);
+    }
+}
+
+// The same wait on this device, after a pull opens the link here. A paused item counts too.
+static NSDictionary *rc_player_wait_for_local(NSString *link, NSString *title, NSString *bundleID, NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        if (rc_player_state_is_item(here, link, title, bundleID)) return here;
+        if (rc_player_clock() >= deadline) return nil;
+        usleep(400 * 1000);
+    }
+}
+
+// Pauses the other device until it reports paused, sending the command again if one lands
+// while its app is still starting. A paused YouTube publishes the position it really reached;
+// while playing it only repeats the value from the last pause or seek.
+static NSDictionary *rc_player_pause_peer(NSDictionary *client, NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    NSDictionary *remote = nil;
+    while (1) {
+        remote = rc_player_fetch(client, NULL);
+        if (remote && [remote[@"state"] isEqualToString:@"Paused"]) return remote;
+        if (rc_player_clock() >= deadline) return remote;
+        rc_player_send(client, @"pause");
+        usleep(600 * 1000);
+    }
+}
+
+static NSDictionary *rc_player_wait_local_paused(NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        if ([here[@"state"] isEqualToString:@"Paused"]) return here;
+        if (rc_player_clock() >= deadline) return here;
+        usleep(250 * 1000);
+    }
+}
+
+// A paused app takes a seek exactly, so one command is enough; the value is read back to make
+// sure it landed, since a seek sent before the app owns the session can be lost.
+static BOOL rc_player_seek_peer_paused(NSDictionary *client, NSString *bundleID, double target, NSTimeInterval timeout, double *lastGap) {
+    double deadline = rc_player_clock() + timeout;
+    double gap = -1;
+    for (int round = 0; round < 6; round++) {
+        NSDictionary *remote = rc_player_fetch(client, NULL);
+        if (remote) {
+            double there = [remote[@"elapsed"] doubleValue];
+            gap = target > there ? target - there : there - target;
+            if (lastGap) *lastGap = gap;
+            if (gap <= 0.35) return YES;
+            NSMutableString *seek = [NSMutableString stringWithFormat:@"player seek %.3f", target];
+            if (bundleID.length) [seek appendFormat:@" --bundle %@", bundleID];
+            [seek appendString:@" --wait 4"];
+            rc_player_send(client, seek);
+        }
+        if (rc_player_clock() >= deadline) break;
+        usleep(300 * 1000);
+    }
+    return NO;
+}
+
+static BOOL rc_player_seek_local_paused(double target, NSTimeInterval timeout, double *lastGap) {
+    double deadline = rc_player_clock() + timeout;
+    double gap = -1;
+    for (int round = 0; round < 6; round++) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        double local = [here[@"elapsed"] doubleValue];
+        gap = target > local ? target - local : local - target;
+        if (lastGap) *lastGap = gap;
+        if (gap <= 0.35) return YES;
+        rc_player_set_elapsed(target);
+        if (rc_player_clock() >= deadline) break;
+        usleep(300 * 1000);
+    }
+    return NO;
+}
+
 // Hands what is playing to another device. A music player with a transfer command in its
 // add-on does it itself (MusicRemote sends the track, queue and position); everything else
-// sends the app's own link and the position, then pauses this device after the same 1 s
-// overlap MusicRemote uses.
+// sends the app's own link, waits for the other device to actually start it (a cold app can
+// take a while), lines the position up and only then pauses this device.
 static NSString *rc_player_transfer_run(NSString *requested) {
     NSDictionary *now = rc_player_snapshot(NULL);
     NSString *bundleID = now[@"bundle"];
@@ -15653,32 +15773,59 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     NSDictionary *client = rc_player_handoff_client(requested, &error);
     if (!client) return error;
     NSString *name = rc_player_client_name(client);
+    NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
     NSString *problem = rc_player_send(client, [@"url " stringByAppendingString:link]);
     if (problem) return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
 
-    // The watch URL's t= is ignored when the receiving app is already open, so the position
-    // goes as its own seek. It waits there for the app named in the bundle to take over.
-    double elapsed = [now[@"elapsed"] doubleValue];
-    NSMutableString *seek = [NSMutableString stringWithFormat:@"player seek %.0f", elapsed];
-    if ([bundleID isKindOfClass:[NSString class]] && bundleID.length) {
-        [seek appendFormat:@" --bundle %@", bundleID];
+    double sentAt = rc_player_clock();
+    NSString *waitError = nil;
+    NSDictionary *started = rc_player_wait_for_peer(client, link, title, bundleID, 30.0, &waitError);
+    if (!started) {
+        NSString *detail = [waitError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *suffix = detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"";
+        return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" within 30 s%@, so this device kept playing.\n", name, title, suffix];
     }
-    [seek appendString:@" --wait 10"];
-    rc_player_send(client, seek);
-
+    double startedIn = rc_player_clock() - sentAt;
     BOOL playing = [now[@"state"] isEqualToString:@"Playing"];
-    usleep(1000 * 1000);
+    BOOL matched = NO;
+    double gap = -1;
+    double here = [now[@"elapsed"] doubleValue];
+
+    // The other device has the item now. Pause it, then this one: a paused YouTube publishes
+    // the position it really reached, so the two are lined up exactly while stopped and the
+    // other device resumes from that spot. This device pauses only after that start.
+    rc_player_pause_peer(client, 5.0);
     if (playing) {
         MRMediaRemoteSendCommand(kMRPause, nil);
-    } else {
-        // The link starts playing on the other device; a paused handoff stays paused there.
-        rc_player_send(client, @"pause");
+        NSDictionary *paused = rc_player_wait_local_paused(2.0);
+        here = [paused[@"elapsed"] doubleValue];
     }
-    NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
-    return [NSString stringWithFormat:@"Transferred %@ to %@ at %@%@\n", title, name, now[@"position"], playing ? @"" : @" (paused)"];
+    matched = rc_player_seek_peer_paused(client, bundleID, here, 5.0, &gap);
+    NSString *resumeProblem = playing ? rc_player_send(client, @"play") : nil;
+    // A seek near a cold start can land before YouTube republishes the value; read it once
+    // more after the resume instead of reporting the stale gap.
+    if (playing && !matched) {
+        usleep(700 * 1000);
+        NSDictionary *after = rc_player_fetch(client, NULL);
+        if (after) {
+            double there = [after[@"elapsed"] doubleValue];
+            gap = here > there ? here - there : there - here;
+            matched = gap <= 0.6;
+        }
+    }
+
+    NSMutableString *text = [NSMutableString stringWithFormat:@"Transferred %@ to %@ at %@ (started in %.1f s", title, name, rc_player_position_text(here), startedIn];
+    if (matched) [text appendString:@", lined up"];
+    else if (gap >= 0) [text appendFormat:@", %.1f s out", gap];
+    [text appendString:@")"];
+    if (!playing) [text appendString:@" (paused)"];
+    if (resumeProblem.length) [text appendFormat:@"; could not resume %@: %@", name, resumeProblem];
+    [text appendString:@"\n"];
+    return text;
 }
 
-// Brings what another device is playing here, at the same position, then pauses it there.
+// Brings what another device is playing here at the same position, waiting for this device's
+// app to start (a cold app can take a while) before pausing the other one.
 static NSString *rc_player_pull_run(NSString *requested) {
     NSString *error = nil;
     NSDictionary *client = rc_player_handoff_client(requested, &error);
@@ -15699,18 +15846,36 @@ static NSString *rc_player_pull_run(NSString *requested) {
         }
         return [NSString stringWithFormat:@"Error: %@ on %@ has no handoff link.\n", remote[@"app"], name];
     }
-    rc_player_open_link(link);
-    BOOL playing = [remote[@"state"] isEqualToString:@"Playing"];
-    usleep(1000 * 1000);
-    if (!playing) MRMediaRemoteSendCommand(kMRPause, nil);
-    rc_player_send(client, @"pause");
-    double elapsed = [remote[@"elapsed"] doubleValue];
-    NSString *bundleID = remote[@"bundle"];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        rc_player_wait_and_seek(bundleID, elapsed, 10.0);
-    });
     NSString *title = [(NSString *)remote[@"title"] length] ? remote[@"title"] : remote[@"app"];
-    return [NSString stringWithFormat:@"Pulled %@ from %@ at %@%@\n", title, name, remote[@"position"], playing ? @"" : @" (paused)"];
+    NSString *bundleID = remote[@"bundle"];
+    rc_player_open_link(link);
+    double openedAt = rc_player_clock();
+    NSDictionary *here = rc_player_wait_for_local(link, title, bundleID, 30.0);
+    if (!here) {
+        return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" here within 30 s, so %@ kept playing.\n", remote[@"app"], title, name];
+    }
+    double startedIn = rc_player_clock() - openedAt;
+    BOOL playing = [remote[@"state"] isEqualToString:@"Playing"];
+    BOOL matched = NO;
+    double gap = -1;
+    double there = [remote[@"elapsed"] doubleValue];
+
+    // Pause the other device first, so it publishes where it really is, then pause here and
+    // line this one up while both are stopped. Resuming plays from exactly that spot.
+    NSDictionary *remotePaused = rc_player_pause_peer(client, 5.0);
+    if (remotePaused) there = [remotePaused[@"elapsed"] doubleValue];
+    MRMediaRemoteSendCommand(kMRPause, nil);
+    rc_player_wait_local_paused(2.0);
+    matched = rc_player_seek_local_paused(there, 5.0, &gap);
+    if (playing) MRMediaRemoteSendCommand(kMRPlay, nil);
+
+    NSMutableString *text = [NSMutableString stringWithFormat:@"Pulled %@ from %@ at %@ (started in %.1f s", title, name, rc_player_position_text(there), startedIn];
+    if (matched) [text appendString:@", lined up"];
+    else if (gap >= 0) [text appendFormat:@", %.1f s out", gap];
+    [text appendString:@")"];
+    if (!playing) [text appendString:@" (paused)"];
+    [text appendString:@"\n"];
+    return text;
 }
 
 // Checks both ends of a handoff without changing what is playing: what this device has to hand
