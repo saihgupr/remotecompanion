@@ -15320,6 +15320,113 @@ static BOOL rc_player_wait_and_seek(NSString *bundleID, double seconds, NSTimeIn
     return NO;
 }
 
+static NSString *rc_player_normalized_title(NSString *text) {
+    NSString *folded = [text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+    NSMutableString *out = [NSMutableString string];
+    for (NSUInteger i = 0; i < folded.length; i++) {
+        unichar c = [folded characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [out appendFormat:@"%C", c];
+    }
+    return out;
+}
+
+static BOOL rc_player_titles_match(NSString *first, NSString *second) {
+    NSString *a = rc_player_normalized_title(first);
+    NSString *b = rc_player_normalized_title(second);
+    if (a.length == 0 || b.length == 0) return NO;
+    return [a isEqualToString:b] || [a containsString:b] || [b containsString:a];
+}
+
+static NSData *rc_player_http_get(NSString *urlString, NSTimeInterval timeout) {
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) return nil;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                      timeoutInterval:timeout];
+    // YouTube's search page only carries video IDs for a desktop user agent.
+    [request setValue:@"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+   forHTTPHeaderField:@"User-Agent"];
+    __block NSData *result = nil;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]];
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (!error && status == 200) result = data;
+        dispatch_semaphore_signal(sema);
+    }] resume];
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((timeout + 1.0) * NSEC_PER_SEC)));
+    [session finishTasksAndInvalidate];
+    return result;
+}
+
+static NSString *rc_player_youtube_oembed_title(NSString *videoID) {
+    NSString *urlString = [NSString stringWithFormat:@"https://www.youtube.com/oembed?url=https%%3A%%2F%%2Fwww.youtube.com%%2Fwatch%%3Fv%%3D%@&format=json", videoID];
+    NSData *data = rc_player_http_get(urlString, 4.0);
+    id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![json isKindOfClass:[NSDictionary class]]) return nil;
+    id title = json[@"title"];
+    return [title isKindOfClass:[NSString class]] ? title : nil;
+}
+
+// The video IDs in a YouTube search result page, in order.
+static NSArray<NSString *> *rc_player_youtube_search_ids(NSString *title, NSUInteger limit) {
+    NSURLComponents *components = [NSURLComponents componentsWithString:@"https://www.youtube.com/results"];
+    // The videos-only filter (sp=EgIQAQ==) is what makes YouTube's page carry video IDs; the
+    // unfiltered page no longer includes them.
+    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"search_query" value:title],
+                              [NSURLQueryItem queryItemWithName:@"sp" value:@"EgIQAQ=="]];
+    NSData *data = components.URL ? rc_player_http_get(components.URL.absoluteString, 6.0) : nil;
+    NSString *html = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    if (html.length == 0) return @[];
+    NSMutableArray<NSString *> *ids = [NSMutableArray array];
+    NSRange search = NSMakeRange(0, html.length);
+    while (ids.count < limit) {
+        NSRange found = [html rangeOfString:@"\"videoId\":\"" options:0 range:search];
+        if (found.location == NSNotFound) break;
+        NSUInteger start = found.location + found.length;
+        if (start + 11 > html.length) break;
+        NSString *candidate = [html substringWithRange:NSMakeRange(start, 11)];
+        if (![ids containsObject:candidate]) [ids addObject:candidate];
+        NSUInteger next = start + 11;
+        search = NSMakeRange(next, html.length - next);
+    }
+    return ids;
+}
+
+// YouTube beneath YTKace/YTLite can hide the player response, leaving the captured link on an
+// older video while the title is current. Check the captured link against the title; if it is
+// stale, find the playing video by title and check that too. Nothing is sent on a guess.
+static NSString *rc_player_youtube_verified_link(NSDictionary *now, NSString **error) {
+    NSString *captured = now[@"url"];
+    NSString *title = now[@"title"];
+    double elapsed = [now[@"elapsed"] doubleValue];
+    NSString *(^linkFor)(NSString *) = ^NSString *(NSString *videoID) {
+        return elapsed >= 1.0
+            ? [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@&t=%d", videoID, (int)elapsed]
+            : [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
+    };
+
+    NSString *capturedID = rc_player_youtube_id(captured);
+    if (capturedID.length == 11) {
+        if (title.length == 0) return captured;
+        NSString *capturedTitle = rc_player_youtube_oembed_title(capturedID);
+        if (capturedTitle && rc_player_titles_match(capturedTitle, title)) return captured;
+    }
+    if (title.length == 0) {
+        if (error) *error = @"YouTube has no handoff link and no title to look up.\n";
+        return nil;
+    }
+    for (NSString *candidate in rc_player_youtube_search_ids(title, 5)) {
+        if (rc_player_youtube_id(candidate).length != 11) continue;
+        NSString *candidateTitle = rc_player_youtube_oembed_title(candidate);
+        if (candidateTitle && rc_player_titles_match(candidateTitle, title)) return linkFor(candidate);
+    }
+    if (error) {
+        *error = [NSString stringWithFormat:@"Error: The handoff link for \"%@\" is out of date and YouTube did not turn up a matching video. Open the video from a link once, or turn off the YouTube tweak that hides it.\n", title];
+    }
+    return nil;
+}
+
 // Hands what is playing to another device. A music player with a transfer command in its
 // add-on does it itself (MusicRemote sends the track, queue and position); everything else
 // sends the app's own link and the position, then pauses this device after the same 1 s
@@ -15340,8 +15447,12 @@ static NSString *rc_player_transfer_run(NSString *requested) {
         return reply;
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
-    NSString *link = now[@"url"];
+    NSString *linkError = nil;
+    NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
+        ? rc_player_youtube_verified_link(now, &linkError)
+        : now[@"url"];
     if (link.length == 0) {
+        if (linkError.length) return linkError;
         return [NSString stringWithFormat:@"Error: %@ has no handoff link. Run rc player info --raw to see what it publishes.\n", app];
     }
     NSString *error = nil;
@@ -15382,8 +15493,12 @@ static NSString *rc_player_pull_run(NSString *requested) {
     NSDictionary *remote = rc_player_fetch(client, &error);
     if (!remote) return error;
     if (![remote[@"playing"] boolValue]) return [NSString stringWithFormat:@"Error: Nothing is playing on %@\n", name];
-    NSString *link = remote[@"url"];
+    NSString *linkError = nil;
+    NSString *link = [remote[@"bundle"] isEqualToString:@"com.google.ios.youtube"]
+        ? rc_player_youtube_verified_link(remote, &linkError)
+        : remote[@"url"];
     if (link.length == 0) {
+        if (linkError.length) return linkError;
         NSString *addOnId = rc_player_addon_for(remote[@"bundle"]);
         if (addOnId) {
             return [NSString stringWithFormat:@"Error: %@ is playing on %@. Pull it with rc %@ pull (its add-on moves the queue and position).\n", remote[@"app"], name, addOnId];
