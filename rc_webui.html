@@ -5376,7 +5376,7 @@ const ACTION_SECTIONS = [
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
   ]},
   { title:'Developer', actions:[
-    { name:'Annotate & Send to Editor…', cmd:'__DEV_ANNOTATE__', icon:'camera_viewfinder', needs_input:true, keywords:'developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode' },
+    { name:'Annotate & Send to Editor…', cmd:'__DEV_ANNOTATE__', icon:'camera_viewfinder', needs_input:true, keywords:'developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity freebuff' },
   ]},
 ];
 
@@ -7119,7 +7119,8 @@ function saveRestDialog() {
 // ── Developer Annotate & Send Modal ──
 const DEV_EDITOR_PRESETS = [
   { id:'opencode', name:'OpenCode', supportsProjectDir:true, subtitle:"Uses OpenCode's local API when Auto-Send is on (queues directly into the active session). Pastes into the composer when Auto-Send is off." },
-  { id:'antigravity', name:'Antigravity IDE', supportsProjectDir:true, subtitle:"Uses the RemoteCompanion Antigravity Bridge extension to focus the project window's Agent chat panel, paste the screenshot, and insert or send your note." }
+  { id:'antigravity', name:'Antigravity IDE', supportsProjectDir:true, subtitle:"Uses the RemoteCompanion Antigravity Bridge extension to focus the project window's Agent chat panel, paste the screenshot, and insert or send your note." },
+  { id:'freebuff', name:'Freebuff', supportsProjectDir:true, subtitle:"Uses macOS Accessibility to focus Freebuff's message box (or the project folder's latest chat), paste the screenshot and note, and optionally send or queue it." }
 ];
 
 function isDevAnnotateCmd(cmd) {
