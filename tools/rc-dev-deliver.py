@@ -1278,15 +1278,20 @@ class _MacFreebuffAX:
         finally:
             self._cf.CFRelease(comp)
 
-    def composer_value_len(self):
+    def composer_value(self):
         comp = self._find_composer()
         if not comp:
             return None
         try:
             val = self._copy_string(comp, "AXValue")
-            return len(val) if isinstance(val, str) else None
+            placeholder = self._copy_string(comp, "AXPlaceholderValue")
+            return _effective_composer_value(val, placeholder)
         finally:
             self._cf.CFRelease(comp)
+
+    def composer_value_len(self):
+        val = self.composer_value()
+        return len(val) if isinstance(val, str) else None
 
     def press_send_button(self, timeout_s=0.5, sleep_fn=time.sleep):
         if not self._main_win:
@@ -1326,6 +1331,32 @@ class _MacFreebuffAX:
             self._app = None
 
 
+def _effective_composer_value(ax_value, placeholder):
+    """Strip Electron/Chromium's AXPlaceholderValue when AXValue mirrors it on an empty box."""
+    if not isinstance(ax_value, str):
+        return None
+    if isinstance(placeholder, str) and placeholder and ax_value == placeholder:
+        return ""
+    return ax_value
+
+
+def _normalize_newlines(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _composer_paste_landed(before_val, cur_val, clean_text):
+    """Return True when the composer text reflects the pasted note."""
+    if not isinstance(before_val, str) or not isinstance(cur_val, str):
+        return False
+    if len(cur_val) > len(before_val):
+        return True
+    if cur_val != before_val:
+        norm_text = _normalize_newlines(clean_text)
+        if norm_text and norm_text in _normalize_newlines(cur_val):
+            return True
+    return False
+
+
 def _paste_text_from_clipboard(clean_text, run_cmd):
     """Put `clean_text` on the macOS clipboard via pbcopy and paste with Cmd+V."""
     rc, _, stderr = run_cmd(
@@ -1339,6 +1370,31 @@ def _paste_text_from_clipboard(clean_text, run_cmd):
         'tell application "System Events" to keystroke "v" using command down',
         run_cmd,
     )
+
+
+def _wait_for_freebuff_paste(
+    driver,
+    use_value,
+    before_val,
+    before_len,
+    clean_text,
+    max_attempts,
+    timeout_s,
+    sleep_fn,
+):
+    deadline = time.monotonic() + timeout_s
+    for attempt in range(max_attempts):
+        if use_value:
+            landed = _composer_paste_landed(before_val, driver.composer_value(), clean_text)
+        else:
+            cur_len = driver.composer_value_len()
+            landed = cur_len is not None and cur_len > before_len
+        if landed:
+            return True
+        if attempt + 1 >= max_attempts or time.monotonic() >= deadline:
+            break
+        sleep_fn(0.05)
+    return False
 
 
 def _deliver_freebuff_ax(
@@ -1388,32 +1444,38 @@ def _deliver_freebuff_ax(
 
         clean_text = text.strip() if isinstance(text, str) else ""
         if clean_text:
-            before_len = driver.composer_value_len()
+            use_value = hasattr(driver, "composer_value")
+            before_val = driver.composer_value() if use_value else None
+            if use_value:
+                before_len = len(before_val) if isinstance(before_val, str) else None
+            else:
+                before_len = driver.composer_value_len()
             _paste_text_from_clipboard(clean_text, run_cmd)
             if before_len is not None:
-                grew = False
-                deadline = time.monotonic() + 0.6
-                for attempt in range(12):
-                    cur_len = driver.composer_value_len()
-                    if cur_len is not None and cur_len > before_len:
-                        grew = True
-                        break
-                    if attempt + 1 >= 12 or time.monotonic() >= deadline:
-                        break
-                    sleep_fn(0.05)
-
-                if not grew:
+                landed = _wait_for_freebuff_paste(
+                    driver,
+                    use_value,
+                    before_val,
+                    before_len,
+                    clean_text,
+                    12,
+                    0.6,
+                    sleep_fn,
+                )
+                if not landed:
                     if not driver.focus_composer(sleep_fn):
                         raise RuntimeError("Freebuff message box lost focus before pasting note")
                     _paste_text_from_clipboard(clean_text, run_cmd)
-                    deadline = time.monotonic() + 0.5
-                    for attempt in range(10):
-                        cur_len = driver.composer_value_len()
-                        if cur_len is not None and cur_len > before_len:
-                            break
-                        if attempt + 1 >= 10 or time.monotonic() >= deadline:
-                            break
-                        sleep_fn(0.05)
+                    _wait_for_freebuff_paste(
+                        driver,
+                        use_value,
+                        before_val,
+                        before_len,
+                        clean_text,
+                        10,
+                        0.5,
+                        sleep_fn,
+                    )
 
         if auto_send:
             sleep_fn(0.2)
