@@ -6,6 +6,7 @@ Reads a single JSON object from stdin and prints a single JSON result line to st
     {"ok": false, "error": "..."}
 """
 import base64
+import ctypes
 import glob
 import http.client
 import json
@@ -627,6 +628,805 @@ def _deliver_antigravity_ext(
     return str(pop.get("workspaceName") or prep.get("workspaceName") or win.get("workspaceName") or "Antigravity IDE")
 
 
+def _freebuff_state_path():
+    """Return Freebuff Desktop's state.json path."""
+    return os.path.join(os.path.expanduser("~"), ".config", "freebuff-desktop", "state.json")
+
+
+def _freebuff_project_name_for_dir(project_dir, state_path=None):
+    """Resolve Freebuff's sidebar project name for `project_dir`."""
+    expanded = os.path.expanduser(project_dir.strip())
+    if not os.path.isdir(expanded):
+        raise RuntimeError(f"Project folder not found: {expanded}")
+    norm_project = os.path.realpath(expanded)
+
+    path = state_path or _freebuff_state_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = None
+
+    projects = state.get("projects") if isinstance(state, dict) else None
+    if isinstance(projects, dict):
+        scratch_match = None
+        for key_path, proj in projects.items():
+            if not isinstance(proj, dict):
+                continue
+            name = proj.get("name")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            raw_path = proj.get("localPath") or key_path
+            if not isinstance(raw_path, str) or not raw_path.strip():
+                continue
+            is_scratch = "/local-projects/" in str(key_path) or "/local-projects/" in raw_path
+            try:
+                if os.path.realpath(os.path.expanduser(raw_path.strip())) == norm_project:
+                    if not is_scratch:
+                        return name.strip()
+                    if scratch_match is None:
+                        scratch_match = name.strip()
+            except OSError:
+                continue
+        if scratch_match:
+            return scratch_match
+
+    return os.path.basename(norm_project) or norm_project
+
+
+def _find_running_pid(process_name, run_cmd=_default_run_cmd):
+    """Return the first matching PID for `process_name` via pgrep, or None."""
+    name = process_name.strip() if isinstance(process_name, str) else ""
+    if not name:
+        return None
+    rc, stdout, _ = run_cmd(["/usr/bin/pgrep", "-x", name], None, None)
+    if rc != 0:
+        return None
+    for line in (stdout or "").splitlines():
+        token = line.strip()
+        if token.isdigit():
+            return int(token)
+    return None
+
+
+class _CGPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+class _CGSize(ctypes.Structure):
+    _fields_ = [("width", ctypes.c_double), ("height", ctypes.c_double)]
+
+
+class _MacFreebuffAX:
+    """macOS Accessibility + CGEvent driver for Freebuff Desktop."""
+
+    _UTF8 = 0x08000100
+    _AX_VALUE_CGPOINT = 1
+    _AX_VALUE_CGSIZE = 2
+    _HID_EVENT_TAP = 0
+    _EVENT_LEFT_MOUSE_DOWN = 1
+    _EVENT_LEFT_MOUSE_UP = 2
+    _EVENT_MOUSE_MOVED = 5
+
+    def __init__(self):
+        self._app = None
+        self._main_win = None
+
+        self._as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        self._cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        self._cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+
+        # ApplicationServices AXUIElement APIs
+        self._as.AXIsProcessTrusted.argtypes = []
+        self._as.AXIsProcessTrusted.restype = ctypes.c_bool
+        self._as.AXUIElementCreateApplication.argtypes = [ctypes.c_int32]
+        self._as.AXUIElementCreateApplication.restype = ctypes.c_void_p
+        self._as.AXUIElementCopyAttributeValue.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        self._as.AXUIElementCopyAttributeValue.restype = ctypes.c_int32
+        self._as.AXUIElementSetAttributeValue.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        self._as.AXUIElementSetAttributeValue.restype = ctypes.c_int32
+        self._as.AXUIElementSetMessagingTimeout.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        self._as.AXUIElementSetMessagingTimeout.restype = ctypes.c_int32
+        self._as.AXUIElementPerformAction.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        self._as.AXUIElementPerformAction.restype = ctypes.c_int32
+        self._as.AXValueGetTypeID.argtypes = []
+        self._as.AXValueGetTypeID.restype = ctypes.c_ulong
+        self._as.AXValueGetValue.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+        self._as.AXValueGetValue.restype = ctypes.c_bool
+
+        # CoreFoundation APIs
+        self._cf.CFStringCreateWithCString.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+        ]
+        self._cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+        self._cf.CFRelease.argtypes = [ctypes.c_void_p]
+        self._cf.CFRelease.restype = None
+        self._cf.CFRetain.argtypes = [ctypes.c_void_p]
+        self._cf.CFRetain.restype = ctypes.c_void_p
+        self._cf.CFGetTypeID.argtypes = [ctypes.c_void_p]
+        self._cf.CFGetTypeID.restype = ctypes.c_ulong
+        self._cf.CFStringGetTypeID.argtypes = []
+        self._cf.CFStringGetTypeID.restype = ctypes.c_ulong
+        self._cf.CFStringGetLength.argtypes = [ctypes.c_void_p]
+        self._cf.CFStringGetLength.restype = ctypes.c_long
+        self._cf.CFStringGetMaximumSizeForEncoding.argtypes = [ctypes.c_long, ctypes.c_uint32]
+        self._cf.CFStringGetMaximumSizeForEncoding.restype = ctypes.c_long
+        self._cf.CFStringGetCString.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_long,
+            ctypes.c_uint32,
+        ]
+        self._cf.CFStringGetCString.restype = ctypes.c_bool
+        self._cf.CFBooleanGetTypeID.argtypes = []
+        self._cf.CFBooleanGetTypeID.restype = ctypes.c_ulong
+        self._cf.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
+        self._cf.CFBooleanGetValue.restype = ctypes.c_bool
+        self._cf.CFArrayGetTypeID.argtypes = []
+        self._cf.CFArrayGetTypeID.restype = ctypes.c_ulong
+        self._cf.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+        self._cf.CFArrayGetCount.restype = ctypes.c_long
+        self._cf.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        self._cf.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+
+        self._cf_true = ctypes.c_void_p.in_dll(self._cf, "kCFBooleanTrue").value
+        self._cf_false = ctypes.c_void_p.in_dll(self._cf, "kCFBooleanFalse").value
+
+        # CoreGraphics APIs
+        self._cg.CGEventCreate.argtypes = [ctypes.c_void_p]
+        self._cg.CGEventCreate.restype = ctypes.c_void_p
+        self._cg.CGEventGetLocation.argtypes = [ctypes.c_void_p]
+        self._cg.CGEventGetLocation.restype = _CGPoint
+        self._cg.CGEventCreateMouseEvent.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            _CGPoint,
+            ctypes.c_uint32,
+        ]
+        self._cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+        self._cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+        self._cg.CGEventPost.restype = None
+
+    def _cf_str(self, text):
+        return self._cf.CFStringCreateWithCString(None, text.encode("utf-8"), self._UTF8)
+
+    def _copy_attr(self, element, name):
+        attr = self._cf_str(name)
+        if not attr:
+            return None
+        out = ctypes.c_void_p()
+        try:
+            err = self._as.AXUIElementCopyAttributeValue(element, attr, ctypes.byref(out))
+            return out.value if err == 0 and out.value else None
+        finally:
+            self._cf.CFRelease(attr)
+
+    def _copy_string(self, element, name):
+        val = self._copy_attr(element, name)
+        if not val:
+            return None
+        try:
+            if self._cf.CFGetTypeID(val) != self._cf.CFStringGetTypeID():
+                return None
+            length = self._cf.CFStringGetLength(val)
+            cap = max(1, self._cf.CFStringGetMaximumSizeForEncoding(length, self._UTF8) + 1)
+            buf = ctypes.create_string_buffer(cap)
+            if self._cf.CFStringGetCString(val, buf, cap, self._UTF8):
+                return buf.value.decode("utf-8", errors="replace")
+            return None
+        finally:
+            self._cf.CFRelease(val)
+
+    def _copy_bool(self, element, name):
+        val = self._copy_attr(element, name)
+        if not val:
+            return None
+        try:
+            if self._cf.CFGetTypeID(val) != self._cf.CFBooleanGetTypeID():
+                return None
+            return bool(self._cf.CFBooleanGetValue(val))
+        finally:
+            self._cf.CFRelease(val)
+
+    def _copy_cgpoint(self, element):
+        val = self._copy_attr(element, "AXPosition")
+        if not val:
+            return None
+        try:
+            if self._cf.CFGetTypeID(val) != self._as.AXValueGetTypeID():
+                return None
+            pt = _CGPoint(0.0, 0.0)
+            if self._as.AXValueGetValue(val, self._AX_VALUE_CGPOINT, ctypes.byref(pt)):
+                return pt
+            return None
+        finally:
+            self._cf.CFRelease(val)
+
+    def _copy_cgsize(self, element):
+        val = self._copy_attr(element, "AXSize")
+        if not val:
+            return None
+        try:
+            if self._cf.CFGetTypeID(val) != self._as.AXValueGetTypeID():
+                return None
+            sz = _CGSize(0.0, 0.0)
+            if self._as.AXValueGetValue(val, self._AX_VALUE_CGSIZE, ctypes.byref(sz)):
+                return sz
+            return None
+        finally:
+            self._cf.CFRelease(val)
+
+    def _copy_elements(self, element, name="AXChildren"):
+        arr = self._copy_attr(element, name)
+        if not arr:
+            return []
+        try:
+            if self._cf.CFGetTypeID(arr) != self._cf.CFArrayGetTypeID():
+                return []
+            count = max(0, self._cf.CFArrayGetCount(arr))
+            out = []
+            for idx in range(count):
+                item = self._cf.CFArrayGetValueAtIndex(arr, idx)
+                if item:
+                    self._cf.CFRetain(item)
+                    self._as.AXUIElementSetMessagingTimeout(item, 1.5)
+                    out.append(item)
+            return out
+        finally:
+            self._cf.CFRelease(arr)
+
+    def _release_list(self, items, keep=None):
+        for item in items:
+            if item and item != keep:
+                self._cf.CFRelease(item)
+
+    def _set_bool(self, element, name, value):
+        attr = self._cf_str(name)
+        if not attr:
+            return False
+        try:
+            cf_val = self._cf_true if value else self._cf_false
+            return self._as.AXUIElementSetAttributeValue(element, attr, cf_val) == 0
+        finally:
+            self._cf.CFRelease(attr)
+
+    def _press(self, element):
+        action = self._cf_str("AXPress")
+        if not action:
+            return False
+        try:
+            return self._as.AXUIElementPerformAction(element, action) == 0
+        finally:
+            self._cf.CFRelease(action)
+
+    def _raise_window(self, window):
+        if self._copy_bool(window, "AXMinimized") is True:
+            self._set_bool(window, "AXMinimized", False)
+        action = self._cf_str("AXRaise")
+        if action:
+            try:
+                self._as.AXUIElementPerformAction(window, action)
+            finally:
+                self._cf.CFRelease(action)
+
+    def _find_first(self, root, predicate, depth):
+        if predicate(root):
+            self._cf.CFRetain(root)
+            return root
+        if depth <= 0:
+            return None
+        children = self._copy_elements(root, "AXChildren")
+        try:
+            for child in children:
+                found = self._find_first(child, predicate, depth - 1)
+                if found:
+                    return found
+            return None
+        finally:
+            self._release_list(children)
+
+    def _find_by_desc(self, root, desc, depth=24):
+        return self._find_first(root, lambda e: self._copy_string(e, "AXDescription") == desc, depth)
+
+    def _find_by_subrole(self, root, subrole, depth=24):
+        return self._find_first(root, lambda e: self._copy_string(e, "AXSubrole") == subrole, depth)
+
+    def _find_button_by_desc(self, root, desc, depth=20, enabled_only=False):
+        def match(el):
+            if self._copy_string(el, "AXRole") != "AXButton":
+                return False
+            if self._copy_string(el, "AXDescription") != desc:
+                return False
+            if enabled_only and self._copy_bool(el, "AXEnabled") is False:
+                return False
+            return True
+
+        return self._find_first(root, match, depth)
+
+    def _has_freebuff_landmarks(self, window):
+        for finder in (
+            lambda: self._find_by_subrole(window, "AXLandmarkMain", 24),
+            lambda: self._find_by_desc(window, "Projects", 24),
+            lambda: self._find_by_desc(window, "Open chats", 24),
+        ):
+            el = finder()
+            if el:
+                self._cf.CFRelease(el)
+                return True
+        return False
+
+    def _pick_main_window(self, windows):
+        if not windows:
+            return None
+        for win in windows:
+            if self._has_freebuff_landmarks(win):
+                return win
+        return windows[0]
+
+    def _click_point_and_restore(self, x, y):
+        probe = self._cg.CGEventCreate(None)
+        saved = None
+        if probe:
+            try:
+                saved = self._cg.CGEventGetLocation(probe)
+            finally:
+                self._cf.CFRelease(probe)
+
+        target = _CGPoint(x, y)
+        down = self._cg.CGEventCreateMouseEvent(None, self._EVENT_LEFT_MOUSE_DOWN, target, 0)
+        up = self._cg.CGEventCreateMouseEvent(None, self._EVENT_LEFT_MOUSE_UP, target, 0)
+        if down:
+            try:
+                self._cg.CGEventPost(self._HID_EVENT_TAP, down)
+            finally:
+                self._cf.CFRelease(down)
+        time.sleep(0.02)
+        if up:
+            try:
+                self._cg.CGEventPost(self._HID_EVENT_TAP, up)
+            finally:
+                self._cf.CFRelease(up)
+        if saved is not None:
+            time.sleep(0.02)
+            restore = self._cg.CGEventCreateMouseEvent(None, self._EVENT_MOUSE_MOVED, saved, 0)
+            if restore:
+                try:
+                    self._cg.CGEventPost(self._HID_EVENT_TAP, restore)
+                finally:
+                    self._cf.CFRelease(restore)
+
+    def is_trusted(self):
+        return bool(self._as.AXIsProcessTrusted())
+
+    def attach(self, pid, sleep_fn=time.sleep):
+        self.close()
+        app = self._as.AXUIElementCreateApplication(int(pid))
+        if not app:
+            return False
+        self._as.AXUIElementSetMessagingTimeout(app, 1.5)
+        self._app = app
+        self._set_bool(app, "AXManualAccessibility", True)
+        self._set_bool(app, "AXEnhancedUserInterface", True)
+
+        windows = self._copy_elements(app, "AXWindows")
+        main = self._pick_main_window(windows)
+        if not windows or (main and not self._has_freebuff_landmarks(main)):
+            self._release_list(windows)
+            sleep_fn(0.15)
+            windows = self._copy_elements(app, "AXWindows")
+            main = self._pick_main_window(windows)
+
+        if not main:
+            self._release_list(windows)
+            return False
+
+        self._cf.CFRetain(main)
+        self._release_list(windows)
+        self._main_win = main
+        self._raise_window(main)
+        return True
+
+    def _collect_project_regions(self, root, out, depth=0):
+        if depth > 8:
+            return
+        children = self._copy_elements(root, "AXChildren")
+        for child in children:
+            role = self._copy_string(child, "AXRole")
+            sub = self._copy_string(child, "AXSubrole")
+            desc = self._copy_string(child, "AXDescription")
+            if role == "AXGroup" and sub == "AXLandmarkRegion" and desc and desc != "Projects":
+                out.append(child)
+            else:
+                self._collect_project_regions(child, out, depth + 1)
+                self._cf.CFRelease(child)
+
+    def _collect_chat_buttons(self, root, project_name, out, depth=6):
+        if depth <= 0:
+            return
+        children = self._copy_elements(root, "AXChildren")
+        for child in children:
+            if self._copy_string(child, "AXRole") == "AXButton":
+                desc = self._copy_string(child, "AXDescription") or ""
+                title = self._copy_string(child, "AXTitle") or ""
+                if not desc and title and title != project_name and title != "New chat":
+                    out.append((child, title))
+                else:
+                    self._cf.CFRelease(child)
+            else:
+                self._collect_chat_buttons(child, project_name, out, depth - 1)
+                self._cf.CFRelease(child)
+
+    def _find_first_static_text(self, root, depth=5):
+        if depth <= 0:
+            return None
+        if self._copy_string(root, "AXRole") == "AXStaticText":
+            val = (self._copy_string(root, "AXValue") or "").strip()
+            if val:
+                return val
+            title = (self._copy_string(root, "AXTitle") or "").strip()
+            if title:
+                return title
+        children = self._copy_elements(root, "AXChildren")
+        try:
+            for child in children:
+                found = self._find_first_static_text(child, depth - 1)
+                if found:
+                    return found
+            return None
+        finally:
+            self._release_list(children)
+
+    def _read_active_chat_title(self):
+        if not self._main_win:
+            return None
+        open_chats = self._find_by_desc(self._main_win, "Open chats", 24)
+        if not open_chats:
+            return None
+        try:
+            return self._find_first_static_text(open_chats, 5)
+        finally:
+            self._cf.CFRelease(open_chats)
+
+    def select_project_chat(self, project_name, sleep_fn=time.sleep):
+        if not self._main_win:
+            raise RuntimeError("Freebuff has no open window")
+
+        projects = self._find_by_desc(self._main_win, "Projects", 24)
+        if not projects:
+            expand_sb = self._find_button_by_desc(self._main_win, "Expand left sidebar", 24)
+            if expand_sb:
+                try:
+                    self._press(expand_sb)
+                finally:
+                    self._cf.CFRelease(expand_sb)
+                sleep_fn(0.26)
+                projects = self._find_by_desc(self._main_win, "Projects", 24)
+
+        if not projects:
+            raise RuntimeError("Freebuff Projects sidebar is not visible")
+
+        regions = []
+        try:
+            self._collect_project_regions(projects, regions, 0)
+        finally:
+            self._cf.CFRelease(projects)
+
+        target_region = None
+        try:
+            for reg in regions:
+                if self._copy_string(reg, "AXDescription") == project_name:
+                    target_region = reg
+                    break
+            if not target_region:
+                lower = project_name.lower()
+                for reg in regions:
+                    desc = self._copy_string(reg, "AXDescription") or ""
+                    if desc.lower() == lower:
+                        target_region = reg
+                        break
+            if not target_region:
+                raise RuntimeError(f'Freebuff project "{project_name}" not found')
+            self._cf.CFRetain(target_region)
+        finally:
+            self._release_list(regions)
+
+        try:
+            region_name = self._copy_string(target_region, "AXDescription") or project_name
+            expand_btn = self._find_button_by_desc(target_region, f"Expand {region_name}", 5)
+            if expand_btn:
+                try:
+                    self._press(expand_btn)
+                finally:
+                    self._cf.CFRelease(expand_btn)
+                deadline = time.monotonic() + 1.5
+                for _ in range(30):
+                    if time.monotonic() >= deadline:
+                        break
+                    probe = []
+                    self._collect_chat_buttons(target_region, region_name, probe, 6)
+                    has_chats = bool(probe)
+                    self._release_list([b for b, _ in probe])
+                    if has_chats:
+                        break
+                    sleep_fn(0.05)
+
+            buttons = []
+            self._collect_chat_buttons(target_region, region_name, buttons, 6)
+            try:
+                active_title = self._read_active_chat_title()
+                if active_title and any(title == active_title for _, title in buttons):
+                    return
+
+                if buttons:
+                    btn, clicked_title = buttons[0]
+                    if not self._press(btn):
+                        raise RuntimeError("Could not open Freebuff chat")
+                    deadline = time.monotonic() + 3.0
+                    for _ in range(60):
+                        if time.monotonic() >= deadline:
+                            break
+                        cur_title = self._read_active_chat_title()
+                        matched = bool(
+                            cur_title
+                            and (cur_title == clicked_title or (active_title and cur_title != active_title))
+                        )
+                        comp = self._find_composer()
+                        has_comp = comp is not None
+                        if comp:
+                            self._cf.CFRelease(comp)
+                        if matched and has_comp:
+                            sleep_fn(0.18)
+                            return
+                        sleep_fn(0.05)
+                    comp = self._find_composer()
+                    has_comp = comp is not None
+                    if comp:
+                        self._cf.CFRelease(comp)
+                    if has_comp and self._read_active_chat_title() != active_title:
+                        sleep_fn(0.18)
+                        return
+                    raise RuntimeError(f'Freebuff chat "{clicked_title}" did not open in time')
+
+                new_chat_btn = self._find_first(
+                    target_region,
+                    lambda e: self._copy_string(e, "AXRole") == "AXButton"
+                    and self._copy_string(e, "AXTitle") == "New chat",
+                    6,
+                )
+                if new_chat_btn:
+                    try:
+                        if not self._press(new_chat_btn):
+                            raise RuntimeError(f"Could not open Freebuff chat for {project_name}")
+                    finally:
+                        self._cf.CFRelease(new_chat_btn)
+                    deadline = time.monotonic() + 2.0
+                    for _ in range(40):
+                        if time.monotonic() >= deadline:
+                            break
+                        comp = self._find_composer()
+                        if comp:
+                            self._cf.CFRelease(comp)
+                            sleep_fn(0.18)
+                            return
+                        sleep_fn(0.05)
+                raise RuntimeError(f"No open Freebuff chat found for {project_name}")
+            finally:
+                self._release_list([b for b, _ in buttons])
+        finally:
+            self._cf.CFRelease(target_region)
+
+    def _find_composer(self):
+        if not self._main_win:
+            return None
+
+        def is_message_freebuff(el):
+            return (
+                self._copy_string(el, "AXRole") == "AXTextArea"
+                and self._copy_string(el, "AXDescription") == "Message Freebuff"
+            )
+
+        def is_enabled_textarea(el):
+            return (
+                self._copy_string(el, "AXRole") == "AXTextArea"
+                and self._copy_bool(el, "AXEnabled") is not False
+            )
+
+        main = self._find_by_subrole(self._main_win, "AXLandmarkMain", 24)
+        if main:
+            try:
+                comp = self._find_first(main, is_message_freebuff, 20)
+                if not comp:
+                    comp = self._find_first(main, is_enabled_textarea, 20)
+                if comp:
+                    return comp
+            finally:
+                self._cf.CFRelease(main)
+        return self._find_first(self._main_win, is_message_freebuff, 30)
+
+    def focus_composer(self, sleep_fn=time.sleep):
+        comp = self._find_composer()
+        if not comp:
+            raise RuntimeError("Could not find Freebuff's message box")
+        try:
+            self._set_bool(comp, "AXFocused", True)
+            self._press(comp)
+            sleep_fn(0.1)
+            if self._copy_bool(comp, "AXFocused") is True:
+                return True
+
+            self._set_bool(comp, "AXFocused", True)
+            sleep_fn(0.06)
+            if self._copy_bool(comp, "AXFocused") is True:
+                return True
+
+            pos = self._copy_cgpoint(comp)
+            sz = self._copy_cgsize(comp)
+            if pos and sz and sz.width > 0 and sz.height > 0:
+                self._click_point_and_restore(pos.x + sz.width / 2.0, pos.y + sz.height / 2.0)
+                sleep_fn(0.12)
+            return self._copy_bool(comp, "AXFocused") is True
+        finally:
+            self._cf.CFRelease(comp)
+
+    def composer_value_len(self):
+        comp = self._find_composer()
+        if not comp:
+            return None
+        try:
+            val = self._copy_string(comp, "AXValue")
+            return len(val) if isinstance(val, str) else None
+        finally:
+            self._cf.CFRelease(comp)
+
+    def press_send_button(self, timeout_s=0.5, sleep_fn=time.sleep):
+        if not self._main_win:
+            return False
+        max_attempts = max(1, int(timeout_s / 0.05))
+        deadline = time.monotonic() + timeout_s
+        for attempt in range(max_attempts):
+            root = self._find_by_subrole(self._main_win, "AXLandmarkMain", 24)
+            depth = 20
+            owned_root = root is not None
+            if not root:
+                root = self._main_win
+                depth = 30
+            try:
+                for label in ("Send message", "Queue message"):
+                    btn = self._find_button_by_desc(root, label, depth, enabled_only=True)
+                    if btn:
+                        try:
+                            if self._press(btn):
+                                return True
+                        finally:
+                            self._cf.CFRelease(btn)
+            finally:
+                if owned_root and root:
+                    self._cf.CFRelease(root)
+            if attempt + 1 >= max_attempts or time.monotonic() >= deadline:
+                break
+            sleep_fn(0.05)
+        return False
+
+    def close(self):
+        if self._main_win:
+            self._cf.CFRelease(self._main_win)
+            self._main_win = None
+        if self._app:
+            self._cf.CFRelease(self._app)
+            self._app = None
+
+
+def _paste_text_from_clipboard(clean_text, run_cmd):
+    """Put `clean_text` on the macOS clipboard via pbcopy and paste with Cmd+V."""
+    rc, _, stderr = run_cmd(
+        ["/usr/bin/pbcopy"],
+        clean_text.encode("utf-8"),
+        {"LC_ALL": "en_US.UTF-8", "LANG": "en_US.UTF-8"},
+    )
+    if rc != 0:
+        raise RuntimeError((stderr or "pbcopy failed").strip()[:200])
+    _run_osascript(
+        'tell application "System Events" to keystroke "v" using command down',
+        run_cmd,
+    )
+
+
+def _deliver_freebuff_ax(
+    png_path,
+    text,
+    bundle_id,
+    app_name,
+    auto_send,
+    image_paste_delay_ms,
+    submit_key,
+    project_dir,
+    ax=None,
+    state_path=None,
+    run_cmd=_default_run_cmd,
+    sleep_fn=time.sleep,
+):
+    """Deliver screenshot + text to Freebuff Desktop via macOS Accessibility."""
+    project_name = ""
+    if isinstance(project_dir, str) and project_dir.strip():
+        project_name = _freebuff_project_name_for_dir(project_dir, state_path=state_path)
+
+    driver = ax if ax is not None else _MacFreebuffAX()
+    try:
+        if not driver.is_trusted():
+            raise RuntimeError("Enable Accessibility for sshd-keygen-wrapper on Mac")
+
+        pid = _find_running_pid(app_name or "Freebuff", run_cmd)
+        if not pid:
+            raise RuntimeError("Freebuff isn't running")
+
+        _activate_target_app(bundle_id, app_name, run_cmd)
+        sleep_fn(0.2)
+
+        if not driver.attach(pid, sleep_fn):
+            raise RuntimeError("Freebuff has no open window")
+
+        if project_name:
+            driver.select_project_chat(project_name, sleep_fn)
+
+        if not driver.focus_composer(sleep_fn):
+            raise RuntimeError("Freebuff message box did not gain focus")
+
+        _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
+
+        if not driver.focus_composer(sleep_fn):
+            raise RuntimeError("Freebuff message box lost focus after pasting image")
+
+        clean_text = text.strip() if isinstance(text, str) else ""
+        if clean_text:
+            before_len = driver.composer_value_len()
+            _paste_text_from_clipboard(clean_text, run_cmd)
+            if before_len is not None:
+                grew = False
+                deadline = time.monotonic() + 0.6
+                for attempt in range(12):
+                    cur_len = driver.composer_value_len()
+                    if cur_len is not None and cur_len > before_len:
+                        grew = True
+                        break
+                    if attempt + 1 >= 12 or time.monotonic() >= deadline:
+                        break
+                    sleep_fn(0.05)
+
+                if not grew:
+                    if not driver.focus_composer(sleep_fn):
+                        raise RuntimeError("Freebuff message box lost focus before pasting note")
+                    _paste_text_from_clipboard(clean_text, run_cmd)
+                    deadline = time.monotonic() + 0.5
+                    for attempt in range(10):
+                        cur_len = driver.composer_value_len()
+                        if cur_len is not None and cur_len > before_len:
+                            break
+                        if attempt + 1 >= 10 or time.monotonic() >= deadline:
+                            break
+                        sleep_fn(0.05)
+
+        if auto_send:
+            sleep_fn(0.2)
+            if not driver.press_send_button(0.5, sleep_fn):
+                if not driver.focus_composer(sleep_fn):
+                    raise RuntimeError("Freebuff message box lost focus before send")
+                _send_submit_key(submit_key, run_cmd, sleep_fn)
+
+        return project_name or app_name or "Freebuff"
+    finally:
+        driver.close()
+
+
 def _deliver_clipboard_paste(
     png_path,
     text,
@@ -646,17 +1446,7 @@ def _deliver_clipboard_paste(
 
     clean_text = text.strip() if isinstance(text, str) else ""
     if clean_text:
-        rc, _, stderr = run_cmd(
-            ["/usr/bin/pbcopy"],
-            clean_text.encode("utf-8"),
-            {"LC_ALL": "en_US.UTF-8", "LANG": "en_US.UTF-8"},
-        )
-        if rc != 0:
-            raise RuntimeError((stderr or "pbcopy failed").strip()[:200])
-        _run_osascript(
-            'tell application "System Events" to keystroke "v" using command down',
-            run_cmd,
-        )
+        _paste_text_from_clipboard(clean_text, run_cmd)
 
     if auto_send:
         _send_submit_key(submit_key, run_cmd, sleep_fn)
@@ -668,6 +1458,8 @@ def deliver(
     payload,
     reg_paths=None,
     antigravity_reg_paths=None,
+    freebuff_ax=None,
+    freebuff_state_path=None,
     tmp_dir=DEFAULT_TMP_DIR,
     run_cmd=_default_run_cmd,
     sleep_fn=time.sleep,
@@ -684,7 +1476,7 @@ def deliver(
         auto_send = bool(payload.get("auto_send", True))
         text = payload.get("text") or ""
 
-        if strategy not in ("opencode_api", "antigravity_ext", "clipboard_paste"):
+        if strategy not in ("opencode_api", "antigravity_ext", "freebuff_ax", "clipboard_paste"):
             return {"ok": False, "error": f"Unsupported delivery strategy: {strategy}"}
 
         if strategy == "opencode_api" and auto_send:
@@ -713,6 +1505,23 @@ def deliver(
                 submit_key=payload.get("submit_key") or "return",
                 project_dir=payload.get("project_dir") or "",
                 reg_paths=antigravity_reg_paths,
+                run_cmd=run_cmd,
+                sleep_fn=sleep_fn,
+            )
+            return {"ok": True, "detail": detail}
+
+        if strategy == "freebuff_ax":
+            detail = _deliver_freebuff_ax(
+                png_path=png_path,
+                text=text,
+                bundle_id=payload.get("bundle_id") or "",
+                app_name=payload.get("app_name") or "",
+                auto_send=auto_send,
+                image_paste_delay_ms=payload.get("image_paste_delay_ms", 650),
+                submit_key=payload.get("submit_key") or "return",
+                project_dir=payload.get("project_dir") or "",
+                ax=freebuff_ax,
+                state_path=freebuff_state_path,
                 run_cmd=run_cmd,
                 sleep_fn=sleep_fn,
             )
