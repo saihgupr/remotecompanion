@@ -2252,6 +2252,7 @@ static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
+#define kRCHideAssistiveTouchButton "com.pizzaman.rc.hide_assistive_touch" // state 1: hide the AssistiveTouch nub (read by RCAssistiveTouch)
 static BOOL g_rcSoundControllerHookAlive = NO;
 static __thread int g_rcPowerChangeWakeGuardDepth = 0;
 static __thread int g_rcPowerChangeLogDepth = 0;
@@ -2375,6 +2376,26 @@ static void rc_sync_keep_audio_playing_state(BOOL enabled) {
     notify_post(kRCKeepAudioPlayingLocked);
 }
 
+// The switch is read by RCAssistiveTouch inside com.apple.assistivetouchd, which does not read the
+// config file. Its state is published here instead.
+static void rc_sync_hide_assistive_touch_state(BOOL enabled) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    static int lastState = -1; // -1: nothing published yet, so the first config load posts
+    dispatch_once(&once, ^{
+        int t = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(kRCHideAssistiveTouchButton, &t) == NOTIFY_STATUS_OK) {
+            token = t;
+        }
+    });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    int state = enabled ? 1 : 0;
+    notify_set_state(token, state);
+    if (state == lastState) return;
+    lastState = state;
+    notify_post(kRCHideAssistiveTouchButton);
+}
+
 // RCBackgroundAudio detaches the app's player before the screen goes off, which is earlier than
 // the app's own willResignActive on some lock paths. Nothing is posted while the switch is off.
 static void rc_publish_device_will_lock(void) {
@@ -2386,6 +2407,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
     NSDictionary *old;
     BOOL watchNotifyUnlocked = NO;
     BOOL keepAudioPlaying = NO;
+    BOOL hideAssistiveTouch = NO;
     @synchronized (rc_trigger_config_lock()) {
         old = g_triggerConfig;
         g_triggerConfig = config;
@@ -2399,9 +2421,11 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_rcSendNotificationsToWatchWhenUnlocked = watchNotifyUnlocked;
         keepAudioPlaying = [config isKindOfClass:[NSDictionary class]] && [config[@"keepAudioPlayingWhenLocked"] boolValue];
         g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
+        hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
+    rc_sync_hide_assistive_touch_state(hideAssistiveTouch);
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -8415,6 +8439,11 @@ static void rc_airplane_mode_start_observing(void) {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
+// An iPad has no Taptic Engine and no Watch app, so iPhone-only tweaks are left out there.
+static BOOL rc_is_pad(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
+
 // The Watch app pairs the watch, without it nothing here can work.
 static BOOL rc_watch_features_available(void) {
     static BOOL available;
@@ -13432,6 +13461,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"tweaks power-haptics [on|off|toggle]", @"Stop the charging vibration and chime"],
             @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
             @[@"tweaks keep-audio [on|off|toggle]", @"Keep audio playing when the phone is locked"],
+            @[@"tweaks hide-assistive-touch [on|off|toggle]", @"Hide the AssistiveTouch button but keep AssistiveTouch on"],
             @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
@@ -14297,13 +14327,15 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
           @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
-          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked"},
+          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
-          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked"},
+          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
         @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
+        @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
+          @"config": @"hideAssistiveTouchButton", @"name": @"Hide AssistiveTouch Button"},
     ];
 }
 
@@ -14362,6 +14394,8 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
     if (words.count == 0 || (words.count == 1 && ([firstWord isEqualToString:@"list"] || [firstWord isEqualToString:@"status"]))) {
         NSMutableString *listing = [NSMutableString stringWithString:@"Tweaks\n"];
         for (NSDictionary *spec in rc_tweaks_specs()) {
+            // A switch that would do nothing on this device is not listed
+            if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -19202,6 +19236,7 @@ static void start_web_server() {
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
                                         @"dynamic_island": @(rc_has_dynamic_island()),
+                                        @"pad": @(rc_is_pad()),
                                         @"watch": @(rc_watch_features_available()),
                                         @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),

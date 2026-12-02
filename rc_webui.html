@@ -3608,7 +3608,7 @@
           <input type="checkbox" class="ios-toggle" id="setting-disable-wake-on-power" onchange="config.disableWakeOnPower=!this.checked;saveConfig()">
         </div>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-orange"><i class="f7-icons">bolt_circle_fill</i></div>
         <span class="settings-label" style="flex:1">Charging Haptics</span>
         <div class="settings-btn">
@@ -3616,17 +3616,17 @@
         </div>
       </div>
     </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Wake Screen on Power turns the screen on when power connects or disconnects. Charging Haptics plays the vibration and chime when power connects. Charging triggers run either way.</div>
-    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">bell_fill</i>Notifications</div>
-    <div class="action-list-card">
-      <div class="settings-row">
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Wake Screen on Power turns the screen on when power connects or disconnects.<span data-requires="iphone"> Charging Haptics plays the vibration and chime when power connects.</span> Charging triggers run either way.</div>
+    <div class="action-list-header" style="margin-top:28px" data-tweaks-section="notifications"><i class="f7-icons settings-group-icon">bell_fill</i>Notifications</div>
+    <div class="action-list-card" data-tweaks-section="notifications">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-red"><i class="f7-icons">dot_radiowaves_left_right</i></div>
         <span class="settings-label" style="flex:1">Disable Vibration When Unlocked</span>
         <div class="settings-btn">
           <input type="checkbox" class="ios-toggle" id="setting-disable-unlocked-notif-vibration" onchange="config.disableUnlockedNotificationVibration=this.checked;saveConfig()">
         </div>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-green"><i class="f7-icons">clock_fill</i></div>
         <span class="settings-label" style="flex:1">Send to Watch When Unlocked</span>
         <div class="settings-btn">
@@ -3634,7 +3634,7 @@
         </div>
       </div>
     </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.</div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0" data-tweaks-section="notifications">Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.</div>
     <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">play_fill</i>Playback</div>
     <div class="action-list-card">
       <div class="settings-row">
@@ -3646,6 +3646,17 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">hand_raised_fill</i>Accessibility</div>
+    <div class="action-list-card">
+      <div class="settings-row">
+        <div class="action-row-icon icon-teal"><i class="f7-icons">hand_raised_fill</i></div>
+        <span class="settings-label" style="flex:1">Hide AssistiveTouch Button</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-hide-assistive-touch" onchange="config.hideAssistiveTouchButton=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.</div>
   </div>
 </div>
 
@@ -4031,7 +4042,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -5463,7 +5474,7 @@ const CONDITION_DEFS = [
   { key:'airplane',   title:'Airplane Mode', icon:'airplane', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
 ];
 
-let serverCapabilities = { snapper: false, sneakycam: false, audiostream: false, audiohandoff: false };
+let serverCapabilities = { snapper: false, sneakycam: false, audiostream: false, audiohandoff: false, pad: false };
 // The Apple Watch entries only exist when the phone has a Watch app. Before the
 // capabilities arrive the dictionary is empty, so the entries stay, as with home_button.
 // The Dynamic Island condition, only on phones that have one
@@ -13675,7 +13686,26 @@ function pickExcludedApps(key) {
   });
 }
 
+// iPad has no Taptic Engine and no Watch app, so the rows that need them are left out there,
+// as in the app. Their saved settings stay in the config either way.
+function applyTweaksRequirements() {
+  const pad = serverCapabilities.pad === true;
+  const panel = document.getElementById('tweaks-panel');
+  if (!panel) return;
+  panel.querySelectorAll('[data-requires]').forEach(el => {
+    el.style.display = (pad && el.getAttribute('data-requires') === 'iphone') ? 'none' : '';
+  });
+  // A section left without rows goes with them: its header, card and footer
+  panel.querySelectorAll('[data-tweaks-section]').forEach(el => {
+    const name = el.getAttribute('data-tweaks-section');
+    const card = panel.querySelector(`[data-tweaks-section="${name}"].action-list-card`);
+    const anyLeft = card && [...card.querySelectorAll('.settings-row')].some(row => row.style.display !== 'none');
+    el.style.display = anyLeft ? '' : 'none';
+  });
+}
+
 function openTweaksPanel() {
+  applyTweaksRequirements();
   const wakeEl = document.getElementById('setting-disable-wake-on-power');
   if (wakeEl) wakeEl.checked = !config.disableWakeOnPower;
   const hapticsEl = document.getElementById('setting-disable-power-haptics');
@@ -13686,6 +13716,8 @@ function openTweaksPanel() {
   if (watchUnlockedEl) watchUnlockedEl.checked = !!config.sendNotificationsToWatchWhenUnlocked;
   const keepAudioEl = document.getElementById('setting-keep-audio-when-locked');
   if (keepAudioEl) keepAudioEl.checked = !!config.keepAudioPlayingWhenLocked;
+  const hideAssistiveTouchEl = document.getElementById('setting-hide-assistive-touch');
+  if (hideAssistiveTouchEl) hideAssistiveTouchEl.checked = !!config.hideAssistiveTouchButton;
   document.getElementById('tweaks-panel').classList.add('active');
 }
 

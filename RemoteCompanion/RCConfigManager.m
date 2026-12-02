@@ -449,6 +449,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add hideAssistiveTouchButton (default to NO: the floating button shows as usual)
+        if (_config[@"hideAssistiveTouchButton"] == nil) {
+            _config[@"hideAssistiveTouchButton"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -466,6 +472,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"disableUnlockedNotificationVibration": @NO,
             @"sendNotificationsToWatchWhenUnlocked": @NO,
             @"keepAudioPlayingWhenLocked": @NO,
+            @"hideAssistiveTouchButton": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -851,6 +858,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setKeepAudioPlayingWhenLocked:(BOOL)keepAudioPlayingWhenLocked {
     _config[@"keepAudioPlayingWhenLocked"] = @(keepAudioPlayingWhenLocked);
+    [self saveConfig];
+}
+
+- (BOOL)hideAssistiveTouchButton {
+    return [_config[@"hideAssistiveTouchButton"] boolValue];
+}
+
+- (void)setHideAssistiveTouchButton:(BOOL)hideAssistiveTouchButton {
+    _config[@"hideAssistiveTouchButton"] = @(hideAssistiveTouchButton);
     [self saveConfig];
 }
 
