@@ -142,6 +142,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work.
 - `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked.
 - `rc tweaks keep-audio [on|off|toggle]` - Keep supported video app audio playing when the phone or iPad locks, the way Picture in Picture does.
+- `rc tweaks hide-assistive-touch [on|off|toggle]` - Keep AssistiveTouch running but hide its floating button, so a connected accessory keeps working without the button on screen.
 - `rc tweaks all on|off` - Set every switch at once.
 
 ### Apps, URLs & Shortcuts

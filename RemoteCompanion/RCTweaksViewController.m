@@ -36,6 +36,12 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
                   @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },
            ] },
+        @{ @"title": @"Accessibility", @"symbol": @"accessibility",
+           @"footer": @"Hide AssistiveTouch Button keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.",
+           @"rows": @[
+               @{ @"id": @"hideAssistiveTouch", @"title": @"Hide AssistiveTouch Button", @"symbol": @"hand.point.up.left.fill", @"color": [UIColor systemTealColor],
+                  @"get": ^BOOL{ return cm.hideAssistiveTouchButton; }, @"set": ^(BOOL on) { cm.hideAssistiveTouchButton = on; } },
+           ] },
     ];
 }
 
