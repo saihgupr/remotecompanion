@@ -9,25 +9,32 @@
 // Wake Screen on Power and Charging Haptics read as what they keep on, so on means the iOS
 // behaviour is kept: the config keeps its "disable" settings, and those switches show the opposite.
 // Disable Vibration When Unlocked is named for the tweak, so its switch reads the setting directly.
-// Rows: {id, title, symbol, color, get, set}; sections: {title, symbol, rows, footer}
+// Rows: {id, title, symbol, color, get, set, requires}; sections: {title, symbol, rows, footer, footerPad}
+// A row marked requires "iphone" needs hardware an iPad does not have, so it is left out there;
+// its saved setting stays in the config either way.
+static BOOL RCTweaksOnPad(void) {
+    return [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
+}
+
 static NSArray<NSDictionary *> *RCTweaksSections(void) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *orange = [UIColor systemOrangeColor];
-    return @[
+    NSArray *all = @[
         @{ @"title": @"Power", @"symbol": @"bolt.fill",
            @"footer": @"Wake Screen on Power turns the screen on when power connects or disconnects. Charging Haptics plays the vibration and chime when power connects. Charging triggers run either way.",
+           @"footerPad": @"Wake Screen on Power turns the screen on when power connects or disconnects. Charging triggers run either way.",
            @"rows": @[
                @{ @"id": @"wakeOnPower", @"title": @"Wake Screen on Power", @"symbol": @"sun.max.fill", @"color": [UIColor systemYellowColor],
                   @"get": ^BOOL{ return !cm.disableWakeOnPower; }, @"set": ^(BOOL on) { cm.disableWakeOnPower = !on; } },
-               @{ @"id": @"chargingHaptics", @"title": @"Charging Haptics", @"symbol": @"bolt.circle.fill", @"color": orange,
+               @{ @"id": @"chargingHaptics", @"title": @"Charging Haptics", @"symbol": @"bolt.circle.fill", @"color": orange, @"requires": @"iphone",
                   @"get": ^BOOL{ return !cm.disablePowerConnectedHaptics; }, @"set": ^(BOOL on) { cm.disablePowerConnectedHaptics = !on; } },
            ] },
         @{ @"title": @"Notifications", @"symbol": @"bell.fill",
            @"footer": @"Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.",
            @"rows": @[
-               @{ @"id": @"disableUnlockedVibration", @"title": @"Disable Vibration When Unlocked", @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor],
+               @{ @"id": @"disableUnlockedVibration", @"title": @"Disable Vibration When Unlocked", @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor], @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.disableUnlockedNotificationVibration; }, @"set": ^(BOOL on) { cm.disableUnlockedNotificationVibration = on; } },
-               @{ @"id": @"watchUnlocked", @"title": @"Send to Watch When Unlocked", @"symbol": @"applewatch", @"color": [UIColor systemGreenColor],
+               @{ @"id": @"watchUnlocked", @"title": @"Send to Watch When Unlocked", @"symbol": @"applewatch", @"color": [UIColor systemGreenColor], @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.sendNotificationsToWatchWhenUnlocked; }, @"set": ^(BOOL on) { cm.sendNotificationsToWatchWhenUnlocked = on; } },
            ] },
         @{ @"title": @"Playback", @"symbol": @"play.circle.fill",
@@ -36,7 +43,29 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
                   @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },
            ] },
+        @{ @"title": @"Accessibility", @"symbol": @"accessibility",
+           @"footer": @"Hide AssistiveTouch Button keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.",
+           @"rows": @[
+               @{ @"id": @"hideAssistiveTouch", @"title": @"Hide AssistiveTouch Button", @"symbol": @"hand.point.up.left.fill", @"color": [UIColor systemTealColor],
+                  @"get": ^BOOL{ return cm.hideAssistiveTouchButton; }, @"set": ^(BOOL on) { cm.hideAssistiveTouchButton = on; } },
+           ] },
     ];
+
+    BOOL onPad = RCTweaksOnPad();
+    NSMutableArray *sections = [NSMutableArray array];
+    for (NSDictionary *section in all) {
+        NSMutableArray *rows = [NSMutableArray array];
+        for (NSDictionary *row in section[@"rows"]) {
+            if (onPad && [row[@"requires"] isEqualToString:@"iphone"]) continue;
+            [rows addObject:row];
+        }
+        if (rows.count == 0) continue; // every row in it needs an iPhone, so the section goes too
+        NSMutableDictionary *kept = [section mutableCopy];
+        kept[@"rows"] = rows;
+        if (onPad && section[@"footerPad"]) kept[@"footer"] = section[@"footerPad"];
+        [sections addObject:kept];
+    }
+    return sections;
 }
 
 @implementation RCTweaksViewController
