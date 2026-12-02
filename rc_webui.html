@@ -918,6 +918,34 @@
       z-index: 3;
     }
     .action-seq-row:last-child .action-seq-inner::after { display: none; }
+    /* Selecting actions: checkmarks, highlighted rows and the Copy / Delete bar */
+    .action-list-card.selecting .drag-handle { display: none; }
+    .action-list-card.selecting .action-del-btn { display: none; }
+    .action-seq-row.action-row-selected .action-seq-inner { background: var(--rc-fill-tint); }
+    .selection-mark { font-size: 22px; flex-shrink: 0; margin-left: 8px; }
+    #select-all-nav-btn, #selection-done-btn { display: none; }
+    #actions-panel.selecting .panel-back { display: none; }
+    #actions-panel.selecting .panel-navbar .panel-action.white:not(#selection-done-btn) { display: none; }
+    #actions-panel.selecting .panel-large-title-actions { display: none; }
+    #actions-panel.selecting #select-all-nav-btn { display: flex; }
+    #actions-panel.selecting #selection-done-btn { display: block; }
+    .selection-toolbar {
+      display: none;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
+      align-items: center; gap: 12px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+      background: var(--rc-nav-bg);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 0.5px solid var(--rc-border-strong);
+    }
+    #actions-panel.selecting .selection-toolbar { display: flex; }
+    .selection-toolbar button {
+      background: none; border: none; color: var(--rc-blue);
+      font: inherit; font-size: 17px; padding: 6px 4px; cursor: pointer; flex-shrink: 0;
+    }
+    .selection-toolbar button:disabled { color: var(--rc-label-3); cursor: default; }
+    .selection-toolbar button.destructive { color: var(--rc-red); }
+    .selection-toolbar #sel-count-label { flex: 1; text-align: center; font-size: 13px; color: var(--rc-label-2); }
     /* A nested row's card starts at its guide line, as the app's card does: only its left side
        is inset, and the content inside keeps its own inset */
     .action-seq-row.action-row-nested .action-seq-inner {
@@ -2237,7 +2265,9 @@
     <button class="panel-back" onclick="closeActionsPanel()">
       <i class="f7-icons">chevron_left</i> Triggers
     </button>
+    <button class="panel-back" id="select-all-nav-btn" onclick="toggleSelectAllActions()">Select All</button>
     <div class="panel-title" id="actions-panel-title"></div>
+    <button class="panel-action" id="selection-done-btn" onclick="endSelectingActions()">Done</button>
     <button class="panel-action white" id="edit-trigger-nav-btn" onclick="onEditTriggerSettings()" title="Edit Settings" style="display: none;">
       <i class="f7-icons">slider_horizontal_3</i>
     </button>
@@ -2276,6 +2306,11 @@
       <!-- Rendered by renderActionList() -->
     </div>
 
+    </div>
+    <div class="selection-toolbar" id="selection-toolbar">
+      <button id="sel-copy-btn" onclick="copySelectedActions()" disabled>Copy</button>
+      <span id="sel-count-label">Select Actions</span>
+      <button id="sel-delete-btn" class="destructive" onclick="deleteSelectedActions()" disabled>Delete</button>
     </div>
   </div>
 </div>
@@ -6314,6 +6349,11 @@ let editingTriggerKey = null;
 function openActionsPanel(key) {
   currentKey = key;
   editingTriggerKey = null; // reset
+  if (g_selectingActions) {
+    g_selectingActions = false;
+    g_selectedActionRows.clear();
+    document.getElementById('actions-panel').classList.remove('selecting');
+  }
   const data = triggerData(key);
   const name = nameForKey(key);
   document.getElementById('actions-panel-title').textContent = name;
@@ -6405,6 +6445,11 @@ function promptAppEdit(key) {
 }
 
 function closeActionsPanel() {
+  if (g_selectingActions) {
+    g_selectingActions = false;
+    g_selectedActionRows.clear();
+    document.getElementById('actions-panel').classList.remove('selecting');
+  }
   document.getElementById('actions-panel').classList.remove('active');
   setTimeout(renderAll, 350);
 }
@@ -6438,6 +6483,7 @@ function renderActionList() {
   card.innerHTML = '';
   card.classList.remove('nest-style-rails', 'nest-style-accents', 'nest-style-connectors');
   card.classList.add('nest-style-rails');
+  card.classList.toggle('selecting', g_selectingActions);
 
   const actions = triggerData(currentKey).actions || [];
 
@@ -6482,8 +6528,9 @@ function renderActionList() {
     // Outer wrapper
     const isDisabled = (typeof action === 'object' && action !== null && (action.disabled === true || action.disabled === '1' || action.disabled === 1))
                     || offIntegrationForCmd(action) !== null;
+    const rowSelected = g_selectingActions && g_selectedActionRows.has(idx);
     const row = document.createElement('div');
-    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '') + (cardInset > 0 ? ' action-row-nested' : '');
+    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '') + (cardInset > 0 ? ' action-row-nested' : '') + (g_selectingActions ? ' action-selecting' : '') + (rowSelected ? ' action-row-selected' : '');
 
     // Delete button (behind the row)
     const delBtn = document.createElement('div');
@@ -6504,6 +6551,7 @@ function renderActionList() {
         <i class="f7-icons" style="font-size:13px">${icon}</i>
       </div>
       <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}</div>
+      ${g_selectingActions ? `<i class="f7-icons selection-mark" style="color:${rowSelected ? 'var(--rc-blue)' : 'var(--rc-glyph)'}">${rowSelected ? 'checkmark_circle_fill' : 'circle'}</i>` : ''}
       <i class="f7-icons drag-handle" style="color: var(--rc-glyph);font-size:18px;flex-shrink:0;margin-left:8px;cursor:grab;">bars</i>
     `;
     row.appendChild(inner);
@@ -6517,6 +6565,7 @@ function renderActionList() {
       if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
     }
     function onStart(clientX, clientY, longPress) {
+      if (g_selectingActions) return;
       cancelLongPress();
       longPressOpened = false;
       if (_openActionRow && _openActionRow !== row) closeOpenActionRow();
@@ -6593,6 +6642,7 @@ function renderActionList() {
     // Context menu (Right click)
     inner.addEventListener('contextmenu', e => {
       e.preventDefault();
+      if (g_selectingActions) return;
       closeOpenActionRow();
       
       const cmdStr = (typeof action === 'object') ? (action.command || '') : action;
@@ -6620,6 +6670,10 @@ function renderActionList() {
       if (g_copiedAction !== null) {
         items.push({ label: 'Paste Action Below', icon: 'doc_on_clipboard_fill', action: () => pasteAction(idx + 1) });
       }
+      if (g_copiedActions && g_copiedActions.length) {
+        const n = g_copiedActions.length;
+        items.push({ label: `Paste ${n} Action${n === 1 ? '' : 's'} Below`, icon: 'doc_on_clipboard_fill', action: () => pasteCopiedActions(idx + 1) });
+      }
       items.push({ label: 'Delete Action', icon: 'trash_fill', destructive: true, action: () => removeAction(idx) });
       showContextMenu(e, items);
     });
@@ -6632,6 +6686,10 @@ function renderActionList() {
       
       if (row.classList.contains('del-open')) {
         closeOpenActionRow();
+        return;
+      }
+      if (g_selectingActions) {
+        toggleSelectedActionRow(idx);
         return;
       }
       editAction(idx);
@@ -6661,10 +6719,11 @@ function renderActionList() {
 
   // Re-init drag reorder
   if (card._sortable) card._sortable.destroy();
-  card._sortable = new Sortable(card, {
-    handle: '.drag-handle',
-    animation: 150,
-    ghostClass: 'sortable-ghost',
+      card._sortable = new Sortable(card, {
+      handle: '.drag-handle',
+      animation: 150,
+      disabled: g_selectingActions,
+      ghostClass: 'sortable-ghost',
     onEnd(evt) {
       const actions = triggerData(currentKey).actions || [];
       const [moved] = actions.splice(evt.oldIndex, 1);
@@ -6935,6 +6994,9 @@ function removeAction(idx) {
 
 // Global state for action clipboard & modals
 let g_copiedAction = null;
+let g_copiedActions = null; // the ••• menu's copy of several rows, appended at the end
+let g_selectingActions = false;
+const g_selectedActionRows = new Set();
 let g_editingTerminalIdx = null;
 let g_editingToastIdx = null;
 
@@ -7166,6 +7228,130 @@ function pasteAction(insertIdx) {
   saveConfig();
   renderActionList();
   showToast('✓ Action Pasted');
+}
+
+// ── Selecting actions: copy or delete several rows, as the app's Select Actions ──
+// The whole If block an If / Else If / Else / End If row belongs to, or just the row
+function actionBlockRangeForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  const isBranch = t === 'else' || t === 'else_if';
+  const isEnd = t === 'end_if' || t === 'end';
+  if (t !== 'if' && !isBranch && !isEnd) return [row, row];
+  let start = row;
+  if (isBranch) start = enclosingIfIndexForRow(row);
+  else if (isEnd) start = matchingIfIndexForEnd(row);
+  if (start === -1) return [row, row];
+  const end = matchingEndIndexForBlock(start);
+  if (end === -1) return [row, row];
+  return [start, end];
+}
+
+// The selected rows, with each If block they touch taken whole, so a copy is complete
+function expandedSelectedActionIndexes() {
+  const actions = triggerData(currentKey).actions || [];
+  const set = new Set();
+  g_selectedActionRows.forEach(row => {
+    if (row < 0 || row >= actions.length) return;
+    const [start, end] = actionBlockRangeForRow(row);
+    for (let i = start; i <= end; i++) set.add(i);
+  });
+  return [...set].sort((a, b) => a - b);
+}
+
+function setSelectingActions(selecting) {
+  if (g_selectingActions === selecting) return;
+  g_selectingActions = selecting;
+  g_selectedActionRows.clear();
+  const panel = document.getElementById('actions-panel');
+  if (panel) panel.classList.toggle('selecting', selecting);
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = 'Select All';
+  renderActionList();
+  updateSelectionToolbar();
+}
+
+function startSelectingActions() { setSelectingActions(true); }
+
+function endSelectingActions() { setSelectingActions(false); }
+
+function toggleSelectAllActions() {
+  const actions = triggerData(currentKey).actions || [];
+  const all = actions.length > 0 && g_selectedActionRows.size === actions.length;
+  g_selectedActionRows.clear();
+  if (!all) actions.forEach((_, i) => g_selectedActionRows.add(i));
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = all ? 'Select All' : 'Deselect All';
+  renderActionList();
+  updateSelectionToolbar();
+}
+
+function updateSelectionToolbar() {
+  const copy = document.getElementById('sel-copy-btn');
+  const del = document.getElementById('sel-delete-btn');
+  if (!copy || !del) return;
+  const count = g_selectingActions ? expandedSelectedActionIndexes().length : 0;
+  copy.disabled = count === 0;
+  del.disabled = count === 0;
+  const label = document.getElementById('sel-count-label');
+  if (label) label.textContent = count === 0 ? 'Select Actions' : `${count} Action${count === 1 ? '' : 's'} Selected`;
+}
+
+function toggleSelectedActionRow(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (idx < 0 || idx >= actions.length) return;
+  if (g_selectedActionRows.has(idx)) g_selectedActionRows.delete(idx);
+  else g_selectedActionRows.add(idx);
+  const row = document.querySelectorAll('.action-seq-row')[idx];
+  const selected = g_selectedActionRows.has(idx);
+  if (row) {
+    row.classList.toggle('action-row-selected', selected);
+    const mark = row.querySelector('.selection-mark');
+    if (mark) {
+      mark.textContent = selected ? 'checkmark_circle_fill' : 'circle';
+      mark.style.color = selected ? 'var(--rc-blue)' : 'var(--rc-glyph)';
+    }
+  }
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = (actions.length > 0 && g_selectedActionRows.size === actions.length) ? 'Deselect All' : 'Select All';
+  updateSelectionToolbar();
+}
+
+function copySelectedActions() {
+  const actions = triggerData(currentKey).actions || [];
+  const indexes = expandedSelectedActionIndexes();
+  if (!indexes.length) return;
+  g_copiedActions = indexes.map(i => JSON.parse(JSON.stringify(actions[i])));
+  g_copiedAction = null;
+  const n = g_copiedActions.length;
+  setSelectingActions(false);
+  showToast(`✓ Copied ${n} Action${n === 1 ? '' : 's'}`);
+}
+
+function deleteSelectedActions() {
+  const indexes = expandedSelectedActionIndexes();
+  if (!indexes.length) return;
+  const n = indexes.length;
+  const label = `${n} Action${n === 1 ? '' : 's'}`;
+  showConfirm(`Delete ${label}?`, 'They are removed from this trigger.', () => {
+    const actions = triggerData(currentKey).actions || [];
+    for (let i = indexes.length - 1; i >= 0; i--) actions.splice(indexes[i], 1);
+    saveConfig();
+    setSelectingActions(false);
+    showToast(`✓ Deleted ${label}`);
+  }, 'Delete');
+}
+
+// Pastes the ••• menu's copied actions: at the end, or below a row
+function pasteCopiedActions(at = null) {
+  if (!g_copiedActions || !g_copiedActions.length) return;
+  const actions = triggerData(currentKey).actions || [];
+  const copies = g_copiedActions.map(a => JSON.parse(JSON.stringify(a)));
+  if (at === null || at < 0 || at > actions.length) actions.push(...copies);
+  else actions.splice(at, 0, ...copies);
+  saveConfig();
+  renderActionList();
+  showToast(`✓ Pasted ${copies.length} Action${copies.length === 1 ? '' : 's'}`);
 }
 
 // ── Terminal Action Modal ──
@@ -10600,6 +10786,12 @@ function showEllipsisMenu(e) {
       icon: toastsEnabled ? 'slash_circle' : 'text_bubble',
       action: () => toggleCurrentTriggerToasts()
     },
+    { label: 'Select Actions', icon: 'checkmark_circle', action: () => startSelectingActions() },
+    ...((g_copiedActions && g_copiedActions.length) ? [{
+      label: `Paste ${g_copiedActions.length} Action${g_copiedActions.length === 1 ? '' : 's'}`,
+      icon: 'doc_on_clipboard_fill',
+      action: () => pasteCopiedActions()
+    }] : []),
     { label: 'Import Actions', icon: 'square_arrow_down', action: () => showImportDialog() },
     { label: 'Export Actions', icon: 'square_arrow_up', action: () => exportCurrentActions() },
     { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() }
