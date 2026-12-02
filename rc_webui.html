@@ -13492,10 +13492,11 @@ function selectAppFromPicker(app) {
     markChosenApps();
     return;
   }
+  // Take the callback before closing: closing clears it
+  const cb = dialogCallback;
   closeAppLaunchDialog();
-  if (dialogCallback) {
-    dialogCallback(app.bundleId);
-    dialogCallback = null;
+  if (cb) {
+    cb(app.bundleId);
     return;
   }
 }
