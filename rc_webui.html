@@ -928,6 +928,7 @@
       transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
       position: relative; z-index: 2;
       background: var(--rc-surface); /* Row color */
+      -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
     }
     
     .action-del-btn {
@@ -2320,7 +2321,7 @@
       <div class="app-picker-list" id="cond-picker-content" style="max-height: 48vh; max-height: 48dvh; overflow-y: auto;"></div>
     </div>
     <div class="dialog-btns">
-      <button onclick="closeCondPicker()">Cancel</button>
+      <button onclick="cancelCondPicker()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6501,19 +6502,35 @@ function renderActionList() {
     // ── Unified swipe (touch + mouse) ────────────────────
     let startX, startY, dx, startedSwipe, currentlyTracking = false;
     let lastSwipeAt = 0;
+    let longPressTimer = null, longPressOpened = false;
 
-    function onStart(clientX, clientY) {
+    function cancelLongPress() {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    }
+    function onStart(clientX, clientY, longPress) {
+      cancelLongPress();
+      longPressOpened = false;
       if (_openActionRow && _openActionRow !== row) closeOpenActionRow();
       startX = clientX; startY = clientY; dx = 0;
       startedSwipe = false; currentlyTracking = true;
+      if (longPress) {
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (!currentlyTracking || startedSwipe) return;
+          currentlyTracking = false;
+          longPressOpened = true;
+          lastSwipeAt = Date.now();
+          inner.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: startX, clientY: startY }));
+        }, 550);
+      }
     }
     function onMove(clientX, clientY, preventDefault) {
       if (!currentlyTracking) return;
       dx = clientX - startX;
       const dy = clientY - startY;
       if (!startedSwipe) {
-        if (Math.abs(dy) > Math.abs(dx)) { currentlyTracking = false; return; }
-        if (Math.abs(dx) > 5) startedSwipe = true;
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { currentlyTracking = false; cancelLongPress(); return; }
+        if (Math.abs(dx) > 5) { startedSwipe = true; cancelLongPress(); }
       }
       if (!startedSwipe) return;
       if (preventDefault) preventDefault();
@@ -6524,7 +6541,12 @@ function renderActionList() {
       inner.style.transform = `translateX(${offset}px)`;
     }
     function onEnd() {
-      if (!startedSwipe) { currentlyTracking = false; return; }
+      cancelLongPress();
+      if (!startedSwipe) {
+        if (longPressOpened) { lastSwipeAt = Date.now(); longPressOpened = false; }
+        currentlyTracking = false;
+        return;
+      }
       lastSwipeAt = Date.now();
       inner.style.transition = ''; // Restore transition
       const isOpen = row.classList.contains('del-open');
@@ -6546,13 +6568,16 @@ function renderActionList() {
     }
 
     // Touch
-    inner.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    inner.addEventListener('touchstart', e => {
+      if (e.target.closest('.drag-handle') || e.target.closest('.action-del-btn')) return;
+      onStart(e.touches[0].clientX, e.touches[0].clientY, true);
+    }, { passive: true });
     inner.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.preventDefault()), { passive: false });
     inner.addEventListener('touchend', onEnd, { passive: true });
 
     // Mouse drag fallback for desktop
     let isMouseDown = false;
-    inner.addEventListener('mousedown', e => { isMouseDown = true; onStart(e.clientX, e.clientY); });
+    inner.addEventListener('mousedown', e => { isMouseDown = true; onStart(e.clientX, e.clientY, false); });
     window.addEventListener('mousemove', e => { if (isMouseDown) onMove(e.clientX, e.clientY, () => e.preventDefault()); });
     window.addEventListener('mouseup', () => { if (isMouseDown) { isMouseDown = false; onEnd(); } });
 
@@ -6567,6 +6592,7 @@ function renderActionList() {
       const items = [
         { label: 'Run Action Now', icon: 'play_fill', action: () => runSingleAction(action) }
       ];
+      ifBlockMenuItems(idx).forEach(it => items.push(it));
 
       if (lowCmd.startsWith('km ') || lowCmd === 'km') {
         const { macro, param } = parseKMCmd(cmdStr);
@@ -6909,6 +6935,172 @@ function copyAction(idx) {
     g_copiedAction = JSON.parse(JSON.stringify(actions[idx]));
     showToast('✓ Action Copied');
   }
+}
+
+// ── If blocks: Else, Else If and nesting, as the app's row menu has them ──
+function actionRowType(a) {
+  return (typeof a === 'object' && a !== null) ? String(a.type || '').toLowerCase() : '';
+}
+const isBlockStartType = t => t === 'if' || t === 'repeat' || t === 'repeat_while' || t === 'menu';
+const isBlockEndType = t => t === 'end_if' || t === 'end' || t === 'end_repeat' || t === 'end_menu';
+
+// The End row that closes the block at startIdx, or -1
+function matchingEndIndexForBlock(startIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (startIdx < 0 || startIdx >= actions.length || !isBlockStartType(actionRowType(actions[startIdx]))) return -1;
+  let depth = 0;
+  for (let i = startIdx; i < actions.length; i++) {
+    const t = actionRowType(actions[i]);
+    if (isBlockStartType(t)) depth++;
+    else if (isBlockEndType(t)) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// The Else row of the If at startIdx, or -1
+function matchingElseIndexForIf(startIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (startIdx < 0 || startIdx >= actions.length || actionRowType(actions[startIdx]) !== 'if') return -1;
+  let depth = 0;
+  for (let i = startIdx; i < actions.length; i++) {
+    const t = actionRowType(actions[i]);
+    if (t === 'if') depth++;
+    else if (t === 'end_if' || t === 'end') {
+      depth--;
+      if (depth === 0) return -1;
+    } else if (t === 'else' && depth === 1) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The If row an End row closes, or -1
+function matchingIfIndexForEnd(endIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (endIdx < 0 || endIdx >= actions.length || !isBlockEndType(actionRowType(actions[endIdx]))) return -1;
+  let depth = 0;
+  for (let i = endIdx; i >= 0; i--) {
+    const t = actionRowType(actions[i]);
+    if (isBlockEndType(t)) depth++;
+    else if (isBlockStartType(t)) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// The If row a branch row (Else, Else If) belongs to, or -1
+function enclosingIfIndexForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  if (actionRowType(actions[row]) === 'if') return row;
+  let depth = 0;
+  for (let i = row; i >= 0; i--) {
+    const t = actionRowType(actions[i]);
+    if (t === 'end_if' || t === 'end') depth++;
+    else if (t === 'if') {
+      depth--;
+      if (depth < 0) return i;
+    }
+  }
+  return -1;
+}
+
+// Where an Else If row goes: before the block's Else row or its End row, or -1
+function elseIfInsertionIndexForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  let ifIdx = -1;
+  if (t === 'if') ifIdx = row;
+  else if (t === 'else_if' || t === 'else') ifIdx = enclosingIfIndexForRow(row);
+  else if (t === 'end_if' || t === 'end') ifIdx = matchingIfIndexForEnd(row);
+  if (ifIdx === -1) return -1;
+  let depth = 0;
+  for (let i = ifIdx; i < actions.length; i++) {
+    const ct = actionRowType(actions[i]);
+    if (ct === 'if') depth++;
+    else if (ct === 'end_if' || ct === 'end') {
+      depth--;
+      if (depth === 0) return i;
+    } else if (ct === 'else' && depth === 1) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// An If / Else / Else If / End If row's extra options, as the app's long-press menu
+function ifBlockMenuItems(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  const isIfRow = t === 'if';
+  const isElseIfRow = t === 'else_if';
+  const isElseRow = t === 'else';
+  const isEndIfRow = t === 'end_if' || t === 'end';
+  if (!isIfRow && !isElseIfRow && !isElseRow && !isEndIfRow) return [];
+
+  const items = [];
+  const elseIfAt = elseIfInsertionIndexForRow(row);
+  if (elseIfAt !== -1) {
+    items.push({ label: 'Add Else If', icon: 'arrow_branch', action: () => {
+      condPickerNewType = 'else_if';
+      openCondPicker(null, elseIfAt);
+    }});
+  }
+  const nestedAt = isEndIfRow ? row : row + 1;
+  items.push({ label: 'Add Nested If', icon: 'arrow_branch', action: () => {
+    condPickerNewType = 'if';
+    openCondPicker(null, nestedAt);
+  }});
+
+  const ifIdx = enclosingIfIndexForRow(row);
+  if (ifIdx !== -1) {
+    const elseIdx = matchingElseIndexForIf(ifIdx);
+    if (elseIdx !== -1) {
+      if (isIfRow || isElseRow) {
+        items.push({ label: 'Remove Else', icon: 'trash_fill', destructive: true, action: () => {
+          const list = triggerData(currentKey).actions || [];
+          const at = matchingElseIndexForIf(enclosingIfIndexForRow(row));
+          if (at === -1) return;
+          list.splice(at, 1);
+          saveConfig();
+          renderActionList();
+          showToast('✓ Else Removed');
+        }});
+      }
+    } else {
+      items.push({ label: 'Add Else', icon: 'arrow_branch', action: () => {
+        const list = triggerData(currentKey).actions || [];
+        const at = matchingEndIndexForBlock(enclosingIfIndexForRow(row));
+        if (at === -1) return;
+        list.splice(at, 0, { type: 'else' });
+        saveConfig();
+        renderActionList();
+        showToast('✓ Else Added');
+      }});
+    }
+  }
+
+  if (isIfRow || isElseIfRow) {
+    items.push({ label: 'Edit Condition', icon: 'pencil', action: () => {
+      condPickerNewType = isElseIfRow ? 'else_if' : 'if';
+      openCondPicker(row);
+    }});
+  }
+  if (isElseIfRow) {
+    items.push({ label: 'Delete Else If', icon: 'trash_fill', destructive: true, action: () => {
+      const list = triggerData(currentKey).actions || [];
+      list.splice(row, 1);
+      saveConfig();
+      renderActionList();
+      showToast('✓ Else If Deleted');
+    }});
+  }
+  return items;
 }
 
 // A copy of the row right below it. If/Repeat blocks and their branches bring the whole
@@ -7804,6 +7996,7 @@ function openSymbolPicker(target) {
   });
   renderSymbolPicker();
   document.getElementById('symbol-picker-backdrop').classList.add('visible');
+  focusPickerSearch('symbol-picker-search');
   const sel = document.querySelector('#symbol-picker-grid .sym-tile.selected');
   if (sel) setTimeout(() => sel.scrollIntoView({ block: 'center' }), 50);
 }
@@ -9261,6 +9454,8 @@ function allCondDefs() { return CONDITION_DEFS.filter(d => ((d.key !== 'watch' &
 const COND_DAY_CODES = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const COND_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 let condPickerEditIdx = null;
+// Where a new If / Else If row goes: set by the row menu and used once
+let condPickerInsertAt = null;
 let condPickerExpandedKey = null;
 let condPickerTicked = []; // day codes, Monday first
 
@@ -9297,8 +9492,21 @@ function condDaysValue() {
   return { value: joined, title };
 }
 
-function openCondPicker(editIdx = null) {
+// Put the caret in a picker's search field as it opens, so typing starts there
+function focusPickerSearch(id) {
+  const focus = () => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    try { el.select(); } catch (e) {}
+  };
+  focus();
+  setTimeout(focus, 150);
+}
+
+function openCondPicker(editIdx = null, insertAt = null) {
   condPickerEditIdx = editIdx;
+  condPickerInsertAt = insertAt;
   const exKey = condPickerExistingKey();
   condPickerExpandedKey = (exKey && allCondDefs().some(d => d.key === exKey && d.key !== 'variable' && !d.threshold)) ? exKey : null;
   condPickerTicked = [];
@@ -9309,6 +9517,7 @@ function openCondPicker(editIdx = null) {
   document.getElementById('cond-picker-search').value = '';
   renderCondPicker();
   document.getElementById('cond-picker-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('cond-picker-search');
   setTimeout(() => {
     const el = document.querySelector('#cond-picker-content [data-cond-key="' + condPickerExpandedKey + '"]');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -9319,8 +9528,14 @@ function closeCondPicker() {
   document.getElementById('cond-picker-dialog-backdrop').classList.remove('visible');
 }
 
+// Cancel drops a row insert the menu asked for, so it does not go somewhere later
+function cancelCondPicker() {
+  condPickerInsertAt = null;
+  closeCondPicker();
+}
+
 function _condPickerBackdropClick(e) {
-  if (e.target === document.getElementById('cond-picker-dialog-backdrop')) closeCondPicker();
+  if (e.target === document.getElementById('cond-picker-dialog-backdrop')) cancelCondPicker();
 }
 
 function selectCond(key) {
@@ -10273,6 +10488,8 @@ let condPickerNewType = 'if';
 
 function finishIfCondition(def, value, valueTitle, editIdx, extra) {
   const actions = triggerData(currentKey).actions || [];
+  const insertAt = condPickerInsertAt;
+  condPickerInsertAt = null;
   let existingType = editIdx === null ? condPickerNewType : 'if';
   if (editIdx !== null && actions[editIdx] && actions[editIdx].type) {
     existingType = actions[editIdx].type;
@@ -10312,7 +10529,12 @@ function finishIfCondition(def, value, valueTitle, editIdx, extra) {
   }
   if (editIdx !== null) {
     actions[editIdx] = item;
+  } else if (existingType === 'else_if') {
+    // An Else If row joins the block it belongs to: no second terminator
+    g_insertActionAt = insertAt;
+    appendNewActions(actions, item);
   } else {
+    g_insertActionAt = insertAt;
     appendNewActions(actions, item, { type: existingType === 'repeat_while' ? 'end_repeat' : 'end_if' });
   }
   condPickerNewType = 'if';
@@ -11891,10 +12113,7 @@ async function openKMDialog(editIdx = null) {
   }
 
   fetchKMMacros(false);
-  setTimeout(() => {
-    const s = document.getElementById('km-picker-search');
-    if (s) s.focus();
-  }, 150);
+  focusPickerSearch('km-picker-search');
 }
 
 function closeKMDialog() {
@@ -12221,6 +12440,7 @@ async function promptHAActionPicker() {
   const loadingEl = document.getElementById('ha-picker-loading');
   document.getElementById('ha-picker-search').value = '';
   document.getElementById('ha-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('ha-picker-search');
 
   if (cachedHAEntities.length > 0) {
     renderHAPickerItems(cachedHAEntities);
@@ -13406,6 +13626,7 @@ async function promptAppLaunchPicker(callback, kind, preselected, replacingKey, 
   const loadingEl = document.getElementById('app-picker-loading');
   document.getElementById('app-picker-search').value = '';
   document.getElementById('app-launch-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('app-picker-search');
 
   dialogCallback = callback;
 
