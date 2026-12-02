@@ -3604,6 +3604,17 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">hand_raised_fill</i>Accessibility</div>
+    <div class="action-list-card">
+      <div class="settings-row">
+        <div class="action-row-icon icon-teal"><i class="f7-icons">hand_raised_fill</i></div>
+        <span class="settings-label" style="flex:1">Hide AssistiveTouch Button</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-hide-assistive-touch" onchange="config.hideAssistiveTouchButton=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.</div>
   </div>
 </div>
 
@@ -3989,7 +4000,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -13191,6 +13202,8 @@ function openTweaksPanel() {
   if (watchUnlockedEl) watchUnlockedEl.checked = !!config.sendNotificationsToWatchWhenUnlocked;
   const keepAudioEl = document.getElementById('setting-keep-audio-when-locked');
   if (keepAudioEl) keepAudioEl.checked = !!config.keepAudioPlayingWhenLocked;
+  const hideAssistiveTouchEl = document.getElementById('setting-hide-assistive-touch');
+  if (hideAssistiveTouchEl) hideAssistiveTouchEl.checked = !!config.hideAssistiveTouchButton;
   document.getElementById('tweaks-panel').classList.add('active');
 }
 
