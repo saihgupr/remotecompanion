@@ -58,12 +58,24 @@ static void RCScanWindows(void) {
     for (UIWindow *window in windows) RCScanView(window);
 }
 
+// Windows are the normal path, but the nub can be made before the switch state is read, and this
+// daemon may not put its HNDWindow in UIApplication.windows. The weak set keeps every rocker that
+// didMoveToWindow has seen, so apply the state to those too.
+static void RCApplyToKnownRockers(void) {
+    NSArray<UIView *> *rockers = nil;
+    @synchronized (gRCRockers) {
+        rockers = gRCRockers.allObjects;
+    }
+    for (UIView *rocker in rockers) RCApplyToRocker(rocker);
+}
+
 static void RCStartScanTimer(void) {
     if (gRCScanTimer) return;
     gRCScanTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(gRCScanTimer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, 100 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(gRCScanTimer, ^{
         RCScanWindows();
+        RCApplyToKnownRockers();
     });
     dispatch_resume(gRCScanTimer);
 }
@@ -76,7 +88,10 @@ static void RCStopScanTimer(void) {
 
 static void RCApplyHidingState(BOOL hiding) {
     if (gRCHiding == hiding) {
-        if (hiding) RCScanWindows();
+        if (hiding) {
+            RCScanWindows();
+            RCApplyToKnownRockers();
+        }
         return;
     }
     gRCHiding = hiding;
@@ -84,14 +99,11 @@ static void RCApplyHidingState(BOOL hiding) {
     if (hiding) {
         RCStartScanTimer();
         RCScanWindows();
+        RCApplyToKnownRockers();
         return;
     }
     RCStopScanTimer();
-    NSArray<UIView *> *rockers = nil;
-    @synchronized (gRCRockers) {
-        rockers = gRCRockers.allObjects;
-    }
-    for (UIView *rocker in rockers) RCApplyToRocker(rocker);
+    RCApplyToKnownRockers();
 }
 
 static void RCReadHidingState(void) {
