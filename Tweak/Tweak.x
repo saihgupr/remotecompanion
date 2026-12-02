@@ -8379,6 +8379,11 @@ static void rc_airplane_mode_start_observing(void) {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
+// An iPad has no Taptic Engine and no Watch app, so iPhone-only tweaks are left out there.
+static BOOL rc_is_pad(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
+
 // The Watch app pairs the watch, without it nothing here can work.
 static BOOL rc_watch_features_available(void) {
     static BOOL available;
@@ -14262,11 +14267,11 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
           @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
-          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked"},
+          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
-          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked"},
+          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
         @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
         @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
@@ -14329,6 +14334,8 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
     if (words.count == 0 || (words.count == 1 && ([firstWord isEqualToString:@"list"] || [firstWord isEqualToString:@"status"]))) {
         NSMutableString *listing = [NSMutableString stringWithString:@"Tweaks\n"];
         for (NSDictionary *spec in rc_tweaks_specs()) {
+            // A switch that would do nothing on this device is not listed
+            if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -19159,6 +19166,7 @@ static void start_web_server() {
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
                                         @"dynamic_island": @(rc_has_dynamic_island()),
+                                        @"pad": @(rc_is_pad()),
                                         @"watch": @(rc_watch_features_available()),
                                         @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
