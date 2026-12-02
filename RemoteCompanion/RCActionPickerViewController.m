@@ -317,6 +317,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
+            @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
             @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
             @{ @"name": @"Flashlight", @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
             @{ @"name": @"Dance Party", @"command": @"dance party toggle", @"icon": @"flashlight.on.fill", @"keywords": @"flashlight torch party music light dance" },
@@ -537,7 +539,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Annotate & Send to Editor...",
                @"command": @"__DEV_ANNOTATE__",
                @"icon": @"viewfinder",
-               @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity" }
+               @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity freebuff" }
         ]];
     }
     _sectionTitles = titles;

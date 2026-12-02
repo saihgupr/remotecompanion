@@ -2252,6 +2252,7 @@ static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
+#define kRCHideAssistiveTouchButton "com.pizzaman.rc.hide_assistive_touch" // state 1: hide the AssistiveTouch nub (read by RCAssistiveTouch)
 static BOOL g_rcSoundControllerHookAlive = NO;
 static __thread int g_rcPowerChangeWakeGuardDepth = 0;
 static __thread int g_rcPowerChangeLogDepth = 0;
@@ -2375,6 +2376,26 @@ static void rc_sync_keep_audio_playing_state(BOOL enabled) {
     notify_post(kRCKeepAudioPlayingLocked);
 }
 
+// The switch is read by RCAssistiveTouch inside com.apple.assistivetouchd, which does not read the
+// config file. Its state is published here instead.
+static void rc_sync_hide_assistive_touch_state(BOOL enabled) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    static int lastState = -1; // -1: nothing published yet, so the first config load posts
+    dispatch_once(&once, ^{
+        int t = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(kRCHideAssistiveTouchButton, &t) == NOTIFY_STATUS_OK) {
+            token = t;
+        }
+    });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    int state = enabled ? 1 : 0;
+    notify_set_state(token, state);
+    if (state == lastState) return;
+    lastState = state;
+    notify_post(kRCHideAssistiveTouchButton);
+}
+
 // RCBackgroundAudio detaches the app's player before the screen goes off, which is earlier than
 // the app's own willResignActive on some lock paths. Nothing is posted while the switch is off.
 static void rc_publish_device_will_lock(void) {
@@ -2386,6 +2407,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
     NSDictionary *old;
     BOOL watchNotifyUnlocked = NO;
     BOOL keepAudioPlaying = NO;
+    BOOL hideAssistiveTouch = NO;
     @synchronized (rc_trigger_config_lock()) {
         old = g_triggerConfig;
         g_triggerConfig = config;
@@ -2399,9 +2421,11 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_rcSendNotificationsToWatchWhenUnlocked = watchNotifyUnlocked;
         keepAudioPlaying = [config isKindOfClass:[NSDictionary class]] && [config[@"keepAudioPlayingWhenLocked"] boolValue];
         g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
+        hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
+    rc_sync_hide_assistive_touch_state(hideAssistiveTouch);
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -3256,6 +3280,49 @@ static float get_flash_brightness() {
 }
 
 static void rc_dispatch_sync_main_safe(dispatch_block_t block);
+
+// How far one "brightness up" or "brightness down" moves the screen, in percent, unless the
+// command names its own step
+static const float kRCBrightnessStep = 10.0f;
+
+// Screen brightness, 0 to 1, as Control Center and the Settings slider leave it. Main thread.
+static float rc_brightness_read(void) {
+    __block float level = 1.0f;
+    rc_dispatch_sync_main_safe(^{
+        level = [UIScreen mainScreen].brightness;
+    });
+    return fmaxf(0.0f, fminf(1.0f, level));
+}
+
+// Sets the brightness the way Control Center's slider does, and keeps UIScreen's own value in
+// step with it. Main thread.
+static void rc_brightness_apply(float level) {
+    level = fmaxf(0.0f, fminf(1.0f, level));
+    rc_dispatch_sync_main_safe(^{
+        void *backboard = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_NOW);
+        void (*setLevel)(float, int) = backboard ? dlsym(backboard, "BKSDisplayBrightnessSet") : NULL;
+        if (setLevel) setLevel(level, 1);
+        [UIScreen mainScreen].brightness = level;
+    });
+}
+
+static NSString *rc_brightness_percent_text(void) {
+    return [NSString stringWithFormat:@"%d%%", (int)(rc_brightness_read() * 100.0f + 0.5f)];
+}
+
+static NSString *rc_brightness_status_text(void) {
+    return [NSString stringWithFormat:@"Brightness: %@\n", rc_brightness_percent_text()];
+}
+
+// One step up or down from where the screen is now, clamped to 0-100. Returns the new level the
+// way "volume up" returns the new volume.
+static NSString *rc_adjust_brightness_percent(BOOL up, NSString *amountString) {
+    float amount = amountString.length ? [amountString floatValue] : kRCBrightnessStep;
+    if (amount <= 0.0f || amount > 100.0f) return @"Error: brightness step must be from 1 to 100\n";
+    float target = fmaxf(0.0f, fminf(1.0f, rc_brightness_read() + (up ? amount : -amount) / 100.0f));
+    rc_brightness_apply(target);
+    return [NSString stringWithFormat:@"Brightness: %d%%\n", (int)(target * 100.0f + 0.5f)];
+}
 
 // The flashlight is iOS's own flashlight controller, the one Siri, Control Center and the lock
 // screen button use. RemoteCompanion used to drive the torch through its own camera handle
@@ -5623,7 +5690,8 @@ static BOOL rc_is_action_item_disabled(id item) {
 // by the app / web UI from their action catalog. A pattern ending in " ", ":" or
 // "-" is a prefix; anything else must equal the (lowercased) command. "exclude"
 // holds other catalog actions' longer patterns, so e.g. Open Camera ("camera ")
-// doesn't also catch Camera Shutter ("camera shutter").
+// doesn't also catch Camera Shutter ("camera shutter"). The longest matching
+// pattern wins, so a specific action's banner beats a broader one.
 // A picked toggle shows its new state; any other action shows its name.
 // ---------------------------------------------------------------------------
 static BOOL rc_banner_pattern_matches(id pattern, NSString *cmd) {
@@ -5637,15 +5705,21 @@ static BOOL rc_banner_pattern_matches(id pattern, NSString *cmd) {
 static NSDictionary *rc_banner_entry_for_command(NSString *cmd) {
     NSArray *entries = g_triggerConfig[@"bannerActions"];
     if (![entries isKindOfClass:[NSArray class]]) return nil;
+    NSDictionary *best = nil;
+    NSUInteger bestLength = 0;
     for (NSDictionary *entry in entries) {
         if (![entry isKindOfClass:[NSDictionary class]]) continue;
-        BOOL hit = NO, excluded = NO;
-        for (id m in entry[@"match"]) { if (rc_banner_pattern_matches(m, cmd)) { hit = YES; break; } }
-        if (!hit) continue;
+        NSUInteger matchLength = 0;
+        for (id m in entry[@"match"]) {
+            if (rc_banner_pattern_matches(m, cmd)) matchLength = MAX(matchLength, [(NSString *)m length]);
+        }
+        if (matchLength == 0) continue;
+        BOOL excluded = NO;
         for (id x in entry[@"exclude"]) { if (rc_banner_pattern_matches(x, cmd)) { excluded = YES; break; } }
-        if (!excluded) return entry;
+        if (excluded) continue;
+        if (matchLength > bestLength) { best = entry; bestLength = matchLength; }
     }
-    return nil;
+    return best;
 }
 
 // Reads a toggle's state back after it has changed. Only uses status commands that
@@ -5922,10 +5996,17 @@ static void rc_maybe_show_action_banner(NSString *action) {
         return;
     }
 
-    // Results that need the action to land first: the new volume, what's playing
+    // Results that need the action to land first: the new volume or brightness, what's playing
     if ([cmd isEqualToString:@"volume up"] || [cmd isEqualToString:@"vol up"] || [cmd isEqualToString:@"volume down"] || [cmd isEqualToString:@"vol down"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             rc_show_hud_toast(title, rc_banner_volume_percent(), icon);
+        });
+        return;
+    }
+    if ([cmd isEqualToString:@"brightness up"] || [cmd hasPrefix:@"brightness up "] ||
+        [cmd isEqualToString:@"brightness down"] || [cmd hasPrefix:@"brightness down "]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            rc_show_hud_toast(title, rc_brightness_percent_text(), icon);
         });
         return;
     }
@@ -5962,6 +6043,9 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([RCTimerCommand isTimerCommand:original]) {
         RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:original];
         subtitle = [timerCmd bannerSubtitle];
+    }
+    else if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"]) {
+        subtitle = rc_brightness_percent_text();
     }
     else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "]) {
         // All take 0-100
@@ -8355,6 +8439,11 @@ static void rc_airplane_mode_start_observing(void) {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
+// An iPad has no Taptic Engine and no Watch app, so iPhone-only tweaks are left out there.
+static BOOL rc_is_pad(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
+
 // The Watch app pairs the watch, without it nothing here can work.
 static BOOL rc_watch_features_available(void) {
     static BOOL available;
@@ -13343,7 +13432,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"display sleep <time>", @"Alias for autolock"],
             @[@"button <name>", @"power, lock, home, volup, voldown, mute"],
             @[@"button triggers pause [min] | resume", @"Return buttons to stock behavior"],
-            @[@"brightness <0-100>", @"Set screen brightness"],
+            @[@"brightness [<0-100>|up [N]|down [N]|status]", @"Set, step (10% by default) or read screen brightness"],
             @[@"flashlight [on|off|toggle|status|low|medium|high|max|up|down] [level]", @"Control the torch and its brightness"],
             @[@"dance party [on|off|status]", @"Run the torch in time with the music"],
             @[@"rotate [lock|unlock|toggle|status]", @"Orientation lock"],
@@ -13372,6 +13461,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"tweaks power-haptics [on|off|toggle]", @"Stop the charging vibration and chime"],
             @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
             @[@"tweaks keep-audio [on|off|toggle]", @"Keep audio playing when the phone is locked"],
+            @[@"tweaks hide-assistive-touch [on|off|toggle]", @"Hide the AssistiveTouch button but keep AssistiveTouch on"],
             @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
@@ -14237,13 +14327,15 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
           @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
-          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked"},
+          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
-          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked"},
+          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
         @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
+        @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
+          @"config": @"hideAssistiveTouchButton", @"name": @"Hide AssistiveTouch Button"},
     ];
 }
 
@@ -14302,6 +14394,8 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
     if (words.count == 0 || (words.count == 1 && ([firstWord isEqualToString:@"list"] || [firstWord isEqualToString:@"status"]))) {
         NSMutableString *listing = [NSMutableString stringWithString:@"Tweaks\n"];
         for (NSDictionary *spec in rc_tweaks_specs()) {
+            // A switch that would do nothing on this device is not listed
+            if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -17330,21 +17424,31 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"Airplane Mode %@\n", current ? @"ON" : @"OFF"];
         }
         return @"Error: RadiosPreferences not found\n";
-    } else if ([cleanCmd hasPrefix:@"brightness "]) {
-        // Set screen brightness (0-100) using BackBoardServices
-        NSString *valueStr = [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        float value = [valueStr floatValue];
-        // Clamp to 0-100 and convert to 0.0-1.0
-        value = fmaxf(0, fminf(100, value)) / 100.0f;
-        
-        void *bbHandle = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_NOW);
-        if (bbHandle) {
-            void (*BKSDisplayBrightnessSet)(float, int) = dlsym(bbHandle, "BKSDisplayBrightnessSet");
-            if (BKSDisplayBrightnessSet) {
-                BKSDisplayBrightnessSet(value, 1);
-                NSLog(@"[RemoteCommand] Brightness set to: %.0f%%", value * 100);
-            }
+    } else if ([cleanCmd isEqualToString:@"brightness"] || [cleanCmd isEqualToString:@"brightness status"] ||
+               [cleanCmd hasPrefix:@"brightness "]) {
+        // Screen brightness: a level (0-100), a step up or down, or the current level
+        NSString *argument = cleanCmd.length > 11
+            ? [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+            : @"";
+        NSMutableArray<NSString *> *tokens = [NSMutableArray array];
+        for (NSString *token in [argument componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]) {
+            if (token.length) [tokens addObject:token];
         }
+        NSString *verb = tokens.count ? [[tokens[0] lowercaseString] copy] : @"status";
+        NSString *step = tokens.count > 1 ? tokens[1] : @"";
+
+        if ([verb isEqualToString:@"up"] || [verb isEqualToString:@"down"]) {
+            return rc_adjust_brightness_percent([verb isEqualToString:@"up"], step);
+        }
+        if ([verb isEqualToString:@"status"]) return rc_brightness_status_text();
+
+        unichar first = verb.length ? [verb characterAtIndex:0] : 0;
+        if (!((first >= '0' && first <= '9') || first == '-' || first == '.')) {
+            return @"Usage: rc brightness [<0-100>|up [N]|down [N]|status]\n";
+        }
+        float value = fmaxf(0.0f, fminf(100.0f, [verb floatValue])) / 100.0f;
+        rc_brightness_apply(value);
+        return [NSString stringWithFormat:@"Brightness: %d%%\n", (int)(value * 100.0f + 0.5f)];
 
     } else if ([cleanCmd hasPrefix:@"set-vol "]) {
         NSString *valStr = [[cleanCmd substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -19132,6 +19236,7 @@ static void start_web_server() {
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
                                         @"dynamic_island": @(rc_has_dynamic_island()),
+                                        @"pad": @(rc_is_pad()),
                                         @"watch": @(rc_watch_features_available()),
                                         @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
@@ -19719,6 +19824,9 @@ static void start_web_server() {
                                     @{@"command": @"vol up", @"desc": @"Media: Increase volume"},
                                     @{@"command": @"vol down", @"desc": @"Media: Decrease volume"},
                                     @{@"command": @"volume <0-100>", @"desc": @"Media: Set volume to specific percentage"},
+                                    @{@"command": @"brightness", @"desc": @"Device: Read the current screen brightness"},
+                                    @{@"command": @"brightness <0-100>", @"desc": @"Device: Set screen brightness"},
+                                    @{@"command": @"brightness up/down [N]", @"desc": @"Device: Step screen brightness up or down (10% by default)"},
 
                                     // Hardware Toggles
                                     @{@"command": @"bt on/off", @"desc": @"Toggles: Bluetooth power"},

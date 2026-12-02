@@ -55,6 +55,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `volume down` | Volume down one step |
 | `set-vol 75` | Set volume to 75% (0–100) |
 | `brightness 50` | Set screen brightness to 50% (0–100) |
+| `brightness up [N]` / `brightness down [N]` | Step screen brightness by N percent (10 by default) |
+| `brightness` / `brightness status` | Print the current screen brightness percentage |
 
 ### System
 | Command | What it does |
@@ -83,6 +85,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `siri` | Activate Siri |
 | `accessibility shortcut` | Run the Accessibility Shortcut |
 | `assistive touch [on|off|toggle|status]` | AssistiveTouch on-screen button |
+| `tweaks hide-assistive-touch [on|off|toggle]` | Hide the AssistiveTouch floating button while AssistiveTouch stays on |
 | `respring` | Respring (restart SpringBoard) |
 | `safemode` | Enter Safe Mode (restart SpringBoard with tweaks disabled) |
 | `ldrestart` | Soft reboot |

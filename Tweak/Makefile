@@ -4,7 +4,7 @@ THEOS ?= /opt/theos
 THEOS_DEVICE_IP = iphone.local
 INSTALL_TARGET_USER = mobile
 TARGET := iphone:clang:latest:14.0
-INSTALL_TARGET_PROCESSES = SpringBoard
+INSTALL_TARGET_PROCESSES = SpringBoard assistivetouchd
 
 # Support for both rootless and roothide
 ifeq ($(THEOS_PACKAGE_SCHEME),roothide)
@@ -19,7 +19,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix RCBackgroundAudio
+TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix RCBackgroundAudio RCAssistiveTouch
 
 # Lua source files
 LUA_FILES = $(wildcard lua/*.c)
@@ -75,6 +75,11 @@ RCFindMyPing_CFLAGS = -fobjc-arc
 RCBackgroundAudio_FILES = RCBackgroundAudio.m
 RCBackgroundAudio_CFLAGS = -fobjc-arc
 RCBackgroundAudio_FRAMEWORKS = UIKit Foundation AVFoundation
+
+# Loaded into com.apple.assistivetouchd, where it hides the floating nub (see RCAssistiveTouch.m)
+RCAssistiveTouch_FILES = RCAssistiveTouch.m
+RCAssistiveTouch_CFLAGS = -fobjc-arc
+RCAssistiveTouch_FRAMEWORKS = UIKit Foundation
 
 # Loaded into ial (IAmLazy CLI) to avoid its mainQueue NSNotificationCenter deadlock
 RCIAmLazyFix_FILES = RCIAmLazyFix.m

@@ -23,7 +23,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                    @"title": @"Version History", @"text": @"Browse past release highlights from the top of Settings." },
             ],
             @"triggers": @[@"Location"],
-            @"actions": @[],
+            @"actions": @[@"brightness up", @"brightness down"],
         },
         @"4.8": @{
             @"features": @[
