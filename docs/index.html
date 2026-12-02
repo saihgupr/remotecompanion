@@ -80,7 +80,7 @@
                 <h1 class="hero-title">RemoteCompanion</h1>
                 <p class="hero-tagline">Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS.</p>
                 <div class="badge-group">
-                    <span class="compat-badge"><span class="badge-dot"></span> v4.7.0 Latest</span>
+                    <span class="compat-badge"><span class="badge-dot"></span> v4.9.0 Latest</span>
                     <span class="compat-badge">iOS 14 – 17 • Partial iOS 26</span>
                     <span class="compat-badge secondary">Rootless (Dopamine / Palera1n)</span>
                     <span class="compat-badge secondary">Rootful & RootHide</span>
@@ -153,7 +153,7 @@
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Latest Version</span>
-                    <span class="meta-value">4.7.0</span>
+                    <span class="meta-value">4.9.0</span>
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Architectures</span>
@@ -371,70 +371,78 @@
             <div class="changelog-header">
                 <div>
                     <div class="section-label">Release Notes</div>
-                    <h2 class="section-title">What's New in v4.4</h2>
+                    <h2 class="section-title">What's New in v4.9</h2>
                 </div>
-                <span class="version-badge">November 2026</span>
+                <span class="version-badge">December 2026</span>
             </div>
 
             <div class="changelog-list">
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>New Triggers:</strong> Rotated to Landscape / Portrait, Find My Sound, Incoming Call / Call Started / Call Ended, Battery Level (1-100%), and Focus on / off for a chosen Focus or any Focus.</p>
+                    <p class="changelog-text"><strong>Location Triggers:</strong> Run a trigger when you arrive at or leave a place picked on a map. Location access must be set to Always.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Gesture Recorder:</strong> Settings → Gestures records taps, swipes and scrolls, plays back at 0.5x to 3x, with trim, re-record, replace, rename, export and import.</p>
+                    <p class="changelog-text"><strong>Brightness Up / Down:</strong> Step the screen brightness from the app, the Web UI or <code>rc brightness up|down [N]</code>, with a banner showing the new level.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Loops and Waits:</strong> Repeat, Repeat While, Exit Repeat and Wait Until blocks, <code>{round}</code> inside a loop, and nesting with If blocks in either order.</p>
+                    <p class="changelog-text"><strong>Version History:</strong> Settings lists every release's highlights, newest first, and each version opens its own list.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Running &amp; History:</strong> See every trigger running now, stop one or all, follow a run step by step, and review past runs with the actions as they ran. Keep 0 to 50 runs per trigger, on iOS and in the Web UI.</p>
+                    <p class="changelog-text"><strong>Category Bar Off:</strong> Layout can hide a screen's category bar entirely, as well as set how many lines it takes.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Faster Building:</strong> Compact tile layout with trigger icons, copy and paste for actions, search in the New Trigger screen, and a searchable Stop Trigger picker styled like the Triggers screen.</p>
+                    <p class="changelog-text"><strong>Search in Notification Banners:</strong> Find an action by name within the category picked above.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Variables:</strong> Set Variable action, <code>{name}</code> substitution in action text, a Variable condition, and a saved list in Settings → Advanced Settings → Variables.</p>
+                    <p class="changelog-text"><strong>Keep Audio When Locked:</strong> Keep a supported video app's audio playing while the phone or iPad locks, like Picture in Picture, and put the video back when the app returns.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>App Quick Action:</strong> Pick an app, then one of its registered shortcuts, read live from SpringBoard so the Home Screen menu never has to be opened first.</p>
+                    <p class="changelog-text"><strong>2-Finger Distances:</strong> Set how far the 2-Finger Top Slide, Bottom Slide and Swipe travel before they fire, in the app, the Web UI and Adjust on Screen.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Excluded Apps:</strong> Settings → Advanced Settings → Options lists every trigger that has actions, grouped like the Triggers page, and sets the apps where each one stays quiet.</p>
+                    <p class="changelog-text"><strong>Layout for Select Condition:</strong> The If, Else If, Repeat While and Wait Until picker gets its own List or Compact layout, per-row count, section headings and category bar.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Web UI</span>
+                    <p class="changelog-text"><strong>Select Multiple Actions:</strong> Select Actions in the more menu, Select All or Deselect All, then Copy or Delete from the bottom bar; paste at the end or below the selected action, with nested blocks expanded as a whole.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Web UI</span>
+                    <p class="changelog-text"><strong>Nested Cards:</strong> Nested If and Repeat rows now indent their cards the same way the app does, with the nesting rails on the card edges.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Web UI</span>
+                    <p class="changelog-text"><strong>Picker Search and If Blocks:</strong> Opening a picker focuses its search field, and the If menu adds Else If, nested If, Else, Remove Else, Edit Condition and Delete Else If.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Improved</span>
+                    <p class="changelog-text"><strong>Comparison Chips:</strong> Variable comparisons now wrap, with four chips fitting on the first row.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Toasts on the Lock Screen:</strong> Toasts show over the lock screen, wait for the next wake when the screen is off, and can wake the screen with the new Wake Screen switch.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-improved">UI Refresh</span>
-                    <p class="changelog-text"><strong>Web UI Light Mode:</strong> The Web UI follows system appearance with a full light palette, and the Running sheet covers live runs and recent history.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-fix">Security</span>
-                    <p class="changelog-text"><strong>API Token Gating:</strong> An optional token in Settings → Web UI → Access gates privileged <code>/api/command</code> calls such as <code>root</code>, <code>sudo</code> and <code>exec</code>.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Two-Finger Slides:</strong> Slide up from the bottom bar or down from the status bar with two fingers, each firing its own trigger, with distance-based firing, a widened landing zone and Control Center suppression.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-improved">UI Refresh</span>
-                    <p class="changelog-text"><strong>Lock Scrolling During Gestures:</strong> An off-by-default toggle that keeps lists still while gesturing.</p>
+                    <p class="changelog-text"><strong>MCP Capture and Replay:</strong> <code>rc-mcp</code> can capture a trigger sequence and replay it, with dry-run defaults and a confirmation before actions or Power.</p>
                 </div>
             </div>
 
             <!-- Expandable Past Releases -->
             <details class="history-accordion">
-                <summary>View Previous Version History (v4.1.0 – v3.4.0)</summary>
+                <summary>View Previous Version History (v4.8.0 – v3.4.0)</summary>
                 <div class="history-content">
+                    <div class="changelog-item">
+                        <span class="changelog-tag tag-new">v4.8.0</span>
+                        <p class="changelog-text"><strong>Chained Triggers, Dynamic Island condition, Choose from Menu, Letter Tags, Spotlight and Reachability, flashlight levels and Dance Party, and a new Settings layout.</strong></p>
+                    </div>
+                    <div class="changelog-item">
+                        <span class="changelog-tag tag-new">v4.7.0</span>
+                        <p class="changelog-text"><strong>Status Bar Zones, Top and Bottom Swipe Down triggers, Apple Watch actions and triggers, Long Press App Icon, iOS Tweaks, and Undo/Redo.</strong></p>
+                    </div>
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.1.0</span>
                         <p class="changelog-text"><strong>Web UI Access Control, New Triggers & Retrigger Control:</strong> Any / Trusted / This iPhone Only access, CarPlay Connected/Disconnected, Ping iPhone from Apple Watch, Home Button (Hold) and Home + Power, Keep Default Action, When Triggered Again with Stop Trigger, Set Focus action, Button Triggers pause, Experimental NFC mode, Shortcuts without SpringCuts, and on-device Test Kit.</p>
@@ -489,17 +497,17 @@
                     <h3 class="feature-title">2. Direct .deb Downloads</h3>
                     <p class="feature-desc">Download prebuilt Debian binaries directly for Filza or terminal installation:</p>
                     <div class="direct-downloads">
-                        <a href="com.saihgupr.remotecompanion_3.7.0_iphoneos-arm64.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.9.0_iphoneos-arm64.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootless (arm64) .deb</div>
-                                <span class="deb-meta">Dopamine / Palera1n • v3.7.0</span>
+                                <span class="deb-meta">Dopamine / Palera1n • v4.9.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
-                        <a href="com.saihgupr.remotecompanion_3.7.0_iphoneos-arm.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.9.0_iphoneos-arm.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootful (arm) .deb</div>
-                                <span class="deb-meta">Legacy Rootful • v3.7.0</span>
+                                <span class="deb-meta">Legacy Rootful • v4.9.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
