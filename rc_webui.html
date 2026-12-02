@@ -918,6 +918,12 @@
       z-index: 3;
     }
     .action-seq-row:last-child .action-seq-inner::after { display: none; }
+    /* A nested row's card starts at its guide line, as the app's card does: only its left side
+       is inset, and the content inside keeps its own inset */
+    .action-seq-row.action-row-nested .action-seq-inner {
+      border-top-left-radius: 10px;
+      border-bottom-left-radius: 10px;
+    }
     
     .action-seq-inner {
       display: flex; align-items: center;
@@ -6453,6 +6459,8 @@ function renderActionList() {
     let rowIndent = (isEnd || isElse || isElseIf) ? Math.max(0, indent - 1) : indent;
     if (type === 'menu_option') rowIndent = optionOpen[optionOpen.length - 1] ? indent - 1 : indent;
     if (type === 'end_menu') rowIndent = Math.max(0, (optionOpen[optionOpen.length - 1] ? indent - 1 : indent) - 1);
+    // How far the nested card starts from the list's left edge: the card itself is indented
+    const cardInset = rowIndent > 0 ? 16 + (rowIndent - 1) * 20 : 0;
     const { icon, cls } = iconForCmd(action);
 
     // Build indent guide elements if rowIndent > 0
@@ -6460,8 +6468,8 @@ function renderActionList() {
     if (rowIndent > 0) {
       let guides = '';
       for (let i = 1; i <= rowIndent; i++) {
-        // The rail is the start of that level's indent: it sits at the parent level's content edge
-        const leftPx = 16 + (i - 1) * 20;
+        // The rail sits on that level's card edge, which moves with the card's inset
+        const leftPx = 16 + (i - 1) * 20 - cardInset;
         const isInner = (i === rowIndent);
         guides += `<div class="indent-line ${isInner ? 'active-level' : ''}" style="left:${leftPx}px"></div>`;
         if (isInner) {
@@ -6475,7 +6483,7 @@ function renderActionList() {
     const isDisabled = (typeof action === 'object' && action !== null && (action.disabled === true || action.disabled === '1' || action.disabled === 1))
                     || offIntegrationForCmd(action) !== null;
     const row = document.createElement('div');
-    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '');
+    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '') + (cardInset > 0 ? ' action-row-nested' : '');
 
     // Delete button (behind the row)
     const delBtn = document.createElement('div');
@@ -6487,8 +6495,9 @@ function renderActionList() {
     // Sliding inner content
     const inner = document.createElement('div');
     inner.className = 'action-seq-inner';
-    inner.style.paddingLeft = `${16 + rowIndent * 20}px`;
-    inner.style.setProperty('--indent-pad', `${rowIndent * 20}px`);
+    inner.style.paddingLeft = '16px';
+    inner.style.setProperty('--indent-pad', '0px');
+    if (cardInset > 0) inner.style.marginLeft = `${cardInset}px`;
     inner.innerHTML = `
       ${indentGuidesHtml}
       <div class="action-row-icon ${cls}" style="width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0">
