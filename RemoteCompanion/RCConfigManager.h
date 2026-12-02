@@ -92,6 +92,9 @@
 // Keep audio playing when the device locks in supported video apps, the way Picture in Picture does.
 // Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL keepAudioPlayingWhenLocked;
+// Hide the floating AssistiveTouch button while AssistiveTouch keeps running, so a connected
+// accessory's gestures still work. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL hideAssistiveTouchButton;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;
@@ -206,6 +209,8 @@
 - (UIColor *)tweakColorForKey:(NSString *)key defaultVal:(CGFloat)defaultVal;
 
 // Command Helpers
+// A Brightness Up/Down command's optional step, trimmed; NO for any other command
++ (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;

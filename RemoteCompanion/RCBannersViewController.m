@@ -460,7 +460,12 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
         for (NSString *p in info[@"prefixes"]) [out addObject:[p lowercaseString]];
         return out;
     }
-    return @[[command lowercaseString]];
+    // Brightness Up/Down take an optional step, so their banner covers the step too
+    NSString *lower = [command lowercaseString];
+    if ([lower isEqualToString:@"brightness up"] || [lower isEqualToString:@"brightness down"]) {
+        return @[lower, [lower stringByAppendingString:@" "]];
+    }
+    return @[lower];
 }
 
 static BOOL RCBannerIsPrefixPattern(NSString *p) {

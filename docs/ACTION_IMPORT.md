@@ -71,6 +71,7 @@ Here is the complete list of valid commands you can write, along with parameters
 | `dance party [on|off]` | Run the torch with music the mic hears | `dance party on` |
 | `flashlight on` / `flashlight off` | Turn flashlight solid ON or OFF | `flashlight on` |
 | `brightness <0-100>` | Set screen brightness percentage | `brightness 75` |
+| `brightness up [N]` / `brightness down [N]` | Step screen brightness by N percent, 10 by default | `brightness up 20` |
 | `bt on` / `bt off` / `bt toggle` | Turn Bluetooth on, off, or toggle state | `bt toggle` |
 | `wifi on` / `wifi off` / `wifi toggle` | Turn Wi-Fi on, off, or toggle state | `wifi toggle` |
 | `airplane on` / `airplane off` / `airplane toggle` | Turn Airplane Mode on, off, or toggle state | `airplane toggle` |
