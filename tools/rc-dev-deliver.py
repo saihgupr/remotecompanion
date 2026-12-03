@@ -606,7 +606,8 @@ def _deliver_antigravity_ext(
         err = (prep.get("error") if isinstance(prep, dict) else None) or "Couldn't focus Antigravity Agent chat panel"
         raise RuntimeError(str(err))
 
-    _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
+    if png_path:
+        _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
 
     clean_text = text.strip() if isinstance(text, str) else ""
     status, pop = _http_json(
@@ -1097,20 +1098,27 @@ class _MacFreebuffAX:
         finally:
             self._cf.CFRelease(open_chats)
 
-    def select_project_chat(self, project_name, sleep_fn=time.sleep):
+    def select_project_chat(self, project_name, sleep_fn=time.sleep, new_chat=False):
         if not self._main_win:
             raise RuntimeError("Freebuff has no open window")
 
-        projects = self._find_by_desc(self._main_win, "Projects", 24)
-        if not projects:
+        # The sidebar is missing for a moment while Freebuff re-renders after
+        # activation, so give it a few seconds instead of failing instantly.
+        projects = None
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            projects = self._find_by_desc(self._main_win, "Projects", 24)
+            if projects:
+                break
             expand_sb = self._find_button_by_desc(self._main_win, "Expand left sidebar", 24)
             if expand_sb:
                 try:
                     self._press(expand_sb)
                 finally:
                     self._cf.CFRelease(expand_sb)
-                sleep_fn(0.26)
-                projects = self._find_by_desc(self._main_win, "Projects", 24)
+                sleep_fn(0.3)
+            else:
+                sleep_fn(0.15)
 
         if not projects:
             raise RuntimeError("Freebuff Projects sidebar is not visible")
@@ -1160,6 +1168,11 @@ class _MacFreebuffAX:
                         break
                     sleep_fn(0.05)
 
+            if new_chat:
+                if not self._open_new_chat(target_region, region_name, sleep_fn):
+                    raise RuntimeError(f"Could not open a new Freebuff chat for {region_name}")
+                return
+
             buttons = []
             self._collect_chat_buttons(target_region, region_name, buttons, 6)
             try:
@@ -1197,33 +1210,44 @@ class _MacFreebuffAX:
                         return
                     raise RuntimeError(f'Freebuff chat "{clicked_title}" did not open in time')
 
-                new_chat_btn = self._find_first(
-                    target_region,
-                    lambda e: self._copy_string(e, "AXRole") == "AXButton"
-                    and self._copy_string(e, "AXTitle") == "New chat",
-                    6,
-                )
-                if new_chat_btn:
-                    try:
-                        if not self._press(new_chat_btn):
-                            raise RuntimeError(f"Could not open Freebuff chat for {project_name}")
-                    finally:
-                        self._cf.CFRelease(new_chat_btn)
-                    deadline = time.monotonic() + 2.0
-                    for _ in range(40):
-                        if time.monotonic() >= deadline:
-                            break
-                        comp = self._find_composer()
-                        if comp:
-                            self._cf.CFRelease(comp)
-                            sleep_fn(0.18)
-                            return
-                        sleep_fn(0.05)
+                if self._open_new_chat(target_region, region_name, sleep_fn):
+                    return
                 raise RuntimeError(f"No open Freebuff chat found for {project_name}")
             finally:
                 self._release_list([b for b, _ in buttons])
         finally:
             self._cf.CFRelease(target_region)
+
+    def _open_new_chat(self, target_region, project_name, sleep_fn=time.sleep):
+        """Press the project's New chat button and wait for the composer."""
+
+        def is_new_chat_button(el):
+            return (
+                self._copy_string(el, "AXRole") == "AXButton"
+                and self._copy_string(el, "AXTitle") == "New chat"
+            )
+
+        new_chat_btn = self._find_first(target_region, is_new_chat_button, 8)
+        if not new_chat_btn and self._main_win is not None:
+            new_chat_btn = self._find_first(self._main_win, is_new_chat_button, 30)
+        if not new_chat_btn:
+            return False
+        try:
+            if not self._press(new_chat_btn):
+                raise RuntimeError(f"Could not open Freebuff chat for {project_name}")
+        finally:
+            self._cf.CFRelease(new_chat_btn)
+        deadline = time.monotonic() + 2.0
+        for _ in range(40):
+            if time.monotonic() >= deadline:
+                break
+            comp = self._find_composer()
+            if comp:
+                self._cf.CFRelease(comp)
+                sleep_fn(0.18)
+                return True
+            sleep_fn(0.05)
+        return False
 
     def _find_composer(self):
         if not self._main_win:
@@ -1406,6 +1430,7 @@ def _deliver_freebuff_ax(
     image_paste_delay_ms,
     submit_key,
     project_dir,
+    new_chat=False,
     ax=None,
     state_path=None,
     run_cmd=_default_run_cmd,
@@ -1432,15 +1457,16 @@ def _deliver_freebuff_ax(
             raise RuntimeError("Freebuff has no open window")
 
         if project_name:
-            driver.select_project_chat(project_name, sleep_fn)
+            driver.select_project_chat(project_name, sleep_fn, new_chat=new_chat)
 
         if not driver.focus_composer(sleep_fn):
             raise RuntimeError("Freebuff message box did not gain focus")
 
-        _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
+        if png_path:
+            _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
 
-        if not driver.focus_composer(sleep_fn):
-            raise RuntimeError("Freebuff message box lost focus after pasting image")
+            if not driver.focus_composer(sleep_fn):
+                raise RuntimeError("Freebuff message box lost focus after pasting image")
 
         clean_text = text.strip() if isinstance(text, str) else ""
         if clean_text:
@@ -1504,7 +1530,8 @@ def _deliver_clipboard_paste(
     display_target = _activate_target_app(bundle_id, app_name, run_cmd)
     sleep_fn(0.25)
 
-    _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
+    if png_path:
+        _paste_png_from_clipboard(png_path, image_paste_delay_ms, run_cmd, sleep_fn)
 
     clean_text = text.strip() if isinstance(text, str) else ""
     if clean_text:
@@ -1532,11 +1559,15 @@ def deliver(
             return {"ok": False, "error": "Invalid JSON payload"}
 
         image_b64 = payload.get("image_b64") or ""
-        png_path = _save_png(image_b64, tmp_dir=tmp_dir)
+        # Text-only payloads (e.g. the Alfred keyword) carry no screenshot.
+        png_path = _save_png(image_b64, tmp_dir=tmp_dir) if image_b64.strip() else None
 
         strategy = str(payload.get("strategy") or "clipboard_paste")
         auto_send = bool(payload.get("auto_send", True))
         text = payload.get("text") or ""
+
+        if not image_b64.strip() and not str(text).strip():
+            return {"ok": False, "error": "Missing text or screenshot"}
 
         if strategy not in ("opencode_api", "antigravity_ext", "freebuff_ax", "clipboard_paste"):
             return {"ok": False, "error": f"Unsupported delivery strategy: {strategy}"}
@@ -1582,6 +1613,7 @@ def deliver(
                 image_paste_delay_ms=payload.get("image_paste_delay_ms", 650),
                 submit_key=payload.get("submit_key") or "return",
                 project_dir=payload.get("project_dir") or "",
+                new_chat=bool(payload.get("new_chat", False)),
                 ax=freebuff_ax,
                 state_path=freebuff_state_path,
                 run_cmd=run_cmd,
