@@ -11884,6 +11884,11 @@ static void rc_observe_shortcut_replies(void) {
                     dispatch_semaphore_signal(request[@"semaphore"]);
                 }
                 if (![state isEqualToString:@"started"]) {
+                    // A caller waiting for the end too (a Watch setting) gets the last answer
+                    if (request[@"done"] && !request[@"final"]) {
+                        request[@"final"] = info;
+                        dispatch_semaphore_signal(request[@"done"]);
+                    }
                     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
                 }
             }];
@@ -11892,8 +11897,8 @@ static void rc_observe_shortcut_replies(void) {
 }
 
 // Sends a request to the helper and returns its first answer, or nil if none came within 2 s.
-// Not on the main thread.
-static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+// With done, that is signalled at its last answer, kept in *request as "final". Not on the main thread.
+static NSDictionary *rc_ask_shortcuts_helper_until(NSDictionary *info, NSString *name, dispatch_semaphore_t done, NSMutableDictionary **requestOut) {
     id center = [objc_getClass("NSDistributedNotificationCenter") defaultCenter];
     if (!center) return nil;
     rc_observe_shortcut_replies();
@@ -11902,6 +11907,8 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     NSString *requestID = [NSUUID UUID].UUIDString;
     dispatch_semaphore_t answered = dispatch_semaphore_create(0);
     NSMutableDictionary *request = [@{ @"name": name, @"semaphore": answered } mutableCopy];
+    if (done) request[@"done"] = done;
+    if (requestOut) *requestOut = request;
     @synchronized (g_shortcutRequests) { g_shortcutRequests[requestID] = request; }
 
     NSMutableDictionary *message = [info mutableCopy];
@@ -11912,6 +11919,10 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC))) == 0) return request[@"reply"];
     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
     return nil;
+}
+
+static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+    return rc_ask_shortcuts_helper_until(info, name, nil, NULL);
 }
 
 // YES once the helper has taken the shortcut (started it, or found none by that name); NO when it
@@ -13360,14 +13371,12 @@ static NSString *rc_handle_watch_face_command(NSString *cleanCmd) {
 
 @protocol RCWFWorkflowRunRequest <NSObject>
 - (instancetype)initWithDescriptor:(id)descriptor input:(id)input presentationMode:(NSUInteger)presentationMode;
-- (instancetype)initWithInput:(id)input presentationMode:(NSUInteger)presentationMode;
 - (void)setAllowsDialogNotifications:(BOOL)allows;
 - (void)setDonateInteraction:(BOOL)donate;
 @end
 
 @protocol RCWFWorkflowRunnerClientRun <NSObject>
 - (instancetype)initWithRunRequest:(id)request;
-- (instancetype)initWithDescriptor:(id)descriptor runRequest:(id)request;
 - (void)setDelegate:(id)delegate;
 - (void)start;
 @end
@@ -13479,29 +13488,56 @@ static NSString *rc_handle_watch_setting_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Error: Failed to encode %s workflow (%@)\n", spec->label, plistErr.localizedDescription ?: @"unknown"];
     }
 
-    // iOS 15/16 put the descriptor in the run request; iOS 17 passes it to the runner instead
-    // (WFWorkflowRunRequest -initWithInput:presentationMode:, runner -initWithDescriptor:runRequest:).
-    id desc = [(id<RCWFWorkflowDataRunDescriptor>)[descCls alloc] initWithWorkflowData:wfData];
+    // iOS 15/16 put the descriptor in the run request and run it here. iOS 17 gives it to the
+    // runner (-initWithInput:presentationMode:) and never finishes a workflow run from SpringBoard
+    // or given as data, so the helper sends the action to the Watch itself.
     BOOL descInRequest = [reqCls instancesRespondToSelector:@selector(initWithDescriptor:input:presentationMode:)];
     BOOL descInRunner = !descInRequest && [reqCls instancesRespondToSelector:@selector(initWithInput:presentationMode:)];
-    if (!desc || (!descInRequest && !descInRunner)) {
+    if (descInRunner) {
+        // The action goes straight to the Watch from RCShortcutsHelper in siriactionsd, as Shortcuts
+        // sends it (rc_run_remote_action)
+        NSString *label = @(spec->label);
+        NSMutableDictionary *values = [params mutableCopy];
+        [values removeObjectForKey:@"ShowWhenRun"];
+        NSDictionary *info = @{ @"action": @"remoteAction", @"identifier": @(spec->intentIdentifier), @"parameters": values, @"name": label };
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rc_ask_shortcuts_helper(info, label); });
+            return [NSString stringWithFormat:@"%s updated\n", spec->label];
+        }
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        NSMutableDictionary *request = nil;
+        NSDictionary *reply = rc_ask_shortcuts_helper_until(info, label, done, &request);
+        if (!reply) return [NSString stringWithFormat:@"Error: %s runner did not answer\n", spec->label];
+        if (![reply[@"state"] isEqualToString:@"started"]) {
+            return [NSString stringWithFormat:@"Error: %s failed (%@)\n", spec->label, reply[@"error"] ?: reply[@"state"]];
+        }
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC))) != 0) {
+            SRLogMin(@"[WatchSetting] Timed out waiting for %s response", spec->label);
+            return [NSString stringWithFormat:@"Error: %s timed out\n", spec->label];
+        }
+        NSDictionary *final = request[@"final"];
+        if (![final[@"state"] isEqualToString:@"finished"]) {
+            SRLogMin(@"[WatchSetting] %s %@: %@", spec->label, final[@"state"], final[@"error"] ?: @"");
+            return [NSString stringWithFormat:@"Error: %s %@%@%@\n", spec->label, final[@"state"], final[@"error"] ? @": " : @"", final[@"error"] ?: @""];
+        }
+        SRLog(@"[WatchSetting] %s %@", spec->label, stStr ?: @"toggled");
+        if ([stStr isEqualToString:@"on"]) return [NSString stringWithFormat:@"%s enabled\n", spec->label];
+        if ([stStr isEqualToString:@"off"]) return [NSString stringWithFormat:@"%s disabled\n", spec->label];
+        return [NSString stringWithFormat:@"%s toggled\n", spec->label];
+    }
+    id desc = [(id<RCWFWorkflowDataRunDescriptor>)[descCls alloc] initWithWorkflowData:wfData];
+    if (!desc || !descInRequest) {
         return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
     }
-    id req = descInRequest
-        ? [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3]
-        : [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithInput:nil presentationMode:3];
+    id req = [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3];
     if (!req) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
     if ([req respondsToSelector:@selector(setAllowsDialogNotifications:)]) [(id<RCWFWorkflowRunRequest>)req setAllowsDialogNotifications:NO];
     if ([req respondsToSelector:@selector(setDonateInteraction:)]) [(id<RCWFWorkflowRunRequest>)req setDonateInteraction:NO];
 
-    id runner = nil;
-    if (descInRequest && [clientCls instancesRespondToSelector:@selector(initWithRunRequest:)]) {
-        runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithRunRequest:req];
-    } else if (descInRunner && [clientCls instancesRespondToSelector:@selector(initWithDescriptor:runRequest:)]) {
-        runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithDescriptor:desc runRequest:req];
-    } else {
+    if (![clientCls instancesRespondToSelector:@selector(initWithRunRequest:)]) {
         return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
     }
+    id runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithRunRequest:req];
     if (!runner) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
 
     RCWFTheaterRunDelegate *del = [[RCWFTheaterRunDelegate alloc] init];
