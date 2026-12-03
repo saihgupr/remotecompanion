@@ -19,9 +19,35 @@ static const CGFloat RCSectionBubblePadding = 12.0;
 static const CGFloat RCSectionBubbleRowHeight = 26.0;
 static const CGFloat RCSectionBubbleIconSide = 16.0;
 static const CGFloat RCSectionBubbleIconGap = 8.0;
+// The surface behind the letters (Glass, Card) and the dot around each one
+// (Dots): both keep the letters off the row under the rail.
+static const CGFloat RCSectionSurfacePadX = 6.0;
+static const CGFloat RCSectionSurfacePadY = 8.0;
+static const CGFloat RCSectionSurfaceRadius = 14.0;
+static const CGFloat RCSectionDotMaxSide = 20.0;
+static const CGFloat RCSectionDotMinSide = 10.0;
+
+NSString *const RCIndexRailStyleKey = @"RCIndexRailStyle";
+
+RCIndexRailStyle RCIndexRailStyleCurrent(void) {
+    NSInteger saved = [[NSUserDefaults standardUserDefaults] integerForKey:RCIndexRailStyleKey];
+    return (RCIndexRailStyle)MAX((NSInteger)RCIndexRailStylePlain, MIN((NSInteger)RCIndexRailStyleCard, saved));
+}
 
 static UIFont *RCSectionBubbleFont(void) {
     return [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+}
+
+// Rounder and a touch heavier on the new surfaces, which have the room for it
+static UIFont *RCSectionRailFont(CGFloat size, RCIndexRailStyle style) {
+    BOOL plain = (style == RCIndexRailStylePlain);
+    UIFont *font = [UIFont systemFontOfSize:size weight:plain ? UIFontWeightSemibold : UIFontWeightBold];
+    if (plain) return font;
+    if (@available(iOS 13.0, *)) {
+        UIFontDescriptor *rounded = [font.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
+        if (rounded) return [UIFont fontWithDescriptor:rounded size:size];
+    }
+    return font;
 }
 
 #pragma mark - Entries
@@ -65,12 +91,17 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
 #pragma mark - Glyph
 
-// A letter, or the star, centred in its row. Its tint is the only state; the
-// circle behind it belongs to the bar.
+// A letter, or the star, centred in its row. Its tint is the only state in
+// Plain; the circle behind it belongs to the bar. Dots gives every glyph a
+// small disc of its own, filled in when it is the active one.
 @interface RCSectionIndexGlyphView : UIView
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, strong) UIImageView *imageView;
+@property (nonatomic, strong) UIView *chip;
+@property (nonatomic, assign) CGFloat chipSide;
+@property (nonatomic, assign) RCIndexRailStyle style;
 - (void)applyFont:(UIFont *)font;
+- (void)applyChipVisible:(BOOL)visible side:(CGFloat)side;
 - (void)setActive:(BOOL)active;
 @end
 
@@ -80,6 +111,11 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     self = [super initWithFrame:frame];
     if (self) {
         self.userInteractionEnabled = NO;
+
+        _chip = [[UIView alloc] initWithFrame:CGRectZero];
+        _chip.userInteractionEnabled = NO;
+        _chip.hidden = YES;
+        [self addSubview:_chip];
 
         _label = [[UILabel alloc] initWithFrame:CGRectZero];
         _label.textAlignment = NSTextAlignmentCenter;
@@ -96,8 +132,18 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    CGFloat side = MAX(0.0, self.chipSide);
+    self.chip.bounds = CGRectMake(0, 0, side, side);
+    self.chip.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+    self.chip.layer.cornerRadius = side / 2.0;
     self.label.frame = self.bounds;
     self.imageView.frame = self.bounds;
+}
+
+- (void)applyChipVisible:(BOOL)visible side:(CGFloat)side {
+    self.chipSide = side;
+    self.chip.hidden = !visible;
+    [self setNeedsLayout];
 }
 
 - (void)applyFont:(UIFont *)font {
@@ -105,7 +151,28 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 }
 
 - (void)setActive:(BOOL)active {
-    UIColor *color = active ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+    UIColor *color = [UIColor secondaryLabelColor];
+    switch (self.style) {
+        case RCIndexRailStyleDots:
+            // A dot each: the active one inverts, so it reads at a glance
+            if (active) {
+                self.chip.backgroundColor = [UIColor labelColor];
+                color = [UIColor systemBackgroundColor];
+            } else {
+                self.chip.backgroundColor = [UIColor tertiarySystemFillColor];
+                color = [UIColor labelColor];
+            }
+            break;
+        case RCIndexRailStyleGlass:
+        case RCIndexRailStyleCard:
+            // On their own surface the letters can stay dark, with the active
+            // one in the app's tint
+            color = active ? self.tintColor : [[UIColor labelColor] colorWithAlphaComponent:0.70];
+            break;
+        default:
+            color = active ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+            break;
+    }
     self.label.textColor = color;
     self.imageView.tintColor = color;
 }
@@ -190,6 +257,9 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 @property (nonatomic, copy) NSArray *icons;
 @property (nonatomic, strong) NSMutableArray<RCSectionIndexGlyphView *> *glyphs;
 @property (nonatomic, strong) UIView *stackView;
+@property (nonatomic, strong) UIView *cardView;
+@property (nonatomic, strong) UIVisualEffectView *blurView;
+@property (nonatomic, assign) RCIndexRailStyle style;
 @property (nonatomic, strong) UIView *highlight;
 @property (nonatomic, strong) UIView *bubble;
 @property (nonatomic, strong) NSMutableArray<RCSectionBubbleRowView *> *bubbleRows;
@@ -237,6 +307,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
         self.alpha = 1.0;
         _glyphs = [NSMutableArray array];
         _bubbleRows = [NSMutableArray array];
+        _style = RCIndexRailStyleCurrent();
         _activeEntry = -1;
         _haptics = [[UISelectionFeedbackGenerator alloc] init];
 
@@ -246,6 +317,19 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
         _stackView.userInteractionEnabled = NO;
         _stackView.alpha = 0.0;
         [self addSubview:_stackView];
+
+        // Under the letters: an opaque card (Card), a frosted pill (Glass).
+        // Plain leaves both out, as the rail always did.
+        _cardView = [[UIView alloc] initWithFrame:CGRectZero];
+        _cardView.userInteractionEnabled = NO;
+        _cardView.hidden = YES;
+        [_stackView addSubview:_cardView];
+
+        _blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+        _blurView.userInteractionEnabled = NO;
+        _blurView.clipsToBounds = YES;
+        _blurView.hidden = YES;
+        [_stackView addSubview:_blurView];
 
         _highlight = [[UIView alloc] initWithFrame:CGRectZero];
         _highlight.alpha = 0.0;
@@ -289,9 +373,64 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     UIColor *card = [UIColor secondarySystemGroupedBackgroundColor];
     self.bubble.backgroundColor = card;
     self.bubble.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.8].CGColor;
-    self.highlight.backgroundColor = [UIColor secondarySystemFillColor];
     for (RCSectionBubbleRowView *row in self.bubbleRows) [row applyColors];
+    [self applyStyle];
+}
+
+#pragma mark - Style
+
+// Plain keeps the letters alone over the list. Glass, Dots and Card put
+// something behind them, so the letters read against whatever row is under
+// the rail instead of melting into it.
+- (void)applyStyle {
+    RCIndexRailStyle style = self.style;
+    BOOL glass = (style == RCIndexRailStyleGlass);
+    BOOL card = (style == RCIndexRailStyleCard);
+    BOOL dots = (style == RCIndexRailStyleDots);
+
+    self.blurView.hidden = !glass;
+    self.cardView.hidden = !card;
+    self.highlight.hidden = dots;
+
+    CGRect surface = CGRectMake(self.stackLeft - RCSectionSurfacePadX,
+                                self.stackTop - RCSectionSurfacePadY,
+                                RCSectionRailWidth + RCSectionSurfacePadX * 2.0,
+                                self.stackHeight + RCSectionSurfacePadY * 2.0);
+    self.blurView.frame = surface;
+    self.cardView.frame = surface;
+
+    if (@available(iOS 13.0, *)) {
+        self.blurView.layer.cornerCurve = kCACornerCurveContinuous;
+        self.cardView.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    self.blurView.layer.cornerRadius = RCSectionSurfaceRadius;
+    self.blurView.layer.borderWidth = glass ? 0.5 : 0.0;
+    self.blurView.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.45].CGColor;
+
+    self.cardView.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    self.cardView.layer.cornerRadius = RCSectionSurfaceRadius;
+    self.cardView.layer.borderWidth = card ? 0.5 : 0.0;
+    self.cardView.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.9].CGColor;
+    self.cardView.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.cardView.layer.shadowOpacity = card ? 0.10 : 0.0;
+    self.cardView.layer.shadowRadius = 10.0;
+    self.cardView.layer.shadowOffset = CGSizeMake(0, 3);
+
+    self.highlight.backgroundColor = (style == RCIndexRailStylePlain)
+        ? [UIColor secondarySystemFillColor]
+        : [[UIColor labelColor] colorWithAlphaComponent:0.16];
+
+    CGFloat dot = MIN(RCSectionDotMaxSide, MAX(RCSectionDotMinSide, self.rowHeight - 1.0));
+    for (RCSectionIndexGlyphView *glyph in self.glyphs) [glyph applyChipVisible:dots side:dot];
     [self updateGlyphColors];
+}
+
+- (void)reloadStyle {
+    RCIndexRailStyle style = RCIndexRailStyleCurrent();
+    if (style == self.style) return;
+    self.style = style;
+    if (self.host) [self layoutInView:self.host]; // a scrub in progress skips the layout
+    [self applyStyle];
 }
 
 #pragma mark - Data
@@ -403,7 +542,8 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     self.stackLeft = left;
     self.stackHeight = height;
 
-    UIFont *font = [UIFont systemFontOfSize:MIN(11.0, MAX(7.0, row - 3.0)) weight:UIFontWeightSemibold];
+    CGFloat fontSize = MIN(self.style == RCIndexRailStylePlain ? 11.0 : 12.0, MAX(7.0, row - 3.0));
+    UIFont *font = RCSectionRailFont(fontSize, self.style);
     for (NSUInteger i = 0; i < count; i++) {
         RCSectionIndexGlyphView *glyph = self.glyphs[i];
         [glyph applyFont:font];
@@ -413,6 +553,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     CGFloat side = MIN(RCSectionHighlightMaxSide, MAX(8.0, row - 2.0));
     self.highlight.bounds = CGRectMake(0, 0, side, side);
     self.highlight.layer.cornerRadius = side / 2.0;
+    [self applyStyle];
     [self positionHighlightForEntry:self.activeEntry];
 
     if (self.activeEntry >= 0) [self updateBubbleForEntry:self.activeEntry];
@@ -609,7 +750,9 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
 - (void)updateGlyphColors {
     for (NSUInteger i = 0; i < self.glyphs.count; i++) {
-        [self.glyphs[i] setActive:((NSInteger)i == self.activeEntry)];
+        RCSectionIndexGlyphView *glyph = self.glyphs[i];
+        glyph.style = self.style;
+        [glyph setActive:((NSInteger)i == self.activeEntry)];
     }
 }
 

@@ -94,6 +94,7 @@ extern NSString *const RCLayoutOptionPerRow;       // tiles per row in Compact
 extern NSString *const RCLayoutOptionSections;     // section headings in Compact (Show / Hide)
 extern NSString *const RCLayoutOptionNames;        // names on the tiles in Compact (Show / Hide)
 extern NSString *const RCLayoutOptionBarLines;     // lines of category chips
+extern NSString *const RCLayoutOptionIndexBar;     // the alphabet rail's look (Triggers, List)
 extern NSString *const RCLayoutOptionKey;
 // Posted when a screen's layout changes (object: the screen's key)
 extern NSString *const RCLayoutChangedNotification;
@@ -114,6 +115,9 @@ void RCLayoutSetNamesHidden(NSString *screen, BOOL hidden);
 // Category bar: 1, 2 or 3 lines of chips. A nil screen (Settings, the symbol picker) follows Triggers.
 NSInteger RCLayoutBarLines(NSString *screen);
 void RCLayoutSetBarLines(NSString *screen, NSInteger lines);
+// The Triggers list's alphabet rail: Plain, Glass, Dots or Card (RCIndexRailStyle)
+NSInteger RCLayoutIndexBarStyle(void);
+void RCLayoutSetIndexBarStyle(NSInteger style);
 
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
 // Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
