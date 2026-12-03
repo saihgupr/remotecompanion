@@ -10544,6 +10544,62 @@ function importDialogOk() {
   const raw = document.getElementById('import-dialog-textarea').value.trim();
   if (!raw) { closeImportDialog(); return; }
 
+  let imported = [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) imported = parsed;
+    else if (typeof parsed === 'string') imported = [parsed];
+  } catch(e) {
+    // Fall back to line-separated commands
+    imported = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  }
+
+  if (imported.length === 0) {
+    showToast('⚠ No valid actions found');
+    closeImportDialog();
+    return;
+  }
+
+  const actions = triggerData(currentKey).actions || [];
+  actions.push(...imported);
+  triggerData(currentKey).actions = actions;
+  saveConfig();
+  renderActionList();
+  closeImportDialog();
+  showToast(`✓ Imported ${imported.length} actions`);
+}
+
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function onApiTokenChange(val) {
+  const trimmed = (val || '').trim();
+  if (trimmed) {
+    localStorage.setItem('rc_api_token', trimmed);
+    config.webUIApiToken = trimmed;
+  } else {
+    localStorage.removeItem('rc_api_token');
+    delete config.webUIApiToken;
+  }
+  saveConfig();
+  loadData();
+}
+
+// Swipe Triggers: each a config key, its default (the size the tweak always used) and its range
+// (the same as Adjust on Screen's), in points unless unit says percent (the zones' shares). The
+// default removes the key, so the tweak keeps its own default.
+const SWIPE_SETTINGS = [
+  { key: 'swipeEdgeStrip', title: 'Edge Strip', def: 25, min: 10, max: 60 },
+  { key: 'swipeEdgeDistance', title: 'Edge Swipe', def: 30, min: 10, max: 250 },
+  { key: 'swipeStatusBarDistance', title: 'Status Bar Swipe', def: 50, min: 10, max: 250 },
+  { key: 'swipeTopDownDistance', title: 'Top Swipe Down', def: 45, min: 10, max: 250 },
   { key: 'swipeBottomBarDistance', title: 'Bottom Bar Swipe', def: 60, min: 10, max: 250 },
   { key: 'swipeBottomUpDistance', title: 'Bottom Swipe Up', def: 45, min: 10, max: 250 },
   { key: 'swipeTopTwoFingerDistance', title: '2-Finger Top Slide', def: 28, min: 10, max: 250 },
@@ -10556,7 +10612,6 @@ function importDialogOk() {
   { key: 'swipeBottomLeftZone', title: 'Bottom Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomRightZone', title: 'Bottom Right Zone', def: 33, unit: '%', min: 5, max: 60 },
 ];
-
 // A number setting's row: name and value on top (the value can be tapped to type one, or to put the
 // default back), and a slider between − and + below. onCommit gets the value once a change is
 // finished: on letting go of the slider, on each − or + step (held, they repeat), after typing.
