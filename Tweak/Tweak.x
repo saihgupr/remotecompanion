@@ -5574,6 +5574,9 @@ static NSString *rc_condition_log_text(NSDictionary *condition) {
     if ([[condition[@"conditionKey"] description] isEqualToString:@"variable"]) {
         return [NSString stringWithFormat:@"%@ %@ %@", condition[@"variable"], condition[@"comparison"] ?: @"is", condition[@"expectedValue"] ?: @""];
     }
+    if ([condition[@"expectedValues"] isKindOfClass:[NSArray class]] && [condition[@"expectedValues"] count] > 1) {
+        return [NSString stringWithFormat:@"%@ in %@", condition[@"conditionKey"], [condition[@"expectedValues"] componentsJoinedByString:@", "]];
+    }
     return [NSString stringWithFormat:@"%@ == %@", condition[@"conditionKey"], condition[@"expectedValue"]];
 }
 
