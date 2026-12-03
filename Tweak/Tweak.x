@@ -14346,9 +14346,9 @@ static NSString *rc_ssh_test_host(NSString *hostId) {
 static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
     return @[
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
-          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
+          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen on Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics", @"requires": @"iphone"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Charging Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
           @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
