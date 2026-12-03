@@ -596,6 +596,19 @@ body {
   font-weight: 600;
 }
 
+.card-link {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.card-link:hover {
+  text-decoration: underline;
+}
+
 .meta-value {
   font-size: 0.95rem;
   font-weight: 600;

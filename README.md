@@ -97,7 +97,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ### Media, Sound & Volume
 - `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` (or `rc previous`) - Control media playback.
-- `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing, through that app's add-on (Music, Spotify via Zefy, or AudioStream). Add `--player music|zefy|audiostream` to pick the app by hand.
+- `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing, through that app's add-on (Music, Spotify via Zefy Reborn, or AudioStream). Add `--player music|zefy|audiostream` to pick the app by hand.
 - `rc player like` (or `rc player love`) - Like or love the song that is playing, through that app's add-on (Music or Spotify). Add `--player music|zefy` to pick the app by hand.
 - `rc volume 0-100` - Set volume level.
 - `rc volume up [N]` / `rc volume down [N]` - Step volume up or down by N percent (default is 1 native step) and return the resulting volume percentage (e.g. `Volume: 45%`).
@@ -552,9 +552,9 @@ Apps you can drive through an add-on today, each shipped by the app or tweak in 
 
 | App | Add-on | What it adds |
 | :--- | :--- | :--- |
-| Music | MusicRemote | Queue the album or artist that's playing, and toggle the loved flag |
-| Spotify | Zefy | Queue the album or artist that's playing, and like the current song |
-| AudioStream | AudioStream | Queue the album or artist that's playing |
+| Music | [MusicRemote](https://github.com/saihgupr/musicremote) | Queue the album or artist that's playing, and toggle the loved flag |
+| Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Queue the album or artist that's playing, and like the current song |
+| AudioStream | [AudioStream](https://github.com/saihgupr/AudioStream) | Queue the album or artist that's playing |
 
 The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
 
