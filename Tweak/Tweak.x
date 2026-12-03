@@ -23361,6 +23361,8 @@ static CFTimeInterval g_statusBarTouchBeganTime = 0;
 static CFTimeInterval g_statusBarLastTapEndTime = 0; // 0 when there's no first tap to pair with
 static CGPoint g_statusBarLastTapPoint;
 static BOOL g_statusBarDoubleTapPending = NO; // this touch is a second tap, waiting for its lift
+static NSTimeInterval g_statusBarTouchStamp = -1; // UITouch timestamp at Began: each touch arrives
+                                                  // once per window (system gesture, status bar)
 
 // Which third of a strip a touch is in (0 left, 1 center, 2 right), from how far along the strip it
 // is (0 to 1) and the left and right zones' share of the strip, in percent: config keys from Swipe
@@ -24293,17 +24295,20 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 g_pendingTopSwipeDownTrigger = nil;
                 g_statusBarZone = rc_status_bar_zone_for_progress(RC_ProgressAlongEdge(loc, touchOrientation, S, L));
 
-                CFTimeInterval beganAt = CACurrentMediaTime();
-                CFTimeInterval tapGap = beganAt - g_statusBarLastTapEndTime;
-                BOOL secondTap = g_statusBarLastTapEndTime > 0 &&
-                                 tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_STATUS_BAR_DOUBLE_TAP_WINDOW &&
-                                 hypot(loc.x - g_statusBarLastTapPoint.x, loc.y - g_statusBarLastTapPoint.y) < 40;
-                g_statusBarTouchBeganTime = beganAt;
-                g_statusBarLastTapEndTime = 0; // a tap pairs once
-                g_statusBarDoubleTapPending = NO;
-                if (secondTap) {
-                    load_trigger_config();
-                    g_statusBarDoubleTapPending = rc_status_bar_trigger_enabled(rc_status_bar_trigger(@"double_tap"));
+                if (touch.timestamp != g_statusBarTouchStamp) { // not this touch again from another window
+                    g_statusBarTouchStamp = touch.timestamp;
+                    CFTimeInterval beganAt = CACurrentMediaTime();
+                    CFTimeInterval tapGap = beganAt - g_statusBarLastTapEndTime;
+                    BOOL secondTap = g_statusBarLastTapEndTime > 0 &&
+                                     tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_STATUS_BAR_DOUBLE_TAP_WINDOW &&
+                                     hypot(loc.x - g_statusBarLastTapPoint.x, loc.y - g_statusBarLastTapPoint.y) < 40;
+                    g_statusBarTouchBeganTime = beganAt;
+                    g_statusBarLastTapEndTime = 0; // a tap pairs once
+                    g_statusBarDoubleTapPending = NO;
+                    if (secondTap) {
+                        load_trigger_config();
+                        g_statusBarDoubleTapPending = rc_status_bar_trigger_enabled(rc_status_bar_trigger(@"double_tap"));
+                    }
                 }
 
                 if (g_statusBarDoubleTapPending) {
