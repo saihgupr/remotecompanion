@@ -253,7 +253,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
     } else {
         NSString *prompt = @"Set…";
         if ([key isEqualToString:@"time_between"]) prompt = @"Set Time Range…";
-        else if ([key isEqualToString:@"front_app"]) prompt = @"Choose App…";
+        else if ([key isEqualToString:@"front_app"]) prompt = @"Choose Apps…";
         else if ([condition[@"input"] isEqualToString:@"text"]) prompt = condition[@"inputPrompt"] ?: @"Enter Name…";
         else if ([condition[@"input"] isEqualToString:@"threshold"]) prompt = @"Set Level…";
         else if ([condition[@"input"] isEqualToString:@"variable"]) prompt = @"Compare…";
