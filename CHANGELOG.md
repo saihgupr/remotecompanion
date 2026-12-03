@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Variable comparison chips**: comparisons wrap, and four fit on the first row.
 
 ### Fixed
+- **Changing or clearing the Web UI API token**: the page switched to the new token and reloaded while saving, so the reload brought the old token back and a change made from another device was refused by the phone, which checks the token in use. It now saves with the current token first, then switches and reloads, and puts the old token back if the save fails.
 - **Web UI app picker**: choosing an app now adds it to the action; the choice was cleared when the picker closed.
 - **Variable condition icon**: the Variable condition in the If condition picker, and in its search results, shows the italic x used for Variables instead of the square root symbol.
 - **Keep Default Action for Find My Sound in the Web UI**: turning it off now sticks; it used to remove the setting, which for this trigger means on.
