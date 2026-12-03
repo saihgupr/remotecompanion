@@ -23596,8 +23596,8 @@ static NSUInteger g_statusBarTapGeneration = 0; // a second tap cancels the firs
 #define RC_STATUS_BAR_DOUBLE_TAP_WINDOW 0.35 // longest gap between the first lift and the second touch
 #define RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP 0.04 // shorter gaps are one touch bouncing, not two taps
 #define RC_STATUS_BAR_TAP_MAX_TIME 0.5
-static CFTimeInterval g_statusBarTouchBeganTime = 0;
-static CFTimeInterval g_statusBarLastTapEndTime = 0; // 0 when there's no first tap to pair with
+// Times are the touches' own (UITouch.timestamp), not when SpringBoard got to them
+static NSTimeInterval g_statusBarLastTapEndTime = 0; // 0 when there's no first tap to pair with
 static CGPoint g_statusBarLastTapPoint;
 static BOOL g_statusBarDoubleTapPending = NO; // this touch is a second tap, waiting for its lift
 static NSTimeInterval g_statusBarTouchStamp = -1; // UITouch timestamp at Began: each touch arrives
@@ -24550,14 +24550,13 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 g_pendingTopSwipeDownTrigger = nil;
                 g_statusBarZone = rc_status_bar_zone_for_progress(RC_ProgressAlongEdge(loc, touchOrientation, S, L));
 
-                if (touch.timestamp != g_statusBarTouchStamp) { // not this touch again from another window
+                // Not this touch again from the other window (its copy's timestamp differs slightly)
+                if (fabs(touch.timestamp - g_statusBarTouchStamp) > 0.02) {
                     g_statusBarTouchStamp = touch.timestamp;
-                    CFTimeInterval beganAt = CACurrentMediaTime();
-                    CFTimeInterval tapGap = beganAt - g_statusBarLastTapEndTime;
+                    NSTimeInterval tapGap = touch.timestamp - g_statusBarLastTapEndTime;
                     BOOL secondTap = g_statusBarLastTapEndTime > 0 &&
                                      tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_STATUS_BAR_DOUBLE_TAP_WINDOW &&
                                      hypot(loc.x - g_statusBarLastTapPoint.x, loc.y - g_statusBarLastTapPoint.y) < 40;
-                    g_statusBarTouchBeganTime = beganAt;
                     g_statusBarLastTapEndTime = 0; // a tap pairs once
                     g_statusBarDoubleTapPending = NO;
                     if (secondTap) {
@@ -24855,7 +24854,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         // A tap: lifted where it landed, quickly. When a double tap is set up it
                         // waits to see whether a second tap follows, which then runs instead.
                         BOOL isTap = !g_topSwipeDownTriggered && abs_udx < 10 && abs_udy < 10 &&
-                                     CACurrentMediaTime() - g_statusBarTouchBeganTime < RC_STATUS_BAR_TAP_MAX_TIME;
+                                     touch.timestamp - g_statusBarTouchStamp < RC_STATUS_BAR_TAP_MAX_TIME;
                         NSString *tapKey = g_statusBarDoubleTapPending ? nil : rc_status_bar_trigger(@"tap");
                         if (isTap && g_statusBarDoubleTapPending) {
                             NSString *doubleTapKey = rc_status_bar_trigger(@"double_tap");
@@ -24869,7 +24868,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                 SRLog(@"[RCStatus] Status Bar Double Tap ignored (cooldown: %.3fs)", now - g_lastStatusBarDoubleTapTime);
                             }
                         } else if (isTap) {
-                            g_statusBarLastTapEndTime = CACurrentMediaTime();
+                            g_statusBarLastTapEndTime = touch.timestamp;
                             g_statusBarLastTapPoint = CGPointMake(g_statusBarSwipeStartX, g_statusBarSwipeStartY);
                         }
                         if (isTap && rc_status_bar_trigger_enabled(tapKey)) {
