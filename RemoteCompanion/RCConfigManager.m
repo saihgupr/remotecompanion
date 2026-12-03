@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
@@ -483,79 +484,14 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 }
 
 + (NSArray<NSString *> *)multiFingerTriggerKeys {
-    static NSArray<NSString *> *keys;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        keys = @[
-            @"trigger_two_finger_tap",
-            @"trigger_two_finger_swipe_left",
-            @"trigger_two_finger_swipe_right",
-            @"trigger_two_finger_swipe_up",
-            @"trigger_two_finger_swipe_down",
-            @"trigger_two_finger_rotate_cw",
-            @"trigger_two_finger_rotate_ccw",
-            @"trigger_statusbar_two_finger_swipe_down",
-            @"trigger_bottom_two_finger_swipe_up",
-        ];
-    });
-    return keys;
+    return RCMultiFingerAllKeys();
 }
 
 // Every trigger the app can add that is not made for a tag, network, device, app,
 // notification, time or topic. Older versions listed these all the time; now one only
 // appears once it has been added.
 + (NSArray<NSString *> *)builtInTriggerKeys {
-    static NSArray<NSString *> *keys;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSMutableArray *list = [@[
-            // Volume Buttons
-            @"volume_up_hold", @"volume_down_hold", @"volume_both_press",
-            @"volume_up_then_down", @"volume_down_then_up",
-            // Power Button
-            @"power_double_tap", @"power_triple_click", @"power_quadruple_click",
-            @"power_volume_up", @"power_volume_down", @"power_long_press",
-            // Status Bar
-            @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold",
-            @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right",
-            @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right",
-            @"trigger_statusbar_two_finger_swipe_down",
-            // Edge Gestures
-            @"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down",
-            @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down",
-            // Bottom Bar Gestures
-            @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
-            @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right",
-            @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right",
-            // Home Button
-            @"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click",
-            @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold",
-            // Ringer Switch
-            @"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle",
-            // Apple Watch
-            @"trigger_watch_ping", @"trigger_watch_ping_hold",
-            @"trigger_watch_connect", @"trigger_watch_disconnect",
-            @"trigger_watch_charging_start", @"trigger_watch_charging_stop",
-            // Motion Gestures
-            @"shake",
-            // Device State
-            @"trigger_device_lock", @"trigger_device_unlock",
-            @"trigger_power_connect", @"trigger_power_disconnect",
-            @"trigger_device_airplane_on", @"trigger_device_airplane_off",
-            @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait",
-            @"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left",
-            @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down",
-            @"trigger_carplay_connect", @"trigger_carplay_disconnect",
-            @"trigger_device_findmy_sound",
-            @"trigger_media_play", @"trigger_media_pause", @"trigger_media_track_change",
-            @"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end",
-            // Configuration
-            @"trigger_sequence_edited"
-        ] mutableCopy];
-        [list addObjectsFromArray:[self multiFingerTriggerKeys]];
-        keys = [list copy];
-    });
-    return keys;
+    return RCTriggerBuiltInKeys();
 }
 
 - (BOOL)masterEnabled {
@@ -1400,10 +1336,7 @@ static NSString *RCActionCommand(id item) {
 // topic) can have a name of their own; the built-in ones (Power Double Click...) keep theirs, so
 // they always say what they are
 + (BOOL)canRenameTrigger:(NSString *)triggerKey {
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_", @"chain_", @"loc_arrive_", @"loc_leave_"]) {
-        if ([triggerKey hasPrefix:prefix]) return YES;
-    }
-    return NO;
+    return RCTriggerCanRename(triggerKey);
 }
 
 - (BOOL)isChainStepOnly:(NSString *)key {
@@ -1420,13 +1353,7 @@ static NSString *RCActionCommand(id item) {
 
 + (BOOL)canBeChainStep:(NSString *)key {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
-    for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
-                               @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
-                               @"trigger_ringer_", @"trigger_two_finger_",
-                               @"nfc_", @"trigger_cc_button_"]) {
-        if ([key hasPrefix:prefix]) return YES;
-    }
-    return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
+    return RCTriggerCanBeChainStep(key);
 }
 
 // A name the user gave a trigger ("Desk", "Car Dock"), or nil. Kept apart from the name a
@@ -1479,102 +1406,10 @@ static NSString *RCActionCommand(id item) {
 
 // The name a trigger has without one of the user's own
 - (NSString *)defaultNameForTrigger:(NSString *)triggerKey {
-    NSDictionary *names = @{
-        @"shake": @"Shake Device",
-        @"trigger_device_lock": @"Device Locked",
-        @"trigger_device_unlock": @"Device Unlocked",
-        @"trigger_power_connect": @"Power Connected",
-        @"trigger_power_disconnect": @"Power Disconnected",
-        @"trigger_device_airplane_on": @"Airplane Mode On",
-        @"trigger_device_airplane_off": @"Airplane Mode Off",
-        @"trigger_device_findmy_sound": @"Find My Sound",
-        @"trigger_carplay_connect": @"CarPlay Connected",
-        @"trigger_carplay_disconnect": @"CarPlay Disconnected",
-        @"trigger_device_rotated_landscape": @"Rotated to Landscape",
-        @"trigger_device_rotated_portrait": @"Rotated to Portrait",
-        @"trigger_device_orientation_portrait_up": @"Portrait Up",
-        @"trigger_device_orientation_landscape_left": @"Landscape Left",
-        @"trigger_device_orientation_landscape_right": @"Landscape Right",
-        @"trigger_device_orientation_portrait_upside_down": @"Portrait Upside Down",
-        @"trigger_media_play": @"Media Playing",
-        @"trigger_media_pause": @"Media Paused",
-        @"trigger_media_track_change": @"Media Track Changed",
-        @"trigger_device_call_incoming": @"Incoming Call",
-        @"trigger_device_call_start": @"Call Started",
-        @"trigger_device_call_end": @"Call Ended",
-        @"trigger_sequence_edited": @"Action Sequence Edited",
-        @"volume_up_hold": @"Volume Up Hold",
-        @"volume_down_hold": @"Volume Down Hold",
-        @"volume_both_press": @"Volume Up + Down (Both)",
-        @"volume_up_then_down": @"Volume Up then Down",
-        @"volume_down_then_up": @"Volume Down then Up",
-        @"power_double_tap": @"Power Double-Tap",
-        @"power_long_press": @"Power Long Press",
-        @"power_triple_click": @"Power Triple Click",
-        @"power_quadruple_click": @"Power Quadruple Click",
-        @"power_volume_up": @"Power + Volume Up",
-        @"power_volume_down": @"Power + Volume Down",
-        @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
-        @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-        @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
-        @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
-        @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
-        @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
-        @"trigger_statusbar_left_tap": @"Status Bar Tap (Left)",
-        @"trigger_statusbar_center_tap": @"Status Bar Tap (Center)",
-        @"trigger_statusbar_right_tap": @"Status Bar Tap (Right)",
-        @"trigger_statusbar_left_double_tap": @"Status Bar Double Tap (Left)",
-        @"trigger_statusbar_center_double_tap": @"Status Bar Double Tap (Center)",
-        @"trigger_statusbar_right_double_tap": @"Status Bar Double Tap (Right)",
-        @"trigger_statusbar_left_swipe_left": @"Status Bar Swipe Left (Left)",
-        @"trigger_statusbar_left_swipe_right": @"Status Bar Swipe Right (Left)",
-        @"trigger_statusbar_center_swipe_left": @"Status Bar Swipe Left (Center)",
-        @"trigger_statusbar_center_swipe_right": @"Status Bar Swipe Right (Center)",
-        @"trigger_statusbar_right_swipe_left": @"Status Bar Swipe Left (Right)",
-        @"trigger_statusbar_right_swipe_right": @"Status Bar Swipe Right (Right)",
-        @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
-        @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
-        @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
-        @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
-        @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
-        @"trigger_two_finger_tap": @"2-Finger Tap",
-        @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
-        @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
-        @"trigger_two_finger_swipe_up": @"2-Finger Swipe Up",
-        @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
-        @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
-        @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
-        @"trigger_home_triple_click": @"Home Button (Triple Click)",
-        @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
-        @"trigger_home_hold": @"Home Button (Hold)",
-        @"trigger_home_power": @"Home + Power",
-        @"trigger_home_double_click": @"Home Button (Double Click)",
-        @"touchid_hold": @"Touch ID Hold (Rest Finger)",
-        @"touchid_tap": @"Touch ID Single Tap",
-        @"trigger_edge_left_swipe_up": @"Left Edge Swipe Up",
-        @"trigger_edge_left_swipe_down": @"Left Edge Swipe Down",
-        @"trigger_edge_right_swipe_up": @"Right Edge Swipe Up",
-        @"trigger_edge_right_swipe_down": @"Right Edge Swipe Down",
-        @"trigger_ringer_mute": @"Ringer Muted (Silent Mode On)",
-        @"trigger_ringer_unmute": @"Ringer Unmuted (Silent Mode Off)",
-        @"trigger_ringer_toggle": @"Ringer Toggled (Any Change)",
-        @"trigger_watch_ping": @"Ping iPhone",
-        @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
-        @"trigger_watch_connect": @"Watch Connected",
-        @"trigger_watch_disconnect": @"Watch Disconnected",
-        @"trigger_watch_charging_start": @"Watch Started Charging",
-        @"trigger_watch_charging_stop": @"Watch Stopped Charging",
-        @"trigger_watch_face": @"Watch Face: Any",
-        @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
-        @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
-        @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
-        @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
-        @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
-        @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
-        @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
-        @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)"
-    };
-    
+    NSString *catalogName = RCTriggerBuiltInTitle(triggerKey);
+    if (catalogName) return catalogName;
+
+
     if ([triggerKey hasPrefix:@"trigger_watch_face_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: @"Watch Face Changed";
     }
@@ -1626,9 +1461,6 @@ static NSString *RCActionCommand(id item) {
     if ([RCAddOnCatalog isAddOnTriggerKey:triggerKey]) {
         return [RCAddOnCatalog nameForTriggerKey:triggerKey] ?: _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
-    NSString *name = names[triggerKey];
-    if (name) return name;
-
     // Last resort for trigger keys with no mapping (e.g. one from a newer or
     // custom tweak build): make the key readable instead of showing it raw.
     if ([triggerKey hasPrefix:@"trigger_"]) {
@@ -1662,6 +1494,56 @@ static NSString *RCActionCommand(id item) {
     return trigger;
 }
 
+// Moves a multi-finger trigger to another finger count in place: the whole entry moves, so its
+// actions, name, letter tag, excluded apps and run history go with it, and anything pointing at
+// the old key (a Chained Trigger's steps, Favorites) is pointed at the new one.
+- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey {
+    RCMultiFingerKind kind;
+    NSInteger current = 0;
+    if (!RCMultiFingerParseKey(triggerKey, &kind, &current)) return nil;
+    NSString *newKey = RCMultiFingerKey(kind, fingers);
+    if (!newKey) return nil;
+    if ([newKey isEqualToString:triggerKey]) return triggerKey;
+    NSMutableDictionary *triggers = _config[@"triggers"];
+    NSDictionary *moving = [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
+    if (![moving isKindOfClass:[NSDictionary class]]) return nil;
+    if (triggers[newKey]) return nil; // that count already has its own trigger
+
+    NSMutableDictionary *moved = [moving mutableCopy];
+    // The name follows the gesture while it is still the default one
+    NSString *oldDefault = [self defaultNameForTrigger:triggerKey];
+    id name = moved[@"name"];
+    if (![name isKindOfClass:[NSString class]] || ![(NSString *)name length] || [name isEqualToString:oldDefault]) {
+        moved[@"name"] = [self defaultNameForTrigger:newKey];
+    }
+    triggers[newKey] = moved;
+    [triggers removeObjectForKey:triggerKey];
+
+    for (NSString *chainKey in [triggers allKeys]) {
+        if (![chainKey hasPrefix:@"chain_"]) continue;
+        NSDictionary *chain = triggers[chainKey][@"chain"];
+        NSArray *steps = [chain isKindOfClass:[NSDictionary class]] && [chain[@"steps"] isKindOfClass:[NSArray class]] ? chain[@"steps"] : nil;
+        if (![steps containsObject:triggerKey]) continue;
+        NSMutableDictionary *trigger = [triggers[chainKey] mutableCopy];
+        NSMutableDictionary *newChain = [chain mutableCopy];
+        NSMutableArray *newSteps = [steps mutableCopy];
+        [newSteps replaceObjectAtIndex:[newSteps indexOfObject:triggerKey] withObject:newKey];
+        newChain[@"steps"] = newSteps;
+        trigger[@"chain"] = newChain;
+        triggers[chainKey] = trigger;
+    }
+
+    NSArray *favorites = _config[@"favoriteTriggers"];
+    if ([favorites isKindOfClass:[NSArray class]] && [favorites containsObject:triggerKey]) {
+        NSMutableArray *movedFavorites = [favorites mutableCopy];
+        [movedFavorites replaceObjectAtIndex:[movedFavorites indexOfObject:triggerKey] withObject:newKey];
+        _config[@"favoriteTriggers"] = movedFavorites;
+    }
+
+    [self saveConfig];
+    return newKey;
+}
+
 - (BOOL)isTriggerEnabled:(NSString *)triggerKey {
     id trigger = _config[@"triggers"][triggerKey];
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
@@ -1683,8 +1565,8 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
+    // Every multi-finger gesture, at any count
+    if (RCMultiFingerParseKey(triggerKey, NULL, NULL)) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }

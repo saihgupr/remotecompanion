@@ -128,6 +128,10 @@
 
 - (NSArray<NSString *> *)allTriggerKeys;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
+// Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,
+// exclusions and run history, and pointing the steps of any Chained Trigger at the new key.
+// Returns the new key, the same key when nothing moves, or nil when that count already has one.
+- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey;
 + (NSArray<NSString *> *)builtInTriggerKeys;
 - (NSArray<NSString *> *)allConfiguredTriggerKeys;
 - (NSString *)displayNameForTrigger:(NSString *)triggerKey;

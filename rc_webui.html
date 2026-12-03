@@ -4079,6 +4079,79 @@ function toggleEditMode() {
   renderAll();
 }
 
+// ==== BEGIN GENERATED MULTI-FINGER CATALOG (tools/trigger-catalog.py) ====
+// One gesture, a finger count. Nine gestures x four counts is thirty-six triggers; nothing below
+// lists them by hand. Generated from RemoteCompanion/RCTriggerCatalog.m, which the app and the
+// tweak read too.
+const MULTI_FINGER_FINGERS = [2, 3, 4, 5];
+const MULTI_FINGER_KINDS = ['Tap', 'Swipe Left', 'Swipe Right', 'Swipe Up', 'Swipe Down', 'Rotate Clockwise', 'Rotate Counter-Clockwise', 'Top Slide Down', 'Bottom Slide Up'];
+const MULTI_FINGER_KEYS = [
+  ['trigger_two_finger_tap', 'trigger_three_finger_tap', 'trigger_four_finger_tap', 'trigger_five_finger_tap'],
+  ['trigger_two_finger_swipe_left', 'trigger_three_finger_swipe_left', 'trigger_four_finger_swipe_left', 'trigger_five_finger_swipe_left'],
+  ['trigger_two_finger_swipe_right', 'trigger_three_finger_swipe_right', 'trigger_four_finger_swipe_right', 'trigger_five_finger_swipe_right'],
+  ['trigger_two_finger_swipe_up', 'trigger_three_finger_swipe_up', 'trigger_four_finger_swipe_up', 'trigger_five_finger_swipe_up'],
+  ['trigger_two_finger_swipe_down', 'trigger_three_finger_swipe_down', 'trigger_four_finger_swipe_down', 'trigger_five_finger_swipe_down'],
+  ['trigger_two_finger_rotate_cw', 'trigger_three_finger_rotate_cw', 'trigger_four_finger_rotate_cw', 'trigger_five_finger_rotate_cw'],
+  ['trigger_two_finger_rotate_ccw', 'trigger_three_finger_rotate_ccw', 'trigger_four_finger_rotate_ccw', 'trigger_five_finger_rotate_ccw'],
+  ['trigger_statusbar_two_finger_swipe_down', 'trigger_statusbar_three_finger_swipe_down', 'trigger_statusbar_four_finger_swipe_down', 'trigger_statusbar_five_finger_swipe_down'],
+  ['trigger_bottom_two_finger_swipe_up', 'trigger_bottom_three_finger_swipe_up', 'trigger_bottom_four_finger_swipe_up', 'trigger_bottom_five_finger_swipe_up'],
+];
+const MULTI_FINGER_KEYS_AT_2 = MULTI_FINGER_KEYS.map(row => row[0]);
+
+function multiFingerKey(kind, fingers) {
+  const i = MULTI_FINGER_FINGERS.indexOf(fingers);
+  if (i < 0 || kind < 0 || kind >= MULTI_FINGER_KEYS.length) return null;
+  return MULTI_FINGER_KEYS[kind][i];
+}
+function multiFingerTitle(kind, fingers) {
+  if (!multiFingerKey(kind, fingers)) return null;
+  return `${fingers}-Finger ${MULTI_FINGER_KINDS[kind]}`;
+}
+// "Finger Tap": the gesture, without its count, for the New Trigger menu. The count is chosen
+// when it is added and changed later from the trigger's More menu
+function multiFingerLabel(kind) {
+  if (kind < 0 || kind >= MULTI_FINGER_KINDS.length) return null;
+  return `Finger ${MULTI_FINGER_KINDS[kind]}`;
+}
+function multiFingerParseKey(key) {
+  for (let kind = 0; kind < MULTI_FINGER_KEYS.length; kind++) {
+    const i = MULTI_FINGER_KEYS[kind].indexOf(key);
+    if (i >= 0) return { kind, fingers: MULTI_FINGER_FINGERS[i] };
+  }
+  return null;
+}
+
+const MULTI_FINGER_TITLES = {};
+MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+  MULTI_FINGER_TITLES[multiFingerKey(kind, fingers)] = multiFingerTitle(kind, fingers);
+}));
+const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
+
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+function multiFingerPhoneIcons() {
+  const gestureByKind = {
+    0: 'tap',
+    1: 'left',
+    2: 'right',
+    3: 'up',
+    4: 'down',
+    5: 'cw',
+    6: 'ccw'
+  };
+  const barKinds = [7, 8];
+  const icons = {};
+  MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+    const key = multiFingerKey(kind, fingers);
+    if (barKinds.includes(kind)) {
+      icons[key] = { zone: kind === barKinds[0] ? 'top' : 'bottom', fingers: kind === barKinds[0] ? 'down' : 'up', count: fingers };
+    } else {
+      icons[key] = { twoFingers: gestureByKind[kind], count: fingers };
+    }
+  }));
+  return icons;
+}
+// ==== END GENERATED MULTI-FINGER CATALOG ====
+
 // ── Trigger metadata ──────────────────────────────────────────────────────────
 const TRIGGER_SECTIONS = [
   { title: 'Favorites',              id: 'favorites', keys: [] },
@@ -4087,7 +4160,7 @@ const TRIGGER_SECTIONS = [
   { title: 'Status Bar',             id: 'statusbar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures',          id: 'edge',      keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures',    id: 'bottombar', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
-  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: MULTI_FINGER_KEYS_AT_2 },
   { title: 'Home Button',            id: 'home',      keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch',          id: 'ringer',    keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Apple Watch',            id: 'watch',     keys: ['trigger_watch_ping','trigger_watch_ping_hold','trigger_watch_connect','trigger_watch_disconnect','trigger_watch_charging_start','trigger_watch_charging_stop','trigger_watch_face'] },
@@ -4134,11 +4207,6 @@ const TRIGGER_NAMES = {
   trigger_bottombar_swipe_left:'Bottom Bar Swipe Left', trigger_bottombar_swipe_right:'Bottom Bar Swipe Right',
   trigger_bottom_swipe_up_left:'Bottom Swipe Up (Left)', trigger_bottom_swipe_up_center:'Bottom Swipe Up (Center)', trigger_bottom_swipe_up_right:'Bottom Swipe Up (Right)',
   trigger_bottom_swipe_down_left:'Bottom Swipe Down (Left)', trigger_bottom_swipe_down_center:'Bottom Swipe Down (Center)', trigger_bottom_swipe_down_right:'Bottom Swipe Down (Right)',
-  trigger_statusbar_two_finger_swipe_down:'2-Finger Top Slide Down', trigger_bottom_two_finger_swipe_up:'2-Finger Bottom Slide Up',
-  trigger_two_finger_tap:'2-Finger Tap',
-  trigger_two_finger_swipe_left:'2-Finger Swipe Left', trigger_two_finger_swipe_right:'2-Finger Swipe Right',
-  trigger_two_finger_swipe_up:'2-Finger Swipe Up', trigger_two_finger_swipe_down:'2-Finger Swipe Down',
-  trigger_two_finger_rotate_cw:'2-Finger Rotate Clockwise', trigger_two_finger_rotate_ccw:'2-Finger Rotate Counter-Clockwise',
   trigger_device_lock: 'Device Locked', trigger_device_unlock: 'Device Unlocked',
   trigger_power_connect: 'Power Connected', trigger_power_disconnect: 'Power Disconnected',
   trigger_device_airplane_on: 'Airplane Mode On', trigger_device_airplane_off: 'Airplane Mode Off',
@@ -4151,6 +4219,8 @@ const TRIGGER_NAMES = {
   trigger_device_call_incoming: 'Incoming Call', trigger_device_call_start: 'Call Started', trigger_device_call_end: 'Call Ended',
   trigger_sequence_edited: 'Action Sequence Edited',
 };
+// The nine gestures x 2-5 fingers, from the generated catalog
+Object.assign(TRIGGER_NAMES, MULTI_FINGER_TITLES);
 
 const TRIGGER_ICONS = {
   shake:              { icon:'waveform_path_ecg',        cls:'icon-purple' },
@@ -4288,15 +4358,8 @@ const PHONE_ICONS = (() => {
     trigger_bottom_swipe_down_left: { arrowDownBottomAt: 'L' },
     trigger_bottom_swipe_down_center: { arrowDownBottomAt: 'C' },
     trigger_bottom_swipe_down_right: { arrowDownBottomAt: 'R' },
-    trigger_statusbar_two_finger_swipe_down: { zone: 'top', fingers: 'down' },
-    trigger_bottom_two_finger_swipe_up: { zone: 'bottom', fingers: 'up' },
-    trigger_two_finger_tap: { twoFingers: 'tap' },
-    trigger_two_finger_swipe_left: { twoFingers: 'left' },
-    trigger_two_finger_swipe_right: { twoFingers: 'right' },
-    trigger_two_finger_swipe_up: { twoFingers: 'up' },
-    trigger_two_finger_swipe_down: { twoFingers: 'down' },
-    trigger_two_finger_rotate_cw: { twoFingers: 'cw' },
-    trigger_two_finger_rotate_ccw: { twoFingers: 'ccw' },
+    // A fingertip per finger for every count: see multiFingerPhoneIcons()
+    ...multiFingerPhoneIcons(),
     trigger_home_double_click: { home: true, mark: '2×' },
     trigger_home_triple_click: { home: true, mark: '3×' },
     trigger_home_quadruple_click: { home: true, mark: '4×' },
@@ -4353,19 +4416,28 @@ function phoneIconSVG(spec) {
       rect(14, 35, 12, 1.8, 0.9);
     }
     if (spec.fingers) {
-      // Two fingertips in the zone, and the way they slide across the rest of the screen
+      // A fingertip per finger in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
       const fy = down ? 7 : 33;
-      parts.push(`<circle cx="15.5" cy="${fy}" r="3" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="3" fill="currentColor"/>`);
+      const n = Math.max(2, spec.count || 2);
+      const spacing = n > 2 ? 4.8 : 9;
+      const r = n > 2 ? 2.2 : 3;
+      const start = 20 - (n - 1) * spacing / 2;
+      parts.push(Array.from({ length: n }, (_, i) => `<circle cx="${(start + i * spacing).toFixed(1)}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
       parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
     }
     if (spec.twoFingers) {
       const tf = spec.twoFingers;
       const isUp = tf === 'up', isTap = tf === 'tap';
       const fy = isTap ? 22 : isUp ? 28 : 12.5;
-      parts.push(`<circle cx="15.5" cy="${fy}" r="2.6" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="2.6" fill="currentColor"/>`);
-      if (isTap) {
-        [15.5, 24.5].forEach(cx => {
+      const n = Math.max(2, spec.count || 2);
+      const spacing = n > 2 ? 6.2 : 9;
+      const r = n > 2 ? 2.3 : 2.6;
+      const start = 20 - (n - 1) * spacing / 2;
+      const centres = Array.from({ length: n }, (_, i) => +(start + i * spacing).toFixed(1));
+      parts.push(centres.map(cx => `<circle cx="${cx}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
+      if (isTap && n === 2) {
+        centres.forEach(cx => {
           parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
         });
       } else if (tf === 'cw' || tf === 'ccw') {
@@ -4479,8 +4551,11 @@ function iconForKey(key) {
   if (key.startsWith('sched_'))      return { icon:'clock_fill',                    cls:'icon-orange' };
   if (key.startsWith('chain_'))      return { icon:'link',                          cls:'icon-indigo' };
   if (key.startsWith('mqtt_sub_') || key.startsWith('mqtt_')) return { icon:'antenna_radiowaves_left_right', cls:'icon-blue' };
-  if (key.startsWith('trigger_two_finger_rotate_')) return { icon:'rotate_right', cls:'icon-gray' };
-  if (key.startsWith('trigger_two_finger_swipe_')) return { icon:'hand_draw', cls:'icon-gray' };
+  const multiFinger = multiFingerParseKey(key);
+  if (multiFinger) {
+    if (multiFinger.kind === 5 || multiFinger.kind === 6) return { icon:'rotate_right', cls:'icon-gray' };
+    return { icon:'hand_draw', cls:'icon-gray' };
+  }
   return { icon:'hand_point_left', cls:'icon-gray' };
 }
 
@@ -4507,6 +4582,40 @@ function nameForKey(key) {
 }
 
 // A name of the user's own, or (left empty) back to the default
+// Move the trigger to another finger count. The whole entry moves (actions, name, exclusions, run
+// history), and chain steps and favorites follow it, as in the app.
+function setTriggerFingers(key, fingers) {
+  const parsed = multiFingerParseKey(key);
+  if (!parsed) return;
+  const newKey = multiFingerKey(parsed.kind, fingers);
+  if (!newKey || newKey === key) return;
+  if (config.triggers[newKey]) {
+    showSheet('Already Added', [
+      { label: 'Open', action: () => openActionsPanel(newKey) },
+      { label: 'Cancel', action: () => {} },
+    ]);
+    return;
+  }
+  const moving = config.triggers[key];
+  if (!moving) return;
+  const oldDefault = defaultNameForKey(key);
+  const moved = { ...moving };
+  if (!moved.name || moved.name === oldDefault) moved.name = defaultNameForKey(newKey);
+  config.triggers[newKey] = moved;
+  delete config.triggers[key];
+  Object.keys(config.triggers).forEach(chainKey => {
+    if (!chainKey.startsWith('chain_')) return;
+    const chain = config.triggers[chainKey] && config.triggers[chainKey].chain;
+    if (!chain || !Array.isArray(chain.steps)) return;
+    if (chain.steps.includes(key)) chain.steps = chain.steps.map(step => step === key ? newKey : step);
+  });
+  if (Array.isArray(config.favoriteTriggers)) {
+    config.favoriteTriggers = config.favoriteTriggers.map(favorite => favorite === key ? newKey : favorite);
+  }
+  saveConfig();
+  openActionsPanel(newKey);
+}
+
 function promptRenameTrigger(key) {
   const t = config.triggers[key];
   if (!t) return;
@@ -6379,7 +6488,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_') || key.startsWith('app_hold_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -6396,6 +6505,15 @@ function onEditTriggerSettings() {
   const items = [];
   if (canRenameTrigger(key)) items.push({ label: 'Rename', action: () => promptRenameTrigger(key) });
   if (settings) items.push({ label: 'Edit Settings', action: settings });
+  const multiFinger = multiFingerParseKey(key);
+  if (multiFinger) {
+    MULTI_FINGER_FINGERS.forEach(fingers => {
+      items.push({
+        label: `${fingers} Fingers${fingers === multiFinger.fingers ? ' ✓' : ''}`,
+        action: () => setTriggerFingers(key, fingers),
+      });
+    });
+  }
   if (canKeepDefault(key)) {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
@@ -10955,9 +11073,9 @@ const SWIPE_SETTINGS = [
   { key: 'swipeTopDownDistance', title: 'Top Swipe Down', def: 45, min: 10, max: 250 },
   { key: 'swipeBottomBarDistance', title: 'Bottom Bar Swipe', def: 60, min: 10, max: 250 },
   { key: 'swipeBottomUpDistance', title: 'Bottom Swipe Up', def: 45, min: 10, max: 250 },
-  { key: 'swipeTopTwoFingerDistance', title: '2-Finger Top Slide', def: 28, min: 10, max: 250 },
-  { key: 'swipeBottomTwoFingerDistance', title: '2-Finger Bottom Slide', def: 28, min: 10, max: 250 },
-  { key: 'swipeTwoFingerDistance', title: '2-Finger Swipe', def: 32, min: 10, max: 250 },
+  { key: 'swipeTopTwoFingerDistance', title: 'Multi-Finger Top Slide', def: 28, min: 10, max: 250 },
+  { key: 'swipeBottomTwoFingerDistance', title: 'Multi-Finger Bottom Slide', def: 28, min: 10, max: 250 },
+  { key: 'swipeTwoFingerDistance', title: 'Multi-Finger Swipe', def: 32, min: 10, max: 250 },
   { key: 'swipeStatusBarHeight', title: 'Status Bar Height', def: 25, min: 10, max: 100 },
   { key: 'swipeStatusBarLeftZone', title: 'Status Bar Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeStatusBarRightZone', title: 'Status Bar Right Zone', def: 33, unit: '%', min: 5, max: 60 },
@@ -14225,7 +14343,7 @@ const BUILT_IN_TRIGGER_GROUPS = [
   { title: 'Status Bar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures', keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
-  { title: 'Multi-Finger Gestures', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures', kinds: true },
   { title: 'Home Button', keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch', keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Motion Gestures', keys: ['shake'] },
@@ -14247,12 +14365,35 @@ function addBuiltInTrigger(key) {
   openActionsPanel(key);
 }
 
+// Which finger count to add a gesture at. A count that already has its trigger opens that one
+// instead of adding another, so "Added" only appears against a count that was chosen.
+function showMultiFingerTriggerSheet(kind) {
+  const rows = MULTI_FINGER_FINGERS.map(fingers => {
+    const added = triggerIsAdded(multiFingerKey(kind, fingers));
+    return { label: `${fingers} Fingers${added ? ' — Added' : ''}`, action: () => addMultiFingerTrigger(kind, fingers) };
+  });
+  showSheet(multiFingerLabel(kind), rows);
+}
+
+// Add the gesture at that count, or open the trigger it already has, then its actions
+function addMultiFingerTrigger(kind, fingers) {
+  addBuiltInTrigger(multiFingerKey(kind, fingers));
+}
+
 function showBuiltInTriggerSheet() {
   const rows = [];
   BUILT_IN_TRIGGER_GROUPS.forEach(group => {
     if (group.title === 'Home Button' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
     if (group.title === 'Apple Watch' && !watchAvailable()) return;
     rows.push({ header: group.title });
+    // The nine gestures, by name only: each asks how many fingers, so a three-finger Tap is added
+    // without a two-finger Tap having to exist first
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => {
+        rows.push({ label: multiFingerLabel(kind), action: () => showMultiFingerTriggerSheet(kind) });
+      });
+      return;
+    }
     group.keys.forEach(key => {
       // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
       if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
