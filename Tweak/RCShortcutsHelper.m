@@ -20,7 +20,6 @@
 #import <objc/runtime.h>
 #include <notify.h>
 #include <unistd.h>
-#include <malloc/malloc.h>
 #include "RCShortcutsHelper.h"
 
 static id rc_initWithWorkflowIdentifier(id self, SEL _cmd, id identifier) {
@@ -242,11 +241,6 @@ static NSMutableArray *g_remoteRequests; // kept until answered
 }
 @end
 
-// The completion's arguments aren't declared anywhere: only a heap pointer is looked at
-static NSError *rc_error_if_any(id value) {
-    return (value && malloc_zone_from_ptr((const void *)value) && [value isKindOfClass:[NSError class]]) ? value : nil;
-}
-
 static void rc_run_remote_action(NSDictionary *request) {
     NSString *requestID = [request objectForKey:@"id"], *identifier = [request objectForKey:@"identifier"];
     NSDictionary *parameters = [request objectForKey:@"parameters"];
@@ -299,8 +293,11 @@ static void rc_run_remote_action(NSDictionary *request) {
     if (!g_remoteRequests) g_remoteRequests = [[NSMutableArray alloc] init];
     [g_remoteRequests addObject:runRequest];
     NSString *replyID = [requestID copy]; // released once answered
-    void (^done)(id, id) = ^(id first, id second) {
-        NSError *error = rc_error_if_any(first) ?: rc_error_if_any(second);
+    // Answered with the Watch's WFRemoteExecutionRunRequestResponse and an error, either of which
+    // can carry what went wrong
+    void (^done)(id, NSError *) = ^(id response, NSError *sendError) {
+        NSError *error = sendError;
+        if (!error && [response respondsToSelector:sel_registerName("error")]) error = rc_send(response, "error");
         [error retain];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (error) rc_reply(replyID, @"failed", [error localizedDescription] ?: [error description]);
