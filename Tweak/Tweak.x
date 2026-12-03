@@ -14066,12 +14066,14 @@ static NSString *rc_handle_watch_face_command(NSString *cleanCmd) {
 
 @protocol RCWFWorkflowRunRequest <NSObject>
 - (instancetype)initWithDescriptor:(id)descriptor input:(id)input presentationMode:(NSUInteger)presentationMode;
+- (instancetype)initWithInput:(id)input presentationMode:(NSUInteger)presentationMode;
 - (void)setAllowsDialogNotifications:(BOOL)allows;
 - (void)setDonateInteraction:(BOOL)donate;
 @end
 
 @protocol RCWFWorkflowRunnerClientRun <NSObject>
 - (instancetype)initWithRunRequest:(id)request;
+- (instancetype)initWithDescriptor:(id)descriptor runRequest:(id)request;
 - (void)setDelegate:(id)delegate;
 - (void)start;
 @end
@@ -14183,16 +14185,29 @@ static NSString *rc_handle_watch_setting_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Error: Failed to encode %s workflow (%@)\n", spec->label, plistErr.localizedDescription ?: @"unknown"];
     }
 
+    // iOS 15/16 put the descriptor in the run request; iOS 17 passes it to the runner instead
+    // (WFWorkflowRunRequest -initWithInput:presentationMode:, runner -initWithDescriptor:runRequest:).
     id desc = [(id<RCWFWorkflowDataRunDescriptor>)[descCls alloc] initWithWorkflowData:wfData];
-    id req = [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3];
+    BOOL descInRequest = [reqCls instancesRespondToSelector:@selector(initWithDescriptor:input:presentationMode:)];
+    BOOL descInRunner = !descInRequest && [reqCls instancesRespondToSelector:@selector(initWithInput:presentationMode:)];
+    if (!desc || (!descInRequest && !descInRunner)) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
+    }
+    id req = descInRequest
+        ? [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3]
+        : [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithInput:nil presentationMode:3];
+    if (!req) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
     if ([req respondsToSelector:@selector(setAllowsDialogNotifications:)]) [(id<RCWFWorkflowRunRequest>)req setAllowsDialogNotifications:NO];
     if ([req respondsToSelector:@selector(setDonateInteraction:)]) [(id<RCWFWorkflowRunRequest>)req setDonateInteraction:NO];
 
-    id runner = [clientCls alloc];
-    if (![runner respondsToSelector:@selector(initWithRunRequest:)]) {
-        return @"Error: WFWorkflowRunnerClient initWithRunRequest unavailable\n";
+    id runner = nil;
+    if (descInRequest && [clientCls instancesRespondToSelector:@selector(initWithRunRequest:)]) {
+        runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithRunRequest:req];
+    } else if (descInRunner && [clientCls instancesRespondToSelector:@selector(initWithDescriptor:runRequest:)]) {
+        runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithDescriptor:desc runRequest:req];
+    } else {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
     }
-    runner = [(id<RCWFWorkflowRunnerClientRun>)runner initWithRunRequest:req];
     if (!runner) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
 
     RCWFTheaterRunDelegate *del = [[RCWFTheaterRunDelegate alloc] init];
