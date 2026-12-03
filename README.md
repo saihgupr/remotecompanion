@@ -546,6 +546,18 @@ Trigger RemoteCompanion commands inside iOS Shortcuts automations:
 
 Another app or tweak can add its own actions, conditions, triggers and banners to RemoteCompanion with one JSON file in its package, without any change to RemoteCompanion. Start with the guide, [ADDONS-GUIDE.md](ADDONS-GUIDE.md); every key is in the reference, [ADDONS.md](ADDONS.md). [`tools/addon-lint.py`](tools/addon-lint.py) checks a file on the Mac before it's packaged.
 
+### Featured add-ons
+
+Apps you can drive through an add-on today, each shipped by the app or tweak in the second column:
+
+| App | Add-on | What it adds |
+| :--- | :--- | :--- |
+| Music | MusicRemote | Queue the album or artist that's playing, and toggle the loved flag |
+| Spotify | Zefy | Queue the album or artist that's playing, and like the current song |
+| AudioStream | AudioStream | Queue the album or artist that's playing |
+
+The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
+
 <details>
 <summary><b>Lua Scripting & Objective-C Bridge</b></summary>
 
