@@ -900,7 +900,7 @@
     .seq-history-btns { display: flex; align-items: center; }
     .seq-history-btn {
       background: none; border: none; padding: 2px 6px;
-      color: var(--rc-blue); font-size: 18px; line-height: 1;
+      color: var(--rc-label); font-size: 18px; line-height: 1;
       display: flex; align-items: center; cursor: pointer;
     }
     .seq-history-btn[disabled] { color: var(--rc-label-3); opacity: 0.5; cursor: default; }
@@ -985,10 +985,14 @@
     /* Open state handle in CSS as fallback */
     .action-seq-row.del-open .action-seq-inner { transform: translateX(-75px); }
 
-    /* Disabled action styling */
+    /* Disabled action styling: the row itself stays opaque. Dimming the whole row
+       with opacity made its surface see-through, so the red delete button behind
+       it showed at the right edge; only the row's contents fade now. */
     .action-seq-row.action-disabled .action-seq-inner {
-      opacity: 0.38;
       filter: grayscale(0.5);
+    }
+    .action-seq-row.action-disabled .action-seq-inner > * {
+      opacity: 0.38;
     }
 
     /* ── Indent Guides Visual Hierarchy ── */
