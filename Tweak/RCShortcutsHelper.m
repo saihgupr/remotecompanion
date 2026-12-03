@@ -6,6 +6,8 @@
 // - SpringCuts starts a shortcut with -[WFWidgetWorkflowRunnerClient initWithWorkflowIdentifier:],
 //   which iOS 17 replaced with initWithWorkflowIdentifier:location:. Without it no shortcut
 //   starts, so it's added back, calling the new one.
+// - Runs single actions on the paired Apple Watch (rc_run_remote_action), as Shortcuts does for
+//   Watch settings: iOS 17 no longer runs those from SpringBoard.
 // - SpringCuts sends its requests to siriactionsd with notifications, which can't start a
 //   process, so RemoteCompanion starts siriactionsd itself when it isn't running and waits for
 //   this helper to say it's ready (kRCShortcutsHelperNotification, its state = this pid).
@@ -18,6 +20,7 @@
 #import <objc/runtime.h>
 #include <notify.h>
 #include <unistd.h>
+#include <malloc/malloc.h>
 #include "RCShortcutsHelper.h"
 
 static id rc_initWithWorkflowIdentifier(id self, SEL _cmd, id identifier) {
@@ -222,6 +225,98 @@ static void rc_run_shortcut(NSDictionary *request) {
     rc_reply(requestID, @"started", nil);
 }
 
+// One Shortcuts action run on the paired Apple Watch, as Shortcuts sends it there: the action,
+// in a remote execution run request, over Shortcuts' IDS service (siriactionsd may use it).
+// Watch settings (Silent Mode, Water Lock...) are intents only the Watch handles.
+static NSMutableArray *g_remoteRequests; // kept until answered
+
+// Stands in for the Shortcuts runner the request is shown in: nothing is shown, so any call to it
+// does nothing (and answers nil or 0)
+@interface RCRemoteUserInterface : NSObject
+@end
+@implementation RCRemoteUserInterface
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+    return [super methodSignatureForSelector:sel] ?: [NSMethodSignature signatureWithObjCTypes:"@@:"];
+}
+- (void)forwardInvocation:(NSInvocation *)invocation {
+}
+@end
+
+// The completion's arguments aren't declared anywhere: only a heap pointer is looked at
+static NSError *rc_error_if_any(id value) {
+    return (value && malloc_zone_from_ptr((const void *)value) && [value isKindOfClass:[NSError class]]) ? value : nil;
+}
+
+static void rc_run_remote_action(NSDictionary *request) {
+    NSString *requestID = [request objectForKey:@"id"], *identifier = [request objectForKey:@"identifier"];
+    NSDictionary *parameters = [request objectForKey:@"parameters"];
+    id registry = rc_send(objc_getClass("WFActionRegistry"), "sharedRegistry");
+    id coordinator = rc_send(objc_getClass("WFRemoteExecutionCoordinator"), "sharedCoordinator");
+    Class requestClass = objc_getClass("WFRemoteExecutionRunRequest");
+    SEL createSel = sel_registerName("createActionWithIdentifier:serializedParameters:");
+    SEL initSel = sel_registerName("initWithAction:workflowControllerState:");
+    SEL sendSel = sel_registerName("sendRunRequest:userInterface:parameterInputProvider:completionHandler:");
+    if (![identifier isKindOfClass:[NSString class]] || ![registry respondsToSelector:createSel] || ![coordinator respondsToSelector:sendSel] || ![requestClass instancesRespondToSelector:initSel]) {
+        rc_reply(requestID, @"unsupported", @"no remote execution");
+        return;
+    }
+    SEL pairedSel = sel_registerName("hasPairedDevice");
+    if ([coordinator respondsToSelector:pairedSel] && !((BOOL (*)(id, SEL))objc_msgSend)(coordinator, pairedSel)) {
+        rc_reply(requestID, @"failed", @"no paired Apple Watch");
+        return;
+    }
+    // As Shortcuts sends a saved shortcut's action: serialized parameters with the action's UUID
+    // and the workflow's ID (the Watch doesn't answer without), the values as processed parameters
+    if (![parameters isKindOfClass:[NSDictionary class]]) parameters = [NSDictionary dictionary];
+    NSDictionary *serialized = [NSDictionary dictionaryWithObjectsAndKeys:[[NSUUID UUID] UUIDString], @"UUID", [[NSUUID UUID] UUIDString], @"workflowID", nil];
+    id action = ((id (*)(id, SEL, id, id))objc_msgSend)(registry, createSel, identifier, serialized);
+    Class stateClass = objc_getClass("WFWorkflowControllerState");
+    SEL stateSel = sel_registerName("initWithWorkflow:variables:currentActionIndex:runningContext:currentInput:currentProcessedParameters:startDate:currentRunSource:numberOfDialogsPresented:outputBehavior:contentAttributionTracker:contentItemCache:flowTracker:allowedOnceSmartPromptStates:extensionResourceClasses:shouldDisablePrivacyPrompts:");
+    if (!action || ![stateClass instancesRespondToSelector:stateSel]) {
+        rc_reply(requestID, @"unsupported", action ? @"no controller state" : @"unknown action");
+        return;
+    }
+    NSMutableDictionary *processed = [NSMutableDictionary dictionaryWithObject:@YES forKey:@"ShowWhenRun"];
+    [processed addEntriesFromDictionary:parameters];
+    id input = [[[objc_getClass("WFContentCollection") alloc] init] autorelease];
+    NSString *workflowID = [serialized objectForKey:@"workflowID"];
+    id runningContext = [((id (*)(id, SEL, id))objc_msgSend)([objc_getClass("WFWorkflowRunningContext") alloc], sel_registerName("initWithWorkflowIdentifier:"), workflowID) autorelease];
+    id state = ((id (*)(id, SEL, id, id, unsigned long long, id, id, id, id, id, unsigned long long, long long, id, id, id, id, id, BOOL))objc_msgSend)([stateClass alloc], stateSel,
+        nil, [NSDictionary dictionary], 0ULL, runningContext, input, processed, [NSDate date], @"widget", 0ULL, 1LL, nil, nil, nil, nil, nil, YES);
+    id runRequest = state ? ((id (*)(id, SEL, id, id))objc_msgSend)([requestClass alloc], initSel, action, state) : nil;
+    [state release];
+    // The request takes the workflow ID from a saved workflow, which this has none of
+    Ivar serializedIvar = class_getInstanceVariable(requestClass, "_serializedParameters");
+    if (runRequest && serializedIvar) {
+        NSMutableDictionary *withWorkflow = [NSMutableDictionary dictionaryWithDictionary:rc_send(runRequest, "serializedParameters") ?: [NSDictionary dictionary]];
+        [withWorkflow setObject:workflowID forKey:@"workflowID"];
+        object_setIvar(runRequest, serializedIvar, [[withWorkflow copy] autorelease]);
+    }
+    if (!runRequest) {
+        rc_reply(requestID, @"failed", @"couldn't make the request");
+        return;
+    }
+    if (!g_remoteRequests) g_remoteRequests = [[NSMutableArray alloc] init];
+    [g_remoteRequests addObject:runRequest];
+    NSString *replyID = [requestID copy]; // released once answered
+    void (^done)(id, id) = ^(id first, id second) {
+        NSError *error = rc_error_if_any(first) ?: rc_error_if_any(second);
+        [error retain];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (error) rc_reply(replyID, @"failed", [error localizedDescription] ?: [error description]);
+            else rc_reply(replyID, @"finished", nil);
+            [g_remoteRequests removeObjectIdenticalTo:runRequest];
+            [replyID release];
+            [error release];
+        });
+    };
+    static RCRemoteUserInterface *userInterface;
+    if (!userInterface) userInterface = [[RCRemoteUserInterface alloc] init];
+    ((void (*)(id, SEL, id, id, id, id))objc_msgSend)(coordinator, sendSel, runRequest, userInterface, userInterface, done);
+    [runRequest release];
+    rc_reply(requestID, @"started", nil);
+}
+
 static void rc_list_shortcuts(NSString *requestID) {
     id database = rc_send(objc_getClass("WFDatabase"), "defaultDatabase");
     if (!database) {
@@ -247,7 +342,9 @@ static void rc_listen_for_runs(void) {
     // Kept for the life of the process
     [[center addObserverForName:kRCShortcutsRunRequest object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         @try {
-            if ([[[note userInfo] objectForKey:@"action"] isEqual:@"list"]) rc_list_shortcuts([[note userInfo] objectForKey:@"id"]);
+            id action = [[note userInfo] objectForKey:@"action"];
+            if ([action isEqual:@"list"]) rc_list_shortcuts([[note userInfo] objectForKey:@"id"]);
+            else if ([action isEqual:@"remoteAction"]) rc_run_remote_action([note userInfo]);
             else rc_run_shortcut([note userInfo]);
         } @catch (NSException *e) {
             rc_reply([[note userInfo] objectForKey:@"id"], @"failed", [e reason]);
