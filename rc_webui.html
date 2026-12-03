@@ -10429,6 +10429,66 @@ function importDialogOk() {
   const raw = document.getElementById('import-dialog-textarea').value.trim();
   if (!raw) { closeImportDialog(); return; }
 
+  let imported = [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) imported = parsed;
+    else if (typeof parsed === 'string') imported = [parsed];
+  } catch(e) {
+    // Fall back to line-separated commands
+    imported = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  }
+
+  if (imported.length === 0) {
+    showToast('⚠ No valid actions found');
+    closeImportDialog();
+    return;
+  }
+
+  const actions = triggerData(currentKey).actions || [];
+  actions.push(...imported);
+  triggerData(currentKey).actions = actions;
+  saveConfig();
+  renderActionList();
+  closeImportDialog();
+  showToast(`✓ Imported ${imported.length} actions`);
+}
+
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Saved with the token in use until now, which is the one the phone checks, and only then put to use
+// and reloaded: a reload during the save brought the old token back. If it isn't saved, the old one
+// goes back, so a later save doesn't change the token.
+async function onApiTokenChange(val) {
+  const trimmed = (val || '').trim();
+  const before = config.webUIApiToken;
+  if (trimmed) config.webUIApiToken = trimmed;
+  else delete config.webUIApiToken;
+  if (await saveConfig()) {
+    if (trimmed) localStorage.setItem('rc_api_token', trimmed);
+    else localStorage.removeItem('rc_api_token');
+    await loadData();
+  } else if (before === undefined) delete config.webUIApiToken;
+  else config.webUIApiToken = before;
+  renderAccessPanel();
+}
+
+// Swipe Triggers: each a config key, its default (the size the tweak always used) and its range
+// (the same as Adjust on Screen's), in points unless unit says percent (the zones' shares). The
+// default removes the key, so the tweak keeps its own default.
+const SWIPE_SETTINGS = [
+  { key: 'swipeEdgeStrip', title: 'Edge Strip', def: 25, min: 10, max: 60 },
+  { key: 'swipeEdgeDistance', title: 'Edge Swipe', def: 30, min: 10, max: 250 },
+  { key: 'swipeStatusBarDistance', title: 'Status Bar Swipe', def: 50, min: 10, max: 250 },
+  { key: 'swipeTopDownDistance', title: 'Top Swipe Down', def: 45, min: 10, max: 250 },
   { key: 'swipeBottomBarDistance', title: 'Bottom Bar Swipe', def: 60, min: 10, max: 250 },
   { key: 'swipeBottomUpDistance', title: 'Bottom Swipe Up', def: 45, min: 10, max: 250 },
   { key: 'swipeStatusBarHeight', title: 'Status Bar Height', def: 25, min: 10, max: 100 },
