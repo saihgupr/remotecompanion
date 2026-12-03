@@ -896,6 +896,15 @@
       background: var(--rc-surface); border-radius: 12px;
       overflow: hidden; border: 0.5px solid var(--rc-border);
     }
+    /* Undo / redo for the action sequence: quiet glyphs until there is a step */
+    .seq-history-btns { display: flex; align-items: center; }
+    .seq-history-btn {
+      background: none; border: none; padding: 2px 6px;
+      color: var(--rc-blue); font-size: 18px; line-height: 1;
+      display: flex; align-items: center; cursor: pointer;
+    }
+    .seq-history-btn[disabled] { color: var(--rc-label-3); opacity: 0.5; cursor: default; }
+
     /* ── Action sequence rows ── */
     .action-seq-row {
       display: flex; align-items: stretch;
@@ -2301,6 +2310,14 @@
 
     <div class="action-list-header" style="display:flex;align-items:center;justify-content:space-between">
       <span>Action Sequence</span>
+      <span class="seq-history-btns">
+        <button type="button" class="seq-history-btn" id="seq-undo-btn" onclick="undoActionEdit()" title="Undo" disabled>
+          <i class="f7-icons">arrow_uturn_left</i>
+        </button>
+        <button type="button" class="seq-history-btn" id="seq-redo-btn" onclick="redoActionEdit()" title="Redo" disabled>
+          <i class="f7-icons">arrow_uturn_right</i>
+        </button>
+      </span>
     </div>
     <div class="action-list-card" id="action-list-card">
       <!-- Rendered by renderActionList() -->
@@ -6478,6 +6495,88 @@ function copyCurrentTriggerUrl(btn) {
   if (currentKey) copyTriggerUrl(currentKey, btn);
 }
 
+// ── Undo / redo for the action sequence ──────────────────────────────────────
+// Every edit re-renders the list, so a rendered state that differs from the last
+// one is a step to keep. One step is one edit (an action added, removed, moved
+// or changed), not one keystroke inside an editor.
+const SEQ_HISTORY_LIMIT = 50;
+let seqHistory = { key: null, undo: [], redo: [], current: null, replaying: false };
+
+function seqSnapshot() {
+  return JSON.stringify(triggerData(currentKey).actions || []);
+}
+
+function updateSeqHistoryButtons() {
+  const undoBtn = document.getElementById('seq-undo-btn');
+  const redoBtn = document.getElementById('seq-redo-btn');
+  if (undoBtn) undoBtn.disabled = seqHistory.undo.length === 0;
+  if (redoBtn) redoBtn.disabled = seqHistory.redo.length === 0;
+}
+
+function trackSeqHistory() {
+  if (!currentKey) {
+    seqHistory = { key: null, undo: [], redo: [], current: null, replaying: false };
+    updateSeqHistoryButtons();
+    return;
+  }
+  const now = seqSnapshot();
+  if (seqHistory.key !== currentKey) {
+    // Another trigger: its history starts from what it shows now
+    seqHistory = { key: currentKey, undo: [], redo: [], current: now, replaying: false };
+    updateSeqHistoryButtons();
+    return;
+  }
+  if (seqHistory.replaying) {
+    // Our own undo or redo drew this state: keep the stacks as they are
+    seqHistory.replaying = false;
+    seqHistory.current = now;
+    updateSeqHistoryButtons();
+    return;
+  }
+  if (now === seqHistory.current) return;
+  if (seqHistory.current !== null) {
+    seqHistory.undo.push(seqHistory.current);
+    if (seqHistory.undo.length > SEQ_HISTORY_LIMIT) seqHistory.undo.shift();
+  }
+  seqHistory.redo = [];
+  seqHistory.current = now;
+  updateSeqHistoryButtons();
+}
+
+function restoreSeqSnapshot(json) {
+  triggerData(currentKey).actions = JSON.parse(json);
+  saveConfig();
+  seqHistory.replaying = true;
+  renderActionList();
+}
+
+function undoActionEdit() {
+  if (!currentKey || !seqHistory.undo.length) return;
+  seqHistory.redo.push(seqHistory.current);
+  seqHistory.current = seqHistory.undo.pop();
+  restoreSeqSnapshot(seqHistory.current);
+}
+
+function redoActionEdit() {
+  if (!currentKey || !seqHistory.redo.length) return;
+  seqHistory.undo.push(seqHistory.current);
+  seqHistory.current = seqHistory.redo.pop();
+  restoreSeqSnapshot(seqHistory.current);
+}
+
+// ⌘Z / ⇧⌘Z (Ctrl on other keyboards) while the editor is open, unless a field
+// is taking the keystroke
+document.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  if ((e.key || '').toLowerCase() !== 'z') return;
+  const panel = document.getElementById('actions-panel');
+  if (!panel || !panel.classList.contains('active')) return;
+  const el = e.target;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+  e.preventDefault();
+  if (e.shiftKey) redoActionEdit(); else undoActionEdit();
+});
+
 // ── renderActionList ─────────────────────────────────────────────────────────
 let _openActionRow = null;
 
@@ -6490,6 +6589,7 @@ function closeOpenActionRow() {
 }
 
 function renderActionList() {
+  trackSeqHistory();
   const card = document.getElementById('action-list-card');
   card.innerHTML = '';
   card.classList.remove('nest-style-rails', 'nest-style-accents', 'nest-style-connectors');
@@ -10965,7 +11065,6 @@ const SWIPE_SETTINGS = [
   { key: 'swipeBottomLeftZone', title: 'Bottom Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomRightZone', title: 'Bottom Right Zone', def: 33, unit: '%', min: 5, max: 60 },
 ];
-
 // A number setting's row: name and value on top (the value can be tapped to type one, or to put the
 // default back), and a slider between − and + below. onCommit gets the value once a change is
 // finished: on letting go of the slider, on each − or + step (held, they repeat), after typing.
