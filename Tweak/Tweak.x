@@ -9479,8 +9479,27 @@ static BOOL rc_view_tree_has_class(UIView *view, Class wanted, NSUInteger depth,
     return NO;
 }
 
-// Is iOS using the sensor for a prompt? Cheap enough to ask on a biometric event; cached for a
-// moment so the tap and the hold look at the same answer.
+// The Settings app's Touch ID page reads the sensor for itself: resting a finger there shows which
+// box the finger belongs to, and adding one asks for finger after finger. Neither is a Tap or a
+// Hold. That is the only place in Settings that uses the sensor, so the app being in front is enough
+// to tell its finger from a trigger. Unlocked only: behind the lock screen the page is not up, and the
+// finger is unlocking. Main thread.
+static BOOL rc_biometric_settings_active(void) {
+    Class lockClass = objc_getClass("SBLockScreenManager");
+    SEL sharedLock = NSSelectorFromString(@"sharedInstance"), uiLocked = NSSelectorFromString(@"isUILocked");
+    id lockManager = [lockClass respondsToSelector:sharedLock] ? ((id (*)(Class, SEL))objc_msgSend)(lockClass, sharedLock) : nil;
+    if ([lockManager respondsToSelector:uiLocked] && ((BOOL (*)(id, SEL))objc_msgSend)(lockManager, uiLocked)) return NO;
+
+    SpringBoard *springBoard = (SpringBoard *)[UIApplication sharedApplication];
+    if (![springBoard respondsToSelector:@selector(_accessibilityFrontMostApplication)]) return NO;
+    SBApplication *front = [springBoard _accessibilityFrontMostApplication];
+    if (![front respondsToSelector:@selector(bundleIdentifier)]) return NO;
+    NSString *bundle = [front bundleIdentifier];
+    return [bundle isKindOfClass:[NSString class]] && [bundle isEqualToString:@"com.apple.Preferences"];
+}
+
+// Is iOS using the sensor itself - a prompt, or the Settings Touch ID page? Cheap enough to ask on
+// a biometric event; cached for a moment so the tap and the hold look at the same answer.
 static BOOL rc_biometric_auth_active(void) {
     static BOOL cached = NO;
     static NSTimeInterval checkedAt = 0;
@@ -9496,6 +9515,8 @@ static BOOL rc_biometric_auth_active(void) {
             if (active) break;
             active = rc_auth_prompt_process(bundle);
         }
+
+        if (!active) active = rc_biometric_settings_active();
 
         if (!active) {
             Class lockClass = objc_getClass("SBLockScreenManager");
@@ -9518,7 +9539,7 @@ static BOOL rc_biometric_auth_active(void) {
     }
 
     if (active != loggedActive) {
-        SRLog(@"🔐 [Bio] System authentication prompt %@ - Touch ID triggers stay quiet", active ? @"is up" : @"closed");
+        SRLog(@"🔐 [Bio] System prompt or Settings Touch ID page %@ - Touch ID triggers stay quiet", active ? @"is up" : @"is closed");
         loggedActive = active;
     }
     cached = active;
@@ -22037,7 +22058,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                     g_bioDownWasAuthPrompt = NO;
                 }
                 g_bioHoldTriggered = NO;
-                SRLogMin(@"[Bio] Ignored: a system authentication prompt has the sensor");
+                SRLogMin(@"[Bio] Ignored: iOS has the sensor for a prompt or the Settings Touch ID page");
                 return;
             }
 
@@ -22077,7 +22098,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
                     // A prompt came up between the lift and this check: not a tap
                     if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
-                        SRLog(@"[Bio] Suppressing Tap (system authentication prompt)");
+                        SRLog(@"[Bio] Suppressing Tap (a system prompt or the Settings Touch ID page has the sensor)");
                         if (g_bioWatchdogTimer) {
                             [g_bioWatchdogTimer invalidate];
                             g_bioWatchdogTimer = nil;
@@ -22181,7 +22202,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
                         // The finger is working a system prompt, or was when it went down
                         if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
-                            SRLog(@"[Bio] Suppressing Hold (system authentication prompt)");
+                            SRLog(@"[Bio] Suppressing Hold (a system prompt or the Settings Touch ID page has the sensor)");
                             g_bioDownWasAuthPrompt = YES;
                             return;
                         }
