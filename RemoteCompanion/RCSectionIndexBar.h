@@ -13,9 +13,10 @@
 // It floats over the screen rather than scrolling with the table, so it is
 // added to the view controller's view and given the table it drives.
 
-// The rail's look, picked in Settings > Layout > Triggers > Index Bar. Plain is
-// the letters alone, as the rail has always looked. Glass, Dots and Card put
-// something behind the letters, so they read against the row they sit on.
+// The rail's look, picked in Settings > Layout > Triggers > Index Bar, and the
+// popup it opens beside the letters follows it. Plain is the letters alone over
+// the list, with today's popup. Glass, Dots and Card put something behind the
+// letters, so they read against the row they sit on.
 typedef NS_ENUM(NSInteger, RCIndexRailStyle) {
     RCIndexRailStylePlain = 0, // the letters alone, over the list
     RCIndexRailStyleGlass,     // the letters on a frosted pill
@@ -25,7 +26,7 @@ typedef NS_ENUM(NSInteger, RCIndexRailStyle) {
 
 // Where Settings keeps the chosen style
 extern NSString *const RCIndexRailStyleKey;
-// That style, Plain when none was picked
+// That style, Glass when none was picked
 RCIndexRailStyle RCIndexRailStyleCurrent(void);
 
 @interface RCSectionIndexBar : UIView

@@ -30,7 +30,11 @@ static const CGFloat RCSectionDotMinSide = 10.0;
 NSString *const RCIndexRailStyleKey = @"RCIndexRailStyle";
 
 RCIndexRailStyle RCIndexRailStyleCurrent(void) {
-    NSInteger saved = [[NSUserDefaults standardUserDefaults] integerForKey:RCIndexRailStyleKey];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    // Glass to begin with: the letters read against the list without the weight
+    // of the card, and the setting still offers the others
+    if (![defaults objectForKey:RCIndexRailStyleKey]) return RCIndexRailStyleGlass;
+    NSInteger saved = [defaults integerForKey:RCIndexRailStyleKey];
     return (RCIndexRailStyle)MAX((NSInteger)RCIndexRailStylePlain, MIN((NSInteger)RCIndexRailStyleCard, saved));
 }
 
@@ -188,7 +192,9 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, assign) BOOL emphasized;
+@property (nonatomic, assign) RCIndexRailStyle style;
 - (void)applyTitle:(NSString *)title icon:(UIImage *)icon emphasized:(BOOL)emphasized;
+- (void)applyStyle:(RCIndexRailStyle)style;
 - (void)applyColors;
 @end
 
@@ -222,7 +228,10 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.selectionView.frame = CGRectInset(self.bounds, -4.0, 1.0);
+    // Dots gives each row a pill of its own, so the finger can tell them apart
+    BOOL pills = (self.style == RCIndexRailStyleDots);
+    self.selectionView.frame = pills ? CGRectInset(self.bounds, 0.0, 2.0) : CGRectInset(self.bounds, -4.0, 1.0);
+    self.selectionView.layer.cornerRadius = pills ? CGRectGetHeight(self.selectionView.frame) / 2.0 : 6.0;
     CGFloat iconRoom = self.iconView.hidden ? 0.0 : (RCSectionBubbleIconSide + RCSectionBubbleIconGap);
     self.iconView.frame = CGRectMake(0, (self.bounds.size.height - RCSectionBubbleIconSide) / 2.0,
                                      RCSectionBubbleIconSide, RCSectionBubbleIconSide);
@@ -242,9 +251,23 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
 - (void)applyColors {
     UIColor *color = self.emphasized ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+    UIColor *well = self.emphasized ? [UIColor quaternarySystemFillColor] : [UIColor clearColor];
+    if (self.style == RCIndexRailStyleDots) {
+        // The row under the finger inverts, as its letter does on the rail
+        color = self.emphasized ? [UIColor systemBackgroundColor] : [UIColor labelColor];
+        well = self.emphasized ? [UIColor labelColor] : [UIColor tertiarySystemFillColor];
+    } else if (self.style != RCIndexRailStylePlain) {
+        well = self.emphasized ? [[UIColor labelColor] colorWithAlphaComponent:0.14] : [UIColor clearColor];
+    }
     self.label.textColor = color;
     self.iconView.tintColor = color;
-    self.selectionView.backgroundColor = self.emphasized ? [UIColor quaternarySystemFillColor] : [UIColor clearColor];
+    self.selectionView.backgroundColor = well;
+}
+
+- (void)applyStyle:(RCIndexRailStyle)style {
+    self.style = style;
+    [self applyColors];
+    [self setNeedsLayout];
 }
 
 @end
@@ -262,6 +285,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 @property (nonatomic, assign) RCIndexRailStyle style;
 @property (nonatomic, strong) UIView *highlight;
 @property (nonatomic, strong) UIView *bubble;
+@property (nonatomic, strong) UIVisualEffectView *bubbleBlur;
 @property (nonatomic, strong) NSMutableArray<RCSectionBubbleRowView *> *bubbleRows;
 @property (nonatomic, strong) UISelectionFeedbackGenerator *haptics;
 @property (nonatomic, assign) NSInteger activeEntry;
@@ -343,6 +367,14 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
         _bubble.userInteractionEnabled = NO;
         [self addSubview:_bubble];
 
+        // The popup follows the rail's look: frost behind it for Glass
+        _bubbleBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+        _bubbleBlur.userInteractionEnabled = NO;
+        _bubbleBlur.clipsToBounds = YES;
+        _bubbleBlur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        _bubbleBlur.hidden = YES;
+        [_bubble addSubview:_bubbleBlur];
+
         self.isAccessibilityElement = YES;
         self.accessibilityTraits = UIAccessibilityTraitAdjustable;
         self.accessibilityLabel = @"Section index";
@@ -370,10 +402,6 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 }
 
 - (void)updateColors {
-    UIColor *card = [UIColor secondarySystemGroupedBackgroundColor];
-    self.bubble.backgroundColor = card;
-    self.bubble.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.8].CGColor;
-    for (RCSectionBubbleRowView *row in self.bubbleRows) [row applyColors];
     [self applyStyle];
 }
 
@@ -423,6 +451,36 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     CGFloat dot = MIN(RCSectionDotMaxSide, MAX(RCSectionDotMinSide, self.rowHeight - 1.0));
     for (RCSectionIndexGlyphView *glyph in self.glyphs) [glyph applyChipVisible:dots side:dot];
     [self updateGlyphColors];
+
+    // The popup to the right of the rail: a frosted panel for Glass, a pill per
+    // row for Dots, an elevated card for Card, and today's capsule for Plain.
+    CGFloat radius = (style == RCIndexRailStylePlain) ? 12.0 : 16.0;
+    self.bubbleBlur.hidden = !glass;
+    self.bubbleBlur.frame = self.bubble.bounds;
+    if (@available(iOS 13.0, *)) self.bubbleBlur.layer.cornerCurve = kCACornerCurveContinuous;
+    self.bubbleBlur.layer.cornerRadius = radius;
+    self.bubble.layer.cornerRadius = radius;
+    // The shadow needs the corners open; only Glass clips, for its material
+    self.bubble.clipsToBounds = glass;
+    self.bubble.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.bubble.layer.shadowOpacity = card ? 0.18 : 0.0;
+    self.bubble.layer.shadowRadius = 16.0;
+    self.bubble.layer.shadowOffset = CGSizeMake(0, 6);
+    self.bubble.layer.borderWidth = 0.5;
+    if (glass) {
+        self.bubble.backgroundColor = [UIColor clearColor];
+        self.bubble.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.35].CGColor;
+    } else if (dots) {
+        self.bubble.backgroundColor = [[UIColor secondarySystemGroupedBackgroundColor] colorWithAlphaComponent:0.97];
+        self.bubble.layer.borderWidth = 0.0;
+    } else if (card) {
+        self.bubble.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+        self.bubble.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.9].CGColor;
+    } else {
+        self.bubble.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+        self.bubble.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.8].CGColor;
+    }
+    for (RCSectionBubbleRowView *row in self.bubbleRows) [row applyStyle:style];
 }
 
 - (void)reloadStyle {
@@ -889,6 +947,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
     else y = MIN(MAX(y, topLimit), bottomLimit);
 
     self.bubble.frame = CGRectMake(x, y, width, height);
+    self.bubbleBlur.frame = self.bubble.bounds;
 }
 
 // Only the tint moves as the finger walks the rows; the capsule itself stays
