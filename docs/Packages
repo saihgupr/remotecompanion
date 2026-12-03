@@ -182,10 +182,10 @@ Architecture: iphoneos-arm
 Version: 4.9.0
 Installed-Size: 10360
 Filename: ./com.saihgupr.remotecompanion_4.9.0_iphoneos-arm.deb
-Size: 2392912
-MD5sum: 60733158e4772934d405025a732fa3a2
-SHA1: fb5867b087f93f8e8d143ba4ea27ac5f2b206440
-SHA256: d3fa199483b1eb58da859ee33bc287170eb1a559e62293ba867636316be1af72
+Size: 2393042
+MD5sum: 34e0d2d0ef5ebe4d086e29a51e9fa1fa
+SHA1: 8512d8a19dd03964843a0add7f19eb042eb88834
+SHA256: 640ba556da99bf1634eadafb8a072913cacad6a9230699d257ad30dd995bde36
 
 Package: com.saihgupr.remotecompanion
 Name: RemoteCompanion
@@ -279,8 +279,8 @@ Architecture: iphoneos-arm64
 Version: 4.9.0
 Installed-Size: 10360
 Filename: ./com.saihgupr.remotecompanion_4.9.0_iphoneos-arm64.deb
-Size: 2393030
-MD5sum: 2567694b363c021e6521983c2930503c
-SHA1: 3eee965510bc5594afee6f5481fcd697b083496b
-SHA256: e223c4d5424391e3b62984c15bb960294e64d3e8c2a9003026cfba7d4b3cb6d2
+Size: 2395500
+MD5sum: 0970a57c96929aea6455aa2cc2073450
+SHA1: 6780b39c2209c66d2f2629ebc265da55899e1453
+SHA256: cc6473f686db5d949b59cfdc93793e872fbfc7062eb15f9bc870c947b6ba5e38
 
