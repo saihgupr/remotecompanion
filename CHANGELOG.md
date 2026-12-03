@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Variable comparison chips**: comparisons wrap, and four fit on the first row.
 
 ### Fixed
+- **Touch ID triggers in Settings**: a finger used on Settings > Touch ID & Passcode, to see which box it belongs to or to add one, no longer fires Touch ID Tap or Hold. The touch is tracked so its lift cannot fire after the page closes either.
 - **Changing or clearing the Web UI API token**: the page switched to the new token and reloaded while saving, so the reload brought the old token back and a change made from another device was refused by the phone, which checks the token in use. It now saves with the current token first, then switches and reloads, and puts the old token back if the save fails.
 - **Web UI app picker**: choosing an app now adds it to the action; the choice was cleared when the picker closed.
 - **Variable condition icon**: the Variable condition in the If condition picker, and in its search results, shows the italic x used for Variables instead of the square root symbol.
