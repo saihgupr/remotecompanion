@@ -46,7 +46,7 @@
   {"command": "audiomix status", "args": "", "description": "Whether AudioMix is on", "category": "Volume & Audio", "example": "audiomix status", "status": ""},
   {"command": "airplay list", "args": "", "description": "The AirPlay devices", "category": "Volume & Audio", "example": "airplay list", "status": ""},
   {"command": "airplay connect <name>", "args": "device name", "description": "Connect AirPlay to a device", "category": "Volume & Audio", "example": "airplay connect Living Room", "status": ""},
-  {"command": "airplay iphone", "args": "", "description": "Play audio on the iPhone's own speaker", "category": "Volume & Audio", "example": "airplay iphone", "status": ""},
+  {"command": "airplay iphone", "args": "", "description": "Play audio on the device's own speaker (iPhone or iPad)", "category": "Volume & Audio", "example": "airplay iphone", "status": ""},
   {"command": "airplay disconnect", "args": "", "description": "Disconnect AirPlay (back to the iPhone)", "category": "Volume & Audio", "example": "airplay disconnect", "status": ""},
   {"command": "carplay status", "args": "", "description": "Whether CarPlay is connected", "category": "Volume & Audio", "example": "carplay status", "status": ""},
 
