@@ -2134,6 +2134,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"anc off": @"Noise Cancellation Off",
         @"anc transparency": @"Transparency Mode",
         @"airplay disconnect": @"Disconnect AirPlay",
+        @"airplay iphone": @"Audio to iPhone",
+        @"airplay speaker": @"Audio to iPhone",
         @"airplane on": @"Airplane On",
         @"airplane off": @"Airplane Off",
         @"airplane toggle": @"Airplane Toggle",
@@ -2739,6 +2741,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"bt connect "] || [cmd hasPrefix:@"bluetooth connect "]) return @"link";
     if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) return @"xmark.circle";
     if ([cmd hasPrefix:@"airplay connect "]) return @"airplayaudio";
+    if ([cmd isEqualToString:@"airplay iphone"] || [cmd isEqualToString:@"airplay speaker"]) return @"iphone";
     if ([cmd isEqualToString:@"watch theater"] || [cmd hasPrefix:@"watch theater "]) {
         if ([cmd hasSuffix:@" off"]) return ([UIImage systemImageNamed:@"theatermasks"] ? @"theatermasks" : @"applewatch");
         return ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch");

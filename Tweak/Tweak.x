@@ -11467,6 +11467,78 @@ static NSArray* RCFetchAirPlayDeviceNames() {
     return deviceNames ?: @[];
 }
 
+// Picks the iPhone's own speaker as the audio output, the way the AirPlay menu's "iPhone" row
+// does, so audio stops going to AirPlay speakers, a Bluetooth speaker or CarPlay. The pick runs
+// on the main thread, where MPAVRoutingController belongs, and retries briefly because a route
+// list fetched right after another route change can still be the old one.
+static NSString *rc_pick_builtin_audio_output(void) {
+    __block NSString *result = nil;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPAVRoutingController *ctrl = [[objc_getClass("MPAVRoutingController") alloc] init];
+        ctrl.discoveryMode = 3; // Detailed discovery, as in airplay list and airplay connect
+
+        __block int attempts = 0;
+        __block void (^attemptPick)(void) = nil;
+
+        attemptPick = ^void(void) {
+            [ctrl fetchAvailableRoutesWithCompletionHandler:^(NSArray<MPAVRoute *> *routes) {
+                MPAVRoute *speaker = nil;
+                for (MPAVRoute *route in routes) {
+                    if ([route.routeUID isEqualToString:@"Speaker"]) {
+                        speaker = route;
+                        break;
+                    }
+                }
+                // The built-in route's UID is "Speaker"; the names cover a build that reports
+                // it differently.
+                if (!speaker) {
+                    for (MPAVRoute *route in routes) {
+                        NSString *name = [route.routeName lowercaseString];
+                        if ([name isEqualToString:@"iphone"] || [name isEqualToString:@"ipad"] ||
+                            [name isEqualToString:@"iphone speaker"] || [name isEqualToString:@"ipad speaker"] ||
+                            [name isEqualToString:@"speaker"]) {
+                            speaker = route;
+                            break;
+                        }
+                    }
+                }
+
+                if (!speaker) {
+                    if (attempts++ < 6) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (attemptPick) attemptPick();
+                        });
+                    } else {
+                        result = @"Error: The iPhone output was not in the route list\n";
+                        attemptPick = nil;
+                        dispatch_semaphore_signal(sema);
+                    }
+                    return;
+                }
+
+                BOOL picked = [ctrl pickRoute:speaker];
+                if (!picked) {
+                    // Some builds answer NO for the built-in route; the setter still moves it
+                    SEL setPicked = NSSelectorFromString(@"setPickedRoute:");
+                    if ([ctrl respondsToSelector:setPicked]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(ctrl, setPicked, speaker);
+                        picked = YES;
+                    }
+                }
+                result = picked ? @"Audio Output: iPhone\n" : @"Error: Could not switch the audio output to the iPhone\n";
+                attemptPick = nil;
+                dispatch_semaphore_signal(sema);
+            }];
+        };
+        attemptPick();
+    });
+
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    return result ?: @"Error: Timeout switching the audio output to the iPhone\n";
+}
+
 static NSString *formatIvarValue(id obj, Ivar ivar) {
     ptrdiff_t offset = ivar_getOffset(ivar);
     const char *type = ivar_getTypeEncoding(ivar);
@@ -13375,7 +13447,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
-            @[@"airplay disconnect", @"Stop AirPlay streaming"],
+            @[@"airplay iphone", @"Play on the iPhone's own speaker"],
+            @[@"airplay disconnect", @"Stop AirPlay streaming (back to the iPhone)"],
             @[@"spotify play", @"Resume Spotify"],
             @[@"spotify <type> <id>", @"type: playlist, album, or artist"],
             @[@"playlist <id>", @"Play a Spotify playlist"],
@@ -18322,6 +18395,11 @@ static NSString *handle_command(NSString *cmd) {
         // Wait up to 6 seconds (allowing for the 5s retry loop + buffer)
         dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC));
         return result ?: @"Error: Timeout connecting to AirPlay device\n";
+
+    } else if ([cleanCmd isEqualToString:@"airplay iphone"] || [cleanCmd isEqualToString:@"airplay speaker"] ||
+               [cleanCmd isEqualToString:@"airplay disconnect"]) {
+        // Back to the iPhone's own speaker, out of AirPlay speakers, Bluetooth or CarPlay
+        return rc_pick_builtin_audio_output();
 
     } else if ([cleanCmd hasPrefix:@"webui "]) {
         NSString *sub = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
