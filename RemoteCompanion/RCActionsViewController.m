@@ -4289,19 +4289,30 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
     
     if ([condition[@"key"] isEqualToString:@"front_app"]) {
+        // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
         RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
+        appPicker.allowsMultipleApps = YES;
+        if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count) {
+            id old = self.actions[existingIndex];
+            if ([old isKindOfClass:[NSDictionary class]] && [old[@"conditionKey"] isEqual:@"front_app"]) {
+                NSArray *oldIds = [old[@"expectedValues"] isKindOfClass:[NSArray class]] ? old[@"expectedValues"]
+                    : ([old[@"expectedValue"] isKindOfClass:[NSString class]] ? @[old[@"expectedValue"]] : nil);
+                appPicker.selectedBundleIds = oldIds;
+            }
+        }
         __weak typeof(self) weakSelf = self;
-        appPicker.onAppSelected = ^(NSString *name, NSString *bundleId) {
+        appPicker.onAppsSelected = ^(NSArray<NSString *> *names, NSArray<NSString *> *bundleIds) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || bundleIds.count == 0) return;
             
-            NSDictionary *ifAction = @{
+            NSMutableDictionary *ifAction = [@{
                 @"type": actionType,
                 @"conditionKey": @"front_app",
                 @"conditionTitle": @"Front Application",
-                @"expectedValue": bundleId,
-                @"expectedTitle": name
-            };
+                @"expectedValue": bundleIds.firstObject,
+                @"expectedTitle": [names componentsJoinedByString:@", "]
+            } mutableCopy];
+            if (bundleIds.count > 1) ifAction[@"expectedValues"] = bundleIds;
             
             [strongSelf applyIfAction:ifAction existingIndex:existingIndex insertIndex:insertIndex];
             [strongSelf.navigationController popToViewController:strongSelf animated:YES];
