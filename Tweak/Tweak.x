@@ -11467,11 +11467,13 @@ static NSArray* RCFetchAirPlayDeviceNames() {
     return deviceNames ?: @[];
 }
 
-// Picks the iPhone's own speaker as the audio output, the way the AirPlay menu's "iPhone" row
-// does, so audio stops going to AirPlay speakers, a Bluetooth speaker or CarPlay. The pick runs
-// on the main thread, where MPAVRoutingController belongs, and retries briefly because a route
-// list fetched right after another route change can still be the old one.
+// Picks the device's own speaker (the AirPlay menu's "iPhone" or "iPad" row) as the audio
+// output, so audio stops going to AirPlay speakers, a Bluetooth speaker or CarPlay. The pick
+// runs on the main thread, where MPAVRoutingController belongs, and retries briefly because a
+// route list fetched right after another route change can still be the old one.
 static NSString *rc_pick_builtin_audio_output(void) {
+    // The built-in output is the iPhone's speaker or the iPad's
+    NSString *deviceName = rc_is_pad() ? @"iPad" : @"iPhone";
     __block NSString *result = nil;
     dispatch_semaphore_t sema = dispatch_semaphore_create(0);
 
@@ -11511,7 +11513,7 @@ static NSString *rc_pick_builtin_audio_output(void) {
                             if (attemptPick) attemptPick();
                         });
                     } else {
-                        result = @"Error: The iPhone output was not in the route list\n";
+                        result = [NSString stringWithFormat:@"Error: The %@ output was not in the route list\n", deviceName];
                         attemptPick = nil;
                         dispatch_semaphore_signal(sema);
                     }
@@ -11527,7 +11529,8 @@ static NSString *rc_pick_builtin_audio_output(void) {
                         picked = YES;
                     }
                 }
-                result = picked ? @"Audio Output: iPhone\n" : @"Error: Could not switch the audio output to the iPhone\n";
+                result = picked ? [NSString stringWithFormat:@"Audio Output: %@\n", deviceName]
+                                : [NSString stringWithFormat:@"Error: Could not switch the audio output to the %@\n", deviceName];
                 attemptPick = nil;
                 dispatch_semaphore_signal(sema);
             }];
@@ -11536,7 +11539,7 @@ static NSString *rc_pick_builtin_audio_output(void) {
     });
 
     dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
-    return result ?: @"Error: Timeout switching the audio output to the iPhone\n";
+    return result ?: [NSString stringWithFormat:@"Error: Timeout switching the audio output to the %@\n", deviceName];
 }
 
 static NSString *formatIvarValue(id obj, Ivar ivar) {
@@ -13432,6 +13435,7 @@ static NSString *rc_iamlazy_backup(void) {
 // The CLI's command reference: `rc help` prints it, `rc help <word>` narrows it. One list, so the
 // help stays with the commands it describes.
 static NSArray *RCCommandHelpSections(void) {
+    NSString *builtinOutput = rc_is_pad() ? @"iPad" : @"iPhone";
     return @[
         @{@"title": @"Media", @"rows": @[
             @[@"play | pause | playpause", @"Play, pause, or toggle playback"],
@@ -13447,7 +13451,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
-            @[@"airplay iphone", @"Play on the iPhone's own speaker"],
+            @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
             @[@"airplay disconnect", @"Stop AirPlay streaming (back to the iPhone)"],
             @[@"spotify play", @"Resume Spotify"],
             @[@"spotify <type> <id>", @"type: playlist, album, or artist"],
@@ -18398,7 +18402,7 @@ static NSString *handle_command(NSString *cmd) {
 
     } else if ([cleanCmd isEqualToString:@"airplay iphone"] || [cleanCmd isEqualToString:@"airplay speaker"] ||
                [cleanCmd isEqualToString:@"airplay disconnect"]) {
-        // Back to the iPhone's own speaker, out of AirPlay speakers, Bluetooth or CarPlay
+        // Back to the device's own speaker, out of AirPlay speakers, Bluetooth or CarPlay
         return rc_pick_builtin_audio_output();
 
     } else if ([cleanCmd hasPrefix:@"webui "]) {

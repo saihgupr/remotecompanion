@@ -5807,6 +5807,18 @@ function askAddOnDetails(cmd, done) {
   document.getElementById('addon-options-backdrop').classList.add('visible');
 }
 
+// The built-in audio output is the iPhone's speaker or the iPad's, so the action is
+// named for the device the page is connected to (the server reports it as pad).
+function applyDeviceNames() {
+  const name = serverCapabilities.pad ? 'Audio to iPad' : 'Audio to iPhone';
+  CMD_NAMES['airplay iphone'] = name;
+  CMD_NAMES['airplay speaker'] = name;
+  ACTION_SECTIONS.forEach(sec => {
+    if (!Array.isArray(sec.actions)) return;
+    sec.actions.forEach(a => { if (a.cmd === 'airplay iphone' || a.cmd === 'airplay speaker') a.name = name; });
+  });
+}
+
 async function loadCapabilities() {
   try {
     const res = await fetch('/api/capabilities');
@@ -5816,6 +5828,7 @@ async function loadCapabilities() {
   } catch(e) {
     console.error("Failed to load capabilities", e);
   }
+  applyDeviceNames();
   updateAudioStreamAvailability();
 }
 
