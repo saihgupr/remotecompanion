@@ -5515,6 +5515,9 @@ static NSString *rc_condition_log_text(NSDictionary *condition) {
     if ([[condition[@"conditionKey"] description] isEqualToString:@"variable"]) {
         return [NSString stringWithFormat:@"%@ %@ %@", condition[@"variable"], condition[@"comparison"] ?: @"is", condition[@"expectedValue"] ?: @""];
     }
+    if ([condition[@"expectedValues"] isKindOfClass:[NSArray class]] && [condition[@"expectedValues"] count] > 1) {
+        return [NSString stringWithFormat:@"%@ in %@", condition[@"conditionKey"], [condition[@"expectedValues"] componentsJoinedByString:@", "]];
+    }
     return [NSString stringWithFormat:@"%@ == %@", condition[@"conditionKey"], condition[@"expectedValue"]];
 }
 
@@ -5571,8 +5574,15 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
     }
 
     if ([conditionKey isEqualToString:@"front_app"]) {
+        // Any one of the chosen apps (expectedValues), else the single expectedValue
+        NSMutableSet<NSString *> *expectedIds = [NSMutableSet set];
+        id many = ifAction[@"expectedValues"];
+        if ([many isKindOfClass:[NSArray class]]) {
+            for (id bid in many) if ([bid isKindOfClass:[NSString class]] && [bid length]) [expectedIds addObject:bid];
+        }
         NSString *expectedValue = ifAction[@"expectedValue"] ?: ifAction[@"expected"];
-        if (expectedValue.length == 0) return NO;
+        if (expectedIds.count == 0 && [expectedValue isKindOfClass:[NSString class]] && expectedValue.length) [expectedIds addObject:expectedValue];
+        if (expectedIds.count == 0) return NO;
         
         __block NSString *actualBundleId = nil;
         void (^getBlock)(void) = ^{
@@ -5583,7 +5593,7 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
         if ([NSThread isMainThread]) getBlock();
         else dispatch_sync(dispatch_get_main_queue(), getBlock);
         
-        return [actualBundleId isEqualToString:expectedValue];
+        return actualBundleId && [expectedIds containsObject:actualBundleId];
     }
     
     if ([conditionKey isEqualToString:@"proximity"] || [conditionKey isEqualToString:@"pocket"] || [conditionKey isEqualToString:@"device_in_pocket"]) {

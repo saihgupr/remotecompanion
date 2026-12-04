@@ -10742,14 +10742,23 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
     return rows;
   }
   if (d.key === 'front_app') {
-    rows.push(condOptionRow(`Choose App…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
-      promptAppLaunchPicker(bid => {
-        if (!bid) return;
-        const app = (cachedApps || []).find(a => a.bundleId === bid);
-        const editIdx = condPickerEditIdx;
-        closeCondPicker();
-        finishIfCondition(d, bid, (app && app.name) || bid, editIdx);
-      }, 'launch', null, null, 'Choose App');
+    // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
+    rows.push(condOptionRow(`Choose Apps…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
+      const editIdx = condPickerEditIdx;
+      const old = editIdx !== null ? (triggerData(currentKey).actions || [])[editIdx] : null;
+      const chosen = old && old.conditionKey === 'front_app'
+        ? (Array.isArray(old.expectedValues) ? old.expectedValues : (old.expectedValue ? [old.expectedValue] : []))
+        : [];
+      promptAppLaunchPicker(null, 'launch', chosen, null, null, {
+        title: 'Choose Apps',
+        message: 'Matches when any chosen app is in front.',
+        onDone: ids => {
+          if (!ids.length) return;
+          const names = ids.map(id => { const a = (cachedApps || []).find(x => x.bundleId === id); return a ? a.name : id; });
+          closeCondPicker();
+          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined);
+        }
+      });
     }));
     return rows;
   }
