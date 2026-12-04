@@ -357,6 +357,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Connect Bluetooth...", @"command": @"__BT_CONNECT__", @"icon": @"link" },
             @{ @"name": @"Disconnect Bluetooth...", @"command": @"__BT_DISCONNECT__", @"icon": @"xmark.circle" },
             @{ @"name": @"Connect AirPlay...", @"command": @"__AIRPLAY_CONNECT__", @"icon": @"airplayaudio" },
+            @{ @"name": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"), @"command": @"airplay iphone", @"icon": @"iphone", @"keywords": @"audio output speaker airplay disconnect local phone play ipad" },
             @{ @"name": @"Disconnect AirPlay", @"command": @"airplay disconnect", @"icon": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio") }
         ],
         // System

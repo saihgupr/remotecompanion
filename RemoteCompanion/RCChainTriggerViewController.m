@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCChainTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -45,14 +46,7 @@ static const double kRCChainWithinMax = 10.0;
 }
 
 + (NSString *)groupForKey:(NSString *)key {
-    NSArray *rules = @[ @[@"volume_", @"Volume Buttons"], @[@"power_", @"Power Button"], @[@"trigger_statusbar_", @"Status Bar"],
-                        @[@"trigger_edge_", @"Edge Gestures"], @[@"trigger_bottombar_", @"Bottom Bar Gestures"],
-                        @[@"trigger_bottom_", @"Bottom Bar Gestures"], @[@"trigger_home_", @"Home Button"], @[@"touchid_", @"Home Button"],
-                        @[@"trigger_ringer_", @"Ringer Switch"], @[@"trigger_two_finger_", @"Multi-Finger Gestures"],
-                        @[@"trigger_watch_", @"Apple Watch"],
-                        @[@"nfc_", @"NFC Tags"], @[@"trigger_cc_button_", @"Control Center Buttons"] ];
-    for (NSArray *rule in rules) if ([key hasPrefix:rule[0]]) return rule[1];
-    return @"Motion Gestures"; // Shake
+    return RCTriggerSectionForKey(key);
 }
 
 - (void)viewDidLoad {

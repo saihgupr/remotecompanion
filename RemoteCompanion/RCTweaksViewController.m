@@ -6,9 +6,8 @@
 @property (nonatomic, strong) UITableView *tableView;
 @end
 
-// Wake Screen on Power and Charging Haptics read as what they keep on, so on means the iOS
-// behaviour is kept: the config keeps its "disable" settings, and those switches show the opposite.
-// Disable Vibration When Unlocked is named for the tweak, so its switch reads the setting directly.
+// Every switch is named for the tweak it turns on, so on applies that tweak and off leaves the
+// iOS behaviour alone. The config keeps its "disable" settings, and every switch reads one as it is.
 // Rows: {id, title, symbol, color, get, set, requires}; sections: {title, symbol, rows, footer, footerPad}
 // A row marked requires "iphone" needs hardware an iPad does not have, so it is left out there;
 // its saved setting stays in the config either way.
@@ -21,13 +20,13 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
     UIColor *orange = [UIColor systemOrangeColor];
     NSArray *all = @[
         @{ @"title": @"Power", @"symbol": @"bolt.fill",
-           @"footer": @"Wake Screen on Power turns the screen on when power connects or disconnects. Charging Haptics plays the vibration and chime when power connects. Charging triggers run either way.",
-           @"footerPad": @"Wake Screen on Power turns the screen on when power connects or disconnects. Charging triggers run either way.",
+           @"footer": @"Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed. Disable Charging Haptics stops the vibration and chime when power connects. Charging triggers run either way.",
+           @"footerPad": @"Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed. Charging triggers run either way.",
            @"rows": @[
-               @{ @"id": @"wakeOnPower", @"title": @"Wake Screen on Power", @"symbol": @"sun.max.fill", @"color": [UIColor systemYellowColor],
-                  @"get": ^BOOL{ return !cm.disableWakeOnPower; }, @"set": ^(BOOL on) { cm.disableWakeOnPower = !on; } },
-               @{ @"id": @"chargingHaptics", @"title": @"Charging Haptics", @"symbol": @"bolt.circle.fill", @"color": orange, @"requires": @"iphone",
-                  @"get": ^BOOL{ return !cm.disablePowerConnectedHaptics; }, @"set": ^(BOOL on) { cm.disablePowerConnectedHaptics = !on; } },
+               @{ @"id": @"wakeOnPower", @"title": @"Disable Wake Screen on Power", @"symbol": @"sun.max.fill", @"color": [UIColor systemYellowColor],
+                  @"get": ^BOOL{ return cm.disableWakeOnPower; }, @"set": ^(BOOL on) { cm.disableWakeOnPower = on; } },
+               @{ @"id": @"chargingHaptics", @"title": @"Disable Charging Haptics", @"symbol": @"bolt.circle.fill", @"color": orange, @"requires": @"iphone",
+                  @"get": ^BOOL{ return cm.disablePowerConnectedHaptics; }, @"set": ^(BOOL on) { cm.disablePowerConnectedHaptics = on; } },
            ] },
         @{ @"title": @"Notifications", @"symbol": @"bell.fill",
            @"footer": @"Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.",

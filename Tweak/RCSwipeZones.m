@@ -50,9 +50,9 @@ static NSArray<RCZoneSetting *> *RCZoneSettings(void) {
             RCZoneMake(@"swipeEdgeDistance", @"Edge Swipe", 30, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeBottomBarDistance", @"Bottom Bar Swipe", 60, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeBottomUpDistance", @"Bottom Swipe Up", 45, 10, 250, NO, RCZonesModeDistances),
-            RCZoneMake(@"swipeTopTwoFingerDistance", @"2-Finger Top Slide", 28, 10, 250, NO, RCZonesModeDistances),
-            RCZoneMake(@"swipeBottomTwoFingerDistance", @"2-Finger Bottom Slide", 28, 10, 250, NO, RCZonesModeDistances),
-            RCZoneMake(@"swipeTwoFingerDistance", @"2-Finger Swipe", 32, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeTopTwoFingerDistance", @"Multi-Finger Top Slide", 28, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeBottomTwoFingerDistance", @"Multi-Finger Bottom Slide", 28, 10, 250, NO, RCZonesModeDistances),
+            RCZoneMake(@"swipeTwoFingerDistance", @"Multi-Finger Swipe", 32, 10, 250, NO, RCZonesModeDistances),
         ];
     });
     return settings;
