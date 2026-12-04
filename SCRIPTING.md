@@ -114,7 +114,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `bt connect Device Name` | Connect a paired Bluetooth device by name, classic or low-energy |
 | `bt disconnect Device Name` | Disconnect a Bluetooth device, classic or low-energy |
 | `airplay connect UID # Name` | Connect AirPlay to a device |
-| `airplay disconnect` | Disconnect AirPlay |
+| `airplay iphone` | Play audio on the device's own speaker (iPhone or iPad) |
+| `airplay disconnect` | Disconnect AirPlay (back to the iPhone) |
 
 ### Device Controls
 | Command | What it does |

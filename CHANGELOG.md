@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Audio to iPhone / iPad**: `rc airplay iphone` moves the audio output back to the device's own speaker from AirPlay speakers, a Bluetooth speaker or CarPlay, without opening Control Center, and `airplay disconnect` now does the same instead of being listed but unimplemented. It is in the app's action picker and the Web UI under Connectivity, named Audio to iPad and printing `Audio Output: iPad` when the device is an iPad.
+- **Three-, four- and five-finger gestures**: every multi-finger gesture — tap, swipe left/right/up/down, rotate clockwise/counter-clockwise, top slide down and bottom slide up — now takes 2-5 fingers, each with its own trigger (`trigger_three_finger_tap`, `trigger_statusbar_four_finger_swipe_down`, `trigger_bottom_five_finger_swipe_up`, and so on). The New Trigger menu lists the nine gestures by name only (Finger Tap, Finger Swipe Left, and so on) and asks how many fingers when one is added — 2 through 5 — opening the count that already exists instead of adding it again, so a three-finger Tap needs no two-finger Tap first and two counts of one gesture sit side by side, each count marked Added on its own line of that question; the count is a Fingers choice in the trigger's More menu, which moves the whole trigger (actions, enabled state, name, letter tag, excluded apps and run history) to the new key and points chain steps and favorites at it. If that count already has its own trigger it offers to open it instead. The actions screen also shows the count as a **3 Fingers** button in the navigation bar, so it is visible without opening a menu. A gesture is locked to its count: a three-finger swipe never fires a two-finger trigger, and six or more fingers are ignored. The Web UI has the same nine rows, the same count question and N-finger icons, Settings > Swipe Triggers relabels the three distance rows Multi-Finger, and the app, tweak and Web UI all read one trigger catalog (`RCTriggerCatalog`, mirrored into the Web UI by `tools/trigger-catalog.py`).
+
+### Changed
+- **Disable Wake Screen on Power and Disable Charging Haptics**: like Disable Vibration When Unlocked, the two Power switches were named for the stock behavior they kept (Wake Screen on Power, Charging Haptics), so a new install showed them on and their off position turned the tweak on, unlike every other switch. They are now named for the tweak: on keeps the screen dark when power connects or disconnects while the display is off or dimmed, or stops the charging vibration and chime, and off leaves iOS alone. Both start off, the saved settings are the same, the Web UI has the same labels and wiring, and `rc tweaks` lists them under the new names.
+
 ## [4.9.0] - 2026-12-02
 
 ### Added
@@ -27,6 +36,7 @@ All notable changes to this project will be documented in this file.
 - **Variable comparison chips**: comparisons wrap, and four fit on the first row.
 
 ### Fixed
+- **Touch ID triggers in Settings**: a finger used on Settings > Touch ID & Passcode, to see which box it belongs to or to add one, no longer fires Touch ID Tap or Hold. The touch is tracked so its lift cannot fire after the page closes either.
 - **Changing or clearing the Web UI API token**: the page switched to the new token and reloaded while saving, so the reload brought the old token back and a change made from another device was refused by the phone, which checks the token in use. It now saves with the current token first, then switches and reloads, and puts the old token back if the save fails.
 - **Web UI app picker**: choosing an app now adds it to the action; the choice was cleared when the picker closed.
 - **Variable condition icon**: the Variable condition in the If condition picker, and in its search results, shows the italic x used for Variables instead of the square root symbol.

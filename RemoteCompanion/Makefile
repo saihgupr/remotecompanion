@@ -15,6 +15,7 @@ RemoteCompanion_FILES += RCNewTriggerViewController.m RCNotificationTapTriggerVi
 RemoteCompanion_FILES += RCIAmLazySettingsViewController.m
 RemoteCompanion_FILES += RCWhatsNew.m
 RemoteCompanion_FILES += RCTriggerPickerViewController.m
+RemoteCompanion_FILES += RCTriggerCatalog.m
 RemoteCompanion_LDFLAGS = -lc++
 RemoteCompanion_CODESIGN_FLAGS = -SEntitlements.plist
 RemoteCompanion_FILES += RCConditionPickerViewController.m

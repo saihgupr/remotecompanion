@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCTriggerIcons.h"
 
 // Most button and gesture triggers are drawn as a tiny phone: the button that's pressed (on the
@@ -61,15 +62,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"trigger_bottom_swipe_down_left":   @{ @"arrowDownBottomAt": @"L" },
             @"trigger_bottom_swipe_down_center": @{ @"arrowDownBottomAt": @"C" },
             @"trigger_bottom_swipe_down_right":  @{ @"arrowDownBottomAt": @"R" },
-            @"trigger_statusbar_two_finger_swipe_down": @{ @"zone": @"top", @"fingers": @"down" },
-            @"trigger_bottom_two_finger_swipe_up":      @{ @"zone": @"bottom", @"fingers": @"up" },
-            @"trigger_two_finger_tap":                  @{ @"twoFingers": @"tap" },
-            @"trigger_two_finger_swipe_left":           @{ @"twoFingers": @"left" },
-            @"trigger_two_finger_swipe_right":          @{ @"twoFingers": @"right" },
-            @"trigger_two_finger_swipe_up":             @{ @"twoFingers": @"up" },
-            @"trigger_two_finger_swipe_down":           @{ @"twoFingers": @"down" },
-            @"trigger_two_finger_rotate_cw":            @{ @"twoFingers": @"cw" },
-            @"trigger_two_finger_rotate_ccw":           @{ @"twoFingers": @"ccw" },
+            // The multi-finger gestures are drawn from their kind and count: see RCPhoneIconSpecForTrigger
             @"trigger_home_double_click":    @{ @"home": @YES, @"mark": @"2×" },
             @"trigger_home_triple_click":    @{ @"home": @YES, @"mark": @"3×" },
             @"trigger_home_quadruple_click": @{ @"home": @YES, @"mark": @"4×" },
@@ -308,11 +301,17 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
         }
         NSString *fingers = spec[@"fingers"];
         if (fingers) {
-            // Two fingertips side by side in the zone, and the way they slide in the rest of the screen
+            // A fingertip per finger in the zone, and the way they slide in the rest of the screen
             BOOL down = [fingers isEqualToString:@"down"];
             CGFloat y = down ? 4 : 30;
-            CGContextFillEllipseInRect(context, R(12.5, y, 6, 6));
-            CGContextFillEllipseInRect(context, R(21.5, y, 6, 6));
+            NSInteger fingerCount = MAX(2, [spec[@"count"] integerValue]);
+            CGFloat spacing = fingerCount > 2 ? 4.6 : 9.0;
+            CGFloat radius = fingerCount > 2 ? 2.1 : 3.0;
+            CGFloat startX = 20.0 - (fingerCount - 1) * spacing / 2.0;
+            for (NSInteger i = 0; i < fingerCount; i++) {
+                CGFloat cx = startX + i * spacing;
+                CGContextFillEllipseInRect(context, R(cx - radius, y + 3 - radius, radius * 2, radius * 2));
+            }
             RCDrawFitted(RCSymbol([@"arrow." stringByAppendingString:fingers], 14 * k, UIImageSymbolWeightBlack),
                          down ? R(11, 13, 18, 20) : R(11, 7, 18, 20), kCGBlendModeNormal);
         }
@@ -321,10 +320,18 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             BOOL isUp = [twoFingers isEqualToString:@"up"];
             BOOL isTap = [twoFingers isEqualToString:@"tap"];
             CGFloat fy = isTap ? 22.0 : isUp ? 28.0 : 12.5;
-            CGContextFillEllipseInRect(context, R(15.5 - 2.6, fy - 2.6, 5.2, 5.2));
-            CGContextFillEllipseInRect(context, R(24.5 - 2.6, fy - 2.6, 5.2, 5.2));
-            if (isTap) {
-                for (NSNumber *cxNum in @[@15.5, @24.5]) {
+            NSInteger fingerCount = MAX(2, [spec[@"count"] integerValue]);
+            CGFloat spacing = fingerCount > 2 ? 6.4 : 9.0;
+            CGFloat radius = fingerCount > 2 ? 2.3 : 2.6;
+            CGFloat startX = 20.0 - (fingerCount - 1) * spacing / 2.0;
+            NSMutableArray<NSNumber *> *centres = [NSMutableArray array];
+            for (NSInteger i = 0; i < fingerCount; i++) {
+                CGFloat cx = startX + i * spacing;
+                [centres addObject:@(cx)];
+                CGContextFillEllipseInRect(context, R(cx - radius, fy - radius, radius * 2, radius * 2));
+            }
+            if (isTap && fingerCount == 2) {
+                for (NSNumber *cxNum in centres) {
                     CGFloat cx = cxNum.doubleValue;
                     UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, fy * k)
                                                                        radius:5.0 * k
@@ -392,8 +399,34 @@ static NSCache *RCIconCache(void) {
     return cache;
 }
 
+// The drawing spec for a trigger. A multi-finger gesture is drawn from its kind and count (nine
+// gestures x 2-5 fingers), so a new count never needs a row here: one fingertip per finger, with
+// the tap arcs, the turn or the arrow the same as they were for two.
+static NSDictionary *RCPhoneIconSpecForTrigger(NSString *triggerKey) {
+    RCMultiFingerKind kind;
+    NSInteger fingers = 0;
+    if (RCMultiFingerParseKey(triggerKey, &kind, &fingers)) {
+        if (RCMultiFingerKindIsBarSlide(kind)) {
+            BOOL top = (kind == RCMultiFingerKindTopSlideDown);
+            return @{ @"zone": top ? @"top" : @"bottom", @"fingers": top ? @"down" : @"up", @"count": @(fingers) };
+        }
+        NSString *gesture = @"tap";
+        switch (kind) {
+            case RCMultiFingerKindSwipeLeft:             gesture = @"left";  break;
+            case RCMultiFingerKindSwipeRight:            gesture = @"right"; break;
+            case RCMultiFingerKindSwipeUp:               gesture = @"up";    break;
+            case RCMultiFingerKindSwipeDown:             gesture = @"down";  break;
+            case RCMultiFingerKindRotateClockwise:       gesture = @"cw";    break;
+            case RCMultiFingerKindRotateCounterClockwise: gesture = @"ccw";  break;
+            default:                                     gesture = @"tap";   break;
+        }
+        return @{ @"twoFingers": gesture, @"count": @(fingers) };
+    }
+    return RCPhoneIconSpecs()[triggerKey ?: @""];
+}
+
 UIImage *RCTriggerIconImage(NSString *triggerKey, CGFloat pointSize) {
-    NSDictionary *spec = RCPhoneIconSpecs()[triggerKey ?: @""];
+    NSDictionary *spec = RCPhoneIconSpecForTrigger(triggerKey);
     // A Notification Tap trigger: a finger pressing a bell (all alike, so one cached drawing)
     if ([triggerKey hasPrefix:@"notiftap_"]) {
         triggerKey = @"notiftap_";
