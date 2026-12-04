@@ -162,7 +162,8 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc bluetooth list` - List the names of paired Bluetooth devices, classic and low-energy.
 - `rc airplay list` - See speakers and their UIDs.
 - `rc airplay connect <name|UID>` - Stream audio to an AirPlay receiver.
-- `rc airplay disconnect` - Stop AirPlay streaming.
+- `rc airplay iphone` - Play audio back on the iPhone's own speaker, out of AirPlay speakers or CarPlay.
+- `rc airplay disconnect` - Stop AirPlay streaming (the same as `airplay iphone`).
 
 ### Text & Notifications
 - `rc type "Text"` - Type text (supports symbols).

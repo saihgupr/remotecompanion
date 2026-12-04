@@ -4718,7 +4718,7 @@ const CMD_NAMES = {
   'watch alwayson':'Watch Always On Toggle','watch alwayson on':'Watch Always On On','watch alwayson off':'Watch Always On Off','watch alwayson toggle':'Watch Always On Toggle',
   'autolock toggle':'Auto-Lock Toggle','autolock 30s':'Auto-Lock 30 Seconds','autolock 1m':'Auto-Lock 1 Minute','autolock 2m':'Auto-Lock 2 Minutes','autolock 3m':'Auto-Lock 3 Minutes','autolock 4m':'Auto-Lock 4 Minutes','autolock 5m':'Auto-Lock 5 Minutes','autolock never':'Auto-Lock Never (Off)','autolock off':'Auto-Lock Never (Off)',
   'anc on':'Noise Cancellation On','anc off':'Noise Cancellation Off','anc transparency':'Transparency Mode',
-  'airplay disconnect':'Disconnect AirPlay',
+  'airplay disconnect':'Disconnect AirPlay','airplay iphone':'Audio to iPhone','airplay speaker':'Audio to iPhone',
   'vibration silent-toggle':'Silent Vibrate Toggle','vibration ring-toggle':'Ring Vibrate Toggle',
   'mute':'Mute Toggle','mute on':'Mute On','mute off':'Mute Off','mute toggle':'Mute Toggle',
   'haptic':'Haptic Feedback',
@@ -5371,6 +5371,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
+  if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
   if (lowCmd === 'watch theater' || lowCmd.startsWith('watch theater ')) return { icon:'eye_slash_fill', cls:'icon-purple' };
   if (lowCmd === 'watch silent' || lowCmd.startsWith('watch silent ')) return { icon:'bell_slash_fill', cls:'icon-red' };
   if (lowCmd === 'watch wake' || lowCmd.startsWith('watch wake ')) return { icon:'hand_point_left', cls:'icon-blue' };
@@ -5498,6 +5499,7 @@ const ACTION_SECTIONS = [
     { name:'Connect Bluetooth…',cmd:'__BT_CONNECT__',icon:'link', needs_input:true },
     { name:'Disconnect Bluetooth…',cmd:'__BT_DISCONNECT__',icon:'xmark_circle', needs_input:true },
     { name:'Connect AirPlay…',   cmd:'__AIRPLAY_CONNECT__',icon:'speaker_2_fill', needs_input:true },
+    { name:'Audio to iPhone',    cmd:'airplay iphone',  icon:'speaker_2_fill', keywords:'audio output speaker airplay disconnect local phone play' },
     { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'speaker_2_fill' },
   ]},
   { title:'System', actions:[
