@@ -1,7 +1,10 @@
 #include <poll.h>
 #import <Foundation/Foundation.h>
 #import "RCScreen.h"
+#import "RCDevAnnotate.h"
+#import "RCSpawn.h"
 #import <UIKit/UIKit.h>
+#import <CoreBluetooth/CoreBluetooth.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
 #import <sys/un.h>
@@ -276,10 +279,11 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 
 @interface SBLockScreenManager : NSObject
 + (instancetype)sharedInstance;
++ (instancetype)sharedInstanceIfExists;
 - (BOOL)attemptUnlockWithPasscode:(NSString *)passcode;
 - (BOOL)_attemptUnlockWithPasscode:(NSString *)passcode mesa:(BOOL)mesa finishUIUnlock:(BOOL)finishUI;
 - (void)lockUIFromSource:(int)source withOptions:(id)options;
-- (void)unlockUIFromSource:(int)source withOptions:(id)options;
+- (BOOL)unlockUIFromSource:(int)source withOptions:(id)options;
 - (void)_setUILocked:(BOOL)locked animated:(BOOL)animated withReason:(id)reason;
 - (BOOL)isUILocked;
 - (id)lockScreenViewController;
@@ -287,8 +291,11 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 
 @interface SBBacklightController : NSObject
 + (id)sharedInstance;
++ (id)sharedInstanceIfExists;
 - (BOOL)screenIsOn;
+- (BOOL)screenIsDim;
 - (float)backlightLevel;
+- (void)turnOnScreenFullyWithBacklightSource:(long long)source;
 @end
 
 @interface BKOperation : NSObject
@@ -623,8 +630,50 @@ static int RC_ProximityManagerState(void) {
 - (BOOL)isACPowerConnected;
 - (BOOL)isOnAC;
 - (void)ACPowerChanged;
+- (void)possiblyWakeForPowerStatusChangeWithUnlockSource:(int)source;
+- (void)setIsConnectedToUnsupportedChargingAccessory:(BOOL)arg1;
+- (void)playChargingChimeIfAppropriate;
+- (BOOL)_powerSourceWantsToPlayChime;
 - (void)updateBatteryState:(id)arg1;
 - (void)setIsACPowerConnected:(BOOL)arg1;
+@end
+
+@interface SBSoundController : NSObject
++ (instancetype)sharedInstance;
+- (BOOL)playSoundWithDefaultEnvironment:(id)sound;
+- (BOOL)playSound:(id)sound environments:(long long)environments completion:(id)completion;
+@end
+
+@interface TLAlertConfiguration : NSObject <NSCopying>
+@property (nonatomic, readonly) long long type;
+@property (nonatomic, copy) NSString *toneIdentifier;
+@property (nonatomic, copy) NSString *vibrationIdentifier;
+@property (nonatomic, copy) NSDictionary *externalVibrationPattern;
+@property (nonatomic, copy) NSURL *externalVibrationPatternFileURL;
+@end
+
+@interface TLAlert : NSObject
++ (instancetype)alertWithConfiguration:(TLAlertConfiguration *)configuration;
+- (id)_initWithConfiguration:(id)configuration toneIdentifier:(id)toneIdentifier vibrationIdentifier:(id)vibrationIdentifier hasSynchronizedVibrationUnmatchedWithTone:(BOOL)unmatched;
+@property (nonatomic, readonly) TLAlertConfiguration *configuration;
+@property (nonatomic, readonly) long long type;
+@property (nonatomic, readonly) NSString *toneIdentifier;
+@property (nonatomic, readonly) NSString *vibrationIdentifier;
+@end
+
+@interface SBUISound : NSObject
+@property (nonatomic) long long soundType;
+@property (nonatomic) unsigned int systemSoundID;
+@property (nonatomic) unsigned long long soundBehavior;
+@property (nonatomic, copy) NSString *songPath;
+@property (nonatomic, retain) TLAlert *toneAlert;
+@property (nonatomic, retain) NSDictionary *vibrationPattern;
+@end
+
+@interface SBNCSoundController : NSObject
+- (void)playSoundForNotificationRequest:(id)request presentingDestination:(id)destination;
+- (void)playSoundIfPossibleForNotificationRequest:(id)request presentingDestination:(id)destination;
+- (BOOL)_preventVibrations;
 @end
 
 @interface UISUserInterfaceStyleMode : NSObject
@@ -948,6 +997,53 @@ static BOOL get_dnd_state() {
         return (assertion != nil);
     }
     return NO;
+}
+
+// AssistiveTouch: the on-screen button under Settings > Accessibility > Touch. AXSettings holds
+// the preference Settings and Siri write, so its getter is the state; the Accessibility Shortcut's
+// own helper is what starts and stops the button.
+static Class rc_axsettings_class(void) {
+    static Class cls = Nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/AccessibilityUtilities.framework/AccessibilityUtilities", RTLD_NOW);
+        cls = objc_getClass("AXSettings");
+    });
+    return cls;
+}
+
+static id rc_axsettings_shared(void) {
+    Class cls = rc_axsettings_class();
+    if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(cls, @selector(sharedInstance));
+}
+
+static BOOL rc_assistive_touch_is_on(void) {
+    id settings = rc_axsettings_shared();
+    if (settings && [settings respondsToSelector:@selector(assistiveTouchEnabled)]) {
+        return ((BOOL (*)(id, SEL))objc_msgSend)(settings, @selector(assistiveTouchEnabled));
+    }
+    return UIAccessibilityIsAssistiveTouchRunning();
+}
+
+// AXTripleClickHelpers is what the Accessibility Shortcut itself uses. It starts and stops the
+// AssistiveTouch scene, which writing the preference alone does not do (the daemon starts but the
+// button never appears). It only toggles, so the state is checked first.
+static BOOL rc_assistive_touch_set(BOOL on) {
+    if (rc_assistive_touch_is_on() == on) return YES;
+    Class helper = objc_getClass("AXTripleClickHelpers");
+    if (!helper) {
+        rc_axsettings_class();
+        helper = objc_getClass("AXTripleClickHelpers");
+    }
+    if (helper && [helper respondsToSelector:@selector(_toggleAssistiveTouch)]) {
+        ((void (*)(id, SEL))objc_msgSend)(helper, @selector(_toggleAssistiveTouch));
+        return YES;
+    }
+    id settings = rc_axsettings_shared();
+    if (!settings || ![settings respondsToSelector:@selector(setAssistiveTouchEnabled:)]) return NO;
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, @selector(setAssistiveTouchEnabled:), on);
+    return YES;
 }
 
 #pragma mark - Focus (iOS 15+)
@@ -1539,21 +1635,45 @@ static void inject_hid_event(uint32_t page, uint32_t usage, uint64_t durationNs,
     });
 }
 
+// The volume the buttons change (the active category: media while something plays, otherwise
+// the ringer), one step up or down, set straight through AVSystemController. For iOS 14 and 15,
+// where SpringBoard hands out no volume controller to step with.
+static BOOL rc_step_volume_directly(BOOL up) {
+    Class controllerClass = objc_getClass("AVSystemController");
+    id controller = controllerClass ? [controllerClass sharedAVSystemController] : nil;
+    SEL activeSel = NSSelectorFromString(@"getActiveCategoryVolume:andName:");
+    if (![controller respondsToSelector:activeSel] || ![controller respondsToSelector:@selector(setActiveCategoryVolumeTo:)]) return NO;
+    float volume = -1;
+    NSString *category = nil;
+    if (!((BOOL (*)(id, SEL, float *, NSString **))objc_msgSend)(controller, activeSel, &volume, &category) || volume < 0) return NO;
+    // On the hardware's 1/16 steps, from wherever it is now
+    float steps = roundf(volume * 16.0f) + (up ? 1.0f : -1.0f);
+    [controller setActiveCategoryVolumeTo:fmaxf(0.0f, fminf(16.0f, steps)) / 16.0f];
+    return YES;
+}
+
 // One volume step through SpringBoard's volume controller (with the volume HUD), for the
 // Volume Up / Down actions. Not a simulated button press: fired from a button trigger that
 // is still held (e.g. Power + Volume Up), such a press is taken as part of that combo and
 // swallowed. Not increaseVolume/decreaseVolume either - those act like holding the button
-// and keep ramping until a matching release. Returns NO if the controller isn't available.
+// and keep ramping until a matching release. Where SpringBoard has no controller to hand out
+// (iOS 14, 15), the step is set directly; NO if neither is available.
 static BOOL rc_step_volume(BOOL up) {
     id sb = [UIApplication sharedApplication];
     id volumeControl = [sb respondsToSelector:@selector(volumeControl)] ? [sb performSelector:@selector(volumeControl)] : nil;
     SEL stepSel = up ? @selector(volumeStepUp) : @selector(volumeStepDown);
-    if (![volumeControl respondsToSelector:@selector(changeVolumeByDelta:)] || ![volumeControl respondsToSelector:stepSel]) return NO;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    if (![volumeControl respondsToSelector:@selector(changeVolumeByDelta:)] || ![volumeControl respondsToSelector:stepSel]) {
+        return rc_step_volume_directly(up);
+    }
+    void (^change)(void) = ^{
         float step = fabsf(((float (*)(id, SEL))objc_msgSend)(volumeControl, stepSel));
         if (step <= 0) step = 1.0f / 16.0f; // the usual hardware step
         ((void (*)(id, SEL, float))objc_msgSend)(volumeControl, @selector(changeVolumeByDelta:), up ? step : -step);
-    });
+    };
+    // On the main thread already (an action sequence, the test kit): now, so whatever comes next
+    // sees the new volume. From elsewhere (the Web UI's thread) it's handed to the main thread.
+    if ([NSThread isMainThread]) change();
+    else dispatch_async(dispatch_get_main_queue(), change);
     return YES;
 }
 
@@ -1920,6 +2040,8 @@ static BOOL rc_notify_answer(NSString *identifier, NSString *response) {
 static int send_notification(RCNotifyCommand *notify, NSString *identifier, BOOL sync) {
     NSMutableArray *args = [NSMutableArray arrayWithObjects:(notify.title.length ? notify.title : @"RemoteCompanion"), (notify.message ?: @""), nil];
     if (notify.urgent) [args addObject:@"--urgent"];
+    if (notify.watchMode == RCNotifyWatchOnly) [args addObject:@"--watch-only"];
+    else if (notify.watchMode == RCNotifyWatchAlso) [args addObjectsFromArray:@[@"--watch", @"always"]];
     if (notify.tapID.length) [args addObjectsFromArray:@[@"--tap", notify.tapID]];
     for (NSDictionary *button in notify.buttons) {
         NSMutableArray *flags = [NSMutableArray array];
@@ -2092,6 +2214,30 @@ static NSObject *rc_trigger_config_lock(void) {
 }
 
 static volatile uint32_t g_twoFingerConfiguredMask = 0;
+static volatile BOOL g_rcDisableWakeOnPower = NO;
+static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
+static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
+static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
+#define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
+static BOOL g_rcSoundControllerHookAlive = NO;
+static __thread int g_rcPowerChangeWakeGuardDepth = 0;
+static __thread int g_rcPowerChangeLogDepth = 0;
+static __thread int g_rcPowerChimeSuppressDepth = 0;
+static __thread int g_rcPowerChimeLogDepth = 0;
+static __thread int g_rcNotifVibeSuppressDepth = 0;
+
+static BOOL rc_screen_is_off_or_dim(void) {
+    Class blClass = objc_getClass("SBBacklightController");
+    if (!blClass) return NO;
+    SBBacklightController *bl = [blClass respondsToSelector:@selector(sharedInstanceIfExists)]
+        ? [blClass sharedInstanceIfExists]
+        : [blClass sharedInstance];
+    if (!bl) return NO;
+    BOOL screenOn = [bl respondsToSelector:@selector(screenIsOn)] ? [bl screenIsOn] : YES;
+    if (!screenOn) return YES;
+    BOOL screenDim = [bl respondsToSelector:@selector(screenIsDim)] ? [bl screenIsDim] : NO;
+    return screenDim;
+}
 
 static uint32_t rc_two_finger_mask_for_config(NSDictionary *config) {
     if (![config isKindOfClass:[NSDictionary class]] || ![config[@"masterEnabled"] boolValue]) return 0;
@@ -2118,13 +2264,34 @@ static uint32_t rc_two_finger_mask_for_config(NSDictionary *config) {
     return mask;
 }
 
+static void rc_sync_watch_notify_unlocked_state(BOOL enabled) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        int t = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(kRCWatchNotifyUnlocked, &t) == NOTIFY_STATUS_OK) {
+            token = t;
+        }
+    });
+    if (token != NOTIFY_TOKEN_INVALID) {
+        notify_set_state(token, enabled ? 1 : 0);
+    }
+}
+
 static void rc_set_trigger_config(NSDictionary *config) {
     NSDictionary *old;
+    BOOL watchNotifyUnlocked = NO;
     @synchronized (rc_trigger_config_lock()) {
         old = g_triggerConfig;
         g_triggerConfig = config;
         g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
+        g_rcDisableWakeOnPower = [config isKindOfClass:[NSDictionary class]] && [config[@"disableWakeOnPower"] boolValue];
+        g_rcDisablePowerConnectedHaptics = [config isKindOfClass:[NSDictionary class]] && [config[@"disablePowerConnectedHaptics"] boolValue];
+        g_rcDisableUnlockedNotificationVibration = [config isKindOfClass:[NSDictionary class]] && [config[@"disableUnlockedNotificationVibration"] boolValue];
+        watchNotifyUnlocked = [config isKindOfClass:[NSDictionary class]] && [config[@"sendNotificationsToWatchWhenUnlocked"] boolValue];
+        g_rcSendNotificationsToWatchWhenUnlocked = watchNotifyUnlocked;
     }
+    rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -2405,13 +2572,22 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
             @"trigger_ringer_toggle": @"Ringer Toggled",
             @"trigger_watch_ping": @"Ping iPhone",
             @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
+            @"trigger_watch_connect": @"Watch Connected",
+            @"trigger_watch_disconnect": @"Watch Disconnected",
+            @"trigger_watch_charging_start": @"Watch Started Charging",
+            @"trigger_watch_charging_stop": @"Watch Stopped Charging",
             @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
             @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
             @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
             @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
             @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
+            @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
+            @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
+            @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)",
             @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
             @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
+            @"trigger_device_airplane_on": @"Airplane Mode On",
+            @"trigger_device_airplane_off": @"Airplane Mode Off",
             @"trigger_two_finger_tap": @"2-Finger Tap",
             @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
             @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
@@ -2419,8 +2595,6 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
             @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
             @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
             @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
-            @"trigger_device_airplane_on": @"Airplane Mode On",
-            @"trigger_device_airplane_off": @"Airplane Mode Off",
             @"trigger_sequence_edited": @"Action Sequence Edited"
         };
     });
@@ -2440,6 +2614,7 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"bt_disconnect_"]) return [NSString stringWithFormat:@"Bluetooth Disconnected: %@", [key substringFromIndex:14]];
     if ([key hasPrefix:@"app_launch_"]) return [NSString stringWithFormat:@"App Launched: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"app_exit_"]) return [NSString stringWithFormat:@"App Exited: %@", [key substringFromIndex:9]];
+    if ([key hasPrefix:@"app_hold_"]) return [NSString stringWithFormat:@"App Icon Held: %@", [key substringFromIndex:9]];
     if ([key hasPrefix:@"output_set_"]) return [NSString stringWithFormat:@"Audio Output Set: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"output_unset_"]) return [NSString stringWithFormat:@"Audio Output Unset: %@", [key substringFromIndex:13]];
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Trigger";
@@ -2448,6 +2623,8 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"notifbtn_"]) return @"Notification Button";
     if ([key hasPrefix:@"trigger_device_battery_below_"]) return [NSString stringWithFormat:@"Battery Drops to %@%%", [key substringFromIndex:29]];
     if ([key hasPrefix:@"trigger_device_battery_above_"]) return [NSString stringWithFormat:@"Battery Rises to %@%%", [key substringFromIndex:29]];
+    if ([key hasPrefix:@"trigger_watch_battery_below_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [key substringFromIndex:28]];
+    if ([key hasPrefix:@"trigger_watch_battery_above_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
     
     return key;
@@ -2522,6 +2699,44 @@ static void rc_note_action_sequence_edit(NSDictionary *config) {
     dispatch_async(dispatch_get_main_queue(), ^{ rc_fire_sequence_edited_trigger(); });
 }
 
+static NSDictionary *g_ccButtonsSnapshot = nil;
+
+// Captures the Control Center button triggers (name, customName, icon) so any add, remove,
+// rename, or icon edit tells CCSupport and active RCCCButton instances to refresh live.
+static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
+    for (id rawKey in triggers) {
+        if (![rawKey isKindOfClass:[NSString class]]) continue;
+        NSString *key = rawKey;
+        if (![key hasPrefix:@"trigger_cc_button_"]) continue;
+        NSDictionary *trigger = [triggers[key] isKindOfClass:[NSDictionary class]] ? triggers[key] : nil;
+        if (!trigger) continue;
+        NSString *name = [trigger[@"name"] isKindOfClass:[NSString class]] ? trigger[@"name"] : @"";
+        NSString *customName = [trigger[@"customName"] isKindOfClass:[NSString class]] ? trigger[@"customName"] : @"";
+        NSString *icon = [trigger[@"icon"] isKindOfClass:[NSString class]] ? trigger[@"icon"] : @"";
+        snapshot[key] = @{ @"name": name, @"customName": customName, @"icon": icon };
+    }
+    return [snapshot copy];
+}
+
+static void rc_note_cc_buttons_change(NSDictionary *config) {
+    NSDictionary *current = rc_cc_buttons_snapshot(config);
+    BOOL changed = NO;
+    @synchronized (rc_trigger_config_lock()) {
+        changed = g_ccButtonsSnapshot && ![g_ccButtonsSnapshot isEqualToDictionary:current];
+        g_ccButtonsSnapshot = current;
+    }
+    if (!changed) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        notify_post("com.opa334.ccsupport/ReloadProviders");
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"com.saihgupr.remotecompanion.ccbutton.refresh" object:nil];
+    });
+}
+static void rc_watch_face_refresh_observer(NSDictionary *config);
+static void rc_watch_sync_observing(NSDictionary *config);
+static void rc_watch_battery_refresh_observer(NSDictionary *config);
+
 static void load_trigger_config() {
     @autoreleasepool {
         // Find the config file
@@ -2563,8 +2778,12 @@ static void load_trigger_config() {
                       (unsigned long)[newConfig[@"triggers"] count]);
                 // Another editor (the app or the web UI) may have changed an action sequence
                 rc_note_action_sequence_edit(newConfig);
+                rc_note_cc_buttons_change(newConfig);
                 // A triple press binding may have changed: tell iOS whether its own shortcut is on
                 dispatch_async(dispatch_get_main_queue(), ^{ RC_RefreshAXTriplePress(); });
+                rc_watch_face_refresh_observer(newConfig);
+                rc_watch_sync_observing(newConfig);
+                rc_watch_battery_refresh_observer(newConfig);
             } else {
                 SRLogMin(@"Failed to parse config at %@", path);
             }
@@ -2705,17 +2924,18 @@ static NSDictionary *rc_backup_file_entry(NSString *path) {
     return @{ @"data": [data base64EncodedStringWithOptions:0], @"mode": mode };
 }
 
+// Not in it: rc_addons.json, which RemoteCompanion rebuilds from the add-on files, and
+// rc_addons_root.json, the add-ons allowed to run as root, which are turned on again on each
+// device (a backup from elsewhere must not be able to grant root)
 static NSArray<NSString *> *rc_backup_document_names(void) {
-    return @[@"rc_addons.json", @"rc_addons_root.json", @"rc_gestures.plist",
-             @"rc_notify.plist", @"rc_variables.json"];
+    return @[@"rc_addons_off.json", @"rc_gestures.plist", @"rc_notify.plist", @"rc_variables.json"];
 }
 
 // Add-on definitions are root-owned, so they are read from the same folders the
 // add-on loader uses and written back through rc-root.
+// By jailbreak, not by which folder exists: a new rootless device may have no add-on folder yet
 static NSArray<NSString *> *rc_backup_addon_folders(void) {
-    NSString *rootless = @"/var/jb/Library/RemoteCompanion/AddOns";
-    NSString *rootful = @"/Library/RemoteCompanion/AddOns";
-    return [[NSFileManager defaultManager] fileExistsAtPath:rootless] ? @[rootless] : @[rootful];
+    return @[[root_prefix() stringByAppendingString:@"/Library/RemoteCompanion/AddOns"]];
 }
 
 static NSString *rc_backup_json(void) {
@@ -2738,7 +2958,8 @@ static NSString *rc_backup_json(void) {
 
     for (NSString *folder in rc_backup_addon_folders()) {
         for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL]) {
-            if (![name.pathExtension.lowercaseString isEqualToString:@"json"]) continue;
+            // The definitions and the icon images beside them
+            if (![@[@"json", @"png", @"jpg", @"jpeg"] containsObject:name.pathExtension.lowercaseString]) continue;
             NSDictionary *entry = rc_backup_file_entry([folder stringByAppendingPathComponent:name]);
             if (entry) files[[@"addons/" stringByAppendingString:name]] = entry;
         }
@@ -2848,11 +3069,15 @@ static NSString *rc_restore_backup(void) {
             BOOL ok = NO;
             if ([key hasPrefix:@"documents/"]) {
                 NSString *name = [key substringFromIndex:10];
+                // Only the files a backup holds (older backups also carried the two left out above)
+                if (![rc_backup_document_names() containsObject:name]) continue;
                 if (rc_backup_name_is_safe(name)) {
                     ok = rc_write_file([@"/var/mobile/Documents" stringByAppendingPathComponent:name], fileData, mode);
                 }
             } else if ([key hasPrefix:@"preferences/"]) {
                 NSString *name = [key substringFromIndex:12];
+                // Only RemoteCompanion's own app blacklist, never another app's preferences
+                if (![name isEqualToString:@"com.saihgupr.remotecompanion.blacklist.plist"]) continue;
                 if (rc_backup_name_is_safe(name)) {
                     ok = rc_write_file([@"/var/mobile/Library/Preferences" stringByAppendingPathComponent:name], fileData, mode);
                 }
@@ -2879,6 +3104,453 @@ static void update_simulation_observers();
 
 static float get_flash_brightness() {
     return 1.0f;
+}
+
+static void rc_dispatch_sync_main_safe(dispatch_block_t block);
+
+// The flashlight is iOS's own flashlight controller, the one Siri, Control Center and the lock
+// screen button use. RemoteCompanion used to drive the torch through its own camera handle
+// instead, which couldn't see a light turned on with Siri or Control Center: a toggle then turned
+// it "on" and took the torch over (a quick off and on), and while RemoteCompanion held it Siri and
+// Control Center couldn't turn it off. The camera handle is left only to release a torch it holds
+// and for a system without the controller.
+static id rc_system_flashlight(void) {
+    // iPads and camera-less devices have no torch. Asking SBUIFlashlightController for its
+    // shared instance there throws, and SpringBoard has no one to catch it, so check first.
+    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+    if (!device.hasTorch) return nil;
+    Class c = objc_getClass("SBUIFlashlightController");
+    if (![c respondsToSelector:@selector(sharedInstance)]) return nil;
+    @try {
+        return [c performSelector:@selector(sharedInstance)];
+    } @catch (NSException *exception) {
+        SRLog(@"Flashlight controller unavailable: %@", exception.reason);
+        return nil;
+    }
+}
+
+static BOOL rc_flashlight_is_on(void) {
+    __block BOOL on = NO;
+    rc_dispatch_sync_main_safe(^{
+        id flashlight = rc_system_flashlight();
+        if ([flashlight respondsToSelector:@selector(level)]) on = ((unsigned long long (*)(id, SEL))objc_msgSend)(flashlight, @selector(level)) > 0;
+        if (!on) on = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo].torchMode == AVCaptureTorchModeOn;
+    });
+    return on;
+}
+
+// The controller's level getter is a stored detent that _setFlashlightLevel: never moves, and
+// AVFoundation can't see a torch the controller holds. Remember the level this process set, so
+// "status" and "up"/"down" can report and step from it. A torch turned on elsewhere has no known
+// level, and status says just ON rather than inventing one.
+static float g_rc_flashlight_level = 0;
+
+// level 0 turns it off; 0.01-1 is the brightness. NO when there's no flashlight to use.
+static BOOL rc_flashlight_set(float level) {
+    __block BOOL done = NO;
+    rc_dispatch_sync_main_safe(^{
+        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+        // A torch this handle holds (from an older build, or the fallback below) is let go first,
+        // or iOS's controller can't use it
+        if (device.hasTorch && device.torchMode != AVCaptureTorchModeOff && [device lockForConfiguration:nil]) {
+            [device setTorchMode:AVCaptureTorchModeOff];
+            [device unlockForConfiguration];
+            if (level <= 0) done = YES;
+        }
+        id flashlight = rc_system_flashlight();
+        if ([flashlight respondsToSelector:@selector(setLevel:)]) {
+            if (level <= 0) {
+                ((void (*)(id, SEL, unsigned long long))objc_msgSend)(flashlight, @selector(setLevel:), 0ULL);
+            } else if ([flashlight respondsToSelector:@selector(_setFlashlightLevel:)]) {
+                ((void (*)(id, SEL, float))objc_msgSend)(flashlight, @selector(_setFlashlightLevel:), MIN(1.0f, level));
+            } else {
+                // Its four brightness steps
+                unsigned long long step = (unsigned long long)MAX(1L, MIN(4L, lroundf(level * 4.0f)));
+                ((void (*)(id, SEL, unsigned long long))objc_msgSend)(flashlight, @selector(setLevel:), step);
+            }
+            done = YES;
+            return;
+        }
+        if (level > 0 && device.hasTorch && [device lockForConfiguration:nil]) {
+            [device setTorchModeOnWithLevel:MIN(1.0f, level) error:nil];
+            [device unlockForConfiguration];
+            done = YES;
+        }
+    });
+    if (done) g_rc_flashlight_level = (level <= 0) ? 0 : MIN(1.0f, level);
+    return done;
+}
+
+// The level this process last set, 0 when it is off or was turned on elsewhere.
+static float rc_flashlight_known_level(void) {
+    return MAX(0.0f, MIN(1.0f, g_rc_flashlight_level));
+}
+
+// Named brightness levels. The four match the steps iOS's flashlight slider snaps to, so "low"
+// is the same amount a person gets by dragging it a quarter of the way up.
+static BOOL rc_flashlight_named_level(NSString *word, float *level) {
+    NSDictionary<NSString *, NSNumber *> *levels = @{
+        @"low": @0.25f, @"medium": @0.5f, @"med": @0.5f, @"high": @0.75f,
+        @"max": @1.0f, @"full": @1.0f, @"min": @0.01f, @"dim": @0.01f,
+    };
+    NSNumber *value = [levels objectForKey:word];
+    if (!value) return NO;
+    if (level) *level = value.floatValue;
+    return YES;
+}
+
+// A level is a percentage (50, 50%), a fraction (0.5) or one of the named levels.
+static BOOL rc_flashlight_parse_level(NSString *text, float *level) {
+    NSString *word = [text lowercaseString];
+    if (rc_flashlight_named_level(word, level)) return YES;
+    NSString *number = [word stringByReplacingOccurrencesOfString:@"%" withString:@""];
+    NSScanner *scanner = [NSScanner scannerWithString:number];
+    double parsed = 0;
+    if (![scanner scanDouble:&parsed] || !scanner.isAtEnd || parsed < 0) return NO;
+    float value = (float)parsed;
+    if (value > 1.0f) value /= 100.0f; // 50 means 50%, 0.5 already is one
+    if (value > 1.0f) value = 1.0f;
+    if (level) *level = value;
+    return YES;
+}
+
+static NSString *rc_flashlight_usage(void) {
+    return @"Usage: flashlight [on [low|medium|high|max|<0-100>]|off|toggle|status|low|medium|high|max|up|down [N]]\n";
+}
+
+static NSString *rc_flashlight_status_text(void) {
+    if (!rc_flashlight_is_on()) return @"Flashlight OFF\n";
+    float level = rc_flashlight_known_level();
+    if (level <= 0) return @"Flashlight ON\n";
+    return [NSString stringWithFormat:@"Flashlight ON (%.0f%%)\n", level * 100];
+}
+
+// Dance party: rc-party listens through the microphone and prints a torch level about 30 times a
+// second; this side turns that into brightness. The helper owns the microphone because a signed
+// tool can carry the TCC entitlement, where SpringBoard cannot record.
+static BOOL g_rcPartyOn = NO;
+static pid_t g_rcPartyPid = -1;
+static int g_rcPartyInFd = -1;
+static NSString *g_rcPartyStyle = @"pump";
+static int g_rcPartySensitivity = 5;
+static int g_rcPartyCap = 85;
+static int g_rcPartyTimeout = 15;
+static NSUInteger g_rcPartyGeneration = 0;
+static dispatch_source_t g_rcPartyHeatTimer = nil;
+
+static void rc_party_move_fd(int *fd) {
+    if (!fd || *fd < 0 || *fd > STDERR_FILENO) return;
+    int moved = fcntl(*fd, F_DUPFD_CLOEXEC, 3);
+    if (moved >= 0) {
+        close(*fd);
+        *fd = moved;
+    }
+}
+
+static void rc_party_stop(void) {
+    g_rcPartyOn = NO;
+    g_rcPartyGeneration++;
+    if (g_rcPartyHeatTimer) {
+        dispatch_source_cancel(g_rcPartyHeatTimer);
+        g_rcPartyHeatTimer = nil;
+    }
+    int fd = g_rcPartyInFd;
+    g_rcPartyInFd = -1;
+    pid_t pid = g_rcPartyPid;
+    g_rcPartyPid = -1;
+    if (fd >= 0) {
+        write(fd, "stop\n", 5);
+        close(fd);
+    }
+    if (pid > 0) kill(pid, SIGTERM);
+    rc_flashlight_set(0);
+}
+
+static void rc_party_handle_event(NSDictionary *event, NSUInteger generation) {
+    if (generation != g_rcPartyGeneration || !g_rcPartyOn) return;
+    NSString *type = [event[@"type"] description] ?: @"";
+    if ([type isEqualToString:@"level"]) {
+        float level = [event[@"v"] floatValue];
+        rc_flashlight_set(MAX(0.0f, MIN(1.0f, level)));
+        return;
+    }
+    if ([type isEqualToString:@"ended"] || [type isEqualToString:@"error"]) {
+        SRLog(@"Dance party ended (%@): %@", type, event[@"reason"] ?: event[@"message"] ?: @"");
+        rc_party_stop();
+    }
+}
+
+static NSString *rc_party_start(NSString *style) {
+    rc_party_stop();
+    NSString *tool = rc_tool_path(@"rc-party");
+    if (!tool) return @"Error: rc-party is not installed\n";
+
+    int inPipe[2] = { -1, -1 };
+    int outPipe[2] = { -1, -1 };
+    if (pipe(inPipe) != 0 || pipe(outPipe) != 0) {
+        if (inPipe[0] >= 0) { close(inPipe[0]); close(inPipe[1]); }
+        if (outPipe[0] >= 0) { close(outPipe[0]); close(outPipe[1]); }
+        return @"Error: Could not start the dance party\n";
+    }
+    int devNull = open("/dev/null", O_WRONLY);
+    rc_party_move_fd(&inPipe[0]);
+    rc_party_move_fd(&inPipe[1]);
+    rc_party_move_fd(&outPipe[0]);
+    rc_party_move_fd(&outPipe[1]);
+    if (devNull >= 0) rc_party_move_fd(&devNull);
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO);
+    if (devNull >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, devNull, STDERR_FILENO);
+        if (devNull > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, devNull);
+    }
+    if (inPipe[0] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, inPipe[0]);
+    if (inPipe[1] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, inPipe[1]);
+    if (outPipe[0] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, outPipe[0]);
+    if (outPipe[1] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, outPipe[1]);
+
+    NSString *sensitivity = [NSString stringWithFormat:@"%d", g_rcPartySensitivity];
+    NSString *cap = [NSString stringWithFormat:@"%d", g_rcPartyCap];
+    NSString *timeout = [NSString stringWithFormat:@"%d", g_rcPartyTimeout];
+    char *args[] = {
+        (char *)tool.fileSystemRepresentation,
+        (char *)"--style", (char *)style.UTF8String,
+        (char *)"--sensitivity", (char *)sensitivity.UTF8String,
+        (char *)"--cap", (char *)cap.UTF8String,
+        (char *)"--timeout", (char *)timeout.UTF8String,
+        NULL
+    };
+    pid_t pid = -1;
+    int spawnError = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (devNull >= 0) close(devNull);
+    close(inPipe[0]);
+    close(outPipe[1]);
+    if (spawnError != 0 || pid <= 0) {
+        close(inPipe[1]);
+        close(outPipe[0]);
+        return @"Error: Could not start the dance party\n";
+    }
+#ifdef F_SETNOSIGPIPE
+    fcntl(inPipe[1], F_SETNOSIGPIPE, 1);
+#endif
+
+    g_rcPartyGeneration++;
+    NSUInteger generation = g_rcPartyGeneration;
+    g_rcPartyOn = YES;
+    g_rcPartyPid = pid;
+    g_rcPartyInFd = inPipe[1];
+    g_rcPartyStyle = [style copy];
+
+    int readFd = outPipe[0];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableData *buffer = [NSMutableData data];
+        char chunk[2048];
+        while (true) {
+            ssize_t n = read(readFd, chunk, sizeof(chunk));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            [buffer appendBytes:chunk length:(NSUInteger)n];
+            while (true) {
+                const uint8_t *bytes = buffer.bytes;
+                NSUInteger length = buffer.length, newline = NSNotFound;
+                for (NSUInteger i = 0; i < length; i++) {
+                    if (bytes[i] == '\n') { newline = i; break; }
+                }
+                if (newline == NSNotFound) break;
+                NSData *line = [buffer subdataWithRange:NSMakeRange(0, newline)];
+                [buffer replaceBytesInRange:NSMakeRange(0, newline + 1) withBytes:NULL length:0];
+                if (line.length == 0) continue;
+                id parsed = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
+                if (![parsed isKindOfClass:[NSDictionary class]]) continue;
+                NSDictionary *event = parsed;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    rc_party_handle_event(event, generation);
+                });
+            }
+        }
+        close(readFd);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != g_rcPartyGeneration) return;
+            g_rcPartyOn = NO;
+            g_rcPartyPid = -1;
+            if (g_rcPartyInFd >= 0) { close(g_rcPartyInFd); g_rcPartyInFd = -1; }
+            if (g_rcPartyHeatTimer) { dispatch_source_cancel(g_rcPartyHeatTimer); g_rcPartyHeatTimer = nil; }
+            rc_flashlight_set(0);
+        });
+    });
+
+    dispatch_source_t heat = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(heat, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC, NSEC_PER_SEC);
+    dispatch_source_set_event_handler(heat, ^{
+        if (!g_rcPartyOn) return;
+        id flashlight = rc_system_flashlight();
+        BOOL overheated = [flashlight respondsToSelector:@selector(isOverheated)] &&
+            ((BOOL (*)(id, SEL))objc_msgSend)(flashlight, @selector(isOverheated));
+        if (overheated) {
+            SRLog(@"Dance party stopped: the flashlight is overheated");
+            rc_party_stop();
+        }
+    });
+    g_rcPartyHeatTimer = heat;
+    dispatch_resume(heat);
+
+    return [NSString stringWithFormat:@"Dance party ON (%@)\n", style];
+}
+
+static NSString *rc_party_status_text(void) {
+    if (!g_rcPartyOn) return @"Dance party OFF\n";
+    float level = rc_flashlight_known_level();
+    return [NSString stringWithFormat:@"Dance party ON (%@, %.0f%%)\n", g_rcPartyStyle, level * 100];
+}
+
+static NSString *rc_party_command(NSString *argument) {
+    NSString *word = [argument stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+    if (word.length == 0) {
+        if (g_rcPartyOn) {
+            rc_party_stop();
+            return @"Dance party OFF\n";
+        }
+        return rc_party_start(g_rcPartyStyle);
+    }
+    if ([word isEqualToString:@"stop"]) {
+        if (g_rcPartyOn) rc_party_stop();
+        return @"Dance party OFF\n";
+    }
+    if ([word isEqualToString:@"status"]) return rc_party_status_text();
+    if ([word isEqualToString:@"pump"] || [word isEqualToString:@"beat"]) {
+        return rc_party_start(word);
+    }
+    NSArray<NSString *> *parts = [word componentsSeparatedByString:@" "];
+    if (parts.count == 2) {
+        int value = parts[1].intValue;
+        if ([parts[0] isEqualToString:@"sensitivity"] && value >= 1 && value <= 10) {
+            g_rcPartySensitivity = value;
+            if (g_rcPartyOn) return rc_party_start(g_rcPartyStyle);
+            return [NSString stringWithFormat:@"Dance party sensitivity %d\n", value];
+        }
+        if ([parts[0] isEqualToString:@"cap"] && value >= 10 && value <= 100) {
+            g_rcPartyCap = value;
+            if (g_rcPartyOn) return rc_party_start(g_rcPartyStyle);
+            return [NSString stringWithFormat:@"Dance party cap %d%%\n", value];
+        }
+        if ([parts[0] isEqualToString:@"timeout"] && value >= 1 && value <= 60) {
+            g_rcPartyTimeout = value;
+            if (g_rcPartyOn) return rc_party_start(g_rcPartyStyle);
+            return [NSString stringWithFormat:@"Dance party timeout %d min\n", value];
+        }
+    }
+    return @"Usage: flashlight party [pump|beat|stop|status|sensitivity 1-10|cap 10-100|timeout 1-60]\n";
+}
+
+// The public face of the party: one command, pump style, on or off. The style and tuning words
+// on "flashlight party" stay for anyone who goes looking, but the help and README do not mention
+// them.
+static NSString *rc_dance_party_start(void) {
+    NSString *result = rc_party_start(@"pump");
+    return [result hasPrefix:@"Error:"] ? result : @"Dance party ON\n";
+}
+
+static NSString *rc_dance_party_command(NSString *argument) {
+    NSString *word = [argument stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+    if (word.length == 0) {
+        if (g_rcPartyOn) {
+            rc_party_stop();
+            return @"Dance party OFF\n";
+        }
+        return rc_dance_party_start();
+    }
+    if ([word isEqualToString:@"on"] || [word isEqualToString:@"start"]) {
+        return rc_dance_party_start();
+    }
+    if ([word isEqualToString:@"toggle"]) {
+        if (g_rcPartyOn) {
+            rc_party_stop();
+            return @"Dance party OFF\n";
+        }
+        return rc_dance_party_start();
+    }
+    if ([word isEqualToString:@"off"] || [word isEqualToString:@"stop"]) {
+        if (g_rcPartyOn) rc_party_stop();
+        return @"Dance party OFF\n";
+    }
+    if ([word isEqualToString:@"status"]) return g_rcPartyOn ? @"Dance party ON\n" : @"Dance party OFF\n";
+    return @"Usage: dance party [on|off|status]\n";
+}
+
+// flashlight, torch and flash all come here: on [level], off, toggle, status, a named level,
+// up/down [N] to step, or a bare level. Bare "flashlight" toggles.
+static NSString *rc_handle_flashlight_command(NSString *cmd) {
+    NSString *arg = @"";
+    NSRange space = [cmd rangeOfString:@" "];
+    if (space.location != NSNotFound) {
+        arg = [[cmd substringFromIndex:space.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    }
+    NSString *verb = [arg lowercaseString];
+    NSString *value = @"";
+    NSRange valueSpace = [arg rangeOfString:@" "];
+    if (valueSpace.location != NSNotFound) {
+        verb = [[arg substringToIndex:valueSpace.location] lowercaseString];
+        value = [[arg substringFromIndex:valueSpace.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    }
+
+    if ([verb isEqualToString:@"party"]) return rc_party_command(value);
+    // Any other flashlight command takes the torch back from the party.
+    if (g_rcPartyOn && ![verb isEqualToString:@"status"]) rc_party_stop();
+
+    if (verb.length == 0 || [verb isEqualToString:@"toggle"]) {
+        BOOL wasOn = rc_flashlight_is_on();
+        SRLog(@"Toggling flashlight (was %@)", wasOn ? @"on" : @"off");
+        if (!rc_flashlight_set(wasOn ? 0 : get_flash_brightness())) return @"Error: Flashlight not available\n";
+        return wasOn ? @"Flashlight OFF\n" : @"Flashlight ON\n";
+    }
+    if ([verb isEqualToString:@"off"]) {
+        if (!rc_flashlight_set(0)) return @"Error: Flashlight not available\n";
+        return @"Flashlight OFF\n";
+    }
+    if ([verb isEqualToString:@"status"]) return rc_flashlight_status_text();
+    if ([verb isEqualToString:@"on"]) {
+        float level = get_flash_brightness();
+        if (value.length > 0 && !rc_flashlight_parse_level(value, &level)) return rc_flashlight_usage();
+        if (level < 0.01f) level = 0.01f; // "on 0" is still an on
+        if (level > 1.0f) level = 1.0f;
+        SRLog(@"Flashlight ON at level: %f", level);
+        if (!rc_flashlight_set(level)) return @"Error: Flashlight not available\n";
+        return [NSString stringWithFormat:@"Flashlight ON (%.0f%%)\n", level * 100];
+    }
+    if ([verb isEqualToString:@"up"] || [verb isEqualToString:@"down"]) {
+        float amount = 0.25f;
+        if (value.length > 0 && !rc_flashlight_parse_level(value, &amount)) return rc_flashlight_usage();
+        BOOL on = rc_flashlight_is_on();
+        float current = on ? rc_flashlight_known_level() : 0;
+        if (on && current <= 0) current = 0.5f; // on from Control Center: start from the middle
+        float level = [verb isEqualToString:@"up"] ? current + amount : current - amount;
+        if (level <= 0) {
+            if (!rc_flashlight_set(0)) return @"Error: Flashlight not available\n";
+            return @"Flashlight OFF\n";
+        }
+        level = MAX(0.01f, MIN(1.0f, level));
+        if (!rc_flashlight_set(level)) return @"Error: Flashlight not available\n";
+        return [NSString stringWithFormat:@"Flashlight set to %.0f%%\n", level * 100];
+    }
+    if (value.length == 0) {
+        float level = 0;
+        if (rc_flashlight_parse_level(verb, &level)) {
+            if (level <= 0) {
+                if (!rc_flashlight_set(0)) return @"Error: Flashlight not available\n";
+                return @"Flashlight OFF\n";
+            }
+            level = MAX(0.01f, MIN(1.0f, level));
+            if (!rc_flashlight_set(level)) return @"Error: Flashlight not available\n";
+            return [NSString stringWithFormat:@"Flashlight set to %.0f%%\n", level * 100];
+        }
+    }
+    return rc_flashlight_usage();
 }
 
 // Forward declarations for gesture management functions
@@ -2919,8 +3591,8 @@ static BOOL rc_is_rc_notification(id request) {
     return [request respondsToSelector:@selector(sectionIdentifier)] && [[request sectionIdentifier] isEqual:@"com.saihgupr.remotecompanion"];
 }
 
-// The tap ID an RC notification carries (notify ... --tap ID), or nil
-static NSString *rc_notification_tap_id(id request) {
+// The userInfo carried by an RC notification (from UNNotificationContent or BBBulletin context)
+static NSDictionary *rc_notification_user_info(id request) {
     NSDictionary *info = nil;
     if ([request respondsToSelector:@selector(userNotification)]) {
         id note = [request userNotification];
@@ -2932,8 +3604,18 @@ static NSString *rc_notification_tap_id(id request) {
         id context = [request context];
         info = [context isKindOfClass:[NSDictionary class]] ? context[@"userInfo"] : nil;
     }
-    id tap = [info isKindOfClass:[NSDictionary class]] ? info[@"rcTap"] : nil;
+    return [info isKindOfClass:[NSDictionary class]] ? info : nil;
+}
+
+// The tap ID an RC notification carries (notify ... --tap ID), or nil
+static NSString *rc_notification_tap_id(id request) {
+    id tap = rc_notification_user_info(request)[@"rcTap"];
     return [tap isKindOfClass:[NSString class]] && [tap length] ? tap : nil;
+}
+
+static NSString *rc_notification_watch_mode(id request) {
+    id mode = rc_notification_user_info(request)[@"rcWatch"];
+    return [mode isKindOfClass:[NSString class]] && [mode length] ? mode : nil;
 }
 
 static NSString *rc_notification_identifier(id request) {
@@ -2980,8 +3662,19 @@ static NSString *rc_tracked_request_key(id request) {
 }
 
 %hook NCNotificationDispatcher
+- (BOOL)_shouldPostNotificationRequest:(id)request {
+    if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
+        return NO;
+    }
+    return %orig;
+}
+
 - (void)postNotificationWithRequest:(id)request {
     g_rcNotificationDispatcher = self;
+    if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
+        SRLogMin(@"[Notify] Watch Only: suppressed iPhone notification presentation");
+        return;
+    }
     if (request) {
         NSMutableDictionary *tracked = rc_tracked_requests();
         @synchronized (tracked) { tracked[rc_tracked_request_key(request)] = request; }
@@ -2991,6 +3684,9 @@ static NSString *rc_tracked_request_key(id request) {
 
 - (void)modifyNotificationWithRequest:(id)request {
     g_rcNotificationDispatcher = self;
+    if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
+        return;
+    }
     if (request) {
         NSMutableDictionary *tracked = rc_tracked_requests();
         @synchronized (tracked) { tracked[rc_tracked_request_key(request)] = request; }
@@ -4150,6 +4846,25 @@ static BOOL rc_is_current_time_in_range(NSString *rangeString) {
 }
 
 static void rc_dispatch_sync_main_safe(dispatch_block_t block);
+static BOOL rc_device_locked(SBLockScreenManager *lsm);
+
+// Control Center showing, over the home screen, an app or the lock screen. Main thread.
+static BOOL rc_control_center_open(void) {
+    for (id controlCenter in @[rc_shared_instance("SBControlCenterController") ?: [NSNull null], rc_control_center_presenter() ?: [NSNull null]]) {
+        if ([controlCenter respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, @selector(isVisible))) return YES;
+    }
+    return NO;
+}
+
+// Notification Center showing: the cover sheet pulled down over the unlocked phone. While the
+// phone is locked the cover sheet is the lock screen, so that counts as closed. Main thread.
+static BOOL rc_notification_center_open(void) {
+    SBLockScreenManager *lockScreen = [objc_getClass("SBLockScreenManager") sharedInstance];
+    if ([lockScreen respondsToSelector:@selector(isUILocked)] && rc_device_locked(lockScreen)) return NO;
+    Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
+    id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
+    return [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+}
 
 // "ABOVE 20" / "BELOW 80" against a 0-100 level
 static BOOL rc_threshold_matches(NSString *expected, float level) {
@@ -4173,6 +4888,9 @@ static NSString *rc_normalized_name(NSString *name) {
 }
 
 static BOOL rc_carplay_connected(void);
+static BOOL rc_watch_connected(void);
+static BOOL rc_watch_charging(void);
+static int rc_watch_battery_percent(void);
 
 // If conditions answered by reading the state directly rather than through a status
 // command. Sets *handled for the keys it knows. expected is already uppercased.
@@ -4190,10 +4908,16 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
     } else if ([key isEqualToString:@"lpm"]) {
         actual = [[NSProcessInfo processInfo] isLowPowerModeEnabled] ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"flashlight"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        actual = (device.torchMode == AVCaptureTorchModeOn) ? @"ON" : @"OFF";
+        actual = rc_flashlight_is_on() ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"carplay"]) {
         actual = rc_carplay_connected() ? @"CONNECTED" : @"NOT_CONNECTED";
+    } else if ([key isEqualToString:@"watch"]) {
+        actual = rc_watch_connected() ? @"CONNECTED" : @"NOT_CONNECTED";
+    } else if ([key isEqualToString:@"watch_charging"]) {
+        actual = rc_watch_charging() ? @"CHARGING" : @"NOT_CHARGING";
+    } else if ([key isEqualToString:@"watch_battery"]) {
+        int level = rc_watch_battery_percent();
+        return level >= 0 && rc_threshold_matches(expected, (float)level);
     } else if ([key isEqualToString:@"charging"]) {
         UIDevice *device = [UIDevice currentDevice];
         device.batteryMonitoringEnabled = YES;
@@ -4237,7 +4961,7 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
             if ([device connected] && [rc_normalized_name([device name]) isEqualToString:rc_normalized_name(expected)]) return YES;
         }
         return NO;
-    } else if ([@[@"ringer", @"rotation_lock", @"appearance", @"screen", @"wifi_network"] containsObject:key]) {
+    } else if ([@[@"ringer", @"rotation_lock", @"appearance", @"screen", @"wifi_network", @"control_center", @"notification_center"] containsObject:key]) {
         // SpringBoard UI state - read on the main thread
         rc_dispatch_sync_main_safe(^{
             if ([key isEqualToString:@"ringer"]) {
@@ -4251,6 +4975,10 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
                 actual = [[objc_getClass("SBBacklightController") sharedInstance] screenIsOn] ? @"ON" : @"OFF";
             } else if ([key isEqualToString:@"wifi_network"]) {
                 actual = [[objc_getClass("SBWiFiManager") sharedInstance] currentNetworkName];
+            } else if ([key isEqualToString:@"control_center"]) {
+                actual = rc_control_center_open() ? @"OPEN" : @"CLOSED";
+            } else if ([key isEqualToString:@"notification_center"]) {
+                actual = rc_notification_center_open() ? @"OPEN" : @"CLOSED";
             }
         });
         if ([key isEqualToString:@"wifi_network"]) {
@@ -4703,8 +5431,7 @@ static NSString *rc_banner_read_state(NSString *key, NSString *statusCmd, NSStri
         return [[NSProcessInfo processInfo] isLowPowerModeEnabled] ? @"On" : @"Off";
     }
     if ([key isEqualToString:@"flashlight"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        return (device.torchMode == AVCaptureTorchModeOn) ? @"On" : @"Off";
+        return rc_flashlight_is_on() ? @"On" : @"Off";
     }
     if ([key isEqualToString:@"appearance"]) {
         __block BOOL dark = NO;
@@ -4746,6 +5473,7 @@ static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString
             @{ @"key": @"airplane", @"prefixes": @[@"airplane "], @"status": @"airplane status" },
             @{ @"key": @"lpm", @"prefixes": @[@"low power mode ", @"low power ", @"lpm "] },
             @{ @"key": @"dnd", @"prefixes": @[@"dnd "], @"status": @"dnd status" },
+            @{ @"key": @"assistivetouch", @"prefixes": @[@"assistive touch ", @"assistive-touch ", @"assistivetouch "], @"status": @"assistive touch status" },
             @{ @"key": @"location", @"prefixes": @[@"location services ", @"locationservices ", @"location ", @"gps "], @"status": @"location status" },
             @{ @"key": @"rotate", @"prefixes": @[@"rotate "] },
             @{ @"key": @"appearance", @"prefixes": @[@"appearance "] },
@@ -5086,8 +5814,12 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"sudo "] || [trimmed isEqualToString:@"sudo"] ||
            [trimmed hasPrefix:@"exec "] || [trimmed isEqualToString:@"exec"] ||
            [trimmed hasPrefix:@"backup config"] || [trimmed hasPrefix:@"restore backup"] ||
-           [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] ||
+           [trimmed hasPrefix:@"read file "] ||
+           // A request from SpringBoard reaches this server over loopback, which is trusted
+           [trimmed hasPrefix:@"http-request"] ||
+           [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
            [trimmed hasPrefix:@"ssh-run "] ||
+           [trimmed isEqualToString:@"dev-annotate"] || [trimmed hasPrefix:@"dev-annotate "] ||
            [trimmed hasPrefix:@"rc-run "] ||
            [trimmed hasPrefix:@"tap "] || [trimmed hasPrefix:@"hold "] || [trimmed hasPrefix:@"swipe "] ||
            [trimmed hasPrefix:@"gesture "] ||
@@ -6794,30 +7526,18 @@ static void rc_schedule_audio_output_check(void) {
     });
 }
 
-// Control Center Button triggers: the module for slot N (Tweak/rc-ccmodule) posts
-// com.saihgupr.remotecompanion.ccbutton.N when it's tapped, and that runs trigger_cc_button_N
-#define RC_CC_BUTTON_SLOTS 4
-static void handle_cc_button_notification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    NSString *notification = (__bridge NSString *)name;
-    NSRange dot = [notification rangeOfString:@"." options:NSBackwardsSearch];
-    if (!notification.length || dot.location == NSNotFound) return;
-    NSString *key = [@"trigger_cc_button_" stringByAppendingString:[notification substringFromIndex:dot.location + 1]];
-    SRLogMin(@"🎛️ [RCSystem] Control Center button: %@", key);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        RCExecuteTrigger(key);
-    });
-}
-
+// Control Center Button triggers: RCCCButton (Tweak/rc-ccmodule) runs inside SpringBoard and
+// posts com.saihgupr.remotecompanion.ccbutton.tap with userInfo[@"triggerKey"] when tapped.
 static void rc_cc_button_start_observing(void) {
-    for (int slot = 1; slot <= RC_CC_BUTTON_SLOTS; slot++) {
-        NSString *name = [NSString stringWithFormat:@"com.saihgupr.remotecompanion.ccbutton.%d", slot];
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-                                        NULL,
-                                        handle_cc_button_notification,
-                                        (__bridge CFStringRef)name,
-                                        NULL,
-                                        CFNotificationSuspensionBehaviorDeliverImmediately);
-    }
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"com.saihgupr.remotecompanion.ccbutton.tap"
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification *note) {
+        NSString *key = note.userInfo[@"triggerKey"];
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"trigger_cc_button_"]) return;
+        SRLogMin(@"🎛️ [RCSystem] Control Center button: %@", key);
+        RCExecuteTrigger(key);
+    }];
 }
 
 static void handle_wifi_notification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -7112,6 +7832,375 @@ static void rc_airplane_mode_start_observing(void) {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
+// The Watch app pairs the watch, without it nothing here can work.
+static BOOL rc_watch_features_available(void) {
+    static BOOL available;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) return;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:@"/Applications/Bridge.app"]) {
+            available = YES;
+            return;
+        }
+        Class workspaceClass = objc_getClass("LSApplicationWorkspace");
+        SEL defaultSel = NSSelectorFromString(@"defaultWorkspace");
+        id workspace = [workspaceClass respondsToSelector:defaultSel] ? ((id (*)(id, SEL))objc_msgSend)(workspaceClass, defaultSel) : nil;
+        SEL installedSel = NSSelectorFromString(@"applicationIsInstalled:");
+        if (![workspace respondsToSelector:installedSel]) return;
+        available = ((BOOL (*)(id, SEL, id))objc_msgSend)(workspace, installedSel, @"com.apple.Bridge");
+    });
+    return available;
+}
+
+@protocol RCIDSDevice <NSObject>
+@optional
+- (BOOL)isDefaultPairedDevice;
+- (BOOL)isNearby;
+- (BOOL)isConnected;
+- (NSString *)name;
+@end
+
+@protocol RCIDSService <NSObject>
+@optional
+- (instancetype)initWithService:(NSString *)service;
+- (NSArray *)devices;
+- (void)addDelegate:(id)delegate queue:(dispatch_queue_t)queue;
+@end
+
+@interface RCWatchIDSObserver : NSObject
+@end
+
+static id g_watchIDSService = nil;
+static RCWatchIDSObserver *g_watchIDSObserver = nil;
+static BOOL g_watchConnected = NO;
+static BOOL g_watchReady = NO;
+static BOOL g_watchStartAttempted = NO;
+static uint64_t g_watchDebounceGen = 0;
+
+static void rc_watch_start_observing(void);
+
+static id rc_watch_default_ids_device(void) {
+    if (!g_watchStartAttempted) rc_watch_start_observing();
+    if (!g_watchIDSService || ![g_watchIDSService respondsToSelector:@selector(devices)]) return nil;
+    NSArray *devices = [(id<RCIDSService>)g_watchIDSService devices];
+    if (![devices isKindOfClass:[NSArray class]] || devices.count == 0) return nil;
+    for (id dev in devices) {
+        if ([dev respondsToSelector:@selector(isDefaultPairedDevice)] && [(id<RCIDSDevice>)dev isDefaultPairedDevice]) {
+            return dev;
+        }
+    }
+    return devices.count == 1 ? devices.firstObject : nil;
+}
+
+static BOOL rc_watch_connected(void) {
+    id dev = rc_watch_default_ids_device();
+    if (!dev) return NO;
+    if ([dev respondsToSelector:@selector(isNearby)]) {
+        return [(id<RCIDSDevice>)dev isNearby];
+    }
+    if ([dev respondsToSelector:@selector(isConnected)]) {
+        return [(id<RCIDSDevice>)dev isConnected];
+    }
+    return NO;
+}
+
+static void rc_watch_schedule_update(NSString *source) {
+    if (!g_watchReady) return;
+    uint64_t gen = ++g_watchDebounceGen;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gen != g_watchDebounceGen) return;
+        BOOL connected = rc_watch_connected();
+        if (connected == g_watchConnected) return;
+        g_watchConnected = connected;
+        SRLogMin(@"⌚ [RCWatch] Transition detected (%@): WATCH %@", source, connected ? @"CONNECTED" : @"DISCONNECTED");
+        RCExecuteTrigger(connected ? @"trigger_watch_connect" : @"trigger_watch_disconnect");
+    });
+}
+
+@implementation RCWatchIDSObserver
+- (void)service:(id)service devicesChanged:(NSArray *)devices {
+    dispatch_async(dispatch_get_main_queue(), ^{ rc_watch_schedule_update(@"devicesChanged"); });
+}
+- (void)service:(id)service nearbyDevicesChanged:(NSArray *)nearbyDevices {
+    dispatch_async(dispatch_get_main_queue(), ^{ rc_watch_schedule_update(@"nearbyDevicesChanged"); });
+}
+- (void)service:(id)service connectedDevicesChanged:(NSArray *)connectedDevices {
+    dispatch_async(dispatch_get_main_queue(), ^{ rc_watch_schedule_update(@"connectedDevicesChanged"); });
+}
+@end
+
+static void rc_watch_start_observing(void) {
+    BOOL attempted = g_watchStartAttempted;
+    g_watchStartAttempted = YES;
+    if (attempted || !rc_watch_features_available()) return;
+    dlopen("/System/Library/PrivateFrameworks/IDS.framework/IDS", RTLD_NOW);
+    Class svcCls = objc_getClass("IDSService");
+    if (!svcCls) {
+        SRLogMin(@"⌚ [RCWatch] IDSService not found - no Watch connection triggers");
+        return;
+    }
+    for (NSString *serviceName in @[
+        @"com.apple.private.alloy.springboard.notificationsync",
+        @"com.apple.private.alloy.bulletinboard",
+        @"com.apple.private.alloy.nearby"
+    ]) {
+        id svc = [(id<RCIDSService>)[svcCls alloc] initWithService:serviceName];
+        NSArray *devs = [svc respondsToSelector:@selector(devices)] ? [(id<RCIDSService>)svc devices] : nil;
+        if (svc && devs.count > 0) {
+            g_watchIDSService = svc;
+            SRLog(@"⌚ [RCWatch] Using IDSService %@ (%lu devices)", serviceName, (unsigned long)devs.count);
+            break;
+        }
+        if (!g_watchIDSService && svc) g_watchIDSService = svc;
+    }
+    if (!g_watchIDSService) return;
+    g_watchIDSObserver = [RCWatchIDSObserver new];
+    if ([g_watchIDSService respondsToSelector:@selector(addDelegate:queue:)]) {
+        [(id<RCIDSService>)g_watchIDSService addDelegate:g_watchIDSObserver queue:dispatch_get_main_queue()];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        g_watchConnected = rc_watch_connected();
+        g_watchReady = YES;
+        id dev = rc_watch_default_ids_device();
+        BOOL nearby = [dev respondsToSelector:@selector(isNearby)] ? [(id<RCIDSDevice>)dev isNearby] : NO;
+        BOOL conn = [dev respondsToSelector:@selector(isConnected)] ? [(id<RCIDSDevice>)dev isConnected] : NO;
+        SRLogMin(@"⌚ [RCWatch] Watch state initialized: nearby=%d connected=%d (status=%@)", nearby, conn, g_watchConnected ? @"CONNECTED" : @"NOT_CONNECTED");
+    });
+}
+
+static BOOL rc_watch_connection_trigger_configured(NSDictionary *config) {
+    NSDictionary *triggers = [config isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    if (![triggers isKindOfClass:[NSDictionary class]]) return NO;
+    return triggers[@"trigger_watch_connect"] != nil || triggers[@"trigger_watch_disconnect"] != nil;
+}
+
+static void rc_watch_sync_observing(NSDictionary *config) {
+    if (!rc_watch_features_available() || !rc_watch_connection_trigger_configured(config)) return;
+    rc_watch_start_observing();
+}
+
+@protocol RCBCBatteryDevice <NSObject>
+@optional
+- (NSString *)name;
+- (NSInteger)percentCharge;
+- (NSInteger)powerSourceState;
+- (unsigned long long)accessoryCategory;
+- (BOOL)isInternal;
+- (BOOL)isConnected;
+- (BOOL)isCharging;
+- (BOOL)isWirelesslyCharging;
+@end
+
+@protocol RCBCBatteryDeviceController <NSObject>
+@optional
++ (instancetype)sharedInstance;
+- (NSArray *)connectedDevices;
+- (void)addBatteryDeviceObserver:(id)observer queue:(dispatch_queue_t)queue;
+- (void)removeBatteryDeviceObserver:(id)observer;
+@end
+
+@interface RCWatchBatteryObserver : NSObject
+@end
+
+static id g_watchBatteryController = nil;
+static RCWatchBatteryObserver *g_watchBatteryObserver = nil;
+static BOOL g_watchBatteryObserving = NO;
+static BOOL g_watchChargingKnown = NO;
+static BOOL g_watchChargingLast = NO;
+static uint64_t g_watchChargingDebounceGen = 0;
+static int g_watchBatteryLastPercent = -1;
+
+// Must be called on the main queue
+static id rc_watch_battery_controller(void) {
+    if (!rc_watch_features_available()) return nil;
+    if (g_watchBatteryController) return g_watchBatteryController;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/BatteryCenter.framework/BatteryCenter", RTLD_NOW);
+    });
+    Class ctrlCls = objc_getClass("BCBatteryDeviceController");
+    if (!ctrlCls) return nil;
+    id ctrl = [ctrlCls respondsToSelector:@selector(sharedInstance)]
+        ? ((id (*)(id, SEL))objc_msgSend)(ctrlCls, @selector(sharedInstance))
+        : nil;
+    if (!ctrl) ctrl = [[ctrlCls alloc] init];
+    g_watchBatteryController = ctrl;
+    return g_watchBatteryController;
+}
+
+static BOOL rc_bc_device_is_watch(id dev) {
+    if (!dev) return NO;
+    if ([dev respondsToSelector:@selector(isInternal)] && [(id<RCBCBatteryDevice>)dev isInternal]) return NO;
+    if ([dev respondsToSelector:@selector(accessoryCategory)]) {
+        unsigned long long cat = [(id<RCBCBatteryDevice>)dev accessoryCategory];
+        if (cat == 3) return YES;
+        if (cat != 0) return NO;
+    }
+    NSString *desc = [dev description];
+    return [desc isKindOfClass:[NSString class]] && [desc containsString:@"accessoryCategory = Watch"];
+}
+
+static id rc_watch_battery_device_in_list(NSArray *devices) {
+    if (![devices isKindOfClass:[NSArray class]]) return nil;
+    for (id dev in devices) {
+        if (!rc_bc_device_is_watch(dev)) continue;
+        if ([dev respondsToSelector:@selector(isConnected)] && ![(id<RCBCBatteryDevice>)dev isConnected]) continue;
+        return dev;
+    }
+    return nil;
+}
+
+static BOOL rc_bc_device_is_charging(id dev) {
+    if (!dev) return NO;
+    if ([dev respondsToSelector:@selector(isCharging)] && [(id<RCBCBatteryDevice>)dev isCharging]) return YES;
+    if ([dev respondsToSelector:@selector(isWirelesslyCharging)] && [(id<RCBCBatteryDevice>)dev isWirelesslyCharging]) return YES;
+    if ([dev respondsToSelector:@selector(powerSourceState)] && [(id<RCBCBatteryDevice>)dev powerSourceState] == 2) return YES;
+    return NO;
+}
+
+static int rc_bc_device_percent(id dev) {
+    if (!dev || ![dev respondsToSelector:@selector(percentCharge)]) return -1;
+    NSInteger pct = [(id<RCBCBatteryDevice>)dev percentCharge];
+    return (pct >= 0 && pct <= 100) ? (int)pct : -1;
+}
+
+static void rc_watch_battery_snapshot(BOOL *connectedOut, BOOL *chargingOut, int *percentOut) {
+    if (connectedOut) *connectedOut = NO;
+    if (chargingOut) *chargingOut = NO;
+    if (percentOut) *percentOut = -1;
+    if (!rc_watch_features_available()) return;
+    __block BOOL connected = NO;
+    __block BOOL charging = NO;
+    __block int pct = -1;
+    rc_dispatch_sync_main_safe(^{
+        id ctrl = rc_watch_battery_controller();
+        NSArray *devs = [ctrl respondsToSelector:@selector(connectedDevices)] ? [(id<RCBCBatteryDeviceController>)ctrl connectedDevices] : nil;
+        id dev = rc_watch_battery_device_in_list(devs);
+        if (dev) {
+            connected = YES;
+            charging = rc_bc_device_is_charging(dev);
+            pct = rc_bc_device_percent(dev);
+        }
+    });
+    if (connectedOut) *connectedOut = connected;
+    if (chargingOut) *chargingOut = charging;
+    if (percentOut) *percentOut = pct;
+}
+
+static BOOL rc_watch_charging(void) {
+    BOOL charging = NO;
+    rc_watch_battery_snapshot(NULL, &charging, NULL);
+    return charging;
+}
+
+static int rc_watch_battery_percent(void) {
+    int pct = -1;
+    rc_watch_battery_snapshot(NULL, NULL, &pct);
+    return pct;
+}
+
+static void rc_watch_battery_handle_devices(NSArray *devices, BOOL seedOnly, NSString *source) {
+    id watchDev = rc_watch_battery_device_in_list(devices);
+    if (!watchDev) {
+        g_watchChargingDebounceGen++;
+        return;
+    }
+    BOOL nowCharging = rc_bc_device_is_charging(watchDev);
+    int nowPct = rc_bc_device_percent(watchDev);
+
+    if (seedOnly || !g_watchChargingKnown) {
+        g_watchChargingKnown = YES;
+        g_watchChargingLast = nowCharging;
+        SRLog(@"⌚ [RCWatchBattery] Seeded Watch charging (%@): charging=%d battery=%d%%", source, nowCharging, nowPct);
+    } else if (nowCharging != g_watchChargingLast) {
+        uint64_t gen = ++g_watchChargingDebounceGen;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (gen != g_watchChargingDebounceGen || !g_watchBatteryObserving) return;
+            id curCtrl = rc_watch_battery_controller();
+            NSArray *curDevs = [curCtrl respondsToSelector:@selector(connectedDevices)] ? [(id<RCBCBatteryDeviceController>)curCtrl connectedDevices] : nil;
+            id curDev = rc_watch_battery_device_in_list(curDevs);
+            if (!curDev) return;
+            BOOL settled = rc_bc_device_is_charging(curDev);
+            if (settled == g_watchChargingLast) return;
+            g_watchChargingLast = settled;
+            SRLogMin(@"⌚ [RCWatchBattery] Transition detected (%@): WATCH %@", source, settled ? @"STARTED CHARGING" : @"STOPPED CHARGING");
+            RCExecuteTrigger(settled ? @"trigger_watch_charging_start" : @"trigger_watch_charging_stop");
+        });
+    } else {
+        g_watchChargingDebounceGen++;
+    }
+
+    if (nowPct >= 0 && nowPct != g_watchBatteryLastPercent) {
+        int beforePct = g_watchBatteryLastPercent;
+        g_watchBatteryLastPercent = nowPct;
+        if (!seedOnly && beforePct >= 0) {
+            NSDictionary *triggers = nil;
+            @synchronized (rc_trigger_config_lock()) {
+                NSDictionary *raw = [g_triggerConfig isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"] : nil;
+                if ([raw isKindOfClass:[NSDictionary class]]) triggers = [raw copy];
+            }
+            for (NSString *key in triggers) {
+                BOOL below = [key hasPrefix:@"trigger_watch_battery_below_"];
+                if (!below && ![key hasPrefix:@"trigger_watch_battery_above_"]) continue;
+                if (key.length <= 28) continue;
+                int level = [[key substringFromIndex:28] intValue];
+                if (level < 1 || level > 100) continue;
+                BOOL crossed = below ? (beforePct > level && nowPct <= level) : (beforePct < level && nowPct >= level);
+                if (!crossed) continue;
+                SRLogMin(@"⌚ [RCWatchBattery] Watch battery %d%% -> %d%%: %@.", beforePct, nowPct, key);
+                RCExecuteTrigger(key);
+            }
+        }
+    }
+}
+
+@implementation RCWatchBatteryObserver
+- (void)connectedDevicesDidChange:(NSArray *)devices {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (g_watchBatteryObserving) rc_watch_battery_handle_devices(devices, NO, @"connectedDevicesDidChange");
+    });
+}
+@end
+
+static BOOL rc_watch_battery_has_configured_trigger(NSDictionary *config) {
+    NSDictionary *triggers = [config isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    if (![triggers isKindOfClass:[NSDictionary class]]) return NO;
+    if (triggers[@"trigger_watch_charging_start"] != nil || triggers[@"trigger_watch_charging_stop"] != nil) return YES;
+    for (NSString *key in triggers) {
+        if ([key hasPrefix:@"trigger_watch_battery_below_"] || [key hasPrefix:@"trigger_watch_battery_above_"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void rc_watch_battery_refresh_observer(NSDictionary *config) {
+    BOOL shouldObserve = rc_watch_features_available() && rc_watch_battery_has_configured_trigger(config);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (shouldObserve == g_watchBatteryObserving) return;
+        if (shouldObserve) {
+            id ctrl = rc_watch_battery_controller();
+            if (!ctrl) return;
+            if (!g_watchBatteryObserver) g_watchBatteryObserver = [RCWatchBatteryObserver new];
+            g_watchBatteryObserving = YES;
+            NSArray *devs = [ctrl respondsToSelector:@selector(connectedDevices)] ? [(id<RCBCBatteryDeviceController>)ctrl connectedDevices] : nil;
+            rc_watch_battery_handle_devices(devs, YES, @"arm");
+            if ([ctrl respondsToSelector:@selector(addBatteryDeviceObserver:queue:)]) {
+                [(id<RCBCBatteryDeviceController>)ctrl addBatteryDeviceObserver:g_watchBatteryObserver queue:dispatch_get_main_queue()];
+            }
+            SRLogMin(@"⌚ [RCWatchBattery] Armed Watch battery/charging observer");
+        } else {
+            g_watchBatteryObserving = NO;
+            g_watchChargingDebounceGen++;
+            if (g_watchBatteryController && g_watchBatteryObserver && [g_watchBatteryController respondsToSelector:@selector(removeBatteryDeviceObserver:)]) {
+                [(id<RCBCBatteryDeviceController>)g_watchBatteryController removeBatteryDeviceObserver:g_watchBatteryObserver];
+            }
+            g_watchChargingKnown = NO;
+            g_watchBatteryLastPercent = -1;
+            SRLogMin(@"⌚ [RCWatchBattery] Disarmed Watch battery/charging observer (no triggers configured)");
+        }
+    });
+}
 
 // Orientation triggers: the screen turning to landscape or back to portrait. SpringBoard says when
 // its active orientation changes (only on a rotation, so nothing runs while the phone is still);
@@ -7196,11 +8285,312 @@ static UIDeviceOrientation rc_physical_orientation_from_acceleration(double x, d
 
 static BOOL g_rcOrientationForcedUnlocked = NO;
 
+// iOS 15: with rotation lock off, SpringBoard puts the screen straight back the way the phone is held
+// after a Set Orientation (iOS 14 keeps it). So Set Orientation turns rotation lock on in the orientation
+// asked for, and turns it off again when the phone turns (or with Auto). Only a lock this put on counts
+// as its own.
+static BOOL g_rcOrientationLegacy = NO;       // iOS 15 (set at load)
+static BOOL g_rcOrientationHeldByLock = NO;
+static long g_rcOrientationHeldValue = 0;
+
+// The way the phone is held: the motion sensor's reading, else SpringBoard's (0 when neither knows)
+static long rc_orientation_phone_held(void) {
+    long physical = (long)g_rcPhysicalOrientation;
+    if (physical >= UIDeviceOrientationPortrait && physical <= UIDeviceOrientationLandscapeRight) return physical;
+    UIApplication *app = [UIApplication sharedApplication];
+    if ([app respondsToSelector:@selector(rawDeviceOrientationIgnoringOrientationLocks)]) {
+        long raw = [app rawDeviceOrientationIgnoringOrientationLocks];
+        if (raw >= UIDeviceOrientationPortrait && raw <= UIDeviceOrientationLandscapeRight) return raw;
+    }
+    return 0;
+}
+
+// While Set Orientation holds the lock, this file says so: SpringBoard saves the lock, and a respring or
+// crash in the meantime would otherwise bring the phone back locked in landscape (see
+// rc_orientation_clear_saved_hold, run as RemoteCompanion loads)
+#define RC_ORIENTATION_HOLD_FILE @"/var/mobile/Documents/rc_orientation_hold"
+
+static void rc_orientation_set_held(BOOL held, long value) {
+    g_rcOrientationHeldByLock = held;
+    g_rcOrientationHeldValue = held ? value : 0;
+    if (held) {
+        [[NSString stringWithFormat:@"%ld", value] writeToFile:RC_ORIENTATION_HOLD_FILE atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    } else {
+        [[NSFileManager defaultManager] removeItemAtPath:RC_ORIENTATION_HOLD_FILE error:nil];
+    }
+}
+
+// SpringBoard restores its saved lock as it starts. If Set Orientation's lock was still on when it last
+// stopped, the saved lock is taken off before then, unless it has changed since (then it is the user's).
+static void rc_orientation_clear_saved_hold(void) {
+    NSString *saved = [NSString stringWithContentsOfFile:RC_ORIENTATION_HOLD_FILE encoding:NSUTF8StringEncoding error:nil];
+    if (!saved) return;
+    [[NSFileManager defaultManager] removeItemAtPath:RC_ORIENTATION_HOLD_FILE error:nil];
+    CFStringRef key = CFSTR("SBLastRotationLockedOrientation");
+    CFStringRef domain = CFSTR("com.apple.springboard");
+    CFPropertyListRef locked = CFPreferencesCopyAppValue(key, domain);
+    long lockedValue = 0;
+    if (locked && CFGetTypeID(locked) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)locked, kCFNumberLongType, &lockedValue);
+    if (locked) CFRelease(locked);
+    if (lockedValue == 0 || lockedValue != [saved integerValue]) return;
+    long unlocked = 0;
+    CFNumberRef zero = CFNumberCreate(NULL, kCFNumberLongType, &unlocked);
+    CFPreferencesSetAppValue(key, zero, domain);
+    CFPreferencesAppSynchronize(domain);
+    CFRelease(zero);
+    SRLogMin(@"📱 [RCSystem] Rotation lock from Set Orientation (%ld) was still saved: taken off", lockedValue);
+}
+
+static BOOL rc_orientation_hold_is_ours(void) {
+    if (!g_rcOrientationHeldByLock) return NO;
+    SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+    if (![manager respondsToSelector:@selector(isUserLocked)] || ![manager isUserLocked]) return NO;
+    return ![manager respondsToSelector:@selector(userLockOrientation)] || [manager userLockOrientation] == g_rcOrientationHeldValue;
+}
+
+// iOS 17 and later decide the screen's orientation in SpringBoard's traits pipeline, which reads the
+// phone's orientation from -[SBTraitsEmbeddedDisplayPipelineManager inputs]. _setDeviceOrientation:
+// only turns SpringBoard's own windows there: the app stays as it was, and the Dynamic Island is
+// drawn for landscape on a portrait screen until a respring. So on those versions the orientation
+// asked for replaces the phone's in the pipeline's inputs instead, and the pipeline runs again. The
+// phone takes over again as soon as its own reading changes, as a turn does on earlier versions.
+@interface TRAArbitrationDeviceOrientationInputs : NSObject
+- (instancetype)initWithCurrentDeviceOrientation:(long long)current nonFlatDeviceOrientation:(long long)nonFlat;
+- (long long)currentDeviceOrientation;
+- (long long)nonFlatDeviceOrientation;
+@end
+
+@interface TRAArbitrationInputs : NSObject
+- (TRAArbitrationDeviceOrientationInputs *)deviceOrientationInputs;
+- (id)interfaceIdiomInputs;
+- (id)userInterfaceStyleInputs;
+- (id)keyboardInputs;
+- (id)ambientPresentationInputs;
+@end
+
+@interface TRAArbiter : NSObject
+- (void)_setNeedsUpdateArbitrationWithReason:(NSString *)reason animated:(BOOL)animated;
+- (void)updateArbitrationIfNeeded;
+@end
+
+@interface SBTraitsEmbeddedDisplayPipelineManager : NSObject
+- (TRAArbitrationInputs *)inputs;
+- (TRAArbiter *)arbiter;
+- (void)_noteInputsNeedUpdateAnimated:(BOOL)animated reason:(NSString *)reason;
+- (void)accelerometer:(id)accelerometer didChangeDeviceOrientation:(long long)orientation; // iOS 16
+@end
+
+static BOOL g_rcPipelineOrientation = NO;          // the hook below is installed (iOS 17 and later)
+static BOOL g_rcPipelineBroken = NO;               // replacing the inputs failed once: never again
+static __weak SBTraitsEmbeddedDisplayPipelineManager *g_rcPipelineManager = nil;
+static long long g_rcPipelineForced = 0;           // the orientation asked for, 0 to follow the phone
+static long long g_rcPipelineForcedFrom = 0;       // the phone's reading when it was asked for
+static long long g_rcPipelinePhone = 0;            // the phone's latest reading
+
+static long long rc_pipeline_phone_orientation(TRAArbitrationDeviceOrientationInputs *orientation) {
+    // Not flat: lying on a table, or a slight tilt while held, is no turn
+    if ([orientation respondsToSelector:@selector(nonFlatDeviceOrientation)]) return [orientation nonFlatDeviceOrientation];
+    return [orientation currentDeviceOrientation];
+}
+
+// A copy with one instance variable changed, for classes without a usable initializer. Never the
+// object itself (an immutable class may return itself from -copy), so SpringBoard's own stays as it was.
+static id rc_pipeline_copy_setting(id object, const char *name, void (^set)(id copy, Ivar ivar)) {
+    Ivar ivar = object ? class_getInstanceVariable([object class], name) : NULL;
+    if (!ivar || ![object conformsToProtocol:@protocol(NSCopying)]) return nil;
+    id copy = [object copy];
+    if (copy == object) return nil;
+    set(copy, ivar);
+    return copy;
+}
+
+// The inputs with the phone's orientation replaced, or nil. The initializers differ between iOS versions.
+static id rc_pipeline_inputs_with_orientation(TRAArbitrationInputs *inputs, long long orientation) {
+    Class orientationClass = objc_getClass("TRAArbitrationDeviceOrientationInputs");
+    id forced = nil;
+    if ([orientationClass instancesRespondToSelector:@selector(initWithCurrentDeviceOrientation:nonFlatDeviceOrientation:)]) {
+        forced = [[orientationClass alloc] initWithCurrentDeviceOrientation:orientation nonFlatDeviceOrientation:orientation];
+    } else {
+        forced = rc_pipeline_copy_setting([inputs deviceOrientationInputs], "_currentDeviceOrientation", ^(id copy, Ivar ivar) {
+            *(long long *)((__bridge void *)copy + ivar_getOffset(ivar)) = orientation;
+            Ivar nonFlat = class_getInstanceVariable([copy class], "_nonFlatDeviceOrientation");
+            if (nonFlat) *(long long *)((__bridge void *)copy + ivar_getOffset(nonFlat)) = orientation;
+        });
+    }
+    if (!forced) return nil;
+
+    Class inputsClass = [inputs class];
+    id idiom = [inputs respondsToSelector:@selector(interfaceIdiomInputs)] ? [inputs interfaceIdiomInputs] : nil;
+    id style = [inputs respondsToSelector:@selector(userInterfaceStyleInputs)] ? [inputs userInterfaceStyleInputs] : nil;
+    id keyboard = [inputs respondsToSelector:@selector(keyboardInputs)] ? [inputs keyboardInputs] : nil;
+    BOOL hasAmbient = [inputs respondsToSelector:@selector(ambientPresentationInputs)];
+    id ambient = hasAmbient ? [inputs ambientPresentationInputs] : nil;
+    SEL withStyleAndAmbient = NSSelectorFromString(@"initWithInterfaceIdiomInputs:userInterfaceStyleInputs:deviceOrientationInputs:keyboardInputs:ambientPresentationInputs:");
+    SEL withStyle = NSSelectorFromString(@"initWithInterfaceIdiomInputs:userInterfaceStyleInputs:deviceOrientationInputs:keyboardInputs:");
+    SEL withAmbient = NSSelectorFromString(@"initWithInterfaceIdiomInputs:deviceOrientationInputs:keyboardInputs:ambientPresentationInputs:");
+    SEL plain = NSSelectorFromString(@"initWithInterfaceIdiomInputs:deviceOrientationInputs:keyboardInputs:");
+    if (hasAmbient && [inputsClass instancesRespondToSelector:withStyleAndAmbient]) {
+        return ((id (*)(id, SEL, id, id, id, id, id))objc_msgSend)([inputsClass alloc], withStyleAndAmbient, idiom, style, forced, keyboard, ambient);
+    }
+    if ([inputsClass instancesRespondToSelector:withStyle]) {
+        return ((id (*)(id, SEL, id, id, id, id))objc_msgSend)([inputsClass alloc], withStyle, idiom, style, forced, keyboard);
+    }
+    if (hasAmbient && [inputsClass instancesRespondToSelector:withAmbient]) {
+        return ((id (*)(id, SEL, id, id, id, id))objc_msgSend)([inputsClass alloc], withAmbient, idiom, forced, keyboard, ambient);
+    }
+    if ([inputsClass instancesRespondToSelector:plain]) {
+        return ((id (*)(id, SEL, id, id, id))objc_msgSend)([inputsClass alloc], plain, idiom, forced, keyboard);
+    }
+    return rc_pipeline_copy_setting(inputs, "_deviceOrientationInputs", ^(id copy, Ivar ivar) { object_setIvar(copy, ivar, forced); });
+}
+
+static void rc_pipeline_update(void) {
+    SBTraitsEmbeddedDisplayPipelineManager *manager = g_rcPipelineManager;
+    if ([manager respondsToSelector:@selector(_noteInputsNeedUpdateAnimated:reason:)]) {
+        [manager _noteInputsNeedUpdateAnimated:YES reason:@"RemoteCompanion"];
+        return;
+    }
+    TRAArbiter *arbiter = [manager respondsToSelector:@selector(arbiter)] ? [manager arbiter] : nil;
+    if ([arbiter respondsToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)] &&
+        [arbiter respondsToSelector:@selector(updateArbitrationIfNeeded)]) {
+        [arbiter _setNeedsUpdateArbitrationWithReason:@"RemoteCompanion" animated:YES];
+        [arbiter updateArbitrationIfNeeded];
+    }
+}
+
+// Asking for the orientation the phone is in hands the screen back to the phone
+static void rc_pipeline_set_orientation(long long value) {
+    if (!g_rcPipelineOrientation || g_rcPipelineBroken || !g_rcPipelineManager) return;
+    if (value == g_rcPipelinePhone) {
+        if (g_rcPipelineForced) SRLog(@"📱 [RCSystem] Orientation pipeline: following the phone (%lld)", value);
+        g_rcPipelineForced = 0;
+    } else {
+        g_rcPipelineForced = value;
+        g_rcPipelineForcedFrom = g_rcPipelinePhone;
+        SRLog(@"📱 [RCSystem] Orientation pipeline: %lld (phone %lld)", value, g_rcPipelinePhone);
+    }
+    rc_pipeline_update();
+}
+
+// Set Orientation with rotation lock on, iOS 16 and later: puts the lock back on once the screen shows
+// the orientation asked for (checked every 0.1 s, for up to a second). lock: from unlocked holds the
+// orientation given.
+static void rc_orientation_relock(long value, int tries) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+        BOOL turned = ![sb respondsToSelector:@selector(activeInterfaceOrientation)] || (long)[sb activeInterfaceOrientation] == value;
+        if (!turned && tries < 9) {
+            rc_orientation_relock(value, tries + 1);
+            return;
+        }
+        SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+        if (![manager isUserLocked]) [manager lock:value];
+        SRLog(@"📱 [RCSystem] Orientation lock back on (%@)", turned ? @"turned" : @"not turned in 1 s");
+    });
+}
+
+%group RCOrientationPipeline
+%hook SBTraitsEmbeddedDisplayPipelineManager
+- (TRAArbitrationInputs *)inputs {
+    TRAArbitrationInputs *inputs = %orig;
+    if (!g_rcPipelineManager) g_rcPipelineManager = self;
+    if (self != g_rcPipelineManager || g_rcPipelineBroken || ![inputs respondsToSelector:@selector(deviceOrientationInputs)]) return inputs;
+    @try {
+        long long phone = rc_pipeline_phone_orientation([inputs deviceOrientationInputs]);
+        g_rcPipelinePhone = phone;
+        if (!g_rcPipelineForced) return inputs;
+        if (phone != g_rcPipelineForcedFrom) {
+            // The phone turned: it decides again
+            SRLog(@"📱 [RCSystem] Orientation pipeline: phone turned to %lld, following it", phone);
+            g_rcPipelineForced = 0;
+            return inputs;
+        }
+        id forced = rc_pipeline_inputs_with_orientation(inputs, g_rcPipelineForced);
+        if (forced) return forced;
+        g_rcPipelineBroken = YES;
+        SRLogMin(@"📱 [RCSystem] Orientation pipeline: no way to replace the inputs here, off");
+    } @catch (NSException *e) {
+        g_rcPipelineBroken = YES;
+        SRLogMin(@"📱 [RCSystem] Orientation pipeline error, off: %@ %@", e.name, e.reason);
+    }
+    g_rcPipelineForced = 0;
+    return inputs;
+}
+%end
+%end
+
+// iOS 16 has the traits pipeline without iOS 17's orientation inputs: a turn reaches the pipeline manager
+// through accelerometer:didChangeDeviceOrientation:, which hands it on to SpringBoard's orientation update.
+// Set Orientation calls it the same way, with the manager's own accelerometer; the phone's next turn
+// arrives through it too and takes over. The manager is the main window scene's.
+static BOOL g_rcPipelineEvents = NO; // iOS 16
+
+static SBTraitsEmbeddedDisplayPipelineManager *rc_pipeline_events_manager(id *accelerometer) {
+    if (!g_rcPipelineEvents) return nil;
+    @try {
+        UIApplication *app = [UIApplication sharedApplication];
+        SEL sceneManagerSel = NSSelectorFromString(@"windowSceneManager");
+        SEL sceneSel = NSSelectorFromString(@"embeddedDisplayWindowScene");
+        SEL pipelineSel = NSSelectorFromString(@"traitsPipelineManager");
+        id sceneManager = [app respondsToSelector:sceneManagerSel] ? ((id (*)(id, SEL))objc_msgSend)(app, sceneManagerSel) : nil;
+        id scene = [sceneManager respondsToSelector:sceneSel] ? ((id (*)(id, SEL))objc_msgSend)(sceneManager, sceneSel) : nil;
+        id manager = [scene respondsToSelector:pipelineSel] ? ((id (*)(id, SEL))objc_msgSend)(scene, pipelineSel) : nil;
+        if (![manager isKindOfClass:objc_getClass("SBTraitsEmbeddedDisplayPipelineManager")] ||
+            ![manager respondsToSelector:@selector(accelerometer:didChangeDeviceOrientation:)]) return nil;
+        Ivar ivar = class_getInstanceVariable([manager class], "_accelerometer");
+        id found = ivar ? object_getIvar(manager, ivar) : nil;
+        if (!found) return nil;
+        *accelerometer = found;
+        return manager;
+    } @catch (__unused NSException *e) {
+        return nil;
+    }
+}
+
+// Whether Set Orientation turns the screen through the traits pipeline (iOS 16 and later)
+static BOOL rc_pipeline_in_use(void) {
+    if (g_rcPipelineOrientation) return !g_rcPipelineBroken && g_rcPipelineManager;
+    id accelerometer = nil;
+    return rc_pipeline_events_manager(&accelerometer) != nil;
+}
+
+// Other tweaks running in SpringBoard (ConfirmRotate Reborn, which holds the screen) need to tell Set
+// Orientation's turns from the phone's: before each turn, this notification's state is set to the
+// orientation (the low 8 bits) and a count that goes up by one each time (the bits above), then it is
+// posted. notify_get_state on it from inside SpringBoard reads the new state during the turn itself.
+#define RC_ORIENTATION_NOTIFICATION "com.saihgupr.remotecompanion/orientation"
+
+static void rc_orientation_announce(long value) {
+    static int token = -1;
+    static uint64_t count = 0;
+    if (token == -1 && notify_register_check(RC_ORIENTATION_NOTIFICATION, &token) != NOTIFY_STATUS_OK) {
+        token = -1;
+        return;
+    }
+    count++;
+    notify_set_state(token, (count << 8) | ((uint64_t)value & 0xff));
+    notify_post(RC_ORIENTATION_NOTIFICATION);
+}
+
 // Apply a target UIDeviceOrientation / UIInterfaceOrientation (1..4) on the main thread.
 // Syncs SBDeviceOrientationUpdateManager's _lastUpdatedDeviceOrientation so the next physical
 // sensor turn is never dropped as a duplicate, and resets UIDevice's cached orientation first
 // if it already matches `value` so UIDeviceOrientationDidChangeNotification is always posted.
 static void rc_apply_device_orientation(long value) {
+    rc_orientation_announce(value);
+    // iOS 16 and later: the traits pipeline only. _setDeviceOrientation: on iOS 17 turns SpringBoard's own
+    // windows on top, and the Dynamic Island stays drawn for landscape on a portrait screen.
+    if (g_rcPipelineOrientation && !g_rcPipelineBroken && g_rcPipelineManager) {
+        rc_pipeline_set_orientation(value);
+        return;
+    }
+    id accelerometer = nil;
+    SBTraitsEmbeddedDisplayPipelineManager *eventsManager = rc_pipeline_events_manager(&accelerometer);
+    if (eventsManager) {
+        SRLog(@"📱 [RCSystem] Orientation pipeline (iOS 16): %ld", value);
+        [eventsManager accelerometer:accelerometer didChangeDeviceOrientation:value];
+        return;
+    }
     UIApplication *app = [UIApplication sharedApplication];
     @try {
         id dm = [app valueForKey:@"_deviceOrientationManager"];
@@ -7240,6 +8630,12 @@ static void rc_physical_orientation_maybe_changed(UIDeviceOrientation orientatio
             g_rcOrientationForcedUnlocked = NO;
             SBOrientationLockManager *mgr = [objc_getClass("SBOrientationLockManager") sharedInstance];
             BOOL locked = mgr && [mgr respondsToSelector:@selector(isUserLocked)] && [mgr isUserLocked];
+            if (locked && rc_orientation_hold_is_ours() && [mgr respondsToSelector:@selector(unlock)]) {
+                SRLog(@"📱 [RCSystem] Phone turned: rotation lock from Set Orientation off");
+                [mgr unlock];
+                locked = NO;
+            }
+            rc_orientation_set_held(NO, 0);
             SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
             if (!locked && (![sb respondsToSelector:@selector(activeInterfaceOrientation)] || [sb activeInterfaceOrientation] != (UIInterfaceOrientation)orientation)) {
                 SRLog(@"📱 [RCSystem] Handing orientation back to sensor: %@", rc_physical_orientation_label(orientation));
@@ -7326,6 +8722,7 @@ static BOOL g_bioHoldTriggered = NO;
 static NSTimer *g_bioWatchdogTimer = nil;
 static NSTimeInterval g_bioIgnoreUntil = 0;
 static BOOL g_bioWasLocked = NO;
+static BOOL g_bioDownWasAuthPrompt = NO; // the finger went down for a system prompt, not a trigger
 static BOOL g_lastLockedState = NO;
 static BOOL g_lockStateInitialized = NO;
 // Top-button Touch ID (iPad mini 6, iPad Air 4/5) power-gates the sensor: HID
@@ -7354,6 +8751,148 @@ static BOOL rc_device_locked(SBLockScreenManager *lsm) {
         if (![backlight screenIsOn]) return YES;
     }
     return !known;
+}
+
+// System authentication prompts. An App Store purchase confirmation, an Apple ID sign-in, Apple
+// Pay, password autofill and an app's Touch ID sheet all run through CoreAuthUI. It is a UIKit
+// view service, so it is usually drawn inside the app that asked (SpringBoard only sees its
+// process), and when SpringBoard presents it, as a remote alert. While one is up the finger on
+// the sensor belongs to that prompt, so the Touch ID triggers must stay quiet: a confirmed
+// purchase is not a tap. Main thread only (reads processes and windows).
+static BOOL rc_auth_prompt_service(NSString *service) {
+    if (![service isKindOfClass:[NSString class]] || service.length == 0) return NO;
+    NSString *name = service.lowercaseString;
+    return [name containsString:@"coreauthui"] || [name containsString:@"localauthentication"];
+}
+
+// The view service exists only while its sheet does. FrontBoard tracks it; RunningBoard answers
+// as well when FrontBoard's list doesn't have it.
+static BOOL rc_auth_prompt_process(NSString *bundle) {
+    Class managerClass = objc_getClass("FBProcessManager");
+    id manager = [managerClass respondsToSelector:@selector(sharedInstance)] ? ((id (*)(Class, SEL))objc_msgSend)(managerClass, @selector(sharedInstance)) : nil;
+    SEL processesSel = NSSelectorFromString(@"processesForBundleIdentifier:"), runningSel = NSSelectorFromString(@"isRunning");
+    if ([manager respondsToSelector:processesSel]) {
+        id processes = ((id (*)(id, SEL, id))objc_msgSend)(manager, processesSel, bundle);
+        if ([processes isKindOfClass:[NSArray class]] || [processes isKindOfClass:[NSSet class]]) {
+            for (id process in processes) {
+                if ([process respondsToSelector:runningSel] && ((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) return YES;
+            }
+        }
+    }
+
+    Class predicateClass = objc_getClass("RBSProcessPredicate"), handleClass = objc_getClass("RBSProcessHandle");
+    SEL predicateSel = NSSelectorFromString(@"predicateMatchingBundleIdentifier:"), handleSel = NSSelectorFromString(@"handleForPredicate:error:");
+    if ([predicateClass respondsToSelector:predicateSel] && [handleClass respondsToSelector:handleSel]) {
+        id predicate = ((id (*)(Class, SEL, id))objc_msgSend)(predicateClass, predicateSel, bundle);
+        id handle = ((id (*)(Class, SEL, id, void *))objc_msgSend)(handleClass, handleSel, predicate, NULL);
+        if (handle) return YES;
+    }
+    return NO;
+}
+
+static BOOL rc_auth_prompt_remote_alert(void) {
+    Class managerClass = objc_getClass("SBRemoteTransientOverlaySessionManager");
+    id manager = nil;
+    if ([managerClass respondsToSelector:@selector(sharedInstance)]) {
+        manager = ((id (*)(Class, SEL))objc_msgSend)(managerClass, @selector(sharedInstance));
+    }
+    if (!manager) {
+        id springBoard = [UIApplication sharedApplication];
+        SEL managerSel = NSSelectorFromString(@"remoteTransientOverlaySessionManager");
+        if ([springBoard respondsToSelector:managerSel]) manager = ((id (*)(id, SEL))objc_msgSend)(springBoard, managerSel);
+    }
+    SEL sessionsSel = NSSelectorFromString(@"sessionsWithDefinition:options:");
+    if (![manager respondsToSelector:sessionsSel]) return NO;
+    id sessions = ((id (*)(id, SEL, id, unsigned long long))objc_msgSend)(manager, sessionsSel, nil, 0ULL);
+    if (![sessions isKindOfClass:[NSArray class]]) return NO;
+    for (id session in sessions) {
+        SEL activatedSel = NSSelectorFromString(@"isActivated"), validSel = NSSelectorFromString(@"isValid");
+        if ([session respondsToSelector:activatedSel] && !((BOOL (*)(id, SEL))objc_msgSend)(session, activatedSel)) continue;
+        if ([session respondsToSelector:validSel] && !((BOOL (*)(id, SEL))objc_msgSend)(session, validSel)) continue;
+        SEL definitionSel = NSSelectorFromString(@"definition"), serviceSel = NSSelectorFromString(@"serviceName");
+        id definition = [session respondsToSelector:definitionSel] ? ((id (*)(id, SEL))objc_msgSend)(session, definitionSel) : nil;
+        NSString *service = [definition respondsToSelector:serviceSel] ? ((id (*)(id, SEL))objc_msgSend)(definition, serviceSel) : nil;
+        if (rc_auth_prompt_service(service)) return YES;
+    }
+    return NO;
+}
+
+// A presented overlay, or a hosted remote view, that belongs to the authentication service
+static BOOL rc_auth_prompt_controller(UIViewController *controller, NSUInteger depth) {
+    if (!controller || depth > 8) return NO;
+    SEL presentedBySel = NSSelectorFromString(@"isPresentedByBundleIdentifier:");
+    if ([controller respondsToSelector:presentedBySel]) {
+        for (NSString *bundle in @[@"com.apple.CoreAuthUI", @"com.apple.LocalAuthenticationUI"]) {
+            if (((BOOL (*)(id, SEL, id))objc_msgSend)(controller, presentedBySel, bundle)) return YES;
+        }
+    }
+    Class remoteClass = objc_getClass("_UIRemoteViewController");
+    if (remoteClass && [controller isKindOfClass:remoteClass]) {
+        SEL serviceSel = NSSelectorFromString(@"serviceBundleIdentifier");
+        NSString *service = [controller respondsToSelector:serviceSel] ? ((id (*)(id, SEL))objc_msgSend)(controller, serviceSel) : nil;
+        if (rc_auth_prompt_service(service)) return YES;
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (rc_auth_prompt_controller(child, depth + 1)) return YES;
+    }
+    return controller.presentedViewController ? rc_auth_prompt_controller(controller.presentedViewController, depth + 1) : NO;
+}
+
+static BOOL rc_view_tree_has_class(UIView *view, Class wanted, NSUInteger depth, NSUInteger *budget) {
+    if (!view || !wanted || depth > 16 || *budget == 0) return NO;
+    (*budget)--;
+    if ([view isKindOfClass:wanted]) return YES;
+    for (UIView *subview in view.subviews) {
+        if (rc_view_tree_has_class(subview, wanted, depth + 1, budget)) return YES;
+    }
+    return NO;
+}
+
+// Is iOS using the sensor for a prompt? Cheap enough to ask on a biometric event; cached for a
+// moment so the tap and the hold look at the same answer.
+static BOOL rc_biometric_auth_active(void) {
+    static BOOL cached = NO;
+    static NSTimeInterval checkedAt = 0;
+    static BOOL loggedActive = NO;
+    NSTimeInterval now = CFAbsoluteTimeGetCurrent();
+    if (checkedAt != 0 && now - checkedAt < 0.25) return cached;
+
+    BOOL active = NO;
+    @try {
+        active = rc_auth_prompt_remote_alert();
+
+        for (NSString *bundle in @[@"com.apple.CoreAuthUI", @"com.apple.LocalAuthenticationUI"]) {
+            if (active) break;
+            active = rc_auth_prompt_process(bundle);
+        }
+
+        if (!active) {
+            Class lockClass = objc_getClass("SBLockScreenManager");
+            SEL sharedLock = NSSelectorFromString(@"sharedInstance"), uiLocked = NSSelectorFromString(@"isUILocked");
+            id lockManager = [lockClass respondsToSelector:sharedLock] ? ((id (*)(Class, SEL))objc_msgSend)(lockClass, sharedLock) : nil;
+            BOOL locked = [lockManager respondsToSelector:uiLocked] && ((BOOL (*)(id, SEL))objc_msgSend)(lockManager, uiLocked);
+            Class passcodeViewClass = objc_getClass("SBUIPasscodeLockViewBase");
+            for (UIWindow *window in [UIApplication sharedApplication].windows) {
+                if (window.hidden || window.alpha == 0) continue;
+                if (rc_auth_prompt_controller(window.rootViewController, 0)) { active = YES; break; }
+                if (!locked && passcodeViewClass) {
+                    NSUInteger budget = 3000;
+                    if (rc_view_tree_has_class(window, passcodeViewClass, 0, &budget)) { active = YES; break; }
+                }
+            }
+        }
+    } @catch (NSException *e) {
+        SRLogMin(@"⚠️ [Bio] Authentication prompt check failed: %@", e);
+        active = NO;
+    }
+
+    if (active != loggedActive) {
+        SRLog(@"🔐 [Bio] System authentication prompt %@ - Touch ID triggers stay quiet", active ? @"is up" : @"closed");
+        loggedActive = active;
+    }
+    cached = active;
+    checkedAt = now;
+    return active;
 }
 
 // Focus triggers. trigger_device_focus_on_<name> / trigger_device_focus_off_<name> fire when
@@ -7469,6 +9008,7 @@ static void handle_lock_state_transition(BOOL isLocked, NSString *source) {
             // Reset biometric / unlock-related side effects
             g_bioFingerDownTime = 0;
             g_bioHoldTriggered = NO;
+            g_bioDownWasAuthPrompt = NO;
             
             if (g_bioWatchdogTimer) {
                 [g_bioWatchdogTimer invalidate];
@@ -7926,7 +9466,9 @@ static uint64_t rc_get_digitizer_sender_id(void) {
 
     CFArrayRef (*copyServices)(IOHIDEventSystemClientRef) = (CFArrayRef (*)(IOHIDEventSystemClientRef))dlsym(ioKit, "IOHIDEventSystemClientCopyServices");
     CFTypeRef (*copyProperty)(id, CFStringRef) = (CFTypeRef (*)(id, CFStringRef))dlsym(ioKit, "IOHIDServiceClientCopyProperty");
-    uint64_t (*getRegistryID)(id) = (uint64_t (*)(id))dlsym(ioKit, "IOHIDServiceClientGetRegistryID");
+    // Gives the registry entry ID as a CFNumber (not a number itself: read as one, it was the
+    // CFNumber's address, an ID iOS took for another device, so these touches never reached apps)
+    CFTypeRef (*getRegistryID)(id) = (CFTypeRef (*)(id))dlsym(ioKit, "IOHIDServiceClientGetRegistryID");
 
     if (!copyServices || !copyProperty || !getRegistryID) {
         return 0xDEFACEDBEEFFECE5ULL;
@@ -7954,7 +9496,11 @@ static uint64_t rc_get_digitizer_sender_id(void) {
 
                 // Digitizer Usage Page = 0x0D (13), Touch Screen Usage = 0x04 (4)
                 if (usagePage == 13 && usage == 4) {
-                    uint64_t regID = getRegistryID(service);
+                    uint64_t regID = 0;
+                    CFTypeRef registryNumber = getRegistryID(service);
+                    if (registryNumber && CFGetTypeID(registryNumber) == CFNumberGetTypeID()) {
+                        CFNumberGetValue((CFNumberRef)registryNumber, kCFNumberSInt64Type, &regID);
+                    }
                     if (regID != 0) {
                         savedSenderID = regID;
                         SRLog(@"[Touch] Dynamically resolved digitizer senderID: 0x%llX", regID);
@@ -7972,6 +9518,15 @@ static uint64_t rc_get_digitizer_sender_id(void) {
         SRLog(@"[Touch] Could not resolve digitizer senderID dynamically, using fallback: 0x%llX", savedSenderID);
     }
     return savedSenderID;
+}
+
+// The touchscreen's sender ID, for touches made up in SpringBoard (gestures, the test kit); 0 when it
+// can't be found
+uint64_t RCDigitizerSenderID(void) {
+    rc_load_touch_symbols(); // the lookup needs IOHIDEventSystemClientCreate
+    if (!_IOHIDEventSystemClientCreate) return 0;
+    uint64_t sender = rc_get_digitizer_sender_id();
+    return sender == 0xDEFACEDBEEFFECE5ULL ? 0 : sender;
 }
 
 static uint32_t rc_resolve_target_context(double x, double y) {
@@ -8369,8 +9924,12 @@ static void perform_digitizer_touch(double x, double y, BOOL down) {
             _IOHIDEventSetIntegerValue(parentGlobal, 720905, handEventTouch);
         }
 
+        // Not the touchscreen's ID: these touches go to the window they're addressed to (contextID)
+        // and nowhere else. With the real ID iOS also routed them itself, so each one arrived twice
+        // (a status bar tap read as a swipe too). Made-up touches that iOS should route like a
+        // finger are RCGestures.m's, with the real ID.
         if (_IOHIDEventSetSenderID) {
-            _IOHIDEventSetSenderID(parentGlobal, rc_get_digitizer_sender_id());
+            _IOHIDEventSetSenderID(parentGlobal, 0xDEFACEDBEEFFECE5ULL);
         }
 
         if (contextID > 0) {
@@ -9158,6 +10717,32 @@ static NSString *execute_lua_script(NSString *scriptPath) {
     return output;
 }
 
+static NSString *evaluate_lua_code(NSString *code);
+
+// A Lua action or command: "Lua CODE" and "lua_eval CODE" run code; "lua X" runs the file X when
+// there is one, otherwise X as code (rc help writes "lua <code>", the README "lua /path/script.lua").
+// "lua:CODE" is how the Web UI saved Lua actions until 4.7: run as code, or as a file when it names
+// one; a "lua:" wrapped around one of the other forms, from saving more than once, is taken off.
+static NSString *rc_run_lua_command(NSString *cmd) {
+    NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSString *text = [cmd stringByTrimmingCharactersInSet:space];
+    BOOL wrapped = NO;
+    while ([text hasPrefix:@"lua:"]) {
+        text = [[text substringFromIndex:4] stringByTrimmingCharactersInSet:space];
+        wrapped = YES;
+    }
+    if ([text hasPrefix:@"Lua "]) return evaluate_lua_code([text substringFromIndex:4]);
+    if ([text hasPrefix:@"lua_eval "]) return evaluate_lua_code([text substringFromIndex:9]);
+    NSString *arg = text;
+    if ([text hasPrefix:@"lua "]) arg = [[text substringFromIndex:4] stringByTrimmingCharactersInSet:space];
+    else if (!wrapped) return evaluate_lua_code(text);
+    BOOL directory = NO;
+    if (arg.length && [[NSFileManager defaultManager] fileExistsAtPath:arg isDirectory:&directory] && !directory) {
+        return execute_lua_script(arg);
+    }
+    return evaluate_lua_code(arg);
+}
+
 static NSString *evaluate_lua_code(NSString *code) {
     lua_State *L = setup_lua_environment();
     if (!L) return @"Error: Could not create Lua state";
@@ -9447,6 +11032,97 @@ static NSDictionary *rc_execute_ha_request(NSString *endpointPath, NSString *htt
     return resultDict ?: @{@"ok": @NO, @"error": @"Request timed out"};
 }
 
+static NSString *rc_ha_capitalized_word(NSString *word) {
+    if (word.length == 0) return @"";
+    return [word stringByReplacingCharactersInRange:NSMakeRange(0, 1)
+                                         withString:[[word substringToIndex:1] uppercaseString]];
+}
+
+static NSString *rc_ha_pretty_entity_name(NSString *entityId) {
+    if (![entityId isKindOfClass:[NSString class]] || entityId.length == 0) return nil;
+    NSString *base = entityId;
+    NSRange dot = [base rangeOfString:@"."];
+    if (dot.location != NSNotFound) base = [base substringFromIndex:dot.location + 1];
+    NSMutableArray<NSString *> *words = [NSMutableArray array];
+    for (NSString *word in [base componentsSeparatedByString:@"_"]) {
+        if (word.length == 0) continue;
+        [words addObject:rc_ha_capitalized_word(word)];
+    }
+    return words.count > 0 ? [words componentsJoinedByString:@" "] : nil;
+}
+
+static NSDictionary *rc_ha_changed_state(id data, NSString *entityId) {
+    NSArray *items = nil;
+    if ([data isKindOfClass:[NSArray class]]) items = data;
+    else if ([data isKindOfClass:[NSDictionary class]]) items = @[data];
+    if (items.count == 0) return nil;
+    if ([entityId isKindOfClass:[NSString class]] && entityId.length > 0) {
+        for (id item in items) {
+            if ([item isKindOfClass:[NSDictionary class]] && [item[@"entity_id"] isEqualToString:entityId]) {
+                return item;
+            }
+        }
+    }
+    for (id item in items) {
+        if ([item isKindOfClass:[NSDictionary class]]) return item;
+    }
+    return nil;
+}
+
+// The toast reads like "Bedroom Occupancy on" instead of the raw service call.
+static NSString *rc_ha_toast_message(NSString *domain, NSString *service, NSDictionary *payload, NSDictionary *res) {
+    id rawEntity = payload[@"entity_id"];
+    NSString *entityId = [rawEntity isKindOfClass:[NSString class]] ? rawEntity : nil;
+    if ([rawEntity isKindOfClass:[NSArray class]] && [(NSArray *)rawEntity count] > 0) {
+        id first = [(NSArray *)rawEntity firstObject];
+        if ([first isKindOfClass:[NSString class]]) entityId = first;
+    }
+
+    NSDictionary *changed = rc_ha_changed_state(res[@"data"], entityId);
+    NSString *name = changed[@"attributes"][@"friendly_name"];
+    if (![name isKindOfClass:[NSString class]] || name.length == 0) {
+        name = rc_ha_pretty_entity_name(entityId);
+    }
+
+    if ([domain isEqualToString:@"notify"]) return @"Notification sent";
+
+    NSString *verb = nil;
+    if ([service isEqualToString:@"turn_on"]) verb = [domain isEqualToString:@"script"] ? @"started" : @"On";
+    else if ([service isEqualToString:@"turn_off"]) verb = @"Off";
+    else if ([service isEqualToString:@"toggle"]) {
+        NSString *state = changed[@"state"];
+        verb = ([state isKindOfClass:[NSString class]] && state.length > 0) ? [state capitalizedString] : @"Toggled";
+    }
+    else if ([service isEqualToString:@"open_cover"] || [service isEqualToString:@"open"]) verb = @"opened";
+    else if ([service isEqualToString:@"close_cover"] || [service isEqualToString:@"close"]) verb = @"closed";
+    else if ([service isEqualToString:@"lock"]) verb = @"locked";
+    else if ([service isEqualToString:@"unlock"]) verb = @"unlocked";
+    else if ([service isEqualToString:@"media_play"]) verb = @"playing";
+    else if ([service isEqualToString:@"media_pause"]) verb = @"paused";
+    else if ([service isEqualToString:@"media_stop"]) verb = @"stopped";
+    else if ([service isEqualToString:@"media_next_track"]) verb = @"next track";
+    else if ([service isEqualToString:@"media_previous_track"]) verb = @"previous track";
+    else if ([service isEqualToString:@"volume_up"]) verb = @"volume up";
+    else if ([service isEqualToString:@"volume_down"]) verb = @"volume down";
+    else if ([service isEqualToString:@"volume_mute"]) verb = @"muted";
+    else if ([service isEqualToString:@"volume_unmute"]) verb = @"unmuted";
+    else if ([service isEqualToString:@"start"]) verb = @"started";
+    else if ([service isEqualToString:@"stop"]) verb = @"stopped";
+    else if ([service isEqualToString:@"pause"]) verb = @"paused";
+    else if ([service isEqualToString:@"return_to_base"]) verb = @"returning to base";
+    else if ([service isEqualToString:@"trigger"]) verb = @"triggered";
+    else if ([service isEqualToString:@"press"]) verb = @"pressed";
+    else if ([service isEqualToString:@"reload"]) verb = @"reloaded";
+    else if ([service isEqualToString:@"select_option"]) verb = @"changed";
+
+    if ([name isKindOfClass:[NSString class]] && name.length > 0) {
+        if (verb.length > 0) return [NSString stringWithFormat:@"%@ %@", name, verb];
+        NSString *readable = [[service stringByReplacingOccurrencesOfString:@"_" withString:@" "] lowercaseString];
+        return [NSString stringWithFormat:@"%@ \u00b7 %@", name, readable];
+    }
+    return [NSString stringWithFormat:@"Executed %@.%@", domain, service];
+}
+
 static NSString *rc_execute_ha_command(NSString *cmdArgs) {
     if (!g_triggerConfig) load_trigger_config();
     BOOL haEnabled = [g_triggerConfig[@"haEnabled"] boolValue];
@@ -9524,7 +11200,7 @@ static NSString *rc_execute_ha_command(NSString *cmdArgs) {
     NSString *path = [NSString stringWithFormat:@"/api/services/%@/%@", domain, service];
     NSDictionary *res = rc_execute_ha_request(path, @"POST", payload, nil, nil);
     if ([res[@"ok"] boolValue]) {
-        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(@"Home Assistant", [NSString stringWithFormat:@"Executed %@.%@", domain, service], @"house.fill");
+        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(@"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
         return [NSString stringWithFormat:@"Home Assistant call succeeded: %@.%@\n", domain, service];
     } else {
         return [NSString stringWithFormat:@"Home Assistant call failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -10227,6 +11903,11 @@ static void rc_observe_shortcut_replies(void) {
                     dispatch_semaphore_signal(request[@"semaphore"]);
                 }
                 if (![state isEqualToString:@"started"]) {
+                    // A caller waiting for the end too (a Watch setting) gets the last answer
+                    if (request[@"done"] && !request[@"final"]) {
+                        request[@"final"] = info;
+                        dispatch_semaphore_signal(request[@"done"]);
+                    }
                     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
                 }
             }];
@@ -10235,8 +11916,8 @@ static void rc_observe_shortcut_replies(void) {
 }
 
 // Sends a request to the helper and returns its first answer, or nil if none came within 2 s.
-// Not on the main thread.
-static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+// With done, that is signalled at its last answer, kept in *request as "final". Not on the main thread.
+static NSDictionary *rc_ask_shortcuts_helper_until(NSDictionary *info, NSString *name, dispatch_semaphore_t done, NSMutableDictionary **requestOut) {
     id center = [objc_getClass("NSDistributedNotificationCenter") defaultCenter];
     if (!center) return nil;
     rc_observe_shortcut_replies();
@@ -10245,6 +11926,8 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     NSString *requestID = [NSUUID UUID].UUIDString;
     dispatch_semaphore_t answered = dispatch_semaphore_create(0);
     NSMutableDictionary *request = [@{ @"name": name, @"semaphore": answered } mutableCopy];
+    if (done) request[@"done"] = done;
+    if (requestOut) *requestOut = request;
     @synchronized (g_shortcutRequests) { g_shortcutRequests[requestID] = request; }
 
     NSMutableDictionary *message = [info mutableCopy];
@@ -10255,6 +11938,10 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC))) == 0) return request[@"reply"];
     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
     return nil;
+}
+
+static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+    return rc_ask_shortcuts_helper_until(info, name, nil, NULL);
 }
 
 // YES once the helper has taken the shortcut (started it, or found none by that name); NO when it
@@ -10888,7 +12575,8 @@ BOOL RCCommandFromLocalSocket(void) {
 // REST API Call: makes one HTTP request, as the action's JSON says. It runs in the background,
 // so the actions after it go on right away; the reply is written to the log.
 //   http-request {"method":"POST","url":"https://example.com/hook","headers":{"X-Key":"…"},"body":"…"}
-// A bare URL is a GET, and "body" can be a JSON object instead of text.
+// A bare URL is a GET, and "body" can be a JSON object instead of text. HTTPS certificates are
+// checked; "insecure": true accepts any (a self-signed one on a home server).
 static NSString *rc_handle_http_request(NSString *action) {
     NSString *problem = nil;
     NSDictionary *request = rc_http_request_parse(action, &problem);
@@ -10951,7 +12639,7 @@ static NSString *rc_handle_http_request(NSString *action) {
     sessionConfig.timeoutIntervalForRequest = timeout;
     sessionConfig.timeoutIntervalForResource = timeout;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:sessionConfig
-                                                         delegate:[RCInsecureSessionDelegate sharedDelegate]
+                                                         delegate:([request[@"insecure"] boolValue] ? [RCInsecureSessionDelegate sharedDelegate] : nil)
                                                     delegateQueue:nil];
     NSURLSessionDataTask *task = [session dataTaskWithRequest:httpRequest completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         if (error) {
@@ -11111,7 +12799,7 @@ static NSArray *RCCommandHelpSections(void) {
     return @[
         @{@"title": @"Media", @"rows": @[
             @[@"play | pause | playpause", @"Play, pause, or toggle playback"],
-            @[@"next | prev", @"Next or previous track"],
+            @[@"next | prev | previous", @"Next or previous track"],
             @[@"volume <0-100>", @"Set the volume"],
             @[@"volume up|down [N]", @"Step the volume up or down"],
             @[@"mute [on|off|toggle|status]", @"Media mute"],
@@ -11140,12 +12828,16 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"button <name>", @"power, lock, home, volup, voldown, mute"],
             @[@"button triggers pause [min] | resume", @"Return buttons to stock behavior"],
             @[@"brightness <0-100>", @"Set screen brightness"],
-            @[@"flashlight [on|off|toggle|status]", @"Control the torch"],
+            @[@"flashlight [on|off|toggle|status|low|medium|high|max|up|down] [level]", @"Control the torch and its brightness"],
+            @[@"dance party [on|off|status]", @"Run the torch in time with the music"],
             @[@"rotate [lock|unlock|toggle|status]", @"Orientation lock"],
             @[@"orientation status", @"Print PORTRAIT or LANDSCAPE"],
+            @[@"control center status", @"Print OPEN or CLOSED"],
+            @[@"notification center status", @"Print OPEN or CLOSED"],
             @[@"orientation set <mode>", @"Rotate screen (portrait, landscape left/right, upside down, auto)"],
             @[@"appearance [dark|light|toggle]", @"Light or dark appearance"],
             @[@"dnd [on|off|toggle|status]", @"Do Not Disturb"],
+            @[@"assistive touch [on|off|toggle|status]", @"AssistiveTouch on-screen button"],
             @[@"low power mode [on|off|toggle|status]", @"Low Power Mode"],
             @[@"haptic", @"Play a haptic tap"],
             @[@"screenshot", @"Take a screenshot"],
@@ -11157,6 +12849,13 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"camera shutter | snap", @"Press the Camera shutter"],
             @[@"camera record-toggle", @"Start or stop video recording"],
         ]},
+        @{@"title": @"Tweaks", @"rows": @[
+            @[@"tweaks", @"List the Tweaks switches and whether each is on"],
+            @[@"tweaks wake-on-power [on|off|toggle]", @"Keep the screen dark when power connects or disconnects"],
+            @[@"tweaks power-haptics [on|off|toggle]", @"Stop the charging vibration and chime"],
+            @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
+            @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
+        ]},
         @{@"title": @"Apps & Input", @"rows": @[
             @[@"open <alias|bundleID>", @"Launch an app"],
             @[@"uiopen <bundleID>", @"Launch an app by bundle ID"],
@@ -11166,14 +12865,21 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"switcher", @"Open the App Switcher"],
             @[@"previous app", @"Switch to the previous app"],
             @[@"control-center", @"Open Control Center"],
+            @[@"notification-center", @"Open Notification Center"],
             @[@"url <url>", @"Open a link"],
             @[@"nav <panel>", @"triggers, settings, ha, km, mqtt, add"],
             @[@"type \"Text\"", @"Type text"],
             @[@"paste \"Text\"", @"Paste text"],
             @[@"key <hex>", @"Press a HID key (0x28 is Return)"],
             @[@"toast \"Title\" [\"Subtitle\"] [\"Symbol\"]", @"Show a HUD toast"],
-            @[@"notify \"Title\" [\"Body\"] [--urgent]", @"Post a notification"],
+            @[@"notify \"Title\" [\"Body\"] [--urgent] [--watch [only]]", @"Post a notification"],
             @[@"clear-notifications", @"Dismiss notifications"],
+            @[@"watch theater [on|off|toggle]", @"Set or toggle Apple Watch Theater Mode"],
+            @[@"watch silent [on|off|toggle]", @"Set or toggle Apple Watch Silent Mode"],
+            @[@"watch wake [on|off|toggle]", @"Set or toggle Apple Watch Wake on Wrist Raise"],
+            @[@"watch water [on|off|toggle]", @"Set or toggle Apple Watch Water Lock"],
+            @[@"watch alwayson [on|off|toggle]", @"Set or toggle Apple Watch Always On"],
+            @[@"watch face [<name|uuid|next|prev|status|list>]", @"Switch or inspect Apple Watch face"],
         ]},
         @{@"title": @"Connectivity", @"rows": @[
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
@@ -11183,6 +12889,9 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"airplane [on|off|toggle|status]", @"Airplane Mode"],
             @[@"bluetooth connect|disconnect <name>", @"Manage paired devices"],
             @[@"carplay status", @"CarPlay connection state"],
+            @[@"watch status", @"Apple Watch connection state"],
+            @[@"watch charging", @"Apple Watch charging state"],
+            @[@"watch battery", @"Apple Watch battery level and charging state"],
             @[@"battery status", @"Battery level and charging state"],
         ]},
         @{@"title": @"Automation", @"rows": @[
@@ -11204,6 +12913,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"km url <url>", @"Trigger a Keyboard Maestro URL"],
             @[@"mqtt pub <topic> [payload]", @"Publish an MQTT message"],
             @[@"http-request <json|url>", @"Call a REST API with method, headers and body"],
+            @[@"dev-annotate <json>", @"Annotate screen with voice/text and send to editor"],
             @[@"rc-run <clientId> <command>", @"Run a command on another device's Web UI"],
         ]},
         @{@"title": @"System", @"rows": @[
@@ -11339,6 +13049,553 @@ static NSString *rc_handle_unlock_passcode_command(NSString *cmd) {
     return @"Error: usage: unlock-passcode [set CODE | forget]\n";
 }
 
+@protocol RCNTKFace <NSObject>
+@optional
+- (NSString *)name;
+@end
+
+@protocol RCNTKFaceCollection <NSObject>
+@optional
+- (BOOL)hasLoaded;
+- (NSUInteger)numberOfFaces;
+- (id)faceAtIndex:(NSUInteger)index;
+- (id)selectedFace;
+- (NSUInteger)selectedFaceIndex;
+- (NSUUID *)selectedUUID;
+- (NSUUID *)uuidForFace:(id)face;
+- (id)faceForUUID:(NSUUID *)uuid;
+- (void)setSelectedFace:(id)face suppressingCallbackToObserver:(id)observer;
+- (void)setSelectedFaceIndex:(NSUInteger)index suppressingCallbackToObserver:(id)observer;
+- (void)addObserver:(id)observer;
+- (void)removeObserver:(id)observer;
+@end
+
+@protocol RCNTKCompanionFaceCollectionsManager <NSObject>
+@optional
++ (instancetype)sharedInstance;
+- (NSArray *)sharedLibraryFaceCollectionsForAllDevices;
+- (id)sharedFaceCollectionForDevice:(id)device forCollectionIdentifier:(NSString *)identifier;
+@end
+
+@protocol RCNRPairedDeviceRegistry <NSObject>
+@optional
++ (instancetype)sharedInstance;
+- (NSArray *)getPairedDevices;
+- (id)getActivePairedDevice;
+@end
+
+static id rc_watch_face_collection(NSString **errorOut) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/NanoRegistry.framework/NanoRegistry", RTLD_NOW);
+        dlopen("/System/Library/PrivateFrameworks/ClockKit.framework/ClockKit", RTLD_NOW);
+        dlopen("/System/Library/PrivateFrameworks/NanoTimeKitCompanion.framework/NanoTimeKitCompanion", RTLD_NOW);
+    });
+    Class nrCls = objc_getClass("NRPairedDeviceRegistry");
+    if (!nrCls || ![nrCls respondsToSelector:@selector(sharedInstance)]) {
+        if (errorOut) *errorOut = @"Error: Apple Watch support unavailable on this device\n";
+        return nil;
+    }
+    id nr = [(id)nrCls sharedInstance];
+    NSArray *paired = [nr respondsToSelector:@selector(getPairedDevices)] ? [(id)nr getPairedDevices] : nil;
+    if (![paired isKindOfClass:[NSArray class]] || paired.count == 0) {
+        if (errorOut) *errorOut = @"Error: No paired Apple Watch found\n";
+        return nil;
+    }
+    Class mgrCls = objc_getClass("NTKCompanionFaceCollectionsManager");
+    if (!mgrCls || ![mgrCls respondsToSelector:@selector(sharedInstance)]) {
+        if (errorOut) *errorOut = @"Error: NanoTimeKitCompanion unavailable on this iOS\n";
+        return nil;
+    }
+    __block id collection = nil;
+    rc_dispatch_sync_main_safe(^{
+        id mgr = [(id)mgrCls sharedInstance];
+        NSArray *cols = [mgr respondsToSelector:@selector(sharedLibraryFaceCollectionsForAllDevices)] ? [(id)mgr sharedLibraryFaceCollectionsForAllDevices] : nil;
+        if ([cols isKindOfClass:[NSArray class]] && cols.count > 0) collection = cols.firstObject;
+        if (!collection && [mgr respondsToSelector:@selector(sharedFaceCollectionForDevice:forCollectionIdentifier:)]) {
+            id activeDevice = [nr respondsToSelector:@selector(getActivePairedDevice)] ? [(id)nr getActivePairedDevice] : paired.firstObject;
+            if (activeDevice) collection = [(id)mgr sharedFaceCollectionForDevice:activeDevice forCollectionIdentifier:@"LibraryFaces"];
+        }
+    });
+    if (!collection) {
+        if (errorOut) *errorOut = @"Error: Could not open Apple Watch face collection\n";
+        return nil;
+    }
+    CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 4.0;
+    while (CFAbsoluteTimeGetCurrent() < deadline) {
+        __block BOOL loaded = NO;
+        rc_dispatch_sync_main_safe(^{
+            loaded = [collection respondsToSelector:@selector(hasLoaded)] && [(id<RCNTKFaceCollection>)collection hasLoaded];
+        });
+        if (loaded) break;
+        if ([NSThread isMainThread]) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        } else {
+            usleep(50000);
+        }
+    }
+    __block BOOL isLoaded = NO;
+    rc_dispatch_sync_main_safe(^{
+        isLoaded = [collection respondsToSelector:@selector(hasLoaded)] && [(id<RCNTKFaceCollection>)collection hasLoaded];
+    });
+    if (!isLoaded) {
+        if (errorOut) *errorOut = @"Error: Timed out loading Apple Watch faces\n";
+        return nil;
+    }
+    return collection;
+}
+
+@interface RCWatchFaceObserver : NSObject
+@end
+
+static RCWatchFaceObserver *g_watchFaceObserver = nil;
+static id g_watchFaceObservedCollection = nil;
+static id g_watchFaceNotifToken = nil;
+static NSString *g_watchFaceLastUUID = nil;
+static BOOL g_watchFaceObserving = NO;
+
+static BOOL rc_watch_face_has_configured_trigger(NSDictionary *config) {
+    NSDictionary *triggers = [config isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    if (![triggers isKindOfClass:[NSDictionary class]]) return NO;
+    for (NSString *key in triggers) {
+        if ([key isEqualToString:@"trigger_watch_face"] || [key hasPrefix:@"trigger_watch_face_"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void rc_watch_face_handle_collection_change(id collection, BOOL seedOnly, NSString *source) {
+    if (!collection) return;
+    if ([collection respondsToSelector:@selector(hasLoaded)] && ![(id<RCNTKFaceCollection>)collection hasLoaded]) return;
+    NSUUID *selUUID = [collection respondsToSelector:@selector(selectedUUID)] ? [(id<RCNTKFaceCollection>)collection selectedUUID] : nil;
+    NSString *uuidStr = selUUID.UUIDString;
+    if (!uuidStr.length) return;
+    if (seedOnly || !g_watchFaceLastUUID) {
+        g_watchFaceLastUUID = uuidStr;
+        SRLog(@"⌚ [RCWatchFace] Seeded current Watch face UUID (%@): %@", source, uuidStr);
+        return;
+    }
+    if ([uuidStr isEqualToString:g_watchFaceLastUUID]) return;
+    g_watchFaceLastUUID = uuidStr;
+    id face = [collection respondsToSelector:@selector(faceForUUID:)] ? [(id<RCNTKFaceCollection>)collection faceForUUID:selUUID] : nil;
+    if (!face && [collection respondsToSelector:@selector(selectedFace)]) face = [(id<RCNTKFaceCollection>)collection selectedFace];
+    NSString *faceName = [face respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)face name] : nil;
+    SRLogMin(@"⌚ [RCWatchFace] Watch face changed (%@): %@ (%@)", source, faceName ?: @"?", uuidStr);
+    RCExecuteTrigger([@"trigger_watch_face_" stringByAppendingString:uuidStr]);
+    RCExecuteTrigger(@"trigger_watch_face");
+}
+
+static id rc_watch_face_current_collection_nonblocking(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/NanoRegistry.framework/NanoRegistry", RTLD_NOW);
+        dlopen("/System/Library/PrivateFrameworks/ClockKit.framework/ClockKit", RTLD_NOW);
+        dlopen("/System/Library/PrivateFrameworks/NanoTimeKitCompanion.framework/NanoTimeKitCompanion", RTLD_NOW);
+    });
+    Class nrCls = objc_getClass("NRPairedDeviceRegistry");
+    Class mgrCls = objc_getClass("NTKCompanionFaceCollectionsManager");
+    if (!nrCls || !mgrCls || ![nrCls respondsToSelector:@selector(sharedInstance)] || ![mgrCls respondsToSelector:@selector(sharedInstance)]) return nil;
+    id nr = [(id)nrCls sharedInstance];
+    NSArray *paired = [nr respondsToSelector:@selector(getPairedDevices)] ? [(id)nr getPairedDevices] : nil;
+    if (![paired isKindOfClass:[NSArray class]] || paired.count == 0) return nil;
+    id mgr = [(id)mgrCls sharedInstance];
+    NSArray *cols = [mgr respondsToSelector:@selector(sharedLibraryFaceCollectionsForAllDevices)] ? [(id)mgr sharedLibraryFaceCollectionsForAllDevices] : nil;
+    if ([cols isKindOfClass:[NSArray class]] && cols.count > 0) return cols.firstObject;
+    if ([mgr respondsToSelector:@selector(sharedFaceCollectionForDevice:forCollectionIdentifier:)]) {
+        id activeDevice = [nr respondsToSelector:@selector(getActivePairedDevice)] ? [(id)nr getActivePairedDevice] : paired.firstObject;
+        if (activeDevice) return [(id)mgr sharedFaceCollectionForDevice:activeDevice forCollectionIdentifier:@"LibraryFaces"];
+    }
+    return nil;
+}
+
+static void rc_watch_face_attach_collection(id collection) {
+    if (!collection || collection == g_watchFaceObservedCollection) return;
+    if (g_watchFaceObservedCollection && g_watchFaceObserver && [g_watchFaceObservedCollection respondsToSelector:@selector(removeObserver:)]) {
+        [(id<RCNTKFaceCollection>)g_watchFaceObservedCollection removeObserver:g_watchFaceObserver];
+    }
+    g_watchFaceObservedCollection = collection;
+    if ([collection respondsToSelector:@selector(addObserver:)]) {
+        [(id<RCNTKFaceCollection>)collection addObserver:g_watchFaceObserver];
+    }
+    rc_watch_face_handle_collection_change(collection, g_watchFaceLastUUID == nil, @"attach");
+}
+
+@implementation RCWatchFaceObserver
+- (void)faceCollectionDidLoad:(id)collection {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (g_watchFaceObserving) rc_watch_face_handle_collection_change(collection, g_watchFaceLastUUID == nil, @"faceCollectionDidLoad");
+    });
+}
+- (void)faceCollection:(id)collection didSelectFace:(id)face atIndex:(NSUInteger)index {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (g_watchFaceObserving) rc_watch_face_handle_collection_change(collection, NO, @"didSelectFace");
+    });
+}
+@end
+
+static void rc_watch_face_refresh_observer(NSDictionary *config) {
+    BOOL shouldObserve = rc_watch_face_has_configured_trigger(config);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (shouldObserve == g_watchFaceObserving) return;
+        g_watchFaceObserving = shouldObserve;
+        if (shouldObserve) {
+            if (!g_watchFaceObserver) g_watchFaceObserver = [RCWatchFaceObserver new];
+            id collection = rc_watch_face_current_collection_nonblocking();
+            rc_watch_face_attach_collection(collection);
+            if (!g_watchFaceNotifToken) {
+                g_watchFaceNotifToken = [[NSNotificationCenter defaultCenter] addObserverForName:@"NTKCompanionFaceCollectionsDidChangeNotification"
+                                                                                          object:nil
+                                                                                           queue:[NSOperationQueue mainQueue]
+                                                                                      usingBlock:^(NSNotification *note) {
+                    if (!g_watchFaceObserving) return;
+                    id col = rc_watch_face_current_collection_nonblocking();
+                    if (col && col != g_watchFaceObservedCollection) {
+                        rc_watch_face_attach_collection(col);
+                    } else if (col) {
+                        rc_watch_face_handle_collection_change(col, NO, @"NTKCompanionFaceCollectionsDidChangeNotification");
+                    }
+                }];
+            }
+            SRLogMin(@"⌚ [RCWatchFace] Armed Watch face change observer");
+        } else {
+            if (g_watchFaceObservedCollection && g_watchFaceObserver && [g_watchFaceObservedCollection respondsToSelector:@selector(removeObserver:)]) {
+                [(id<RCNTKFaceCollection>)g_watchFaceObservedCollection removeObserver:g_watchFaceObserver];
+            }
+            g_watchFaceObservedCollection = nil;
+            if (g_watchFaceNotifToken) {
+                [[NSNotificationCenter defaultCenter] removeObserver:g_watchFaceNotifToken];
+                g_watchFaceNotifToken = nil;
+            }
+            g_watchFaceLastUUID = nil;
+            SRLogMin(@"⌚ [RCWatchFace] Disarmed Watch face change observer (no triggers configured)");
+        }
+    });
+}
+
+static NSString *rc_handle_watch_face_command(NSString *cleanCmd) {
+    NSString *err = nil;
+    id collection = rc_watch_face_collection(&err);
+    if (!collection) return err ?: @"Error: Watch face collection unavailable\n";
+
+    NSString *arg = @"";
+    NSString *lowCmd = [cleanCmd lowercaseString];
+    if ([lowCmd isEqualToString:@"watch faces"]) {
+        arg = @"list";
+    } else if ([lowCmd hasPrefix:@"watch face "]) {
+        arg = [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (([arg hasPrefix:@"\""] && [arg hasSuffix:@"\""] && arg.length >= 2) ||
+        ([arg hasPrefix:@"'"] && [arg hasSuffix:@"'"] && arg.length >= 2)) {
+        arg = [arg substringWithRange:NSMakeRange(1, arg.length - 2)];
+    }
+    NSString *lowArg = [arg lowercaseString];
+
+    __block NSString *result = nil;
+    rc_dispatch_sync_main_safe(^{
+        id<RCNTKFaceCollection> fc = (id<RCNTKFaceCollection>)collection;
+        NSUInteger count = [fc respondsToSelector:@selector(numberOfFaces)] ? [fc numberOfFaces] : 0;
+        if (count == 0) {
+            result = @"No Watch faces found\n";
+            return;
+        }
+        NSUUID *selectedUUID = [fc respondsToSelector:@selector(selectedUUID)] ? [fc selectedUUID] : nil;
+        NSUInteger selectedIdx = [fc respondsToSelector:@selector(selectedFaceIndex)] ? [fc selectedFaceIndex] : NSNotFound;
+
+        if (lowArg.length == 0 || [lowArg isEqualToString:@"status"]) {
+            id curFace = [fc respondsToSelector:@selector(selectedFace)] ? [fc selectedFace] : nil;
+            NSString *name = [curFace respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)curFace name] : nil;
+            result = name.length ? [name stringByAppendingString:@"\n"] : @"No Watch face selected\n";
+            return;
+        }
+
+        if ([lowArg isEqualToString:@"list"]) {
+            NSMutableString *out = [NSMutableString string];
+            for (NSUInteger i = 0; i < count; i++) {
+                id face = [fc faceAtIndex:i];
+                NSString *name = ([face respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)face name] : nil) ?: [NSString stringWithFormat:@"Face %lu", (unsigned long)(i + 1)];
+                NSUUID *uid = [fc respondsToSelector:@selector(uuidForFace:)] ? [fc uuidForFace:face] : nil;
+                BOOL isCurrent = (selectedUUID && uid && [selectedUUID isEqual:uid]) || (i == selectedIdx);
+                if (uid) [out appendFormat:@"%@ %@ [%@]\n", isCurrent ? @"*" : @" ", name, uid.UUIDString];
+                else [out appendFormat:@"%@ %@\n", isCurrent ? @"*" : @" ", name];
+            }
+            result = out;
+            return;
+        }
+
+        id targetFace = nil;
+        NSUInteger targetIdx = NSNotFound;
+        if ([lowArg isEqualToString:@"next"]) {
+            NSUInteger base = (selectedIdx < count) ? selectedIdx : 0;
+            targetIdx = (base + 1) % count;
+            targetFace = [fc faceAtIndex:targetIdx];
+        } else if ([lowArg isEqualToString:@"prev"] || [lowArg isEqualToString:@"previous"]) {
+            NSUInteger base = (selectedIdx < count) ? selectedIdx : 0;
+            targetIdx = (base + count - 1) % count;
+            targetFace = [fc faceAtIndex:targetIdx];
+        } else {
+            // Support "UUID # Name" (from the app picker) as well as raw UUID, face name, or 1-based index
+            NSString *uuidPart = arg;
+            NSString *namePart = arg;
+            NSRange hash = [arg rangeOfString:@" # "];
+            if (hash.location != NSNotFound) {
+                uuidPart = [[arg substringToIndex:hash.location] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+                namePart = [[arg substringFromIndex:NSMaxRange(hash)] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            }
+            NSUUID *parsedUUID = [[NSUUID alloc] initWithUUIDString:uuidPart];
+            if (parsedUUID && [fc respondsToSelector:@selector(faceForUUID:)]) {
+                targetFace = [fc faceForUUID:parsedUUID];
+            }
+            if (!targetFace && namePart.length) {
+                for (NSUInteger i = 0; i < count; i++) {
+                    id face = [fc faceAtIndex:i];
+                    NSString *name = [face respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)face name] : nil;
+                    if (name && [name caseInsensitiveCompare:namePart] == NSOrderedSame) {
+                        targetFace = face;
+                        targetIdx = i;
+                        break;
+                    }
+                }
+                if (!targetFace) {
+                    for (NSUInteger i = 0; i < count; i++) {
+                        id face = [fc faceAtIndex:i];
+                        NSString *name = [face respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)face name] : nil;
+                        if (name && [name localizedCaseInsensitiveContainsString:namePart]) {
+                            targetFace = face;
+                            targetIdx = i;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!targetFace) {
+                NSScanner *sc = [NSScanner scannerWithString:arg];
+                NSInteger num = 0;
+                if ([sc scanInteger:&num] && sc.isAtEnd && num >= 1 && (NSUInteger)num <= count) {
+                    targetIdx = (NSUInteger)(num - 1);
+                    targetFace = [fc faceAtIndex:targetIdx];
+                }
+            }
+        }
+
+        if (!targetFace) {
+            result = [NSString stringWithFormat:@"Error: Watch face not found: %@\n", arg];
+            return;
+        }
+        if ([fc respondsToSelector:@selector(setSelectedFace:suppressingCallbackToObserver:)]) {
+            [fc setSelectedFace:targetFace suppressingCallbackToObserver:nil];
+        } else if (targetIdx != NSNotFound && [fc respondsToSelector:@selector(setSelectedFaceIndex:suppressingCallbackToObserver:)]) {
+            [fc setSelectedFaceIndex:targetIdx suppressingCallbackToObserver:nil];
+        } else {
+            result = @"Error: Face switching selector unavailable on this iOS\n";
+            return;
+        }
+        NSString *chosenName = ([targetFace respondsToSelector:@selector(name)] ? [(id<RCNTKFace>)targetFace name] : nil) ?: @"Watch Face";
+        SRLog(@"[WatchFace] Switched Watch face to %@", chosenName);
+        result = [NSString stringWithFormat:@"Watch face set to %@\n", chosenName];
+    });
+    return result ?: @"Error: Watch face operation failed\n";
+}
+
+@protocol RCWFWorkflowDataRunDescriptor <NSObject>
+- (instancetype)initWithWorkflowData:(NSData *)data;
+@end
+
+@protocol RCWFWorkflowRunRequest <NSObject>
+- (instancetype)initWithDescriptor:(id)descriptor input:(id)input presentationMode:(NSUInteger)presentationMode;
+- (void)setAllowsDialogNotifications:(BOOL)allows;
+- (void)setDonateInteraction:(BOOL)donate;
+@end
+
+@protocol RCWFWorkflowRunnerClientRun <NSObject>
+- (instancetype)initWithRunRequest:(id)request;
+- (void)setDelegate:(id)delegate;
+- (void)start;
+@end
+
+@interface RCWFTheaterRunDelegate : NSObject
+@property (nonatomic, strong) id retainedSelf;
+@property (nonatomic, strong) id retainedClient;
+@property (nonatomic, strong) dispatch_semaphore_t semaphore;
+@property (nonatomic, strong) NSError *runError;
+@property (nonatomic, assign) BOOL cancelled;
+@property (nonatomic, assign) BOOL finished;
+- (void)workflowRunnerClient:(id)client didFinishRunningWorkflowWithOutput:(id)output error:(NSError *)error cancelled:(BOOL)cancelled;
+- (void)workflowRunnerClient:(id)client didFinishRunningWorkflowWithError:(NSError *)error cancelled:(BOOL)cancelled;
+@end
+
+@implementation RCWFTheaterRunDelegate
+- (void)rc_finishWithError:(NSError *)error cancelled:(BOOL)cancelled {
+    dispatch_semaphore_t sem = nil;
+    @synchronized (self) {
+        if (self.finished) return;
+        self.finished = YES;
+        self.runError = error;
+        self.cancelled = cancelled;
+        sem = self.semaphore;
+        self.retainedClient = nil;
+        self.retainedSelf = nil;
+    }
+    if (sem) dispatch_semaphore_signal(sem);
+}
+- (void)workflowRunnerClient:(id)client didFinishRunningWorkflowWithOutput:(id)output error:(NSError *)error cancelled:(BOOL)cancelled {
+    [self rc_finishWithError:error cancelled:cancelled];
+}
+- (void)workflowRunnerClient:(id)client didFinishRunningWorkflowWithError:(NSError *)error cancelled:(BOOL)cancelled {
+    [self rc_finishWithError:error cancelled:cancelled];
+}
+@end
+
+typedef struct {
+    const char *subcmd;
+    const char *intentIdentifier;
+    const char *label;
+} RCWatchSettingSpec;
+
+static const RCWatchSettingSpec kRCWatchSettingSpecs[] = {
+    { "theater",  "com.apple.NanoSettings.NPRFSetTheaterModeIntent",      "Watch Theater Mode" },
+    { "silent",   "com.apple.NanoSettings.NPRFSetSilentModeIntent",       "Watch Silent Mode" },
+    { "wake",     "com.apple.NanoSettings.NPRFSetWakeOnWristRaiseIntent", "Watch Wake on Wrist Raise" },
+    { "water",    "com.apple.NanoSettings.NPRFSetWaterLockIntent",        "Watch Water Lock" },
+    { "alwayson", "com.apple.NanoSettings.NPRFSetAlwaysOnIntent",         "Watch Always On" },
+};
+
+static const RCWatchSettingSpec *rc_match_watch_setting_spec(NSString *cleanCmd) {
+    for (size_t i = 0; i < sizeof(kRCWatchSettingSpecs) / sizeof(kRCWatchSettingSpecs[0]); i++) {
+        NSString *prefix = [NSString stringWithFormat:@"watch %s", kRCWatchSettingSpecs[i].subcmd];
+        if ([cleanCmd isEqualToString:prefix] || [cleanCmd hasPrefix:[prefix stringByAppendingString:@" "]]) {
+            return &kRCWatchSettingSpecs[i];
+        }
+    }
+    return NULL;
+}
+
+static NSString *rc_handle_watch_setting_command(NSString *cleanCmd) {
+    const RCWatchSettingSpec *spec = rc_match_watch_setting_spec(cleanCmd);
+    if (!spec) return @"Error: Unknown Apple Watch setting\n";
+
+    NSString *prefix = [NSString stringWithFormat:@"watch %s", spec->subcmd];
+    NSString *arg = cleanCmd.length > prefix.length ? [[[cleanCmd substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString] : @"";
+    NSString *opStr = @"toggle";
+    NSString *stStr = nil;
+    if ([arg isEqualToString:@"on"] || [arg isEqualToString:@"1"] || [arg isEqualToString:@"true"]) {
+        opStr = @"set";
+        stStr = @"on";
+    } else if ([arg isEqualToString:@"off"] || [arg isEqualToString:@"0"] || [arg isEqualToString:@"false"]) {
+        opStr = @"set";
+        stStr = @"off";
+    } else if (arg.length > 0 && ![arg isEqualToString:@"toggle"]) {
+        return [NSString stringWithFormat:@"Usage: watch %s [on|off|toggle]\n", spec->subcmd];
+    }
+
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/WorkflowKit.framework/WorkflowKit", RTLD_NOW);
+        dlopen("/System/Library/PrivateFrameworks/VoiceShortcutClient.framework/VoiceShortcutClient", RTLD_NOW);
+    });
+
+    Class descCls = objc_getClass("WFWorkflowDataRunDescriptor");
+    Class reqCls = objc_getClass("WFWorkflowRunRequest");
+    Class clientCls = objc_getClass("WFWorkflowRunnerClient");
+    if (!descCls || !reqCls || !clientCls) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
+    }
+
+    NSMutableDictionary *params = [@{ @"operation": opStr, @"ShowWhenRun": @NO } mutableCopy];
+    if (stStr) params[@"state"] = stStr;
+    NSDictionary *wfPlist = @{
+        @"WFWorkflowMinimumClientVersionString": @"900",
+        @"WFWorkflowMinimumClientVersion": @900,
+        @"WFWorkflowClientVersion": @"1146.16.2.2",
+        @"WFWorkflowIcon": @{ @"WFWorkflowIconStartColor": @4282601983U, @"WFWorkflowIconGlyphNumber": @59511 },
+        @"WFWorkflowActions": @[ @{
+            @"WFWorkflowActionIdentifier": @(spec->intentIdentifier),
+            @"WFWorkflowActionParameters": params
+        } ],
+        @"WFWorkflowTypes": @[ @"Watch" ]
+    };
+    NSError *plistErr = nil;
+    NSData *wfData = [NSPropertyListSerialization dataWithPropertyList:wfPlist format:NSPropertyListBinaryFormat_v1_0 options:0 error:&plistErr];
+    if (!wfData) {
+        return [NSString stringWithFormat:@"Error: Failed to encode %s workflow (%@)\n", spec->label, plistErr.localizedDescription ?: @"unknown"];
+    }
+
+    // iOS 15/16 put the descriptor in the run request and run it here. iOS 17 gives it to the
+    // runner (-initWithInput:presentationMode:) and never finishes a workflow run from SpringBoard
+    // or given as data, so the helper sends the action to the Watch itself.
+    BOOL descInRequest = [reqCls instancesRespondToSelector:@selector(initWithDescriptor:input:presentationMode:)];
+    BOOL descInRunner = !descInRequest && [reqCls instancesRespondToSelector:@selector(initWithInput:presentationMode:)];
+    if (descInRunner) {
+        // The action goes straight to the Watch from RCShortcutsHelper in siriactionsd, as Shortcuts
+        // sends it (rc_run_remote_action)
+        NSString *label = @(spec->label);
+        NSMutableDictionary *values = [params mutableCopy];
+        [values removeObjectForKey:@"ShowWhenRun"];
+        NSDictionary *info = @{ @"action": @"remoteAction", @"identifier": @(spec->intentIdentifier), @"parameters": values, @"name": label };
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rc_ask_shortcuts_helper(info, label); });
+            return [NSString stringWithFormat:@"%s updated\n", spec->label];
+        }
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        NSMutableDictionary *request = nil;
+        NSDictionary *reply = rc_ask_shortcuts_helper_until(info, label, done, &request);
+        if (!reply) return [NSString stringWithFormat:@"Error: %s runner did not answer\n", spec->label];
+        if (![reply[@"state"] isEqualToString:@"started"]) {
+            return [NSString stringWithFormat:@"Error: %s failed (%@)\n", spec->label, reply[@"error"] ?: reply[@"state"]];
+        }
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC))) != 0) {
+            SRLogMin(@"[WatchSetting] Timed out waiting for %s response", spec->label);
+            return [NSString stringWithFormat:@"Error: %s timed out\n", spec->label];
+        }
+        NSDictionary *final = request[@"final"];
+        if (![final[@"state"] isEqualToString:@"finished"]) {
+            SRLogMin(@"[WatchSetting] %s %@: %@", spec->label, final[@"state"], final[@"error"] ?: @"");
+            return [NSString stringWithFormat:@"Error: %s %@%@%@\n", spec->label, final[@"state"], final[@"error"] ? @": " : @"", final[@"error"] ?: @""];
+        }
+        SRLog(@"[WatchSetting] %s %@", spec->label, stStr ?: @"toggled");
+        if ([stStr isEqualToString:@"on"]) return [NSString stringWithFormat:@"%s enabled\n", spec->label];
+        if ([stStr isEqualToString:@"off"]) return [NSString stringWithFormat:@"%s disabled\n", spec->label];
+        return [NSString stringWithFormat:@"%s toggled\n", spec->label];
+    }
+    id desc = [(id<RCWFWorkflowDataRunDescriptor>)[descCls alloc] initWithWorkflowData:wfData];
+    if (!desc || !descInRequest) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
+    }
+    id req = [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3];
+    if (!req) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
+    if ([req respondsToSelector:@selector(setAllowsDialogNotifications:)]) [(id<RCWFWorkflowRunRequest>)req setAllowsDialogNotifications:NO];
+    if ([req respondsToSelector:@selector(setDonateInteraction:)]) [(id<RCWFWorkflowRunRequest>)req setDonateInteraction:NO];
+
+    if (![clientCls instancesRespondToSelector:@selector(initWithRunRequest:)]) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
+    }
+    id runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithRunRequest:req];
+    if (!runner) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
+
+    RCWFTheaterRunDelegate *del = [[RCWFTheaterRunDelegate alloc] init];
+    dispatch_semaphore_t sem = [NSThread isMainThread] ? nil : dispatch_semaphore_create(0);
+    del.semaphore = sem;
+    del.retainedSelf = del;
+    del.retainedClient = runner;
+    if ([runner respondsToSelector:@selector(setDelegate:)]) [(id<RCWFWorkflowRunnerClientRun>)runner setDelegate:del];
+    [(id<RCWFWorkflowRunnerClientRun>)runner start];
+
+    if (!sem) return [NSString stringWithFormat:@"%s updated\n", spec->label];
+    if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC))) != 0) {
+        SRLogMin(@"[WatchSetting] Timed out waiting for %s response", spec->label);
+        return [NSString stringWithFormat:@"Error: %s timed out\n", spec->label];
+    }
+    if (del.runError) {
+        SRLogMin(@"[WatchSetting] %s error: %@", spec->label, del.runError);
+        return [NSString stringWithFormat:@"Error: %@\n", del.runError.localizedDescription ?: [NSString stringWithFormat:@"%s failed", spec->label]];
+    }
+    if (del.cancelled) return [NSString stringWithFormat:@"Error: %s cancelled\n", spec->label];
+    SRLog(@"[WatchSetting] %s %@", spec->label, stStr ?: @"toggled");
+    if ([stStr isEqualToString:@"on"]) return [NSString stringWithFormat:@"%s enabled\n", spec->label];
+    if ([stStr isEqualToString:@"off"]) return [NSString stringWithFormat:@"%s disabled\n", spec->label];
+    return [NSString stringWithFormat:@"%s toggled\n", spec->label];
+}
+
 static BOOL rc_has_ssh_executable(NSString *name) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray<NSString *> *prefixes = @[
@@ -11367,6 +13624,294 @@ static NSString *rc_ssh_missing_error(BOOL needSSHPass) {
     return nil;
 }
 
+// ssh-test <hostId>: run a quick command over the saved host's SSH settings and report whether
+// the connection and login worked. The command socket handles each command off the main thread.
+static NSString *rc_ssh_test_host(NSString *hostId) {
+    load_trigger_config();
+    NSDictionary *targetHost = nil;
+    for (NSDictionary *h in (g_triggerConfig[@"sshHosts"] ?: @[])) {
+        if ([h[@"id"] isEqualToString:hostId]) { targetHost = h; break; }
+    }
+    if (!targetHost) return [NSString stringWithFormat:@"Error: SSH Host '%@' not found\n", hostId];
+
+    NSString *host = targetHost[@"host"] ?: @"";
+    NSString *user = targetHost[@"user"] ?: @"mobile";
+    if (host.length == 0) return @"Error: Host address is empty\n";
+    if ([host hasPrefix:@"-"] || [host rangeOfString:@" "].location != NSNotFound ||
+        [user hasPrefix:@"-"] || [user rangeOfString:@" "].location != NSNotFound) {
+        return @"Error: Invalid host or user\n";
+    }
+    NSInteger port = [targetHost[@"port"] integerValue] > 0 ? [targetHost[@"port"] integerValue] : 22;
+    NSString *authType = targetHost[@"authType"] ?: @"password";
+    NSString *password = targetHost[@"password"] ?: @"";
+    NSString *keyPath = targetHost[@"keyPath"] ?: @"";
+    NSString *destination = user.length > 0 ? [NSString stringWithFormat:@"%@@%@", user, host] : host;
+    NSString *remoteCmd = @"echo RC_SSH_OK";
+
+    BOOL useSSHPass = NO;
+    NSString *fullSSHCmd = nil;
+    if ([authType isEqualToString:@"key"] && keyPath.length > 0) {
+        fullSSHCmd = [NSString stringWithFormat:@"ssh -i %@ -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes %@ %@",
+                      rc_sh_quote([keyPath stringByExpandingTildeInPath]), (long)port,
+                      rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    } else if (password.length > 0) {
+        useSSHPass = YES;
+        fullSSHCmd = [NSString stringWithFormat:@"sshpass -e ssh -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 %@ %@",
+                      (long)port, rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    } else {
+        fullSSHCmd = [NSString stringWithFormat:@"ssh -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes %@ %@",
+                      (long)port, rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    }
+
+    NSString *missingErr = rc_ssh_missing_error(useSSHPass);
+    if (missingErr) return missingErr;
+
+    NSString *basePath = @"/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
+    extern char **environ;
+    NSMutableArray *envArray = [NSMutableArray array];
+    for (char **env = environ; *env != NULL; env++) {
+        NSString *envStr = [NSString stringWithUTF8String:*env];
+        if (envStr && ![envStr hasPrefix:@"PATH="] && ![envStr hasPrefix:@"SSHPASS="]) {
+            [envArray addObject:envStr];
+        }
+    }
+    [envArray addObject:[NSString stringWithFormat:@"PATH=%@", basePath]];
+    if (useSSHPass && password.length > 0) {
+        [envArray addObject:[NSString stringWithFormat:@"SSHPASS=%@", password]];
+    }
+    char **newEnviron = malloc(sizeof(char*) * (envArray.count + 1));
+    for (NSUInteger i = 0; i < envArray.count; i++) newEnviron[i] = strdup([envArray[i] UTF8String]);
+    newEnviron[envArray.count] = NULL;
+
+    int fds[2];
+    if (pipe(fds) != 0) {
+        for (NSUInteger i = 0; i < envArray.count; i++) { memset(newEnviron[i], 0, strlen(newEnviron[i])); free(newEnviron[i]); }
+        free(newEnviron);
+        return @"Error: Could not start the connection test\n";
+    }
+    posix_spawn_file_actions_t fileActions;
+    posix_spawn_file_actions_init(&fileActions);
+    posix_spawn_file_actions_adddup2(&fileActions, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&fileActions, fds[1], STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&fileActions, fds[0]);
+    posix_spawn_file_actions_addclose(&fileActions, fds[1]);
+
+    const char *sh = rc_shell_path();
+    char *args[] = {(char *)sh, "-c", (char *)[fullSSHCmd UTF8String], NULL};
+    pid_t pid = 0;
+    int spawnResult = rc_posix_spawn(&pid, sh, &fileActions, NULL, args, newEnviron);
+    posix_spawn_file_actions_destroy(&fileActions);
+    close(fds[1]);
+
+    NSMutableData *testOutput = [NSMutableData data];
+    int code = -1;
+    if (spawnResult == 0) {
+        char buf[512];
+        time_t deadline = time(NULL) + 12;
+        while (time(NULL) < deadline) {
+            fd_set set;
+            FD_ZERO(&set);
+            FD_SET(fds[0], &set);
+            struct timeval wait;
+            wait.tv_sec = 1;
+            wait.tv_usec = 0;
+            int ready = select(fds[0] + 1, &set, NULL, NULL, &wait);
+            if (ready < 0) break;
+            if (ready == 0) continue;
+            ssize_t n = read(fds[0], buf, sizeof(buf));
+            if (n <= 0) break;
+            [testOutput appendBytes:buf length:n];
+        }
+        close(fds[0]);
+        int status = 0;
+        if (waitpid(pid, &status, WNOHANG) == 0) {
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+        }
+        code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    } else {
+        close(fds[0]);
+    }
+
+    for (NSUInteger i = 0; i < envArray.count; i++) {
+        if (newEnviron[i]) { memset(newEnviron[i], 0, strlen(newEnviron[i])); free(newEnviron[i]); }
+    }
+    free(newEnviron);
+
+    if (code == 0) return [NSString stringWithFormat:@"Connected to %@\n", host];
+
+    NSString *detail = [[[NSString alloc] initWithData:testOutput encoding:NSUTF8StringEncoding] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (detail.length > 300) detail = [detail substringFromIndex:detail.length - 300];
+    if (detail.length == 0) detail = [NSString stringWithFormat:@"ssh exited with code %d", code];
+    return [NSString stringWithFormat:@"Error: %@\n", detail];
+}
+
+// Settings > Advanced Settings > Tweaks holds iOS behavior tweaks that are off by default.
+// Each is one config key, so the switches in the app, the Web UI, and here all agree.
+static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
+    return @[
+        @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
+          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
+        @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics"},
+        @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
+          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked"},
+        @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
+          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked"},
+    ];
+}
+
+// A name matches however it is typed: "wake-on-power", "wake on power" and "WAKE_ON_POWER" are one.
+static NSString *rc_tweaks_normalized(NSString *word) {
+    NSString *lower = [word lowercaseString] ?: @"";
+    NSCharacterSet *drop = [NSCharacterSet characterSetWithCharactersInString:@" \t\r\n-_"];
+    return [[lower componentsSeparatedByCharactersInSet:drop] componentsJoinedByString:@""];
+}
+
+static NSDictionary *rc_tweaks_spec_for(NSString *word) {
+    NSString *wanted = rc_tweaks_normalized(word);
+    if (wanted.length == 0) return nil;
+    for (NSDictionary *spec in rc_tweaks_specs()) {
+        if ([rc_tweaks_normalized(spec[@"key"]) isEqualToString:wanted]) return spec;
+        for (NSString *alias in spec[@"aliases"]) {
+            if ([rc_tweaks_normalized(alias) isEqualToString:wanted]) return spec;
+        }
+    }
+    return nil;
+}
+
+// 1 when the word is a state ("on", "off", "toggle"), so the word before it is the tweak name
+static BOOL rc_tweaks_is_state_word(NSString *word) {
+    static NSSet *states;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        states = [NSSet setWithArray:@[@"on", @"off", @"toggle", @"enable", @"disable", @"enabled", @"disabled",
+                                       @"true", @"false", @"1", @"0"]];
+    });
+    return [states containsObject:[word lowercaseString]];
+}
+
+static BOOL rc_tweaks_state_is_on(NSString *word) {
+    NSString *lower = [word lowercaseString];
+    return [lower isEqualToString:@"on"] || [lower isEqualToString:@"enable"] || [lower isEqualToString:@"enabled"] ||
+           [lower isEqualToString:@"true"] || [lower isEqualToString:@"1"];
+}
+
+// tweaks                          every Tweaks switch and its state
+// tweaks <name>                   one switch's state
+// tweaks <name> on|off|toggle     set it (on is the switch on, so the tweak is active)
+// tweaks all on|off               every switch at once
+static NSString *rc_handle_tweaks_command(NSString *cmd) {
+    load_trigger_config();
+    NSString *args = cmd.length > @"tweaks".length ? [cmd substringFromIndex:@"tweaks".length] : @"";
+    NSMutableArray *words = [NSMutableArray array];
+    for (NSString *word in [args componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
+        if (word.length) [words addObject:word];
+    }
+
+    NSDictionary *config;
+    @synchronized (rc_trigger_config_lock()) { config = [g_triggerConfig copy] ?: @{}; }
+
+    NSString *firstWord = words.count ? [words[0] lowercaseString] : @"";
+    if (words.count == 0 || (words.count == 1 && ([firstWord isEqualToString:@"list"] || [firstWord isEqualToString:@"status"]))) {
+        NSMutableString *listing = [NSMutableString stringWithString:@"Tweaks\n"];
+        for (NSDictionary *spec in rc_tweaks_specs()) {
+            BOOL on = [config[spec[@"config"]] boolValue];
+            NSString *key = spec[@"key"];
+            NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
+            NSString *padding = [@" " stringByPaddingToLength:pad withString:@" " startingAtIndex:0];
+            [listing appendFormat:@"  %@%@%@  %@\n", key, padding, on ? @"ON" : @"OFF", spec[@"name"]];
+        }
+        return listing;
+    }
+
+    NSString *stateWord = words.lastObject;
+    BOOL hasState = rc_tweaks_is_state_word(stateWord);
+    if (hasState) [words removeLastObject];
+    if (words.count == 0) return @"Error: usage: tweaks <name> [on|off|toggle]\n";
+
+    NSString *nameArg = [words componentsJoinedByString:@" "];
+    if (!hasState && words.count > 1) {
+        // A known name followed by a word that isn't a state is a typo in the state, not the name
+        NSString *nameOnly = [[words subarrayWithRange:NSMakeRange(0, words.count - 1)] componentsJoinedByString:@" "];
+        NSDictionary *spec = rc_tweaks_spec_for(nameOnly);
+        if (spec) return [NSString stringWithFormat:@"Error: usage: tweaks %@ [on|off|toggle]\n", spec[@"key"]];
+    }
+
+    if ([rc_tweaks_normalized(nameArg) isEqualToString:@"all"]) {
+        if (!hasState || [stateWord.lowercaseString isEqualToString:@"toggle"]) {
+            return @"Error: usage: tweaks all on|off\n";
+        }
+        BOOL on = rc_tweaks_state_is_on(stateWord);
+        NSMutableDictionary *mConfig = [config mutableCopy];
+        for (NSDictionary *spec in rc_tweaks_specs()) mConfig[spec[@"config"]] = @(on);
+        rc_set_trigger_config([mConfig copy]);
+        save_trigger_config();
+        return [NSString stringWithFormat:@"All tweaks %@\n", on ? @"enabled" : @"disabled"];
+    }
+
+    NSDictionary *spec = rc_tweaks_spec_for(nameArg);
+    if (!spec) {
+        NSMutableArray *keys = [NSMutableArray array];
+        for (NSDictionary *spec in rc_tweaks_specs()) [keys addObject:spec[@"key"]];
+        return [NSString stringWithFormat:@"Error: unknown tweak '%@'. Use: %@\n", nameArg, [keys componentsJoinedByString:@", "]];
+    }
+
+    BOOL current = [config[spec[@"config"]] boolValue];
+    if (!hasState) return [NSString stringWithFormat:@"%@: %@\n", spec[@"name"], current ? @"ON" : @"OFF"];
+
+    BOOL wanted = [stateWord.lowercaseString isEqualToString:@"toggle"] ? !current : rc_tweaks_state_is_on(stateWord);
+    if (wanted != current) {
+        NSMutableDictionary *mConfig = [config mutableCopy];
+        mConfig[spec[@"config"]] = @(wanted);
+        rc_set_trigger_config([mConfig copy]);
+        save_trigger_config();
+    }
+    return [NSString stringWithFormat:@"%@: %@\n", spec[@"name"], wanted ? @"ON" : @"OFF"];
+}
+
+// Low-energy Bluetooth. BluetoothManager's pairedDevices is the classic list only, so
+// the Apple Watch and low-energy accessories (an AssistiveTouch mouse, say) never show
+// up there. CoreBluetooth sees what the system has connected and fills that gap. It
+// cannot drop one: cancelPeripheralConnection: only cancels a link this process opened,
+// and iOS keeps the system's own client connected.
+static CBCentralManager *g_rcLECentral = nil;
+
+static CBCentralManager *rc_le_central(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // No delegate needed: only the state and the connected list are read.
+        g_rcLECentral = [[CBCentralManager alloc] initWithDelegate:nil queue:nil];
+    });
+    return g_rcLECentral;
+}
+
+static NSArray<CBPeripheral *> *rc_connected_le_peripherals(void) {
+    CBCentralManager *central = rc_le_central();
+    // The state arrives from bluetoothd a moment after the manager is made (about two
+    // seconds), and the connected list is empty until it reads powered on.
+    for (int i = 0; i < 50 && central.state != CBManagerStatePoweredOn; i++) {
+        usleep(50 * 1000);
+    }
+    if (central.state != CBManagerStatePoweredOn) return @[];
+
+    // HID is mice, keyboards and pointers; the rest are the generic services every
+    // accessory carries, so the list doesn't depend on one kind of device.
+    static NSArray<CBUUID *> *services;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        services = @[
+            [CBUUID UUIDWithString:@"1812"], // Human Interface Device
+            [CBUUID UUIDWithString:@"1800"], // Generic Access
+            [CBUUID UUIDWithString:@"1801"], // Generic Attribute
+            [CBUUID UUIDWithString:@"180A"], // Device Information
+            [CBUUID UUIDWithString:@"180F"], // Battery
+        ];
+    });
+    NSArray *connected = [central retrieveConnectedPeripheralsWithServices:services];
+    return connected ?: @[];
+}
+
 static NSString *handle_command(NSString *cmd) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) {
         SRLogMin(@"ERROR: handle_command received nil or invalid command string");
@@ -11378,6 +13923,9 @@ static NSString *handle_command(NSString *cmd) {
         [cleanCmd isEqualToString:@"-h"] || [cleanCmd isEqualToString:@"--help"]) {
         NSString *topic = [cleanCmd hasPrefix:@"help "] ? [cleanCmd substringFromIndex:5] : @"";
         return RCCommandHelp(topic);
+    }
+    if ([cleanCmd isEqualToString:@"tweaks"] || [cleanCmd hasPrefix:@"tweaks "]) {
+        return rc_handle_tweaks_command(cleanCmd);
     }
     // Resolve app-owned native shortcut payloads afresh; do not log encoded data.
     if ([cleanCmd hasPrefix:@"quickactions "]) return RCQACommand(cleanCmd);
@@ -11692,7 +14240,7 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"next"]) {
         MRMediaRemoteSendCommand(kMRNextTrack, nil);
         return @"Next track\n";
-    } else if ([cleanCmd isEqualToString:@"prev"]) {
+    } else if ([cleanCmd isEqualToString:@"prev"] || [cleanCmd isEqualToString:@"previous"]) {
         MRMediaRemoteSendCommand(kMRPreviousTrack, nil);
         return @"Previous track\n";
     } else if ([cleanCmd isEqualToString:@"button triggers"] || [cleanCmd hasPrefix:@"button triggers "]) {
@@ -11706,61 +14254,17 @@ static NSString *handle_command(NSString *cmd) {
         if ([NSThread isMainThread]) state = RCNFCScannerCommand(what);
         else dispatch_sync(dispatch_get_main_queue(), ^{ state = RCNFCScannerCommand(what); });
         return [NSString stringWithFormat:@"NFC scanner %@\n", state];
-    } else if ([cleanCmd isEqualToString:@"flashlight"] || [cleanCmd isEqualToString:@"torch"] || [cleanCmd isEqualToString:@"flashlight toggle"]) {
-        SRLog(@"Toggling flashlight");
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            [device lockForConfiguration:nil];
-            if (device.torchMode == AVCaptureTorchModeOn) {
-                [device setTorchMode:AVCaptureTorchModeOff];
-            } else {
-                float level = get_flash_brightness();
-                [device setTorchModeOnWithLevel:level error:nil];
-            }
-            [device unlockForConfiguration];
-        }
-        return @"Flashlight toggled\n";
-    } else if ([cleanCmd hasPrefix:@"flashlight on"] || [cleanCmd hasPrefix:@"flash on"]) {
-        float level = get_flash_brightness();
-        NSArray *parts = [cleanCmd componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-        if (parts.count >= 3) {
-            float customLevel = [parts[2] floatValue];
-            if (customLevel > 0) level = customLevel;
-            if (level > 1.0f) level /= 100.0f; // Handle percentage
-        }
-        
-        SRLog(@"Flashlight ON at level: %f", level);
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            [device lockForConfiguration:nil];
-            if (level < 0.01f) level = 0.01f;
-            if (level > 1.0f) level = 1.0f;
-            [device setTorchModeOnWithLevel:level error:nil];
-            [device unlockForConfiguration];
-        }
-        return [NSString stringWithFormat:@"Flashlight ON (%.0f%%)\n", level * 100];
-    } else if ([cleanCmd hasPrefix:@"flashlight "] || [cleanCmd hasPrefix:@"flash "]) {
-        // Handle "flashlight 0.5" or "flashlight 50"
-        NSString *valStr = [cleanCmd substringFromIndex:([cleanCmd hasPrefix:@"flashlight "] ? 11 : 6)];
-        float level = [valStr floatValue];
-        if (level > 1.0f) level /= 100.0f;
-        
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            [device lockForConfiguration:nil];
-            if (level <= 0) {
-                [device setTorchMode:AVCaptureTorchModeOff];
-                [device unlockForConfiguration];
-                return @"Flashlight OFF\n";
-            }
-            if (level < 0.01f) level = 0.01f;
-            if (level > 1.0f) level = 1.0f;
-            [device setTorchModeOnWithLevel:level error:nil];
-            [device unlockForConfiguration];
-            return [NSString stringWithFormat:@"Flashlight set to %.0f%%\n", level * 100];
-        }
-        return @"Error: Flashlight not available\n";
-    } else if ([cleanCmd isEqualToString:@"flashlight off"] || [cleanCmd isEqualToString:@"torch off"]) {
+    } else if ([cleanCmd isEqualToString:@"dance party"] || [cleanCmd hasPrefix:@"dance party "]) {
+        NSString *arg = [cleanCmd isEqualToString:@"dance party"] ? @"" : [cleanCmd substringFromIndex:12];
+        return rc_dance_party_command(arg);
+    } else if ([cleanCmd isEqualToString:@"flashlight"] || [cleanCmd isEqualToString:@"flashlight toggle"] ||
+               [cleanCmd isEqualToString:@"flashlight off"] || [cleanCmd isEqualToString:@"flashlight status"] ||
+               [cleanCmd isEqualToString:@"torch"] || [cleanCmd isEqualToString:@"torch on"] ||
+               [cleanCmd isEqualToString:@"torch off"] || [cleanCmd isEqualToString:@"torch status"] ||
+               [cleanCmd isEqualToString:@"flash on"] || [cleanCmd isEqualToString:@"flash off"] ||
+               [cleanCmd hasPrefix:@"flashlight "] || [cleanCmd hasPrefix:@"flash "] ||
+               [cleanCmd hasPrefix:@"torch "]) {
+        return rc_handle_flashlight_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"notify clear"] || [cleanCmd hasPrefix:@"notify clear "] ||
                [cleanCmd isEqualToString:@"clear notification"] || [cleanCmd hasPrefix:@"clear notification "] ||
                [cleanCmd isEqualToString:@"clear notifications"] || [cleanCmd hasPrefix:@"clear notifications "] ||
@@ -11786,6 +14290,14 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"Cleared %lu notification(s)\n", (unsigned long)count];
     } else if ([cleanCmd isEqualToString:@"timer"] || [cleanCmd hasPrefix:@"timer "] || [RCTimerCommand isTimerCommand:cleanCmd]) {
         return rc_handle_timer_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"watch faces"] || [cleanCmd isEqualToString:@"watch face"] || [cleanCmd hasPrefix:@"watch face "]) {
+        return rc_handle_watch_face_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"watch theater"] || [cleanCmd hasPrefix:@"watch theater "] ||
+               [cleanCmd isEqualToString:@"watch silent"] || [cleanCmd hasPrefix:@"watch silent "] ||
+               [cleanCmd isEqualToString:@"watch wake"] || [cleanCmd hasPrefix:@"watch wake "] ||
+               [cleanCmd isEqualToString:@"watch water"] || [cleanCmd hasPrefix:@"watch water "] ||
+               [cleanCmd isEqualToString:@"watch alwayson"] || [cleanCmd hasPrefix:@"watch alwayson "]) {
+        return rc_handle_watch_setting_command(cleanCmd);
     } else if ([cleanCmd hasPrefix:@"notify confirm "]) {
         // A button that needed the passcode was pressed and the passcode given (RC's app reports
         // it): its answer goes to the action waiting on that notification
@@ -12017,6 +14529,40 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_sync(dispatch_get_main_queue(), ccBlock);
         }
         return opened ? @"Control Center opened\n" : @"Failed to open Control Center\n";
+    } else if ([cleanCmd isEqualToString:@"open notification center"] ||
+               [cleanCmd isEqualToString:@"notification center"] ||
+               [cleanCmd isEqualToString:@"open-notification-center"] ||
+               [cleanCmd isEqualToString:@"notification-center"]) {
+        // Notification Center is the cover sheet pulled down over the unlocked phone: show it, or
+        // put it away when it is already showing. While the phone is locked the cover sheet is the
+        // lock screen, and putting it away would start an unlock, so nothing happens then.
+        __block NSString *result = nil;
+        void (^ncBlock)(void) = ^{
+            SBLockScreenManager *lockScreen = [objc_getClass("SBLockScreenManager") sharedInstance];
+            if ([lockScreen respondsToSelector:@selector(isUILocked)] && rc_device_locked(lockScreen)) {
+                result = @"Notification Center not opened: the phone is locked\n";
+                return;
+            }
+            Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
+            id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
+            SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
+            if (![coverSheet respondsToSelector:setPresented]) {
+                SRLog(@"Notification Center: cover sheet manager unavailable");
+                result = @"Failed to open Notification Center\n";
+                return;
+            }
+            BOOL visible = [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+            // Control Center sits above the cover sheet; put it away first so Notification Center shows
+            id controlCenter = visible ? nil : rc_control_center_presenter();
+            if ([controlCenter respondsToSelector:@selector(isVisible)] && [controlCenter isVisible] && [controlCenter respondsToSelector:@selector(dismissAnimated:)]) {
+                [controlCenter dismissAnimated:NO];
+            }
+            ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(coverSheet, setPresented, !visible, YES, nil);
+            result = visible ? @"Notification Center closed\n" : @"Notification Center opened\n";
+        };
+        if ([NSThread isMainThread]) ncBlock();
+        else dispatch_sync(dispatch_get_main_queue(), ncBlock);
+        return result;
     } else if ([cleanCmd isEqualToString:@"previous app"] || [cleanCmd isEqualToString:@"last app"]) {
         if (g_previousAppBundleId) {
             SRLog(@"[RemoteCommand] Returning to previous app: %@", g_previousAppBundleId);
@@ -12653,6 +15199,27 @@ static NSString *handle_command(NSString *cmd) {
             toggle_dnd(!current);
             return [NSString stringWithFormat:@"DND %@\n", !current ? @"Enabled" : @"Disabled"];
         }
+    } else if ([cleanCmd isEqualToString:@"assistive touch"] || [cleanCmd isEqualToString:@"assistive-touch"] || [cleanCmd isEqualToString:@"assistivetouch"] ||
+               [cleanCmd hasPrefix:@"assistive touch "] || [cleanCmd hasPrefix:@"assistive-touch "] || [cleanCmd hasPrefix:@"assistivetouch "]) {
+        NSString *subCmd = @"toggle";
+        for (NSString *prefix in @[@"assistive touch ", @"assistive-touch ", @"assistivetouch "]) {
+            if ([cleanCmd hasPrefix:prefix]) {
+                subCmd = [[cleanCmd substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                break;
+            }
+        }
+        if ([subCmd isEqualToString:@"on"] || [subCmd isEqualToString:@"off"] || [subCmd isEqualToString:@"toggle"]) {
+            BOOL want = [subCmd isEqualToString:@"on"] ? YES : ([subCmd isEqualToString:@"off"] ? NO : !rc_assistive_touch_is_on());
+            __block BOOL set = NO;
+            void (^applyBlock)(void) = ^{ set = rc_assistive_touch_set(want); };
+            if ([NSThread isMainThread]) applyBlock();
+            else dispatch_sync(dispatch_get_main_queue(), applyBlock);
+            if (!set) return @"Error: AssistiveTouch not available\n";
+            return want ? @"AssistiveTouch ON\n" : @"AssistiveTouch OFF\n";
+        } else if ([subCmd isEqualToString:@"status"]) {
+            return rc_assistive_touch_is_on() ? @"AssistiveTouch ON\n" : @"AssistiveTouch OFF\n";
+        }
+        return @"Usage: assistive touch [on|off|toggle|status]\n";
     } else if ([cleanCmd hasPrefix:@"location "] || [cleanCmd hasPrefix:@"location-"] ||
                [cleanCmd hasPrefix:@"locationservices "] || [cleanCmd hasPrefix:@"locationservices-"] ||
                [cleanCmd hasPrefix:@"location services "] ||
@@ -12732,6 +15299,11 @@ static NSString *handle_command(NSString *cmd) {
             toggle_lpm(!current);
             return [NSString stringWithFormat:@"Low Power Mode %@\n", !current ? @"Enabled" : @"Disabled"];
         }
+    } else if ([cleanCmd isEqualToString:@"control center status"] || [cleanCmd isEqualToString:@"notification center status"]) {
+        BOOL controlCenter = [cleanCmd hasPrefix:@"control"];
+        __block BOOL open = NO;
+        rc_dispatch_sync_main_safe(^{ open = controlCenter ? rc_control_center_open() : rc_notification_center_open(); });
+        return open ? @"OPEN\n" : @"CLOSED\n";
     } else if ([cleanCmd isEqualToString:@"orientation status"]) {
         __block NSString *result = nil;
         void (^orientationBlock)(void) = ^{
@@ -12786,11 +15358,13 @@ static NSString *handle_command(NSString *cmd) {
                 [manager respondsToSelector:@selector(setLockOverrideEnabled:forReason:)]) {
                 [manager setLockOverrideEnabled:NO forReason:@"RemoteCompanionOrientation"];
             }
-            BOOL wasLocked = manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked];
+            BOOL heldByUs = rc_orientation_hold_is_ours(); // a lock Set Orientation put on isn't the user's
+            BOOL wasLocked = !heldByUs && manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked];
+            if (heldByUs || g_rcOrientationHeldByLock) rc_orientation_set_held(NO, 0);
 
             if (autoRotate) {
                 g_rcOrientationForcedUnlocked = NO;
-                if (wasLocked && [manager respondsToSelector:@selector(unlock)]) {
+                if ((wasLocked || heldByUs) && [manager respondsToSelector:@selector(unlock)]) {
                     [manager unlock];
                 }
                 if ([manager respondsToSelector:@selector(updateLockOverrideForCurrentDeviceOrientation)]) {
@@ -12812,16 +15386,32 @@ static NSString *handle_command(NSString *cmd) {
 
             if (wasLocked) {
                 g_rcOrientationForcedUnlocked = NO;
-                if ([manager respondsToSelector:@selector(lock:)]) {
-                    [manager lock:value];
+                if (rc_pipeline_in_use() && [manager respondsToSelector:@selector(unlock)] && [manager respondsToSelector:@selector(lock:)]) {
+                    // iOS 16 and later: with the lock already on, the screen ends up one Set
+                    // Orientation behind. So the lock comes off, the screen turns, and the lock goes
+                    // back on in the new orientation
+                    [manager unlock];
+                    rc_apply_device_orientation(value);
+                    rc_orientation_relock(value, 0);
+                } else {
+                    if ([manager respondsToSelector:@selector(lock:)]) {
+                        [manager lock:value];
+                    }
+                    rc_apply_device_orientation(value);
                 }
+            } else if (g_rcOrientationLegacy && value != rc_orientation_phone_held() && [manager respondsToSelector:@selector(lock:)]) {
+                // iOS 15: held by rotation lock until the phone turns (see g_rcOrientationLegacy)
+                [manager lock:value];
                 rc_apply_device_orientation(value);
+                rc_orientation_set_held(YES, value);
+                g_rcOrientationForcedUnlocked = YES;
             } else {
-                rc_apply_device_orientation(value);
+                // A lock still on here is Set Orientation's own (iOS 15): off first, then turn
                 if (manager && [manager respondsToSelector:@selector(isUserLocked)] && [manager isUserLocked] &&
                     [manager respondsToSelector:@selector(unlock)]) {
                     [manager unlock];
                 }
+                rc_apply_device_orientation(value);
                 g_rcOrientationForcedUnlocked = YES;
             }
             SRLogMin(@"📱 [RCSystem] Orientation set: %@ (%@)", label, wasLocked ? @"lock held" : @"lock off");
@@ -12839,6 +15429,9 @@ static NSString *handle_command(NSString *cmd) {
         __block NSString *result = nil;
         void (^rotateBlock)(void) = ^{
             SBOrientationLockManager *manager = [objc_getClass("SBOrientationLockManager") sharedInstance];
+            if ([arg isEqualToString:@"lock"] || [arg isEqualToString:@"unlock"] || [arg isEqualToString:@"toggle"]) {
+                if (g_rcOrientationHeldByLock) rc_orientation_set_held(NO, 0); // the lock is the user's from here
+            }
             if ([arg isEqualToString:@"lock"]) {
                 [manager lock];
                 result = @"Orientation Locked\n";
@@ -13241,6 +15834,7 @@ static NSString *handle_command(NSString *cmd) {
         return @"Error: BluetoothManager not found\n";
     } else if ([cleanCmd isEqualToString:@"bluetooth list"] || [cleanCmd isEqualToString:@"bt list"]) {
         NSMutableString *output = [NSMutableString string];
+        NSMutableSet *listed = [NSMutableSet set];
         void *btHandle = dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
         if (btHandle) {
             Class BluetoothManagerClass = objc_getClass("BluetoothManager");
@@ -13249,8 +15843,17 @@ static NSString *handle_command(NSString *cmd) {
                 for (BluetoothDevice *device in [btManager pairedDevices]) {
                     NSString *name = [device name] ?: @"Unknown Device";
                     [output appendFormat:@"%@\n", name];
+                    [listed addObject:name.lowercaseString];
                 }
             }
+        }
+        // Low-energy devices the classic list leaves out. A headset that pairs both ways
+        // can be in both lists, so skip names already printed.
+        for (CBPeripheral *peripheral in rc_connected_le_peripherals()) {
+            NSString *name = peripheral.name;
+            if (name.length == 0 || [listed containsObject:name.lowercaseString]) continue;
+            [output appendFormat:@"%@\n", name];
+            [listed addObject:name.lowercaseString];
         }
         return output.length > 0 ? output : @"No paired Bluetooth devices found\n";
     } else if ([cleanCmd hasPrefix:@"bt-connect "] || [cleanCmd hasPrefix:@"bt connect "] || [cleanCmd hasPrefix:@"bluetooth connect "]) {
@@ -13274,6 +15877,11 @@ static NSString *handle_command(NSString *cmd) {
                 }
             }
         }
+        for (CBPeripheral *peripheral in rc_connected_le_peripherals()) {
+            if ([[peripheral name] localizedCaseInsensitiveContainsString:deviceName]) {
+                return [NSString stringWithFormat:@"%@ is a low-energy device and is already connected\n", [peripheral name]];
+            }
+        }
         return @"Error: Device not found or BluetoothManager failed\n";
     } else if ([cleanCmd hasPrefix:@"bt-disconnect "] || [cleanCmd hasPrefix:@"bt disconnect "] || [cleanCmd hasPrefix:@"bluetooth disconnect "]) {
         NSString *deviceName;
@@ -13294,6 +15902,11 @@ static NSString *handle_command(NSString *cmd) {
                         return [NSString stringWithFormat:@"Disconnecting %@\n", [device name]];
                     }
                 }
+            }
+        }
+        for (CBPeripheral *peripheral in rc_connected_le_peripherals()) {
+            if ([[peripheral name] localizedCaseInsensitiveContainsString:deviceName]) {
+                return [NSString stringWithFormat:@"%@ is a low-energy device, which iOS doesn't let apps disconnect. Forget it in Settings > Bluetooth, or turn Bluetooth off and on with rc bt off and rc bt on.\n", [peripheral name]];
             }
         }
         return @"Error: Device not found or BluetoothManager failed\n";
@@ -13527,6 +16140,21 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"Haptics: %@\n", ring ? (silent ? @"ALWAYS" : @"RING_ONLY") : (silent ? @"SILENT_ONLY" : @"NEVER")];
     } else if ([cleanCmd isEqualToString:@"carplay"] || [cleanCmd isEqualToString:@"carplay status"]) {
         return rc_carplay_connected() ? @"CarPlay: CONNECTED\n" : @"CarPlay: NOT_CONNECTED\n";
+    } else if ([cleanCmd isEqualToString:@"watch"] || [cleanCmd isEqualToString:@"watch status"]) {
+        return rc_watch_connected() ? @"Watch: CONNECTED\n" : @"Watch: NOT_CONNECTED\n";
+    } else if ([cleanCmd isEqualToString:@"watch charging"] || [cleanCmd isEqualToString:@"watch charging status"]) {
+        BOOL connected = NO, charging = NO;
+        int pct = -1;
+        rc_watch_battery_snapshot(&connected, &charging, &pct);
+        if (!connected) return @"Watch Charging: NOT_CONNECTED\n";
+        return charging ? @"Watch Charging: CHARGING\n" : @"Watch Charging: NOT_CHARGING\n";
+    } else if ([cleanCmd isEqualToString:@"watch battery"] || [cleanCmd isEqualToString:@"watch battery status"]) {
+        BOOL connected = NO, charging = NO;
+        int pct = -1;
+        rc_watch_battery_snapshot(&connected, &charging, &pct);
+        if (!connected || pct < 0) return @"Watch Battery: unknown\n";
+        NSString *suffix = charging ? (pct >= 100 ? @" (Full)" : @" (Charging)") : @"";
+        return [NSString stringWithFormat:@"Watch Battery: %d%%%@\n", pct, suffix];
     } else if ([cleanCmd isEqualToString:@"ringer"] || [cleanCmd hasPrefix:@"ringer "]) {
         NSString *sub = cleanCmd.length > 7 ? [cleanCmd substringFromIndex:7] : @"status";
         // Ringtone & alerts volume, separate from the media volume (set-vol)
@@ -13579,60 +16207,10 @@ static NSString *handle_command(NSString *cmd) {
         AudioServicesPlaySystemSound(1005);
         NSLog(@"[RemoteCommand] Ping (Alert Sound) played");
         return @"Ping played\n";
-    } else if ([cleanCmd isEqualToString:@"flash-on"] || [cleanCmd isEqualToString:@"flash on"]) {
-        // Flashlight on using AVCaptureDevice
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch] && [device isTorchAvailable]) {
-            [device lockForConfiguration:nil];
-            [device setTorchMode:AVCaptureTorchModeOn];
-            [device unlockForConfiguration];
-            NSLog(@"[RemoteCommand] Flashlight on");
-        }
-        return @"Flashlight ON\n";
-    } else if ([cleanCmd isEqualToString:@"flash-off"] || [cleanCmd isEqualToString:@"flash off"]) {
-        // Flashlight off
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            [device lockForConfiguration:nil];
-            [device setTorchMode:AVCaptureTorchModeOff];
-            [device unlockForConfiguration];
-            NSLog(@"[RemoteCommand] Flashlight off");
-        }
-    } else if ([cleanCmd isEqualToString:@"flashlight toggle"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch] && [device isTorchAvailable]) {
-            [device lockForConfiguration:nil];
-            if ([device torchMode] == AVCaptureTorchModeOn) {
-                [device setTorchMode:AVCaptureTorchModeOff];
-                NSLog(@"[RemoteCommand] Flashlight toggled OFF");
-            } else {
-                float level = get_flash_brightness();
-                [device setTorchModeOnWithLevel:level error:nil];
-                NSLog(@"[RemoteCommand] Flashlight toggled ON at level %f", level);
-            }
-            [device unlockForConfiguration];
-        }
-    } else if ([cleanCmd isEqualToString:@"flashlight on"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch] && [device isTorchAvailable]) {
-            [device lockForConfiguration:nil];
-            float level = get_flash_brightness();
-            [device setTorchModeOnWithLevel:level error:nil];
-            [device unlockForConfiguration];
-        }
-    } else if ([cleanCmd isEqualToString:@"flashlight off"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            [device lockForConfiguration:nil];
-            [device setTorchMode:AVCaptureTorchModeOff];
-            [device unlockForConfiguration];
-        }
-    } else if ([cleanCmd isEqualToString:@"flashlight status"]) {
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if ([device hasTorch]) {
-            return [NSString stringWithFormat:@"Flashlight %@\n", [device torchMode] == AVCaptureTorchModeOn ? @"ON" : @"OFF"];
-        }
-        return @"Error: Flashlight not found\n";
+    } else if ([cleanCmd isEqualToString:@"flash-on"] || [cleanCmd isEqualToString:@"flash-off"]) {
+        BOOL on = [cleanCmd isEqualToString:@"flash-on"];
+        if (!rc_flashlight_set(on ? get_flash_brightness() : 0)) return @"Error: Flashlight not available\n";
+        return on ? @"Flashlight ON\n" : @"Flashlight OFF\n";
     } else if ([cleanCmd isEqualToString:@"kill current"] || [cleanCmd isEqualToString:@"kill front"] ||
                [cleanCmd isEqualToString:@"kill foreground"] || [cleanCmd isEqualToString:@"kill current app"] ||
                [cleanCmd isEqualToString:@"kill front app"]) {
@@ -13716,6 +16294,8 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"Clipboard set to: %@\n", content];
     } else if ([cleanCmd hasPrefix:@"type "]) {
         NSString *text = [[cleanCmd substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        // type "Text", as the help writes it: the quotes around the text aren't typed
+        if (text.length >= 2 && [text hasPrefix:@"\""] && [text hasSuffix:@"\""]) text = [text substringWithRange:NSMakeRange(1, text.length - 2)];
         SRLog(@"Typing text: %@", text);
         const char *utf8 = [text UTF8String];
         size_t len = strlen(utf8);
@@ -13955,12 +16535,8 @@ static NSString *handle_command(NSString *cmd) {
             });
             return [NSString stringWithFormat:@"Executing: %@\n", shellCmd];
         }
-    } else if ([cleanCmd hasPrefix:@"lua_eval "] || [cleanCmd hasPrefix:@"Lua "]) {
-        NSString *code = [cleanCmd substringFromIndex:([cleanCmd hasPrefix:@"Lua "] ? 4 : 9)];
-        return evaluate_lua_code(code);
-    } else if ([cleanCmd hasPrefix:@"lua "]) {
-        NSString *scriptPath = [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        return execute_lua_script(scriptPath);
+    } else if ([cleanCmd hasPrefix:@"lua_eval "] || [cleanCmd hasPrefix:@"Lua "] || [cleanCmd hasPrefix:@"lua "] || [cleanCmd hasPrefix:@"lua:"]) {
+        return rc_run_lua_command(cleanCmd);
     } else if ([cleanCmd hasPrefix:@"rc-run "]) {
         NSString *payload = [[cleanCmd substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSRange firstSpace = [payload rangeOfString:@" "];
@@ -14034,7 +16610,7 @@ static NSString *handle_command(NSString *cmd) {
         sessionConfig.timeoutIntervalForRequest = 8.0;
         sessionConfig.timeoutIntervalForResource = 8.0;
         NSURLSession *session = [NSURLSession sessionWithConfiguration:sessionConfig
-                                                             delegate:[RCInsecureSessionDelegate sharedDelegate]
+                                                             delegate:nil
                                                         delegateQueue:nil];
         NSURLSessionDataTask *task = [session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             if (error) {
@@ -14185,6 +16761,12 @@ static NSString *handle_command(NSString *cmd) {
         
         return [NSString stringWithFormat:@"Executing SSH command on %@: %@\n", host, remoteCmd];
 
+    // ssh-test <hostId>: run a quick command over the saved host's settings and return the result
+    } else if ([cleanCmd hasPrefix:@"ssh-test "]) {
+        NSString *testHostId = [[cleanCmd substringFromIndex:9] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (testHostId.length == 0) return @"Usage: ssh-test <hostId>\n";
+        return rc_ssh_test_host(testHostId);
+
     // -- Touch gesture commands ------------------------------------------------
     // gesture record|play|list|delete|rename ... (RCGestures.m)
     } else if ([cleanCmd hasPrefix:@"gesture "]) {
@@ -14193,6 +16775,25 @@ static NSString *handle_command(NSString *cmd) {
     // screen capture [PATH] [SCALE] [QUALITY]: a JPEG of the screen (RCScreen.m)
     } else if ([cleanCmd hasPrefix:@"screen "]) {
         return RCScreenCommand(cleanCmd);
+
+    // dev-annotate <json>: Developer Mode annotation overlay + delivery over SSH (RCDevAnnotate.m)
+    } else if ([cleanCmd isEqualToString:@"dev-annotate"] || [cleanCmd hasPrefix:@"dev-annotate "]) {
+        load_trigger_config();
+        if (![g_triggerConfig[@"developerMode"] boolValue]) {
+            return @"Error: Developer Mode is off\n";
+        }
+        NSDictionary *cfgSnapshot = [g_triggerConfig copy];
+        void (^toast)(NSString *, NSString *, NSString *) = ^(NSString *t, NSString *s, NSString *i) {
+            rc_show_hud_toast(t, s, i);
+        };
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSString *reply = RCDevAnnotateCommand(cleanCmd, cfgSnapshot, toast);
+                SRLog(@"[DevAnnotate] %@", [reply stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]]);
+            });
+            return @"Started: dev-annotate\n";
+        }
+        return RCDevAnnotateCommand(cleanCmd, cfgSnapshot, toast);
 
     // taprecord
     } else if ([cleanCmd isEqualToString:@"taprecord"]) {
@@ -14832,6 +17433,26 @@ static NSDictionary* get_system_diagnostics(void) {
     };
 }
 
+// Whether a page's host is this device, a .local name or a private-network address. Addresses are
+// parsed, not matched as text: "10.example.com" is a public name, not 10.x.x.x.
+static BOOL rc_origin_host_is_local(NSString *host) {
+    host = host.lowercaseString;
+    if ([host hasPrefix:@"["] && [host hasSuffix:@"]"]) host = [host substringWithRange:NSMakeRange(1, host.length - 2)];
+    if (host.length == 0) return NO;
+    if ([host isEqualToString:@"localhost"] || [host hasSuffix:@".local"]) return YES;
+    struct in_addr v4;
+    if (inet_pton(AF_INET, host.UTF8String, &v4) == 1) {
+        uint32_t a = ntohl(v4.s_addr);
+        return (a >> 24) == 127 || (a >> 24) == 10 || (a >> 16) == 0xC0A8 || (a >> 16) == 0xA9FE ||
+               (a >> 20) == 0xAC1; // 127/8, 10/8, 192.168/16, 169.254/16, 172.16/12
+    }
+    struct in6_addr v6;
+    if (inet_pton(AF_INET6, host.UTF8String, &v6) == 1) {
+        return IN6_IS_ADDR_LOOPBACK(&v6) || IN6_IS_ADDR_LINKLOCAL(&v6) || (v6.s6_addr[0] & 0xFE) == 0xFC; // ::1, fe80::/10, fc00::/7
+    }
+    return NO;
+}
+
 static NSString *rc_cors_headers_for_request(NSString *requestString, BOOL *outOriginBlocked) {
     if (outOriginBlocked) *outOriginBlocked = NO;
     NSString *origin = nil;
@@ -14849,22 +17470,8 @@ static NSString *rc_cors_headers_for_request(NSString *requestString, BOOL *outO
         return @"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, X-API-Key\r\n";
     }
     
-    BOOL isAllowedOrigin = NO;
     NSURL *originUrl = [NSURL URLWithString:origin];
-    NSString *host = originUrl.host.lowercaseString;
-    if (host.length > 0) {
-        if ([host isEqualToString:@"localhost"] || [host isEqualToString:@"127.0.0.1"] || [host isEqualToString:@"::1"] || [host hasSuffix:@".local"]) {
-            isAllowedOrigin = YES;
-        } else if ([host hasPrefix:@"192.168."] || [host hasPrefix:@"10."] || [host hasPrefix:@"169.254."]) {
-            isAllowedOrigin = YES;
-        } else if ([host hasPrefix:@"172."]) {
-            NSArray *parts = [host componentsSeparatedByString:@"."];
-            if (parts.count >= 2) {
-                int secondOctet = [parts[1] intValue];
-                if (secondOctet >= 16 && secondOctet <= 31) isAllowedOrigin = YES;
-            }
-        }
-    }
+    BOOL isAllowedOrigin = rc_origin_host_is_local(originUrl.host);
     
     if (isAllowedOrigin) {
         return [NSString stringWithFormat:@"Access-Control-Allow-Origin: %@\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, X-API-Key\r\n", origin];
@@ -15052,9 +17659,10 @@ static void start_web_server() {
                                 // The answers of the status commands Set Variable's command list offers, for
                                 // the Web UI to show next to them. Only these: they report, they change nothing.
                                 NSArray *commands = @[@"battery", @"volume", @"wifi status", @"bt status", @"cell status", @"airplane status",
-                                                      @"location status", @"carplay status", @"ringer status", @"vibration silent-status",
+                                                      @"location status", @"carplay status", @"watch status", @"watch charging", @"watch battery", @"ringer status", @"vibration silent-status",
                                                       @"haptics status", @"is-playing", @"lock status", @"low power status", @"flashlight status",
                                                       @"dnd status", @"focus status", @"screenrecord status", @"timer status", @"proximity status",
+                                                      @"assistive touch status",
                                                       @"orientation status", @"appearance status", @"autolock status"];
                                 NSMutableDictionary *answers = [NSMutableDictionary dictionary];
                                 for (NSString *command in commands) {
@@ -15113,6 +17721,9 @@ static void start_web_server() {
                                         }
                                         if (mConfig[@"mqttPassword"] && [mConfig[@"mqttPassword"] length] > 0) {
                                             mConfig[@"mqttPassword"] = @"••••••••";
+                                        }
+                                        if (mConfig[@"kmPassword"] && [mConfig[@"kmPassword"] length] > 0) {
+                                            mConfig[@"kmPassword"] = @"••••••••";
                                         }
                                         NSArray *sshHosts = mConfig[@"sshHosts"];
                                         if ([sshHosts isKindOfClass:[NSArray class]]) {
@@ -15193,6 +17804,9 @@ static void start_web_server() {
                                                 if ([incoming[@"mqttPassword"] isEqualToString:@"••••••••"]) {
                                                     incoming[@"mqttPassword"] = g_triggerConfig[@"mqttPassword"];
                                                 }
+                                                if ([incoming[@"kmPassword"] isEqualToString:@"••••••••"]) {
+                                                    incoming[@"kmPassword"] = g_triggerConfig[@"kmPassword"];
+                                                }
                                                 NSArray *newHosts = incoming[@"sshHosts"];
                                                 NSArray *oldHosts = g_triggerConfig[@"sshHosts"];
                                                 if ([newHosts isKindOfClass:[NSArray class]] && [oldHosts isKindOfClass:[NSArray class]]) {
@@ -15262,6 +17876,7 @@ static void start_web_server() {
                                                     rc_set_trigger_config([incoming copy]);
                                                     rc_note_action_sequence_edit(incoming);
                                                     save_trigger_config();
+                                                    rc_note_cc_buttons_change(incoming);
                                                     responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"ok\": true}", cors];
                                                 }
                                             } else {
@@ -15317,6 +17932,7 @@ static void start_web_server() {
                                         @"audiostream": @(is_audiostream_installed()),
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
+                                        @"watch": @(rc_watch_features_available()),
                                         @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         // Whether one is saved - never the passcode itself
@@ -15869,6 +18485,7 @@ static void start_web_server() {
                                     @{@"command": @"snapper [open|freeze|instant|close]", @"desc": @"Integrations: Control Snapper 2 / Snapper 3"},
                                     @{@"command": @"camera video [zoom] [flash]", @"desc": @"Camera: Open Camera in Video mode (e.g. 2x, 2x flash)"},
                                     @{@"command": @"open control center", @"desc": @"System: Open Control Center"},
+                                    @{@"command": @"open notification center", @"desc": @"System: Open Notification Center"},
                                     @{@"command": @"app switcher", @"desc": @"System: Open App Switcher"},
                                     @{@"command": @"accessibility shortcut", @"desc": @"System: Run the Accessibility Shortcut"},
                                     @{@"command": @"open <bundleId>", @"desc": @"System: Launch an application by bundle identifier"},
@@ -15899,6 +18516,7 @@ static void start_web_server() {
                                     @{@"command": @"location on/off/toggle/status", @"desc": @"Toggles: Location Services (GPS)"},
                                     @{@"command": @"airplane on/off", @"desc": @"Toggles: Airplane Mode power"},
                                     @{@"command": @"dnd on/off", @"desc": @"Toggles: Do Not Disturb Mode"},
+                                    @{@"command": @"assistive touch on/off/toggle", @"desc": @"Toggles: AssistiveTouch on-screen button"},
                                     @{@"command": @"focus on/toggle <name>, focus off", @"desc": @"Focus: turns a Focus on or off (iOS 15+)"},
                                     @{@"command": @"focus status/list", @"desc": @"Focus: the active Focus, or the Focus modes"},
                                     @{@"command": @"audiomix on/off", @"desc": @"Toggles: AudioMix simultaneous playback"},
@@ -15906,10 +18524,12 @@ static void start_web_server() {
                                     @{@"command": @"mute", @"desc": @"Toggles: System mute/silent mode"},
                                     @{@"command": @"rotate lock/unlock", @"desc": @"Toggles: Orientation lock state"},
                                     @{@"command": @"haptic", @"desc": @"System: Play a subtle haptic feedback vibe"},
+                                    @{@"command": @"tweaks [name] [on|off|toggle]", @"desc": @"Tweaks: iOS behavior switches (wake on power, charging haptics, unlocked vibration)"},
 
                                     // Automations & Discovery
                                     @{@"command": @"shortcut \"Name\"", @"desc": @"Automation: Run a Siri Shortcut"},
                                     @{@"command": @"http-request {\"method\":\"GET\",\"url\":\"https://…\"}", @"desc": @"Automation: Call a REST API endpoint with optional headers and body"},
+                                    @{@"command": @"dev-annotate {\"editor\":\"opencode\",\"hostId\":\"…\"}", @"desc": @"Developer: Annotate a screenshot with voice/text and send to your editor"},
                                     @{@"command": @"notify clear {\"apps\":[],\"texts\":[]}", @"desc": @"Notifications: Clear notifications by app and/or matching text"},
                                     @{@"command": @"timer <duration|stop|pause|resume|status>", @"desc": @"Device: Start, pause, resume, stop, or inspect the Apple Clock timer"},
                                     @{@"command": @"trigger <ID>", @"desc": @"Automation: Fire a configured RemoteCompanion trigger"}
@@ -16836,7 +19456,7 @@ static BOOL RC_DefaultHapticsForTrigger(NSString *triggerKey) {
     if ([triggerKey hasPrefix:@"trigger_home_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_bottom_swipe_up_"]) return YES;
+    if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }
@@ -18059,6 +20679,26 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                  [g_triggerConfig[@"triggers"][@"touchid_tap"][@"enabled"] boolValue]);
             if (!enabled) return;
 
+            // The sensor belongs to a system prompt (purchase, Apple ID, Apple Pay, an app's
+            // Touch ID sheet): follow the touch so its lift is not taken for a new tap, but never
+            // fire. The prompt can close before the finger lifts, so the state says whose it was.
+            if (rc_biometric_auth_active()) {
+                if (g_bioWatchdogTimer) {
+                    [g_bioWatchdogTimer invalidate];
+                    g_bioWatchdogTimer = nil;
+                }
+                if (g_bioFingerDownTime == 0) {
+                    g_bioFingerDownTime = now;
+                    g_bioDownWasAuthPrompt = YES;
+                } else {
+                    g_bioFingerDownTime = 0;
+                    g_bioDownWasAuthPrompt = NO;
+                }
+                g_bioHoldTriggered = NO;
+                SRLogMin(@"[Bio] Ignored: a system authentication prompt has the sensor");
+                return;
+            }
+
             // DEBOUNCE CHECK:
             if (now < g_bioIgnoreUntil) {
                 // SRLog(@"[Bio] Ignoring Event (Debounce)");
@@ -18071,6 +20711,19 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
             if (g_bioFingerDownTime != 0 && !isStale) {
                 // STATE = DOWN. This event must be LIFT.
+
+                if (g_bioDownWasAuthPrompt) {
+                    // The down was for a system prompt: its lift is not a trigger either
+                    g_bioFingerDownTime = 0;
+                    g_bioDownWasAuthPrompt = NO;
+                    g_bioHoldTriggered = NO;
+                    if (g_bioWatchdogTimer) {
+                        [g_bioWatchdogTimer invalidate];
+                        g_bioWatchdogTimer = nil;
+                    }
+                    g_bioIgnoreUntil = now + 0.5;
+                    return;
+                }
                 
                 // VARIABLE DELAY:
                 // If we started on the lockscreen, we need a bigger window (0.4s) for biometrics to "win" the race.
@@ -18079,6 +20732,19 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(liftDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     if (g_bioFingerDownTime == 0) return; // Already handled or reset
+
+                    // A prompt came up between the lift and this check: not a tap
+                    if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
+                        SRLog(@"[Bio] Suppressing Tap (system authentication prompt)");
+                        if (g_bioWatchdogTimer) {
+                            [g_bioWatchdogTimer invalidate];
+                            g_bioWatchdogTimer = nil;
+                        }
+                        g_bioFingerDownTime = 0;
+                        g_bioDownWasAuthPrompt = NO;
+                        g_bioHoldTriggered = NO;
+                        return;
+                    }
 
                     // Cancel timer if running.
                     if (g_bioWatchdogTimer) {
@@ -18114,15 +20780,27 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                     }
                     g_bioFingerDownTime = 0; // Reset State to UP.
                     g_bioHoldTriggered = NO;
+                    g_bioDownWasAuthPrompt = NO;
                     
                     // START DEBOUNCE (Ignore subsequent events for 0.5s to squash "bouncing")
                     g_bioIgnoreUntil = [[NSDate date] timeIntervalSince1970] + 0.5;
                 });
 
             } else {
+                // A late lift of a touch that went down for a prompt: end it, never start a
+                // new touch from it (a finger can rest on the sensor longer than the stale limit)
+                if (g_bioDownWasAuthPrompt) {
+                    g_bioFingerDownTime = 0;
+                    g_bioDownWasAuthPrompt = NO;
+                    g_bioHoldTriggered = NO;
+                    g_bioIgnoreUntil = now + 0.5;
+                    return;
+                }
+
                 // STATE = UP (or Stale). This event must be DOWN.
                 // Start Timer!
                 g_bioFingerDownTime = now; // Set State to DOWN.
+                g_bioDownWasAuthPrompt = NO;
                 
                 // Track initial lock state
                 Class LSMC = objc_getClass("SBLockScreenManager");
@@ -18156,6 +20834,13 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                         
                         if (g_bioWasLocked && !currentlyLocked2) {
                             SRLog(@"[Bio] Suppressing Hold (Unlock succeeded during decision window)");
+                            return;
+                        }
+
+                        // The finger is working a system prompt, or was when it went down
+                        if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
+                            SRLog(@"[Bio] Suppressing Hold (system authentication prompt)");
+                            g_bioDownWasAuthPrompt = YES;
                             return;
                         }
 
@@ -18213,6 +20898,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                         }
                         g_bioFingerDownTime = 0;
                         g_bioHoldTriggered = NO;
+                        g_bioDownWasAuthPrompt = NO;
                     });
                 }
             } else { // UP
@@ -18297,6 +20983,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                     });
                     g_bioFingerDownTime = 0;
                     g_bioHoldTriggered = NO;
+                    g_bioDownWasAuthPrompt = NO;
 
                     // Check for simultaneous press if Volume is already down.
                     // FALLBACK ONLY. performInitialButtonDownActions already detects this
@@ -18540,6 +21227,262 @@ static void setup_background_hid_listener() {
         }
     }
     return result;
+}
+
+- (BOOL)unlockUIFromSource:(int)source withOptions:(id)options {
+    if (g_rcPowerChangeWakeGuardDepth > 0) {
+        SRLog(@"[PowerWake] Suppressed -[SBLockScreenManager unlockUIFromSource:%d withOptions:%@]", source, options);
+        return NO;
+    }
+    if (g_rcPowerChangeLogDepth > 0) {
+        SRLog(@"[PowerWake] Observed -[SBLockScreenManager unlockUIFromSource:%d withOptions:%@] during power change", source, options);
+    }
+    return %orig;
+}
+
+%end
+
+%hook SBBacklightController
+
+- (void)turnOnScreenFullyWithBacklightSource:(long long)source {
+    if (g_rcPowerChangeWakeGuardDepth > 0) {
+        SRLog(@"[PowerWake] Suppressed -[SBBacklightController turnOnScreenFullyWithBacklightSource:%lld]", source);
+        return;
+    }
+    if (g_rcPowerChangeLogDepth > 0) {
+        SRLog(@"[PowerWake] Observed -[SBBacklightController turnOnScreenFullyWithBacklightSource:%lld] during power change", source);
+    }
+    %orig;
+}
+
+%end
+
+static NSString *rc_tl_vibration_identifier_none(void) {
+    static NSString *noneID = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString * __unsafe_unretained *sym = (NSString * __unsafe_unretained *)dlsym(RTLD_DEFAULT, "TLVibrationIdentifierNone");
+        if (!sym) {
+            void *handle = dlopen("/System/Library/PrivateFrameworks/ToneLibrary.framework/ToneLibrary", RTLD_LAZY);
+            if (handle) {
+                sym = (NSString * __unsafe_unretained *)dlsym(handle, "TLVibrationIdentifierNone");
+            }
+        }
+        if (sym && [*sym isKindOfClass:[NSString class]] && [*sym length] > 0) {
+            noneID = [*sym copy];
+        } else {
+            noneID = @"<none>";
+        }
+    });
+    return noneID;
+}
+
+static BOOL rc_tl_alert_type_keeps_vibration(long long type) {
+    // Keep vibration for incoming calls (1), alarms (13), timers (14), emergency (18), SOS (22).
+    return type == 1 || type == 13 || type == 14 || type == 18 || type == 22;
+}
+
+static BOOL rc_notif_request_keeps_vibration(id request) {
+    if (!request) return YES;
+    @try {
+        SEL criticalSel = NSSelectorFromString(@"isCriticalAlert");
+        if ([request respondsToSelector:criticalSel] && ((BOOL (*)(id, SEL))objc_msgSend)(request, criticalSel)) {
+            return YES;
+        }
+        SEL levelSel = NSSelectorFromString(@"interruptionLevel");
+        if ([request respondsToSelector:levelSel]) {
+            NSUInteger level = ((NSUInteger (*)(id, SEL))objc_msgSend)(request, levelSel);
+            if (level == 3) return YES;
+        }
+        SEL soundSel = NSSelectorFromString(@"sound");
+        id sound = [request respondsToSelector:soundSel] ? ((id (*)(id, SEL))objc_msgSend)(request, soundSel) : nil;
+        SEL alertCfgSel = NSSelectorFromString(@"alertConfiguration");
+        id alertCfg = (sound && [sound respondsToSelector:alertCfgSel]) ? ((id (*)(id, SEL))objc_msgSend)(sound, alertCfgSel) : nil;
+        if (alertCfg && [alertCfg respondsToSelector:@selector(type)]) {
+            if (rc_tl_alert_type_keeps_vibration([(TLAlertConfiguration *)alertCfg type])) {
+                return YES;
+            }
+        }
+    } @catch (NSException *e) {}
+    return NO;
+}
+
+static id rc_tl_configuration_without_vibration(id configuration) {
+    if (!configuration) return nil;
+    @try {
+        if ([configuration respondsToSelector:@selector(type)] &&
+            rc_tl_alert_type_keeps_vibration([(TLAlertConfiguration *)configuration type])) {
+            return configuration;
+        }
+        NSString *noneID = rc_tl_vibration_identifier_none();
+        NSString *curVib = [configuration respondsToSelector:@selector(vibrationIdentifier)]
+            ? [(TLAlertConfiguration *)configuration vibrationIdentifier] : nil;
+        NSDictionary *curExtPat = [configuration respondsToSelector:@selector(externalVibrationPattern)]
+            ? [(TLAlertConfiguration *)configuration externalVibrationPattern] : nil;
+        NSURL *curExtURL = [configuration respondsToSelector:@selector(externalVibrationPatternFileURL)]
+            ? [(TLAlertConfiguration *)configuration externalVibrationPatternFileURL] : nil;
+        if ([curVib isEqualToString:noneID] && !curExtPat && !curExtURL) {
+            return configuration;
+        }
+        id cfg = [configuration copy];
+        if (!cfg) return configuration;
+        if ([cfg respondsToSelector:@selector(setVibrationIdentifier:)]) {
+            [(TLAlertConfiguration *)cfg setVibrationIdentifier:noneID];
+        }
+        if ([cfg respondsToSelector:@selector(setExternalVibrationPattern:)]) {
+            [(TLAlertConfiguration *)cfg setExternalVibrationPattern:nil];
+        }
+        if ([cfg respondsToSelector:@selector(setExternalVibrationPatternFileURL:)]) {
+            [(TLAlertConfiguration *)cfg setExternalVibrationPatternFileURL:nil];
+        }
+        return cfg;
+    } @catch (NSException *e) {
+        return configuration;
+    }
+}
+
+static BOOL rc_device_unlocked_for_notification_vibration(void) {
+    Class lsmCls = objc_getClass("SBLockScreenManager");
+    if (!lsmCls) return NO;
+    SBLockScreenManager *lsm = [lsmCls respondsToSelector:@selector(sharedInstanceIfExists)]
+        ? [lsmCls sharedInstanceIfExists]
+        : [lsmCls sharedInstance];
+    if (!lsm || ![lsm respondsToSelector:@selector(isUILocked)]) return NO;
+    BOOL locked = g_lockStateInitialized ? rc_device_locked(lsm) : [lsm isUILocked];
+    if (locked) return NO;
+    Class blCls = objc_getClass("SBBacklightController");
+    SBBacklightController *bl = nil;
+    if (blCls) {
+        bl = [blCls respondsToSelector:@selector(sharedInstanceIfExists)]
+            ? [blCls sharedInstanceIfExists]
+            : [blCls sharedInstance];
+    }
+    if (bl && [bl respondsToSelector:@selector(screenIsOn)] && ![bl screenIsOn]) {
+        return NO;
+    }
+    return YES;
+}
+
+%hook SBNCSoundController
+
+- (void)playSoundIfPossibleForNotificationRequest:(id)request presentingDestination:(id)destination {
+    BOOL shouldSuppress = g_rcDisableUnlockedNotificationVibration &&
+        rc_device_unlocked_for_notification_vibration() &&
+        !rc_notif_request_keeps_vibration(request);
+    if (shouldSuppress) g_rcNotifVibeSuppressDepth++;
+    @try {
+        %orig;
+    } @finally {
+        if (shouldSuppress) g_rcNotifVibeSuppressDepth--;
+    }
+}
+
+- (void)playSoundForNotificationRequest:(id)request presentingDestination:(id)destination {
+    BOOL shouldSuppress = g_rcDisableUnlockedNotificationVibration &&
+        rc_device_unlocked_for_notification_vibration() &&
+        !rc_notif_request_keeps_vibration(request);
+    if (shouldSuppress) {
+        NSString *sectionID = [request respondsToSelector:@selector(sectionIdentifier)] ? [request sectionIdentifier] : nil;
+        SRLog(@"[NotifVib] Suppressing unlocked notification vibration for %@", sectionID ?: @"(unknown)");
+        g_rcNotifVibeSuppressDepth++;
+    }
+    @try {
+        %orig;
+    } @finally {
+        if (shouldSuppress) g_rcNotifVibeSuppressDepth--;
+    }
+}
+
+- (BOOL)_preventVibrations {
+    if (g_rcNotifVibeSuppressDepth > 0) {
+        return YES;
+    }
+    return %orig;
+}
+
+%end
+
+%hook TLAlert
+
++ (id)alertWithConfiguration:(id)configuration {
+    if (g_rcNotifVibeSuppressDepth > 0 && configuration) {
+        id quietCfg = rc_tl_configuration_without_vibration(configuration);
+        id alert = %orig(quietCfg);
+        if (alert) {
+            SRLog(@"[NotifVib] TLAlert +alertWithConfiguration -> %@", alert);
+        }
+        return alert;
+    }
+    return %orig;
+}
+
+- (id)_initWithConfiguration:(id)configuration toneIdentifier:(id)toneIdentifier vibrationIdentifier:(id)vibrationIdentifier hasSynchronizedVibrationUnmatchedWithTone:(BOOL)unmatched {
+    if (g_rcNotifVibeSuppressDepth > 0) {
+        BOOL keepVib = [configuration respondsToSelector:@selector(type)] &&
+            rc_tl_alert_type_keeps_vibration([(TLAlertConfiguration *)configuration type]);
+        if (!keepVib) {
+            id quietCfg = configuration ? rc_tl_configuration_without_vibration(configuration) : nil;
+            if (quietCfg && quietCfg != configuration) {
+                SEL freezeSel = NSSelectorFromString(@"_freeze");
+                if ([quietCfg respondsToSelector:freezeSel]) {
+                    ((void (*)(id, SEL))objc_msgSend)(quietCfg, freezeSel);
+                }
+            }
+            return %orig(quietCfg, toneIdentifier, rc_tl_vibration_identifier_none(), NO);
+        }
+    }
+    return %orig;
+}
+
+%end
+
+%hook SBSoundController
+
+- (BOOL)playSound:(id)sound environments:(long long)environments completion:(id)completion {
+    if (g_rcPowerChimeSuppressDepth > 0) {
+        SRLog(@"[PowerHaptics] Suppressed -[SBSoundController playSound:%@ environments:%lld]", sound, environments);
+        return NO;
+    }
+    if (g_rcPowerChimeLogDepth > 0) {
+        SRLog(@"[PowerHaptics] Observed -[SBSoundController playSound:%@ environments:%lld] during charging chime", sound, environments);
+    }
+    if (g_rcNotifVibeSuppressDepth > 0 && sound) {
+        @try {
+            long long soundType = [sound respondsToSelector:@selector(soundType)] ? [(SBUISound *)sound soundType] : -1;
+            if (soundType == 3) {
+                TLAlert *toneAlert = [sound respondsToSelector:@selector(toneAlert)] ? [(SBUISound *)sound toneAlert] : nil;
+                TLAlertConfiguration *cfg = [toneAlert respondsToSelector:@selector(configuration)] ? [toneAlert configuration] : nil;
+                long long alertType = [cfg respondsToSelector:@selector(type)] ? [cfg type] : ([toneAlert respondsToSelector:@selector(type)] ? [toneAlert type] : 0);
+                NSString *noneID = rc_tl_vibration_identifier_none();
+                NSString *vibID = [toneAlert respondsToSelector:@selector(vibrationIdentifier)] ? [toneAlert vibrationIdentifier] : nil;
+                if (!rc_tl_alert_type_keeps_vibration(alertType) && ![vibID isEqualToString:noneID] && cfg) {
+                    Class tlAlertCls = objc_getClass("TLAlert");
+                    TLAlert *quietAlert = tlAlertCls ? [tlAlertCls alertWithConfiguration:rc_tl_configuration_without_vibration(cfg)] : nil;
+                    if (quietAlert && [sound respondsToSelector:@selector(setToneAlert:)]) {
+                        [(SBUISound *)sound setToneAlert:quietAlert];
+                        SRLog(@"[NotifVib] SBSoundController replaced ToneAlert with quiet vibration alert: %@", quietAlert);
+                    }
+                } else {
+                    SRLog(@"[NotifVib] SBSoundController playing ToneAlert: %@", toneAlert);
+                }
+            } else if (soundType == 0) {
+                unsigned int sysSoundID = [sound respondsToSelector:@selector(systemSoundID)] ? [(SBUISound *)sound systemSoundID] : 0;
+                NSString *songPath = [sound respondsToSelector:@selector(songPath)] ? [(SBUISound *)sound songPath] : nil;
+                if (sysSoundID == kSystemSoundID_Vibrate && songPath.length == 0) {
+                    SRLog(@"[NotifVib] Suppressed vibration-only SBUISound");
+                    return NO;
+                }
+                if ([sound respondsToSelector:@selector(setVibrationPattern:)]) {
+                    [(SBUISound *)sound setVibrationPattern:@{ @"VibePattern": @[ @NO, @0 ], @"Intensity": @0 }];
+                    SRLog(@"[NotifVib] Cleared vibrationPattern on SystemSound SBUISound");
+                }
+            } else if (soundType == 4) {
+                SRLog(@"[NotifVib] Suppressed Feedback SBUISound");
+                return NO;
+            }
+        } @catch (NSException *e) {}
+    }
+    return %orig;
 }
 
 %end
@@ -19774,6 +22717,32 @@ static CGFloat RC_EdgeStripBonus(UIInterfaceOrientation orientation) {
 // Logical left/right edges follow the interface as the user sees it. In
 // landscape these are the short side edges: UI-left/UI-right = device
 // bottom/device top (or vice versa). y spans L here, x spans S.
+// Swipe Triggers (Advanced Settings): how far each kind of swipe trigger needs a swipe to go before
+// it runs, and how close to the side a side-edge swipe has to start, in points. A setting that
+// isn't there (or isn't a number in range) is the distance the triggers always used. Longer
+// distances and a narrower strip leave more room for the Home swipe and other tweaks' gestures
+// (#189). A trigger that also fires on lift does so a little sooner, at the same proportion as
+// before (40 of 50 for the status bar, 35 of 45 for the top and bottom).
+static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal) {
+    id value = g_triggerConfig[key];
+    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (number >= 5 && number <= 400) ? number : normal;
+}
+
+#define RC_EDGE_STRIP() RC_SwipeSetting(@"swipeEdgeStrip", 25)
+#define RC_EDGE_DISTANCE() RC_SwipeSetting(@"swipeEdgeDistance", 30)
+#define RC_STATUS_BAR_DISTANCE() RC_SwipeSetting(@"swipeStatusBarDistance", 50)
+#define RC_TOP_DOWN_DISTANCE() RC_SwipeSetting(@"swipeTopDownDistance", 45)
+#define RC_BOTTOM_BAR_DISTANCE() RC_SwipeSetting(@"swipeBottomBarDistance", 60)
+#define RC_BOTTOM_UP_DISTANCE() RC_SwipeSetting(@"swipeBottomUpDistance", 45)
+
+// An iPad's camera and Home button edges have wide bezels, and those are the left and right edges when
+// it is held sideways, so widen the side edge strip slightly in landscape.
+static CGFloat RC_EdgeStripBonus(UIInterfaceOrientation orientation) {
+    if ([[UIDevice currentDevice] userInterfaceIdiom] != UIUserInterfaceIdiomPad) return 0;
+    return UIInterfaceOrientationIsLandscape(orientation) ? 5 : 0;
+}
+
 static inline void RC_EdgeZonesForLoc(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L, CGFloat edgeThreshold, CGFloat margin, BOOL *outNearLeft, BOOL *outNearRight, BOOL *outWithinBounds) {
     BOOL nearLeft = NO, nearRight = NO, within = NO;
     if (orientation == UIInterfaceOrientationPortrait) {
@@ -20335,7 +23304,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         g_statusBarSwipeHapticFired = YES;
                     }
                     
-                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isHoz && abs_udx > 50) {
+                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isHoz && abs_udx > RC_STATUS_BAR_DISTANCE()) {
                         NSString *trigger = (user_dx > 0) ? @"trigger_statusbar_swipe_right" : @"trigger_statusbar_swipe_left";
                         RCExecuteTrigger(trigger);
                         g_statusBarSwipeTriggered = YES;
@@ -20347,7 +23316,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                             RC_FreezeGestureScrolling();
                         }
                     }
-                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isVertDown && abs_udy > 45) {
+                    if (!g_statusBarSwipeTriggered && !g_topSwipeDownTriggered && isVertDown && abs_udy > RC_TOP_DOWN_DISTANCE()) {
                         rc_fire_top_swipe_down_if_enabled(@"during move");
                     }
                 }
@@ -20375,13 +23344,13 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 // Bottom Bar Swipe Up (3-Zone) during Move
                 // Early freeze: once upward intent is clear and the zoned
                 // trigger is actionable, hold the list still for the rest
-                // of the touch (firing itself happens at 45pt below).
+                // of the touch (firing itself happens at the Bottom Swipe Up distance below, 45pt by default).
                 if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > 10) {
                     if (g_pendingBottomBarSwipeUpTrigger && RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger)) {
                         RC_FreezeGestureScrolling();
                     }
                 }
-                if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > 45) {
+                if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > RC_BOTTOM_UP_DISTANCE()) {
                     if (g_pendingBottomBarSwipeUpTrigger) {
                         load_trigger_config();
                         BOOL enabled = RC_MasterEnabled() && 
@@ -20406,15 +23375,15 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     g_pendingStatusBarTrigger = nil;
 
                     if (g_statusBarTouchActive && !g_statusBarHoldTriggered && !g_statusBarSwipeTriggered && !g_topSwipeDownTriggered) {
-                        if (isVertDown && abs_udy > 35) {
+                        if (isVertDown && abs_udy > RC_TOP_DOWN_DISTANCE() * 35.0 / 45.0) {
                             rc_fire_top_swipe_down_if_enabled(@"on ended");
                         }
-                        if (!g_topSwipeDownTriggered && isHoz && abs_udx > 40) {
+                        if (!g_topSwipeDownTriggered && isHoz && abs_udx > RC_STATUS_BAR_DISTANCE() * 0.8) {
                             NSString *trigger = (user_dx > 0) ? @"trigger_statusbar_swipe_right" : @"trigger_statusbar_swipe_left";
                             RCExecuteTrigger(trigger);
                         }
                     }
-                    if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > 35) {
+                    if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > RC_BOTTOM_UP_DISTANCE() * 35.0 / 45.0) {
                         if (g_pendingBottomBarSwipeUpTrigger) {
                             load_trigger_config();
                             BOOL enabled = RC_MasterEnabled() && 
@@ -20430,7 +23399,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                         }
                     }
                     if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered) {
-                        if (isHoz && abs_udx > 60) {
+                        if (isHoz && abs_udx > RC_BOTTOM_BAR_DISTANCE()) {
                             NSString *trigger = (user_dx > 0) ? @"trigger_bottombar_swipe_right" : @"trigger_bottombar_swipe_left";
                             RCExecuteTrigger(trigger);
                         }
@@ -20507,18 +23476,23 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // Logical left/right edges follow the interface (orientation central).
     // In landscape the logical left/right zones are strips along y (the short
     // axis) bounded on x (the long axis); see RC_EdgeZonesForLoc.
-    CGFloat edgeThreshold = 25.0 + RC_EdgeStripBonus(orientation);
+    CGFloat edgeThreshold = RC_EDGE_STRIP() + RC_EdgeStripBonus(orientation);
     CGFloat margin = 100.0;
 
     BOOL nearLogicalLeft = NO, nearLogicalRight = NO, withinBounds = NO;
     RC_EdgeZonesForLoc(loc, orientation, S, L, edgeThreshold, margin, &nearLogicalLeft, &nearLogicalRight, &withinBounds);
 
     if (!withinBounds) {
+        SRLog(@"Edge Gesture: X=%.1f Y=%.1f is above or below the edge zones", loc.x, loc.y);
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
 
+    // Only one recognizer of the pair logs, so a touch on one side isn't reported by the other
     if (self.isLeftEdge && !nearLogicalLeft) {
+        BOOL nearMissLeft = NO, nearMissRight = NO, nearMissBounds = NO;
+        RC_EdgeZonesForLoc(loc, orientation, S, L, 60.0, margin, &nearMissLeft, &nearMissRight, &nearMissBounds);
+        if (!nearLogicalRight && (nearMissLeft || nearMissRight)) SRLog(@"Edge Gesture: X=%.1f Y=%.1f is outside the %.0f pt edge strip", loc.x, loc.y, edgeThreshold);
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
@@ -20635,7 +23609,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // Upward intent past the threshold: claim the touch so the system
     // cancels app delivery, exactly like the edge recognizers. Firing
     // itself stays in the sendEvent path.
-    if (dy < -25 && ay > ax * 1.5) {
+    CGFloat minUp = MAX(20.0, RC_BOTTOM_UP_DISTANCE() * 0.55);
+    if (dy < -minUp && ay > ax * 1.5) {
         if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
@@ -20724,7 +23699,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     }
     // Downward intent past the threshold: claim the touch so the system
     // cancels app delivery, mirroring SRBottomUpGestureRecognizer.
-    if (dy > 25 && ay > ax * 1.5) {
+    CGFloat minDown = MAX(20.0, RC_TOP_DOWN_DISTANCE() * 0.55);
+    if (dy > minDown && ay > ax * 1.5) {
         if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
@@ -20785,9 +23761,9 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 
         // Early freeze: once vertical intent is clear and the matching
         // trigger is actionable, hold the list still for the rest of the
-        // touch (firing itself happens at the 30pt threshold below).
+        // touch (firing itself happens at the Side Edge distance below, 30pt by default).
         BOOL mostlyVertical = verticalSwipeDistance > horizontalDrift * 1.5;
-        if (!gesture.hasTriggered && verticalSwipeDistance > 10 && mostlyVertical) {
+        if (!gesture.hasTriggered && verticalSwipeDistance > RC_EDGE_DISTANCE() / 3.0 && mostlyVertical) {
             NSString *earlyKey = nil;
             if (gesture.isLeftEdge) {
                 earlyKey = (dy_u < 0) ? @"trigger_edge_left_swipe_up" : @"trigger_edge_left_swipe_down";
@@ -20797,8 +23773,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             if (earlyKey && RC_TriggerIsActionable(earlyKey)) RC_FreezeGestureScrolling();
         }
 
-        // Threshold: 30pt for instant trigger
-        if (verticalSwipeDistance > 30 && mostlyVertical) {
+        // Threshold: the Side Edge distance (30pt by default; see RC_SwipeSetting)
+        if (verticalSwipeDistance > RC_EDGE_DISTANCE() && mostlyVertical) {
             SRLogMin(@"Instant Edge Trigger! V=%.2f H=%.2f orient=%ld", verticalSwipeDistance, horizontalDrift, (long)orientation);
 
             gesture.hasTriggered = YES;
@@ -21020,11 +23996,55 @@ static void update_edge_gestures() {
 
 %hook SBUIController
 
-- (void)ACPowerChanged {
+- (void)possiblyWakeForPowerStatusChangeWithUnlockSource:(int)source {
+    BOOL offOrDim = (g_rcDisableWakeOnPower || g_rcLogLevel >= 2) ? rc_screen_is_off_or_dim() : NO;
+    BOOL suppress = g_rcDisableWakeOnPower && offOrDim;
+    if (suppress || g_rcLogLevel >= 2) {
+        SRLog(@"[PowerWake] possiblyWakeForPowerStatusChangeWithUnlockSource:%d disable=%d offOrDim=%d -> %@",
+              source, g_rcDisableWakeOnPower ? 1 : 0, offOrDim ? 1 : 0,
+              suppress ? @"SUPPRESSED" : @"allow");
+    }
+    if (suppress) return;
     %orig;
+}
+
+- (void)ACPowerChanged {
+    BOOL observing = (g_rcLogLevel >= 2);
+    BOOL offOrDim = (g_rcDisableWakeOnPower || observing) ? rc_screen_is_off_or_dim() : NO;
+    BOOL shouldGuard = g_rcDisableWakeOnPower && offOrDim;
+    if (observing) {
+        SRLog(@"[PowerWake] ACPowerChanged begin (disable=%d offOrDim=%d)",
+              g_rcDisableWakeOnPower ? 1 : 0, offOrDim ? 1 : 0);
+        g_rcPowerChangeLogDepth++;
+    }
+    if (shouldGuard) g_rcPowerChangeWakeGuardDepth++;
+    @try {
+        %orig;
+    } @finally {
+        if (shouldGuard) g_rcPowerChangeWakeGuardDepth--;
+        if (observing) g_rcPowerChangeLogDepth--;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         handle_power_state_transition(is_device_power_connected(), @"SBUIController ACPowerChanged");
     });
+}
+
+- (void)setIsConnectedToUnsupportedChargingAccessory:(BOOL)arg1 {
+    BOOL observing = (g_rcLogLevel >= 2);
+    BOOL offOrDim = (g_rcDisableWakeOnPower || observing) ? rc_screen_is_off_or_dim() : NO;
+    BOOL shouldGuard = arg1 && g_rcDisableWakeOnPower && offOrDim;
+    if (observing) {
+        SRLog(@"[PowerWake] setIsConnectedToUnsupportedChargingAccessory:%d (disable=%d offOrDim=%d)",
+              arg1 ? 1 : 0, g_rcDisableWakeOnPower ? 1 : 0, offOrDim ? 1 : 0);
+        g_rcPowerChangeLogDepth++;
+    }
+    if (shouldGuard) g_rcPowerChangeWakeGuardDepth++;
+    @try {
+        %orig;
+    } @finally {
+        if (shouldGuard) g_rcPowerChangeWakeGuardDepth--;
+        if (observing) g_rcPowerChangeLogDepth--;
+    }
 }
 
 - (void)updateBatteryState:(id)arg1 {
@@ -21039,6 +24059,30 @@ static void update_edge_gestures() {
     dispatch_async(dispatch_get_main_queue(), ^{
         handle_power_state_transition(arg1, @"SBUIController setIsACPowerConnected");
     });
+}
+
+- (void)playChargingChimeIfAppropriate {
+    BOOL suppress = g_rcDisablePowerConnectedHaptics;
+    BOOL observing = (g_rcLogLevel >= 2);
+    if (observing) {
+        SRLog(@"[PowerHaptics] playChargingChimeIfAppropriate (disable=%d soundHook=%d)",
+              suppress ? 1 : 0, g_rcSoundControllerHookAlive ? 1 : 0);
+    }
+    if (suppress && !g_rcSoundControllerHookAlive) {
+        if ([self respondsToSelector:@selector(_powerSourceWantsToPlayChime)]) {
+            (void)[self _powerSourceWantsToPlayChime];
+        }
+        SRLog(@"[PowerHaptics] Suppressed -[SBUIController playChargingChimeIfAppropriate] directly");
+        return;
+    }
+    if (suppress) g_rcPowerChimeSuppressDepth++;
+    if (observing) g_rcPowerChimeLogDepth++;
+    @try {
+        %orig;
+    } @finally {
+        if (suppress) g_rcPowerChimeSuppressDepth--;
+        if (observing) g_rcPowerChimeLogDepth--;
+    }
 }
 
 %end
@@ -21060,6 +24104,98 @@ static void RC_FireAppTriggers(NSString *prefix, NSString *bundleId) {
     }
     for (NSString *key in keys) RCExecuteTrigger(key);
 }
+
+// Long press on a Home Screen app icon. An icon view gets one recognizer of its own, and any hold
+// recognizer SpringBoard already gives it also feeds us, so Haptic Touch, dragging and jiggle mode
+// keep working. The bundle id under the icon picks app_hold_<bundleId>.
+static char kRCIconHoldObserverKey;
+static char kRCIconHoldViewInstalledKey;
+static char kRCIconHoldOurRecognizerKey;
+static char kRCIconHoldBorrowedKey;
+
+@interface RCIconHoldObserver : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UIView *iconView;
+- (void)handleHold:(UIGestureRecognizer *)recognizer;
+@end
+
+static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
+    RCIconHoldObserver *observer = objc_getAssociatedObject(iconView, &kRCIconHoldObserverKey);
+    if ([observer isKindOfClass:[RCIconHoldObserver class]]) return observer;
+    observer = [RCIconHoldObserver new];
+    observer.iconView = iconView;
+    objc_setAssociatedObject(iconView, &kRCIconHoldObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return observer;
+}
+
+@implementation RCIconHoldObserver
+
+- (void)handleHold:(UIGestureRecognizer *)recognizer {
+    if (recognizer.state != UIGestureRecognizerStateBegan) return;
+    UIView *iconView = self.iconView;
+    if (!iconView) return;
+    SEL iconSel = NSSelectorFromString(@"icon");
+    if (![iconView respondsToSelector:iconSel]) return;
+    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, iconSel);
+    if (!icon) return;
+    NSString *bundleId = nil;
+    for (NSString *name in @[@"applicationBundleID", @"bundleIdentifier", @"applicationBundleIdentifier"]) {
+        SEL sel = NSSelectorFromString(name);
+        if (![icon respondsToSelector:sel]) continue;
+        id value = ((id (*)(id, SEL))objc_msgSend)(icon, sel);
+        if ([value isKindOfClass:[NSString class]] && [value length]) {
+            bundleId = value;
+            break;
+        }
+    }
+    if (!bundleId.length) return;
+    // Our recognizer and SpringBoard's can both report the same hold; one run per 2 seconds is enough
+    static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lastFired = [NSMutableDictionary dictionary]; });
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - [lastFired[bundleId] doubleValue] < 2.0) return;
+    lastFired[bundleId] = @(now);
+    SRLog(@"[IconHold] %@", bundleId);
+    RC_FireAppTriggers(@"app_hold_", bundleId);
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    return YES; // the hold still reaches SpringBoard, so the icon menu and drag behave as before
+}
+
+@end
+
+%hook SBIconView
+
+- (void)addGestureRecognizer:(UIGestureRecognizer *)gestureRecognizer {
+    %orig;
+    if (objc_getAssociatedObject(gestureRecognizer, &kRCIconHoldOurRecognizerKey)) return;
+    if (objc_getAssociatedObject(gestureRecognizer, &kRCIconHoldBorrowedKey)) return;
+    NSString *kind = NSStringFromClass([gestureRecognizer class]);
+    BOOL isHold = [gestureRecognizer isKindOfClass:[UILongPressGestureRecognizer class]] ||
+                  [kind containsString:@"LongPress"] || [kind containsString:@"Force"];
+    if (!isHold) return;
+    objc_setAssociatedObject(gestureRecognizer, &kRCIconHoldBorrowedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [gestureRecognizer addTarget:RC_IconHoldObserver((UIView *)self) action:@selector(handleHold:)];
+}
+
+- (void)didMoveToWindow {
+    %orig;
+    UIView *iconView = (UIView *)self;
+    if (!iconView.window) return;
+    if (objc_getAssociatedObject(iconView, &kRCIconHoldViewInstalledKey)) return;
+    RCIconHoldObserver *observer = RC_IconHoldObserver(iconView);
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:observer action:@selector(handleHold:)];
+    hold.minimumPressDuration = 0.5;
+    hold.allowableMovement = 12;
+    hold.cancelsTouchesInView = NO;
+    hold.delegate = observer;
+    objc_setAssociatedObject(hold, &kRCIconHoldOurRecognizerKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(iconView, &kRCIconHoldViewInstalledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [iconView addGestureRecognizer:hold];
+}
+
+%end
 
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
@@ -21532,6 +24668,57 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
         }
     }
     %orig;
+}
+
+%end
+
+// BOTTOM SWIPE DOWN TRIGGERS
+// A swipe down on the bottom edge is iOS's Reachability gesture. The triggers reuse iOS's own
+// recognizer instead of reading touches, so they react exactly where Reachability does: when one
+// with actions is set up for the part of the edge the swipe started in, it runs instead of
+// Reachability (or as well, with Keep Default Action). Reachability must be on in Settings >
+// Accessibility > Touch for iOS to report the swipe.
+static inline NSString *RC_BottomSwipeDownTriggerForProgress(CGFloat progress) {
+    if (progress < 0.33) return @"trigger_bottom_swipe_down_left";
+    if (progress > 0.67) return @"trigger_bottom_swipe_down_right";
+    return @"trigger_bottom_swipe_down_center";
+}
+
+// The trigger that took the current Reachability swipe: iOS reports the swipe when it begins and
+// again when it ends, and both belong to that trigger
+static NSString *g_rcReachabilitySwipeKey = nil;
+
+%hook SBReachabilityManager
+
+- (void)_activateReachability:(id)sender {
+    UIGestureRecognizer *recognizer = [sender isKindOfClass:[UIGestureRecognizer class]] ? sender : nil;
+    if (!recognizer || recognizer != [self reachabilityGestureRecognizer] || !recognizer.view) {
+        %orig;
+        return;
+    }
+    UIGestureRecognizerState state = recognizer.state;
+    if (state == UIGestureRecognizerStateBegan || !g_rcReachabilitySwipeKey) {
+        g_rcReachabilitySwipeKey = nil;
+        SEL initialSel = NSSelectorFromString(@"initialTouchLocation"); // where the swipe started
+        CGPoint start = [recognizer respondsToSelector:initialSel]
+            ? ((CGPoint (*)(id, SEL))objc_msgSend)(recognizer, initialSel)
+            : [recognizer locationInView:recognizer.view];
+        CGFloat width = CGRectGetWidth(recognizer.view.bounds);
+        NSString *key = RC_BottomSwipeDownTriggerForProgress(width > 0 ? start.x / width : 0.5);
+        if (!RC_TriggerIsActionable(key)) {
+            %orig;
+            return;
+        }
+        if (state == UIGestureRecognizerStateBegan) g_rcReachabilitySwipeKey = key;
+        SRLogMin(@"[RCBottom] %@ (Reachability swipe at x=%.0f)", key, start.x);
+        RCTriggerHapticFor(key);
+        RCExecuteTrigger(key);
+        if (RC_TriggerKeepsDefault(key)) %orig;
+        return;
+    }
+    // The rest of a swipe a trigger took: iOS only sees it with Keep Default Action
+    if (RC_TriggerKeepsDefault(g_rcReachabilitySwipeKey)) %orig;
+    if (state != UIGestureRecognizerStateChanged) g_rcReachabilitySwipeKey = nil;
 }
 
 %end
@@ -22179,7 +25366,24 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
+        rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+
+        // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
+        Class pipelineClass = objc_getClass("SBTraitsEmbeddedDisplayPipelineManager");
+        if ([pipelineClass instancesRespondToSelector:@selector(inputs)] &&
+            [objc_getClass("TRAArbitrationInputs") instancesRespondToSelector:@selector(deviceOrientationInputs)] &&
+            [objc_getClass("TRAArbitrationDeviceOrientationInputs") instancesRespondToSelector:@selector(currentDeviceOrientation)] &&
+            ([pipelineClass instancesRespondToSelector:@selector(_noteInputsNeedUpdateAnimated:reason:)] ||
+             [objc_getClass("TRAArbiter") instancesRespondToSelector:@selector(_setNeedsUpdateArbitrationWithReason:animated:)])) {
+            %init(RCOrientationPipeline);
+            g_rcPipelineOrientation = YES;
+        } else if ([pipelineClass instancesRespondToSelector:@selector(accelerometer:didChangeDeviceOrientation:)] &&
+                   class_getInstanceVariable(pipelineClass, "_accelerometer")) {
+            g_rcPipelineEvents = YES; // iOS 16 (see rc_pipeline_events_manager)
+        } else if (!pipelineClass && [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}]) {
+            g_rcOrientationLegacy = YES; // iOS 15
+        }
         
         SRLog(@"Tweak Loaded in %@ - Starting Initialization...", bundleID);
 
@@ -22229,6 +25433,10 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
             class_getInstanceMethod(volActions, @selector(volumeDecreasePressDownWithModifiers:))) {
             g_volHookAlive = YES;
         }
+        Class soundClsAtLoad = objc_getClass("SBSoundController");
+        if (soundClsAtLoad && class_getInstanceMethod(soundClsAtLoad, @selector(playSound:environments:completion:))) {
+            g_rcSoundControllerHookAlive = YES;
+        }
         SRLog(@"[Power] Hooks live at load: power=%d volume=%d", g_powerHookAlive, g_volHookAlive);
 
         CFNotificationCenterAddObserver(
@@ -22251,6 +25459,31 @@ static NSTimeInterval s_last_camera_launch_notify = 0;
             SRLog(@"Delayed Initialization & Gesture Setup...");
             
             load_trigger_config();
+            Class uiCls = objc_getClass("SBUIController");
+            Class lsmCls = objc_getClass("SBLockScreenManager");
+            Class blCls = objc_getClass("SBBacklightController");
+            Class soundCls = objc_getClass("SBSoundController");
+            SRLog(@"[PowerWake] Hooks present: possiblyWake=%d ACPowerChanged=%d unlockUI=%d turnOnScreen=%d playChime=%d soundCtrl=%d (disableWakeOnPower=%d disablePowerConnectedHaptics=%d)",
+                  (uiCls && class_getInstanceMethod(uiCls, @selector(possiblyWakeForPowerStatusChangeWithUnlockSource:)) != NULL) ? 1 : 0,
+                  (uiCls && class_getInstanceMethod(uiCls, @selector(ACPowerChanged)) != NULL) ? 1 : 0,
+                  (lsmCls && class_getInstanceMethod(lsmCls, @selector(unlockUIFromSource:withOptions:)) != NULL) ? 1 : 0,
+                  (blCls && class_getInstanceMethod(blCls, @selector(turnOnScreenFullyWithBacklightSource:)) != NULL) ? 1 : 0,
+                  (uiCls && class_getInstanceMethod(uiCls, @selector(playChargingChimeIfAppropriate)) != NULL) ? 1 : 0,
+                  (soundCls && class_getInstanceMethod(soundCls, @selector(playSound:environments:completion:)) != NULL) ? 1 : 0,
+                  g_rcDisableWakeOnPower ? 1 : 0,
+                  g_rcDisablePowerConnectedHaptics ? 1 : 0);
+            Class ncSoundCls = objc_getClass("SBNCSoundController");
+            Class tlAlertCls = objc_getClass("TLAlert");
+            SRLog(@"[NotifVib] Hooks present: playIfPossible=%d playSound=%d preventVib=%d soundCtrl=%d tlAlertCfg=%d tlAlertInit=%d vibNone=%@ (disableUnlockedNotificationVibration=%d)",
+                  (ncSoundCls && class_getInstanceMethod(ncSoundCls, @selector(playSoundIfPossibleForNotificationRequest:presentingDestination:)) != NULL) ? 1 : 0,
+                  (ncSoundCls && class_getInstanceMethod(ncSoundCls, @selector(playSoundForNotificationRequest:presentingDestination:)) != NULL) ? 1 : 0,
+                  (ncSoundCls && class_getInstanceMethod(ncSoundCls, @selector(_preventVibrations)) != NULL) ? 1 : 0,
+                  (soundCls && class_getInstanceMethod(soundCls, @selector(playSound:environments:completion:)) != NULL) ? 1 : 0,
+                  (tlAlertCls && class_getClassMethod(tlAlertCls, @selector(alertWithConfiguration:)) != NULL) ? 1 : 0,
+                  (tlAlertCls && class_getInstanceMethod(tlAlertCls, @selector(_initWithConfiguration:toneIdentifier:vibrationIdentifier:hasSynchronizedVibrationUnmatchedWithTone:)) != NULL) ? 1 : 0,
+                  rc_tl_vibration_identifier_none(),
+                  g_rcDisableUnlockedNotificationVibration ? 1 : 0);
+            SRLog(@"[WatchNotify] sendNotificationsToWatchWhenUnlocked=%d", g_rcSendNotificationsToWatchWhenUnlocked ? 1 : 0);
             register_config_observer();
             register_simulation_observers();
             register_system_event_observers(); // WiFi/BT Triggers

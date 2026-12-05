@@ -9,6 +9,7 @@
 #import "RCWebUIAccessViewController.h"
 #import "RCVariablesViewController.h"
 #import "RCVariableIcon.h"
+#import "RCTweaksViewController.h"
 #import "RCGesturesViewController.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnsViewController.h"
@@ -63,7 +64,10 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
     
     // Improved Section Spacing
     if (@available(iOS 15.0, *)) {
-        self.tableView.sectionHeaderTopPadding = 10;
+        // The spacing is built into the header heights below, the same way the
+        // Triggers screen does it; the default top padding left too much air
+        // under the large title.
+        self.tableView.sectionHeaderTopPadding = 0;
     }
     
     [self.view addSubview:self.tableView];
@@ -268,8 +272,14 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
     else if (section == RCSettingsSectionDiagnostics) title = @"Diagnostics";
     else title = @"Backup";
     
-    UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 40)];
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 15, tableView.bounds.size.width - 40, 20)];
+    // The first header sits close under the large title; the other sections keep
+    // the 10pt of air the old sectionHeaderTopPadding supplied, so the gaps
+    // between groups don't change. 6pt above the label is the inset the chip bar
+    // uses on the Triggers screen, so measure to the label box, not the letters.
+    BOOL first = (section == RCSettingsSectionGeneral);
+    CGFloat headerHeight = first ? 31.0 : 50.0;
+    UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, headerHeight)];
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, first ? 6 : 15, tableView.bounds.size.width - 40, 20)];
     label.text = [title uppercaseString];
     label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     label.textColor = [UIColor secondaryLabelColor];
@@ -278,7 +288,7 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return 40.0f;
+    return section == RCSettingsSectionGeneral ? 31.0 : 50.0;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -287,7 +297,7 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
     } else if (section == RCSettingsSectionIntegrations) {
         return @"Configure connections to external services and automations.";
     } else if (section == RCSettingsSectionAdvanced) {
-        return @"NFC, banners, logging, and display options, and the variables that Set Variable actions save.";
+        return @"Advanced Settings holds NFC, banners, logging and display options. Tweaks changes how iOS behaves, and Variables shows what Set Variable actions save.";
     } else if (section == RCSettingsSectionGestures) {
         return @"Recorded gestures and the recording tab's options.";
     } else if (section == RCSettingsSectionDiagnostics) {
@@ -306,7 +316,7 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
         return 2; // Export / Import
     }
     if (section == RCSettingsSectionAdvanced) {
-        return 2; // Advanced Settings / Variables
+        return 3; // Advanced Settings / Variables / Tweaks
     }
     if (section == RCSettingsSectionDiagnostics) {
         return 2; // Running, Test Kit
@@ -382,6 +392,16 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
         cell.imageView.image = RCVariableMenuIcon();
         cell.imageView.tintColor = nil;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else if (indexPath.section == RCSettingsSectionAdvanced && indexPath.row == 2) {
+        cell.textLabel.text = @"Tweaks";
+        UIImage *img = [UIImage systemImageNamed:@"slider.horizontal.3"];
+        cell.imageView.image = img;
+        if (@available(iOS 15.0, *)) {
+            cell.imageView.tintColor = [UIColor systemCyanColor];
+        } else {
+            cell.imageView.tintColor = [UIColor systemTealColor];
+        }
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == RCSettingsSectionAdvanced) {
         cell.textLabel.text = @"Advanced Settings";
         UIImage *img = [UIImage systemImageNamed:@"gearshape.2.fill"];
@@ -436,6 +456,8 @@ typedef NS_ENUM(NSInteger, RCSettingsSection) {
         [self.navigationController pushViewController:integrationsVC animated:YES];
     } else if (indexPath.section == RCSettingsSectionAdvanced && indexPath.row == 1) {
         [self.navigationController pushViewController:[[RCVariablesViewController alloc] init] animated:YES];
+    } else if (indexPath.section == RCSettingsSectionAdvanced && indexPath.row == 2) {
+        [self.navigationController pushViewController:[[RCTweaksViewController alloc] init] animated:YES];
     } else if (indexPath.section == RCSettingsSectionAdvanced) {
         [self.navigationController pushViewController:[[RCAdvancedSettingsViewController alloc] init] animated:YES];
     } else if (indexPath.section == RCSettingsSectionGestures) {

@@ -1,6 +1,7 @@
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
+#import "RCDevAnnotateAction.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCTimerCommand.h"
@@ -8,11 +9,13 @@
 #import <sys/sysctl.h>
 #import "RCAddOnCatalog.h"
 #import <LocalAuthentication/LocalAuthentication.h>
+#import <objc/message.h>
 #import <notify.h>
 #import "RCServerClient.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <sys/stat.h>
 
 static NSDictionary *RCNativeQuickShortcutRequest(NSString *command) {
     if (![command hasPrefix:@"quickactions run "] || command.length > 32785) return nil;
@@ -31,7 +34,19 @@ NSString *const RCConfigChangedNotification = @"RCConfigChangedNotification";
 @property (nonatomic, strong) NSMutableDictionary *config;
 // notificationActionEntries, kept until the config is next loaded or saved
 @property (nonatomic, copy) NSArray<NSDictionary *> *notificationEntriesCache;
+// The config file as this app last read or wrote it. The tweak writes the same file for the
+// CLI, the Web UI and trigger runs; comparing the file's time against this tells those
+// changes apart from this app's own save.
+@property (nonatomic, assign) struct timespec lastConfigFileStamp;
+@property (nonatomic, assign) BOOL hasConfigFileStamp;
 @end
+
+static BOOL RCConfigFileStamp(NSString *path, struct timespec *stamp) {
+    struct stat st;
+    if (stat(path.fileSystemRepresentation, &st) != 0) return NO;
+    *stamp = st.st_mtimespec;
+    return YES;
+}
 
 // JSON null is not a plist value, so a hand-edited file with nulls would fail to
 // save. Drop them instead of refusing the whole import.
@@ -73,11 +88,38 @@ static void RCRemoveNulls(id object) {
                                                  selector:@selector(handleAppDidBecomeActive:) 
                                                      name:UIApplicationDidBecomeActiveNotification 
                                                    object:nil];
+
+        // The tweak saves the same config for the CLI, the Web UI and trigger runs. Reload when
+        // that copy changes, so an open screen (and the next save from this app) uses the new
+        // value instead of writing the old one back.
+        static int configChangedToken;
+        if (notify_register_dispatch(kConfigChangedNotification, &configChangedToken,
+                                     dispatch_get_main_queue(), ^(int token) {
+            [[RCConfigManager sharedManager] configChangedOutsideApp];
+        }) != NOTIFY_STATUS_OK) {
+            NSLog(@"[RCConfigManager] Could not watch for config changes from the tweak");
+        }
     }
     return self;
 }
 
 - (void)handleAppDidBecomeActive:(NSNotification *)note {
+    [self loadConfig];
+    [[NSNotificationCenter defaultCenter] postNotificationName:RCConfigChangedNotification object:nil];
+}
+
+// A change from the tweak (CLI, Web UI, a trigger) posts the config notification too. Only
+// reload when the file is newer than this app's own last read or save, or the app would reload
+// after every switch it saves itself.
+- (void)configChangedOutsideApp {
+    struct timespec stamp;
+    if (!RCConfigFileStamp(kConfigPath, &stamp)) return;
+    if (self.hasConfigFileStamp &&
+        stamp.tv_sec == self.lastConfigFileStamp.tv_sec &&
+        stamp.tv_nsec == self.lastConfigFileStamp.tv_nsec) {
+        return;
+    }
+    NSLog(@"[RCConfigManager] Config changed outside the app, reloading");
     [self loadConfig];
     [[NSNotificationCenter defaultCenter] postNotificationName:RCConfigChangedNotification object:nil];
 }
@@ -229,6 +271,11 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     saved = [NSDictionary dictionaryWithContentsOfFile:kConfigPath];
     if (saved) {
         NSLog(@"[RCConfigManager] Loaded from shared path: %@", kConfigPath);
+        struct timespec stamp;
+        if (RCConfigFileStamp(kConfigPath, &stamp)) {
+            self.lastConfigFileStamp = stamp;
+            self.hasConfigFileStamp = YES;
+        }
     } else {
         // 2. Try app Documents (container)
         NSString *appDocsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
@@ -360,6 +407,36 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add developerMode (default to NO: developer actions hidden until enabled)
+        if (_config[@"developerMode"] == nil) {
+            _config[@"developerMode"] = @NO;
+            [self saveConfig];
+        }
+
+        // Auto-add disableWakeOnPower (default to NO: iOS wakes the screen on power changes as usual)
+        if (_config[@"disableWakeOnPower"] == nil) {
+            _config[@"disableWakeOnPower"] = @NO;
+            [self saveConfig];
+        }
+
+        // Auto-add disablePowerConnectedHaptics (default to NO: iOS plays power-connected feedback as usual)
+        if (_config[@"disablePowerConnectedHaptics"] == nil) {
+            _config[@"disablePowerConnectedHaptics"] = @NO;
+            [self saveConfig];
+        }
+
+        // Auto-add disableUnlockedNotificationVibration (default to NO: iOS vibrates for notifications as usual)
+        if (_config[@"disableUnlockedNotificationVibration"] == nil) {
+            _config[@"disableUnlockedNotificationVibration"] = @NO;
+            [self saveConfig];
+        }
+
+        // Auto-add sendNotificationsToWatchWhenUnlocked (default to NO: iOS only alerts Watch while locked)
+        if (_config[@"sendNotificationsToWatchWhenUnlocked"] == nil) {
+            _config[@"sendNotificationsToWatchWhenUnlocked"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -370,6 +447,11 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"freezeListsDuringGestures": @YES,
             @"allowDirectRootHelper": @NO,
             @"onlyUnlockOutOfPocket": @NO,
+            @"developerMode": @NO,
+            @"disableWakeOnPower": @NO,
+            @"disablePowerConnectedHaptics": @NO,
+            @"disableUnlockedNotificationVibration": @NO,
+            @"sendNotificationsToWatchWhenUnlocked": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -416,12 +498,14 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold",
             @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap",
             @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right",
+            @"trigger_statusbar_two_finger_swipe_down",
             // Edge Gestures
             @"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down",
             @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down",
             // Bottom Bar Gestures
             @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
             @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right",
+            @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right",
             // Home Button
             @"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click",
             @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold",
@@ -429,6 +513,8 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle",
             // Apple Watch
             @"trigger_watch_ping", @"trigger_watch_ping_hold",
+            @"trigger_watch_connect", @"trigger_watch_disconnect",
+            @"trigger_watch_charging_start", @"trigger_watch_charging_stop",
             // Motion Gestures
             @"shake",
             // Device State
@@ -567,6 +653,18 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
+    id value = _config[key];
+    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (number >= 5 && number <= 400) ? number : defaultValue;
+}
+
+- (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
+    if (fabs(value - defaultValue) < 0.5) [_config removeObjectForKey:key];
+    else _config[key] = @(value);
+    [self saveConfig];
+}
+
 - (double)volumeSequenceWindow {
     id value = _config[@"volumeSequenceWindow"];
     double window = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0.38;
@@ -649,12 +747,57 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (BOOL)developerMode {
+    return [_config[@"developerMode"] boolValue];
+}
+
+- (void)setDeveloperMode:(BOOL)developerMode {
+    _config[@"developerMode"] = @(developerMode);
+    [self saveConfig];
+}
+
 - (BOOL)onlyUnlockOutOfPocket {
     return [_config[@"onlyUnlockOutOfPocket"] boolValue];
 }
 
 - (void)setOnlyUnlockOutOfPocket:(BOOL)onlyUnlockOutOfPocket {
     _config[@"onlyUnlockOutOfPocket"] = @(onlyUnlockOutOfPocket);
+    [self saveConfig];
+}
+
+- (BOOL)disableWakeOnPower {
+    return [_config[@"disableWakeOnPower"] boolValue];
+}
+
+- (void)setDisableWakeOnPower:(BOOL)disableWakeOnPower {
+    _config[@"disableWakeOnPower"] = @(disableWakeOnPower);
+    [self saveConfig];
+}
+
+- (BOOL)disablePowerConnectedHaptics {
+    return [_config[@"disablePowerConnectedHaptics"] boolValue];
+}
+
+- (void)setDisablePowerConnectedHaptics:(BOOL)disablePowerConnectedHaptics {
+    _config[@"disablePowerConnectedHaptics"] = @(disablePowerConnectedHaptics);
+    [self saveConfig];
+}
+
+- (BOOL)disableUnlockedNotificationVibration {
+    return [_config[@"disableUnlockedNotificationVibration"] boolValue];
+}
+
+- (void)setDisableUnlockedNotificationVibration:(BOOL)disableUnlockedNotificationVibration {
+    _config[@"disableUnlockedNotificationVibration"] = @(disableUnlockedNotificationVibration);
+    [self saveConfig];
+}
+
+- (BOOL)sendNotificationsToWatchWhenUnlocked {
+    return [_config[@"sendNotificationsToWatchWhenUnlocked"] boolValue];
+}
+
+- (void)setSendNotificationsToWatchWhenUnlocked:(BOOL)sendNotificationsToWatchWhenUnlocked {
+    _config[@"sendNotificationsToWatchWhenUnlocked"] = @(sendNotificationsToWatchWhenUnlocked);
     [self saveConfig];
 }
 
@@ -1176,7 +1319,7 @@ static NSString *RCActionCommand(id item) {
 // topic) can have a name of their own; the built-in ones (Power Double Click...) keep theirs, so
 // they always say what they are
 + (BOOL)canRenameTrigger:(NSString *)triggerKey {
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_"]) {
         if ([triggerKey hasPrefix:prefix]) return YES;
     }
     return NO;
@@ -1282,13 +1425,25 @@ static NSString *RCActionCommand(id item) {
         @"trigger_ringer_toggle": @"Ringer Toggled (Any Change)",
         @"trigger_watch_ping": @"Ping iPhone",
         @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
+        @"trigger_watch_connect": @"Watch Connected",
+        @"trigger_watch_disconnect": @"Watch Disconnected",
+        @"trigger_watch_charging_start": @"Watch Started Charging",
+        @"trigger_watch_charging_stop": @"Watch Stopped Charging",
+        @"trigger_watch_face": @"Watch Face: Any",
         @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
         @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
         @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
         @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
-        @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)"
+        @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
+        @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
+        @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
+        @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)"
     };
     
+    if ([triggerKey hasPrefix:@"trigger_watch_face_"]) {
+        return _config[@"triggers"][triggerKey][@"name"] ?: @"Watch Face Changed";
+    }
+
     if ([triggerKey hasPrefix:@"trigger_device_focus_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
@@ -1310,14 +1465,18 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_device_battery_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
+    if ([triggerKey hasPrefix:@"trigger_watch_battery_below_"] && triggerKey.length > 28) {
+        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [triggerKey substringFromIndex:28]];
+    }
+    if ([triggerKey hasPrefix:@"trigger_watch_battery_above_"] && triggerKey.length > 28) {
+        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [triggerKey substringFromIndex:28]];
+    }
 
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
-        NSString *name = _config[@"triggers"][triggerKey][@"name"];
-        if (name.length) return name;
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }
 
-    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
+    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
     
@@ -1381,7 +1540,7 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_home_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_bottom_swipe_up_"]) return YES;
+    if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }
@@ -1501,6 +1660,11 @@ static NSString *RCActionCommand(id item) {
     if (fd >= 0) {
         write(fd, [data bytes], [data length]);
         close(fd);
+        struct timespec stamp;
+        if (RCConfigFileStamp(kConfigPath, &stamp)) {
+            self.lastConfigFileStamp = stamp;
+            self.hasConfigFileStamp = YES;
+        }
         NSLog(@"[RCConfigManager] Saved to shared path: %@", kConfigPath);
     } else {
         NSLog(@"[RCConfigManager] Could not open shared path (errno=%d): %@", errno, kConfigPath);
@@ -1642,7 +1806,7 @@ static NSString *RCActionCommand(id item) {
         }
 
         // Keyboard Maestro actions store the macro's UUID, so the name map is what makes an
-        // imported action read as "KM: Macro Name" instead of a bare UUID. It is display-only
+        // imported action read as "Macro Name" instead of a bare UUID. It is display-only
         // and both devices' entries stay useful, so keep the local names and add the rest.
         if ([key isEqualToString:@"kmNamesByUuid"]) {
             if (![value isKindOfClass:[NSDictionary class]]) continue;
@@ -1696,6 +1860,7 @@ static NSString *RCActionCommand(id item) {
     if (([cmd hasPrefix:@"mqtt "] || [cmd isEqualToString:@"mqtt"]) && !self.mqttEnabled) return @"MQTT";
     if (([cmd hasPrefix:@"ha "] || [cmd isEqualToString:@"ha"]) && !self.haEnabled) return @"Home Assistant";
     if (([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) && !self.kmEnabled) return @"Keyboard Maestro";
+    if ([RCDevAnnotateAction isDevAnnotateCommand:cmd] && !self.developerMode) return @"Developer Mode";
     return nil;
 }
 
@@ -1823,6 +1988,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"flashlight on": @"Flashlight On",
         @"flashlight off": @"Flashlight Off",
         @"flashlight toggle": @"Flashlight Toggle",
+        @"dance party": @"Dance Party",
+        @"dance party toggle": @"Dance Party Toggle",
+        @"dance party on": @"Dance Party On",
+        @"dance party off": @"Dance Party Off",
         @"appearance dark": @"Appearance Dark",
         @"appearance light": @"Appearance Light",
         @"appearance toggle": @"Appearance Toggle",
@@ -1905,12 +2074,12 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"audiomix toggle": @"AudioMix Toggle",
         @"audiomix status": @"AudioMix Status",
         @"audiomix": @"AudioMix Toggle",
-        @"audiohandoff enabled on": @"AudioHandoff: Automatic Switching",
-        @"audiohandoff enabled off": @"AudioHandoff: Automatic Switching",
-        @"audiohandoff enabled toggle": @"AudioHandoff: Automatic Switching",
-        @"audiohandoff auto on": @"AudioHandoff: Automatic Switching",
-        @"audiohandoff auto off": @"AudioHandoff: Automatic Switching",
-        @"audiohandoff auto toggle": @"AudioHandoff: Automatic Switching",
+        @"audiohandoff enabled on": @"Automatic Switching",
+        @"audiohandoff enabled off": @"Automatic Switching",
+        @"audiohandoff enabled toggle": @"Automatic Switching",
+        @"audiohandoff auto on": @"Automatic Switching",
+        @"audiohandoff auto off": @"Automatic Switching",
+        @"audiohandoff auto toggle": @"Automatic Switching",
         @"low power on": @"Low Power Mode On",
         @"low power off": @"Low Power Mode Off",
         @"low power mode on": @"Low Power Mode On",
@@ -1926,6 +2095,26 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"autolock 5m": @"Auto-Lock 5 Minutes",
         @"autolock never": @"Auto-Lock Never (Off)",
         @"autolock off": @"Auto-Lock Never (Off)",
+        @"watch theater": @"Watch Theater Mode Toggle",
+        @"watch theater on": @"Watch Theater Mode On",
+        @"watch theater off": @"Watch Theater Mode Off",
+        @"watch theater toggle": @"Watch Theater Mode Toggle",
+        @"watch silent": @"Watch Silent Mode Toggle",
+        @"watch silent on": @"Watch Silent Mode On",
+        @"watch silent off": @"Watch Silent Mode Off",
+        @"watch silent toggle": @"Watch Silent Mode Toggle",
+        @"watch wake": @"Watch Wake on Wrist Raise Toggle",
+        @"watch wake on": @"Watch Wake on Wrist Raise On",
+        @"watch wake off": @"Watch Wake on Wrist Raise Off",
+        @"watch wake toggle": @"Watch Wake on Wrist Raise Toggle",
+        @"watch water": @"Watch Water Lock Toggle",
+        @"watch water on": @"Watch Water Lock On",
+        @"watch water off": @"Watch Water Lock Off",
+        @"watch water toggle": @"Watch Water Lock Toggle",
+        @"watch alwayson": @"Watch Always On Toggle",
+        @"watch alwayson on": @"Watch Always On On",
+        @"watch alwayson off": @"Watch Always On Off",
+        @"watch alwayson toggle": @"Watch Always On Toggle",
         @"mute toggle": @"Mute Toggle",
         @"mute on": @"Mute On",
         @"mute off": @"Mute Off",
@@ -1936,6 +2125,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"home": @"Home Button",
         @"open control center": @"Open Control Center",
         @"control center": @"Open Control Center",
+        @"open notification center": @"Open Notification Center",
+        @"notification center": @"Open Notification Center",
         @"ldrestart": @"Soft Reboot (ldrestart)",
         @"userspace-reboot": @"Userspace Reboot",
         @"uicache": @"Refresh Icon Cache",
@@ -2053,7 +2244,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 NSDictionary *client = [self rcClientForId:clientId];
                 NSString *clientName = client[@"name"] ?: client[@"host"] ?: @"Missing Client";
                 NSString *remoteName = [self nameForCommand:remoteCmd truncate:NO];
-                result = [NSString stringWithFormat:@"Remote [%@]: %@", clientName, remoteName.length > 0 ? remoteName : remoteCmd];
+                result = [NSString stringWithFormat:@"Remote %@: %@", clientName, remoteName.length > 0 ? remoteName : remoteCmd];
             } else {
                 result = [NSString stringWithFormat:@"Remote: %@", payload];
             }
@@ -2064,6 +2255,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }];
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
             result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
+        } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
+            result = [RCDevAnnotateAction displayTitleForActionString:originalCmd];
         } else if ([cmd hasPrefix:@"http-request"]) {
             NSDictionary *components = [RCHTTPAction componentsFromActionString:originalCmd];
             if (components) {
@@ -2081,7 +2274,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 NSString *remoteCmd = [payload substringFromIndex:firstSpace.location + 1];
                 NSDictionary *host = [self sshHostForId:hostId];
                 NSString *hostName = host[@"name"] ?: host[@"host"] ?: @"SSH";
-                result = [NSString stringWithFormat:@"SSH [%@]: %@", hostName, remoteCmd];
+                result = [NSString stringWithFormat:@"SSH %@: %@", hostName, remoteCmd];
             } else {
                 result = [NSString stringWithFormat:@"SSH: %@", payload];
             }
@@ -2115,6 +2308,16 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [NSString stringWithFormat:@"Connect %@", val];
         } else if ([cmd hasPrefix:@"airplay disconnect"]) {
             result = @"Disconnect Airplay";
+        } else if ([cmd hasPrefix:@"watch face "]) {
+            NSString *val = [[originalCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            NSString *lowVal = [val lowercaseString];
+            if ([lowVal isEqualToString:@"next"]) result = @"Next Watch Face";
+            else if ([lowVal isEqualToString:@"prev"] || [lowVal isEqualToString:@"previous"]) result = @"Previous Watch Face";
+            else {
+                NSRange hash = [val rangeOfString:@" # "];
+                if (hash.location != NSNotFound) val = [val substringFromIndex:NSMaxRange(hash)];
+                result = val.length ? [NSString stringWithFormat:@"Watch Face: %@", val] : @"Switch Watch Face";
+            }
         } else if ([cmd hasPrefix:@"set-vol "]) {
             result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
@@ -2188,17 +2391,38 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
             if ([subCmd isEqualToString:@"toggle"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"HA Toggle: %@", formatEntity(eid)];
+                result = [NSString stringWithFormat:@"Toggle %@", formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"turn_on"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"HA Turn On: %@", formatEntity(eid)];
+                result = [NSString stringWithFormat:@"%@ On", formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"turn_off"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"HA Turn Off: %@", formatEntity(eid)];
+                result = [NSString stringWithFormat:@"%@ Off", formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"call"] && cleanParts.count > 1) {
                 NSString *service = cleanParts[1];
                 NSString *eid = cleanParts.count > 2 ? cleanParts[2] : @"";
-                result = [NSString stringWithFormat:@"HA Call %@%@", service, eid.length ? [NSString stringWithFormat:@": %@", formatEntity(eid)] : @""];
+                NSString *verb = [service componentsSeparatedByString:@"."].lastObject;
+                NSString *domain = [service componentsSeparatedByString:@"."].firstObject;
+                NSString *name = formatEntity(eid);
+                if (name.length && [domain isEqualToString:@"scene"]) {
+                    result = [NSString stringWithFormat:@"Activate %@", name];
+                } else if (name.length && [domain isEqualToString:@"script"]) {
+                    result = [NSString stringWithFormat:@"Run %@", name];
+                } else if (name.length && [verb isEqualToString:@"trigger"]) {
+                    result = [NSString stringWithFormat:@"Trigger %@", name];
+                } else if ([verb isEqualToString:@"toggle"] && name.length) {
+                    result = [NSString stringWithFormat:@"Toggle %@", name];
+                } else if ([verb isEqualToString:@"turn_on"] && name.length) {
+                    result = [NSString stringWithFormat:@"%@ On", name];
+                } else if ([verb isEqualToString:@"turn_off"] && name.length) {
+                    result = [NSString stringWithFormat:@"%@ Off", name];
+                } else if (name.length) {
+                    NSString *readable = [verb stringByReplacingOccurrencesOfString:@"_" withString:@" "];
+                    result = [NSString stringWithFormat:@"%@ · %@", name, readable];
+                } else {
+                    NSString *readable = [verb stringByReplacingOccurrencesOfString:@"_" withString:@" "];
+                    result = [NSString stringWithFormat:@"HA %@", [readable capitalizedString]];
+                }
             } else {
                 result = [NSString stringWithFormat:@"HA: %@", raw.length ? raw : @"Control"];
             }
@@ -2235,14 +2459,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 }
                 if (macro.length > 0) {
                     NSString *displayMacro = [self nameForKMMacroUid:macro] ?: macro;
-                    result = val.length > 0 ? [NSString stringWithFormat:@"KM: %@ (%@)", displayMacro, val] : [NSString stringWithFormat:@"KM: %@", displayMacro];
+                    result = val.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", displayMacro, val] : [NSString stringWithFormat:@"%@", displayMacro];
                 } else {
                     result = @"KM Trigger";
                 }
             } else if ([[raw lowercaseString] hasPrefix:@"url "]) {
                 result = [NSString stringWithFormat:@"KM URL: %@", [raw substringFromIndex:4]];
             } else if (raw.length > 0) {
-                result = [NSString stringWithFormat:@"KM: %@", raw];
+                result = [NSString stringWithFormat:@"%@", raw];
             } else {
                 result = @"Keyboard Maestro";
             }
@@ -2271,7 +2495,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             } else {
                 result = @"MQTT";
             }
-        } else if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "]) {
+        } else if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "] || [cmd hasPrefix:@"lua:"]) {
             result = @"Lua Script";
         } else if ([cmd hasPrefix:@"spotify "]) {
             result = @"Spotify";
@@ -2335,7 +2559,16 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 result = [NSString stringWithFormat:@"Kill %@", bundleId];
             }
         } else {
-            result = cmd;
+            // A switch command the list has no fixed name for, such as "ringer toggle": name it
+            // the way the action editor and the Web UI do, "Silent Mode Toggle"
+            NSDictionary *toggle = [self toggleInfoForCommand:originalCmd];
+            NSString *toggleName = toggle[@"name"];
+            if (toggleName.length) {
+                NSString *value = toggle[@"currentDisplaySuffix"];
+                result = value.length ? [NSString stringWithFormat:@"%@ %@", toggleName, value] : toggleName;
+            } else {
+                result = originalCmd;
+            }
         }
     }
     
@@ -2387,6 +2620,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     NSString *addOnIcon = [RCAddOnCatalog iconForCommand:cmdId];
     if (addOnIcon) return addOnIcon;
     NSString *cmd = [[(NSString *)cmdId stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([RCDevAnnotateAction isDevAnnotateCommand:cmd]) return @"viewfinder";
     if ([cmd hasPrefix:@"rc-run "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"ssh-run "] || [cmd hasPrefix:@"ssh "]) return @"terminal.fill";
     if ([cmd hasPrefix:@"http-request"]) return @"network";
@@ -2406,7 +2640,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"snapper instant"]) return @"bolt.fill";
     if ([cmd hasPrefix:@"snapper close"]) return @"xmark.rectangle.fill";
     if ([cmd hasPrefix:@"snapper"]) return @"crop";
-    if ([cmd hasPrefix:@"ha "] || [cmd isEqualToString:@"ha"]) return @"lightbulb.fill";
+    if ([cmd hasPrefix:@"ha "] || [cmd isEqualToString:@"ha"]) return @"house.fill";
     if ([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) return @"command";
     if ([cmd hasPrefix:@"mqtt "] || [cmd isEqualToString:@"mqtt"]) return @"dot.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"toast"]) return @"text.bubble.fill";
@@ -2420,6 +2654,24 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"bt connect "] || [cmd hasPrefix:@"bluetooth connect "]) return @"link";
     if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) return @"xmark.circle";
     if ([cmd hasPrefix:@"airplay connect "]) return @"airplayaudio";
+    if ([cmd isEqualToString:@"watch theater"] || [cmd hasPrefix:@"watch theater "]) {
+        if ([cmd hasSuffix:@" off"]) return ([UIImage systemImageNamed:@"theatermasks"] ? @"theatermasks" : @"applewatch");
+        return ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch");
+    }
+    if ([cmd isEqualToString:@"watch silent"] || [cmd hasPrefix:@"watch silent "]) {
+        return [cmd hasSuffix:@" off"] ? @"bell" : @"bell.slash.fill";
+    }
+    if ([cmd isEqualToString:@"watch wake"] || [cmd hasPrefix:@"watch wake "]) {
+        return [cmd hasSuffix:@" off"] ? @"hand.raised" : @"hand.raised.fill";
+    }
+    if ([cmd isEqualToString:@"watch water"] || [cmd hasPrefix:@"watch water "]) {
+        NSString *sym = [cmd hasSuffix:@" off"] ? @"drop" : @"drop.fill";
+        return ([UIImage systemImageNamed:sym] ? sym : @"applewatch");
+    }
+    if ([cmd isEqualToString:@"watch alwayson"] || [cmd hasPrefix:@"watch alwayson "]) {
+        return [cmd hasSuffix:@" off"] ? @"sun.max" : @"sun.max.fill";
+    }
+    if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
@@ -2432,8 +2684,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         if ([cmd containsString:@"auto"]) return ([UIImage systemImageNamed:@"gyroscope"] ? @"gyroscope" : @"rotate.right");
         return ([UIImage systemImageNamed:@"rectangle.portrait.rotate"] ? @"rectangle.portrait.rotate" : @"rotate.right");
     }
+    if ([cmd isEqualToString:@"dance party off"]) return @"flashlight.off.fill";
+    if ([cmd hasPrefix:@"dance party"]) return @"flashlight.on.fill";
     if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
-    if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "]) return @"scroll.fill";
+    if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "] || [cmd hasPrefix:@"lua:"]) return @"scroll.fill";
     if ([cmd hasPrefix:@"spotify "]) return @"music.note";
     if ([cmd isEqualToString:@"home"]) return @"house.fill";
     if ([cmd hasPrefix:@"quickactions run "]) {
@@ -2539,6 +2793,26 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"low power mode on": @"battery.25",
         @"low power mode off": @"battery.100",
         @"low power mode toggle": @"battery.25",
+        @"watch theater": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
+        @"watch theater on": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
+        @"watch theater off": ([UIImage systemImageNamed:@"theatermasks"] ? @"theatermasks" : @"applewatch"),
+        @"watch theater toggle": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
+        @"watch silent": @"bell.slash.fill",
+        @"watch silent on": @"bell.slash.fill",
+        @"watch silent off": @"bell",
+        @"watch silent toggle": @"bell.slash.fill",
+        @"watch wake": @"hand.raised.fill",
+        @"watch wake on": @"hand.raised.fill",
+        @"watch wake off": @"hand.raised",
+        @"watch wake toggle": @"hand.raised.fill",
+        @"watch water": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
+        @"watch water on": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
+        @"watch water off": ([UIImage systemImageNamed:@"drop"] ? @"drop" : @"applewatch"),
+        @"watch water toggle": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
+        @"watch alwayson": @"sun.max.fill",
+        @"watch alwayson on": @"sun.max.fill",
+        @"watch alwayson off": @"sun.max",
+        @"watch alwayson toggle": @"sun.max.fill",
         @"anc on": @"ear.badge.checkmark",
         @"anc off": @"ear",
         @"anc transparency": @"waveform.circle.fill",
@@ -2557,6 +2831,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"accessibility shortcut": ([UIImage systemImageNamed:@"accessibility"] ? @"accessibility" : @"figure.stand"), // "accessibility" is iOS 15+
         @"open control center": @"switch.2",
         @"control center": @"switch.2",
+        @"open notification center": @"bell.badge",
+        @"notification center": @"bell.badge",
         @"ldrestart": @"arrow.clockwise",
         @"userspace-reboot": @"arrow.clockwise.circle",
         @"uicache": @"square.grid.2x2",
@@ -2604,6 +2880,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         if ([cmd hasPrefix:@"delay "]) return @"hourglass";
         if ([cmd hasPrefix:@"stop trigger "]) return @"stop.circle";
         if ([cmd hasPrefix:@"exec "]) return @"chevron.right.square";
+        if ([cmd hasPrefix:@"dance party off"]) return @"flashlight.off.fill";
+        if ([cmd hasPrefix:@"dance party"]) return @"flashlight.on.fill";
         if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
         if ([cmd hasPrefix:@"low power "]) return @"battery.100.bolt";
         if ([cmd hasPrefix:@"autolock "] || [cmd hasPrefix:@"auto-lock "] || [cmd hasPrefix:@"display sleep "] || [cmd hasPrefix:@"display timeout "] || [cmd hasPrefix:@"display time off "]) return @"timer";
@@ -2617,6 +2895,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
 // iPhones with Face ID are the ones without a Home button. biometryType is set by
 // canEvaluatePolicy: whatever it returns, so this holds without Face ID set up too.
+// The Bottom Bar Gestures that can be added. Bottom Swipe Down takes over Reachability's swipe
+// down on the bottom edge, which phones with a Home button don't have.
++ (NSArray<NSString *> *)bottomBarTriggerKeys {
+    NSMutableArray *keys = [@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"] mutableCopy];
+    if (![self hasHomeButton]) [keys addObjectsFromArray:@[@"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"]];
+    return keys;
+}
+
 + (BOOL)hasHomeButton {
     static BOOL hasHomeButton;
     static dispatch_once_t once;
@@ -2626,6 +2912,35 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         hasHomeButton = context.biometryType != LABiometryTypeFaceID;
     });
     return hasHomeButton;
+}
+
+// Answers whether the Apple Watch app (Bridge) is installed, so Watch features make sense on
+// this device: never on iPad, and otherwise wherever the app can be found
++ (BOOL)watchFeaturesAvailable {
+    static BOOL available;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:@"/Applications/Bridge.app"]) {
+            available = YES;
+            return;
+        }
+        Class workspaceClass = objc_getClass("LSApplicationWorkspace");
+        SEL defaultWorkspace = NSSelectorFromString(@"defaultWorkspace");
+        id workspace = [workspaceClass respondsToSelector:defaultWorkspace] ? ((id (*)(id, SEL))objc_msgSend)(workspaceClass, defaultWorkspace) : nil;
+        SEL isInstalled = NSSelectorFromString(@"applicationIsInstalled:");
+        if ([workspace respondsToSelector:isInstalled]) {
+            available = ((BOOL (*)(id, SEL, id))objc_msgSend)(workspace, isInstalled, @"com.apple.Bridge");
+        }
+        if (!available) {
+            SEL appsForBundle = NSSelectorFromString(@"applicationsForBundleID:");
+            if ([workspace respondsToSelector:appsForBundle]) {
+                NSArray *apps = ((id (*)(id, SEL, id))objc_msgSend)(workspace, appsForBundle, @"com.apple.Bridge");
+                available = apps.count > 0;
+            }
+        }
+    });
+    return available;
 }
 
 + (BOOL)usesHapticsMenu {
@@ -2756,6 +3071,61 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }
         },
         @{
+            @"key": @"watch_theater",
+            @"name": @"Watch Theater Mode",
+            @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
+            @"prefixes": @[@"watch theater "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{
+                @"watch theater": @"toggle"
+            }
+        },
+        @{
+            @"key": @"watch_silent",
+            @"name": @"Watch Silent Mode",
+            @"icon": @"bell.slash.fill",
+            @"prefixes": @[@"watch silent "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{
+                @"watch silent": @"toggle"
+            }
+        },
+        @{
+            @"key": @"watch_wake",
+            @"name": @"Watch Wake on Wrist Raise",
+            @"icon": @"hand.raised.fill",
+            @"prefixes": @[@"watch wake "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{
+                @"watch wake": @"toggle"
+            }
+        },
+        @{
+            @"key": @"watch_water",
+            @"name": @"Watch Water Lock",
+            @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
+            @"prefixes": @[@"watch water "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{
+                @"watch water": @"toggle"
+            }
+        },
+        @{
+            @"key": @"watch_alwayson",
+            @"name": @"Watch Always On",
+            @"icon": @"sun.max.fill",
+            @"prefixes": @[@"watch alwayson "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{
+                @"watch alwayson": @"toggle"
+            }
+        },
+        @{
             @"key": @"dnd",
             @"name": @"Do Not Disturb",
             @"icon": @"moon.circle.fill",
@@ -2804,6 +3174,15 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
         },
         @{
+            @"key": @"dance_party",
+            @"name": @"Dance Party",
+            @"icon": @"flashlight.on.fill",
+            @"prefixes": @[@"dance party "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"exactMatches": @{ @"dance party": @"toggle" }
+        },
+        @{
             @"key": @"nfcscanner",
             @"name": @"NFC Scanner",
             @"icon": @"wave.3.right",
@@ -2839,7 +3218,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         },
         @{
             @"key": @"audiohandoff_enabled",
-            @"name": @"AudioHandoff: Automatic Switching",
+            @"name": @"Automatic Switching",
             @"icon": @"headphones",
             @"prefixes": @[@"audiohandoff enabled ", @"audiohandoff auto "],
             @"suffixes": @[@"on", @"off", @"toggle"],
@@ -3054,7 +3433,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
 - (NSString *)saveAppTriggerWithPrefix:(NSString *)prefix names:(NSArray<NSString *> *)names bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey {
     if (bundleIds.count == 0) return oldKey;
-    NSString *verb = [prefix isEqualToString:@"app_exit_"] ? @"Exit" : @"Launch";
+    NSDictionary<NSString *, NSString *> *verbs = @{@"app_exit_": @"Exit", @"app_hold_": @"Long Press"};
+    NSString *verb = verbs[prefix] ?: @"Launch";
     NSString *newKey = [prefix stringByAppendingString:bundleIds.firstObject];
     // The name says which apps: "Launch Safari, Notes" (a long one wraps in the lists)
     NSMutableArray<NSString *> *shown = [NSMutableArray array];

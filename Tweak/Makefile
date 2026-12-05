@@ -19,7 +19,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCFindMyPing RCIAmLazyFix
+TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix
 
 # Lua source files
 LUA_FILES = $(wildcard lua/*.c)
@@ -29,6 +29,7 @@ RemoteCommand_FILES += RCTestKit.x
 RemoteCommand_FILES += RCGestures.m
 RemoteCommand_FILES += RCScreen.m
 RemoteCommand_FILES += RCScreenSelect.m
+RemoteCommand_FILES += RCDevAnnotate.m
 RemoteCommand_FILES += RCAddOns.m
 # Shared with the app: the one toast pill (editor preview uses the same file)
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
@@ -36,8 +37,9 @@ RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
 RemoteCommand_FILES += ../RemoteCompanion/RCNotifyCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCClearNotificationsCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCTimerCommand.m
+RemoteCommand_FILES += ../RemoteCompanion/RCDevAnnotateAction.m
 RemoteCommand_CFLAGS = -fobjc-arc -Ilua -I../RemoteCompanion -DLUA_USE_IOS -Wno-unused-function -Wno-unused-variable
-RemoteCommand_FRAMEWORKS = UIKit CoreNFC IOKit QuartzCore CoreLocation Security CoreMotion
+RemoteCommand_FRAMEWORKS = UIKit CoreNFC IOKit QuartzCore CoreLocation Security CoreMotion CoreBluetooth
 RemoteCommand_PRIVATE_FRAMEWORKS = AppSupport MediaRemote MobileCoreServices FrontBoardServices BackBoardServices MediaPlayer DoNotDisturb BiometricKit AccessibilityUtilities
 RemoteCommand_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 
@@ -55,6 +57,11 @@ RCNFCReader_CFLAGS = -fobjc-arc
 RCWatchPing_FILES = RCWatchPing.m
 RCWatchPing_CFLAGS = -fobjc-arc
 
+# Loaded into bulletindistributord, where it forwards --watch notifications to a paired Apple Watch
+# (Force-to-Watch notifications, see RCWatchNotify.m)
+RCWatchNotify_FILES = RCWatchNotify.m
+RCWatchNotify_CFLAGS = -fobjc-arc
+
 # Loaded into findmydeviced, where it passes Play Sound from Find My to SpringBoard
 # (Find My Sound trigger, see RCFindMyPing.m)
 RCFindMyPing_FILES = RCFindMyPing.m
@@ -70,5 +77,7 @@ SUBPROJECTS += rc-root
 SUBPROJECTS += rc-client
 SUBPROJECTS += rc-notify
 SUBPROJECTS += rc-ocr
+SUBPROJECTS += rc-dictate
+SUBPROJECTS += rc-party
 SUBPROJECTS += rc-ccmodule
 include $(THEOS_MAKE_PATH)/aggregate.mk

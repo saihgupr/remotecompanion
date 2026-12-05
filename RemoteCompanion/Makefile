@@ -38,9 +38,11 @@ RemoteCompanion_FILES += RCRunHistoryViewController.m
 RemoteCompanion_FILES += RCVariablesViewController.m RCVariableIcon.m RCSetVariableViewController.m RCVariableConditionViewController.m RCNumberSettingViewController.m RCSymbolPickerViewController.m RCCommandPickerViewController.m RCTimeRangeViewController.m
 RemoteCompanion_FILES += RCAddOnCatalog.m RCAddOnsViewController.m RCAddOnDetailViewController.m RCAddOnActionsViewController.m RCAddOnOptionsViewController.m RCAddOnExpandCell.m RCAddOnTriggersViewController.m RCAddOnListViewController.m
 RemoteCompanion_FILES += RCSequenceEditedTriggerViewController.m
+RemoteCompanion_FILES += RCInlineRowItem.m RCInlineRowChip.m RCInlineRowEditor.m RCInlineRowSequenceView.m
 
 # Reorganized Settings submenus
 RemoteCompanion_FILES += RCAdvancedSettingsViewController.m
+RemoteCompanion_FILES += RCTweaksViewController.m
 RemoteCompanion_FILES += RCFocusTriggerViewController.m
 RemoteCompanion_FILES += RCControlCenterTriggerViewController.m
 RemoteCompanion_FILES += RCSSHSettingsViewController.m
@@ -51,8 +53,9 @@ RemoteCompanion_FILES += RCRCClientSettingsViewController.m
 RemoteCompanion_FILES += RCRCClientEditorViewController.m
 RemoteCompanion_FILES += RCRemoteActionEditorViewController.m
 RemoteCompanion_FILES += RCHTTPAction.m RCHTTPRequestEditorViewController.m
+RemoteCompanion_FILES += RCDevAnnotateAction.m RCDevAnnotateEditorViewController.m
 RemoteCompanion_FILES += RCClearNotificationsCommand.m RCClearNotificationsEditorViewController.m
-RemoteCompanion_FILES += RCTimerCommand.m RCTimerEditorViewController.m
+RemoteCompanion_FILES += RCTimerCommand.m RCTimerEditorViewController.m RCTimerEditorVariants.m
 RemoteCompanion_FILES += RCConfigManager+AppExclusions.m RCExcludedAppsViewController.m
 
 include $(THEOS_MAKE_PATH)/application.mk

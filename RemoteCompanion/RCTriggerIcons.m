@@ -7,7 +7,7 @@
 //   buttons: volUp, volDown, power, ringer      home: a Home button
 //   zone: top, bottom, left, right               dot: L, C, R (in the top zone)
 //   arrow: left, right, up, down (in the zone)   arrowAt: L, C, R (a swipe up from the bottom)
-//   arrowDownAt: L, C, R (a swipe down from the top)
+//   arrowDownAt: L, C, R (a swipe down from the top)   arrowDownBottomAt: L, C, R (a swipe down on the bottom edge)
 //   fingers: up, down (two fingertips in the zone, with a big arrow the way they slide)
 //   mark: @"2×" (text), @"sym:clock" (a symbol), @"arrows:up,down"
 //   symbol: a plain symbol instead of the phone (Touch ID), with a mark as a small badge
@@ -46,6 +46,9 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"trigger_bottom_swipe_up_left":   @{ @"arrowAt": @"L" },
             @"trigger_bottom_swipe_up_center": @{ @"arrowAt": @"C" },
             @"trigger_bottom_swipe_up_right":  @{ @"arrowAt": @"R" },
+            @"trigger_bottom_swipe_down_left":   @{ @"arrowDownBottomAt": @"L" },
+            @"trigger_bottom_swipe_down_center": @{ @"arrowDownBottomAt": @"C" },
+            @"trigger_bottom_swipe_down_right":  @{ @"arrowDownBottomAt": @"R" },
             @"trigger_statusbar_two_finger_swipe_down": @{ @"zone": @"top", @"fingers": @"down" },
             @"trigger_bottom_two_finger_swipe_up":      @{ @"zone": @"bottom", @"fingers": @"up" },
             @"trigger_two_finger_tap":                  @{ @"twoFingers": @"tap" },
@@ -69,6 +72,11 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             // No phone button: the watch (tall like the phone, so it's as big), with a clock for a hold
             @"trigger_watch_ping":           @{ @"symbol": @"applewatch", @"tall": @YES },
             @"trigger_watch_ping_hold":      @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": hold },
+            @"trigger_watch_connect":        @{ @"symbol": @"applewatch", @"tall": @YES },
+            @"trigger_watch_disconnect":     @{ @"symbol": ([UIImage systemImageNamed:@"applewatch.slash"] ? @"applewatch.slash" : @"applewatch"), @"tall": @YES },
+            @"trigger_watch_charging_start": @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": @"sym:bolt.fill" },
+            @"trigger_watch_charging_stop":  @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": @"sym:bolt.slash.fill" },
+            @"trigger_watch_face":           @{ @"symbol": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"tall": @YES },
             // Physical orientation: the phone turned the way it is held, so all four are told
             // apart even with rotation lock on
             @"trigger_device_orientation_portrait_up": @{ @"orientation": @"portraitUp" },
@@ -280,6 +288,12 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
             RCDrawFitted(RCSymbol(@"arrow.down", 14 * k, UIImageSymbolWeightBlack), R(x, 6, 8, 16), kCGBlendModeNormal);
             [[UIBezierPath bezierPathWithRoundedRect:R(14, 3.2, 12, 1.8) cornerRadius:0.9 * k] fill]; // the status bar
         }
+        NSString *arrowDownBottomAt = spec[@"arrowDownBottomAt"];
+        if (arrowDownBottomAt) {
+            CGFloat x = [arrowDownBottomAt isEqualToString:@"L"] ? 11 : [arrowDownBottomAt isEqualToString:@"C"] ? 16 : 21;
+            RCDrawFitted(RCSymbol(@"arrow.down", 14 * k, UIImageSymbolWeightBlack), R(x, 18, 8, 16), kCGBlendModeNormal);
+            [[UIBezierPath bezierPathWithRoundedRect:R(14, 35, 12, 1.8) cornerRadius:0.9 * k] fill];   // the home bar
+        }
         NSString *fingers = spec[@"fingers"];
         if (fingers) {
             // Two fingertips side by side in the zone, and the way they slide in the rest of the screen
@@ -372,6 +386,12 @@ UIImage *RCTriggerIconImage(NSString *triggerKey, CGFloat pointSize) {
     if ([triggerKey hasPrefix:@"notiftap_"]) {
         triggerKey = @"notiftap_";
         spec = @{ @"symbol": @"bell.fill", @"press": @YES };
+    } else if ([triggerKey hasPrefix:@"trigger_watch_battery_above_"]) {
+        triggerKey = @"trigger_watch_battery_above_";
+        spec = @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": @"sym:arrow.up" };
+    } else if ([triggerKey hasPrefix:@"trigger_watch_battery_below_"]) {
+        triggerKey = @"trigger_watch_battery_below_";
+        spec = @{ @"symbol": @"applewatch", @"tall": @YES, @"mark": @"sym:arrow.down" };
     }
     if (!spec) return nil;
     NSString *cacheKey = [NSString stringWithFormat:@"%@@%.1f", triggerKey, pointSize];
@@ -450,6 +470,8 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             // An app, entered or closed: alike, told apart by the arrow and the cross
             @"App Launch Triggers": @[@"arrow.up.forward.app.fill", @"arrow.up.right.square.fill"],
             @"App Exit Triggers": @[@"xmark.app.fill", @"xmark.square.fill"],
+            // A held icon: the hand that does the holding
+            @"App Long Press Triggers": @[@"hand.tap.fill", @"hand.tap"],
             @"Scheduled Triggers": @[@"clock.fill"],
             @"MQTT Subscription Triggers": @[@"antenna.radiowaves.left.and.right"],
             @"Configuration": @[@"square.and.pencil", @"pencil"],
@@ -488,6 +510,7 @@ UIImage *RCActionCategoryIcon(NSString *sectionTitle) {
             @"System": @[@"gearshape.fill", @"gear"],
             @"Integrations": @[@"link"],
             @"Scripting & Logic": @[@"chevron.left.forwardslash.chevron.right", @"curlybraces"],
+            @"Developer": @[@"hammer.fill", @"wrench.and.screwdriver.fill"],
             @"Add-ons": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"],
         };
     });

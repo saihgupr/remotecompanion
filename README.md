@@ -3,16 +3,16 @@
 RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What’s New in v4.6.1**
-> - **Screen text actions**: Copy Text on Screen (drag a rectangle over the words), Copy All Text on Screen, Tap Text on Screen, Wait for Text, and a Text on Screen condition for If and Wait Until. Any text drawn in any app counts, and matching ignores case.
-> - **Real touch gestures**: the `gesture` family (tap, hold, swipe, drag, two-finger swipe, pinch, rotate) drives the touchscreen itself, so apps that ignored the older simulated taps respond. Plus `screen capture` and `screen settle`.
-> - **MCP server for assistants**: `tools/rc-mcp` lets an MCP client read the screen, tap, swipe, type and run any RC command over SSH, with an offline command index, one-call state, full trigger and config control, and debugging tools.
-> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center and Apple Watch, with pause, resume, stop, status and labels.
-> - **Standard iOS notifications**: `notify` posts real notifications with a title, message, icon, buttons, Time Sensitive and Wait for Response, whether or not the app is running, and Notification Tap triggers run from them.
-> - **Control Center buttons**: up to four named buttons with SF Symbol icons, each running its own action sequence from Control Center. Needs CCSupport and iOS 17 or earlier.
-> - **New triggers and actions**: Airplane Mode On and Off, Physical Orientation from the accelerometer, Set Orientation, and Action Sequence Edited with a debounce.
-> - **Smaller polish**: a compact New Trigger menu, banner categories, Clear Notifications for any app with text filters, a Test Kit passcode that can last Forever, and tighter bar gesture zones.
-> - **iPhone 15 Pro / Pro Max crash fix**: grants GPU entitlements (`AGXDeviceUserClient` and `IOSurfaceRootUserClient`) to fix the launch and Settings crash on iOS 17.0 (#240).
+> **What's New in v4.7.0**
+> - **Annotate and send to your editor**: freeze a screenshot, mark it up, and send it with a note to OpenCode or Antigravity over SSH. OpenCode Auto-Send queues it in the active session.
+> - **Apple Watch actions and triggers**: Theater, Silent, Wake on Raise, Water Lock, Always On, and face switching, with Connected, Disconnected, and Face Changed triggers plus Watch Only notifications.
+> - **Real touch gestures and screen text**: new gesture commands drive the touchscreen itself, and Copy, Tap, and Wait actions work on any text drawn on screen.
+> - **Control Center buttons**: create named buttons with icons that run action sequences straight from Control Center. Needs CCSupport and iOS 17 or earlier.
+> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center, and Apple Watch, with pause, resume, stop, and status.
+> - **New triggers**: Airplane Mode On and Off, physical orientation from the accelerometer, Long Press App Icon, Set Orientation action, and Action Sequence Edited.
+> - **Add-ons and full backup**: one JSON file per add-on in the AddOns folder, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
+> - **Smaller polish**: standard iOS notifications with buttons and tap triggers, compact trigger menu, remote control of a second device, and clearer Home Assistant names.
+> - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -26,10 +26,11 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/4.6.0/02_new_trigger.png" width="200" alt="New Trigger Menu" />
-  <img src="docs/images/4.6.0/03_select_action_new.png" width="200" alt="Select Action Menu" />
-  <img src="docs/images/4.6.0/04_timer_editor.png" width="200" alt="Timer Editor" />
-  <img src="docs/images/4.6.0/05_notification_editor.png" width="200" alt="Notification Editor" />
+  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
+  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
+  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
+  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
+  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
 </p>
 
 ## Features
@@ -95,7 +96,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 > Run `rc help` (or `rc -h`) for this whole list in the terminal, and `rc help <word>` to show only matching commands.
 
 ### Media, Sound & Volume
-- `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` - Control media playback.
+- `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` (or `rc previous`) - Control media playback.
 - `rc volume 0-100` - Set volume level.
 - `rc volume up [N]` / `rc volume down [N]` - Step volume up or down by N percent (default is 1 native step) and return the resulting volume percentage (e.g. `Volume: 45%`).
 - `rc mute [on|off|toggle|status]` - Control media mute state.
@@ -112,20 +113,32 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc timer <duration|stop|pause|resume|status> [--label "Name"]` - Start (e.g. `20m`, `1h30m`, `45s`, `20:00`), pause, resume, stop, or inspect a real Apple Clock timer (mirrors to Lock Screen and Apple Watch).
 - `rc button [power|lock|home|volup|voldown|mute]` - Simulate physical button presses.
 - `rc brightness 0-100` - Set screen brightness.
-- `rc flashlight [on|off|toggle]` - Control the torch.
+- `rc flashlight [on|off|toggle|status] [level]` - Control the torch. A level is 0-100, a fraction like 0.5, or `low`, `medium`, `high`, `max`; `up [N]` and `down [N]` step it from the current level (25 by default). `torch` and `flash` take the same options.
+- `rc dance party [on|off|status]` - Run the torch in time with the music playing in the room. Bare `rc dance party` toggles it, `on` starts it and `off` stops it. It follows the bass through the microphone, so headphones or Bluetooth mean nothing to follow, and it stops after about 15 seconds of quiet or a 15 minute timeout.
 - `rc rotate [lock|unlock|toggle]` - Orientation lock control.
 - `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved.
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
+- `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.
 - `rc airplane [on|off|toggle]` - Control Airplane Mode.
 - `rc haptic` / `rc screenshot` - Haptic feedback / Screenshot.
 - `rc screenrecord [toggle|start|stop|status]` - Native SpringBoard screen recording control.
 - `rc snapper [open|freeze|instant|close]` - Direct Snapper 2 / Snapper 3 overlay trigger.
 - `rc control-center` - Opens the system Control Center.
+- `rc notification-center` - Opens Notification Center, or closes it when it is open.
 - `rc switcher` - Opens/toggles the App Switcher.
 - `rc previous app` / `rc last app` - Returns to the previously active application.
 - `rc vibration [silent-toggle|ring-toggle]` - System "Vibrate on Silent/Ring" settings.
+
+### Tweaks
+The switches in Settings > Advanced Settings > Tweaks, also on the Web UI's Tweaks screen. Every switch is off by default.
+- `rc tweaks` - List every Tweaks switch and whether it is on.
+- `rc tweaks wake-on-power [on|off|toggle]` - Keep the screen dark when a charger connects or disconnects while the display is off or dimmed.
+- `rc tweaks power-haptics [on|off|toggle]` - Stop the charging vibration and chime when power connects.
+- `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work.
+- `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked.
+- `rc tweaks all on|off` - Set every switch at once.
 
 ### Apps, URLs & Shortcuts
 - `rc nav <triggers|settings|ha|km|mqtt|add|advanced|testkit>` - Navigate directly to any RemoteCompanion panel or trigger editor (supports `remotecompanion://` deep linking URL scheme).
@@ -139,7 +152,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ### Connectivity
 - `rc wifi [on|off|toggle]` / `rc cellular [on|off|toggle]` / `rc bluetooth [on|off|toggle]` / `rc location [on|off|toggle]`
-- `rc bluetooth [connect|disconnect] <name>` - Manage paired devices.
+- `rc bluetooth [connect|disconnect] <name>` - Manage paired classic Bluetooth devices. Low-energy devices (the Apple Watch, an AssistiveTouch mouse or pointer) can't be disconnected from the CLI: forget one in Settings > Bluetooth, or use `rc bluetooth off` and `on`.
+- `rc bluetooth list` - List the names of paired Bluetooth devices, classic and low-energy.
 - `rc airplay list` - See speakers and their UIDs.
 - `rc airplay connect <name|UID>` - Stream audio to an AirPlay receiver.
 - `rc airplay disconnect` - Stop AirPlay streaming.
@@ -164,12 +178,14 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc logs` - Stream live debug logs from the device (tail `/tmp/remotecommand.log`).
 - `rc vibration [silent-status|ring-status]` - Check current system vibration state.
 - `rc orientation status` - Returns `PORTRAIT` or `LANDSCAPE`.
+- `rc control center status` - Returns `OPEN` or `CLOSED`.
+- `rc notification center status` - Returns `OPEN` or `CLOSED` (`CLOSED` on the lock screen).
 - `rc rotate status` - Returns orientation lock state.
 - `rc dnd status` - Returns Do Not Disturb state.
 - `rc lpm status` - Returns Low Power Mode state.
 - `rc airplane status` - Returns Airplane Mode state.
 - `rc wifi status` / `rc cellular status` / `rc bt status` / `rc location status` - Returns connectivity and GPS states.
-- `rc flashlight status` - Returns torch state.
+- `rc flashlight status` - Returns torch state and brightness, e.g. `Flashlight ON (75%)`.
 - `rc proximity` - Returns `near` or `far`. *(Note: iOS powers off the sensor when the screen is asleep. To test manually while the screen is awake, run `rc proximity on` to force it active, then `rc proximity off` to disable it.)*
 
 ### System & Diagnostics
@@ -206,13 +222,13 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Home**: Double-tap (Touch ID), Double, Triple, or Quadruple click, **Hold**, or **Home + Power** combo.
   - **CarPlay**: Connected / Disconnected triggers.
   - **Apple Watch**: Ping iPhone (tap or hold Ping on a paired Watch).
-- **Touch ID Sensor**: **Single Tap** and **Hold (Rest Finger)** triggers.
+- **Touch ID Sensor**: **Single Tap** and **Hold (Rest Finger)** triggers. They stay quiet while iOS asks for a fingerprint itself, such as an App Store purchase, Apple Pay, or an app's password sheet.
 - **NFC Triggers**: Scan physical NFC tags to run actions on screen wake (Optional toggle in Settings).
 - **Ringer Switch**: Mute, Unmute, or Toggle triggers.
 - **Gestures**: 
   - **Status Bar**: Hold (Left/Center/Right), Double-Tap, Swipe Left/Right, or a two-finger slide down.
   - **Edge Gestures**: Vertical swipe on left/right edges.
-  - **Bottom Bar Gestures**: Swipe Left/Right, **3-Zone Swipe Up** (Left 33%, Center 34%, Right 33%), or a two-finger slide up.
+  - **Bottom Bar Gestures**: Swipe Left/Right, **3-Zone Swipe Up** (Left 33%, Center 34%, Right 33%), **3-Zone Swipe Down** in place of Reachability (needs Reachability on in Settings > Accessibility > Touch), or a two-finger slide up.
 - **Motion Gestures**:
   - **Shake**: Fire actions when the device is physically shaken.
 - **System Events**:
@@ -220,6 +236,7 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **WiFi/Bluetooth**: Trigger actions on network or device connectivity.
   - **App Launch**: Fire actions when a specific app is opened.
   - **App Exit**: Fire actions when a specific app is switched away from.
+  - **Long Press App Icon**: Fire actions when an app's icon is long pressed on the Home Screen. One app or several, and the normal Haptic Touch menu and drag still work.
   - **Audio Output**: Fire actions when an AirPlay, Bluetooth, or iPhone output is set or unset.
   - **Calls**: Incoming Call, Call Started and Call Ended, for Phone, FaceTime and other calling apps.
   - **Battery Level**: Fire once when the battery drops to or rises to a chosen level from 1 to 100%.

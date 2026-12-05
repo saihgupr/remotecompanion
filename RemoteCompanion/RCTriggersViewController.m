@@ -26,6 +26,7 @@
 #import "RCTriggersGrid.h"
 #import "RCTriggerIcons.h"
 #import "RCServerClient.h"
+#import "RCDevicePickerViewController.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
 
@@ -309,12 +310,31 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey isEqualToString:@"volume_up_then_down"] || [triggerKey isEqualToString:@"volume_down_then_up"]) return @"arrow.up.and.down.circle.fill";
     if ([triggerKey hasPrefix:@"trigger_statusbar_swipe_down"]) return @"chevron.compact.down";
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_up"]) return @"chevron.compact.up";
+    if ([triggerKey hasPrefix:@"trigger_bottom_swipe_down"]) return @"chevron.compact.down";
     if ([triggerKey hasPrefix:@"trigger_bottombar"]) return @"square.stack.3d.up.fill";
     if ([triggerKey containsString:@"volume"]) return @"speaker.wave.2.fill";
     if ([triggerKey containsString:@"power"]) return @"power";
     if ([triggerKey containsString:@"statusbar"]) return @"hand.draw"; // Status bar / screen gestures
     if ([triggerKey containsString:@"home"]) return @"circle.circle"; // Home button
     if ([triggerKey containsString:@"ringer"]) return @"bell.fill";
+    if ([triggerKey isEqualToString:@"trigger_watch_face"] || [triggerKey hasPrefix:@"trigger_watch_face_"]) {
+        if (@available(iOS 14.0, *)) {
+            if ([UIImage systemImageNamed:@"applewatch.watchface"]) return @"applewatch.watchface";
+        }
+        return @"applewatch";
+    }
+    if ([triggerKey isEqualToString:@"trigger_watch_connect"]) {
+        if (@available(iOS 14.0, *)) return @"applewatch.radiowaves.left.and.right";
+        return @"applewatch";
+    }
+    if ([triggerKey isEqualToString:@"trigger_watch_disconnect"]) {
+        if (@available(iOS 15.0, *)) return @"applewatch.slash";
+        return @"applewatch";
+    }
+    if ([triggerKey isEqualToString:@"trigger_watch_charging_start"]) return @"bolt.fill";
+    if ([triggerKey isEqualToString:@"trigger_watch_charging_stop"]) return @"bolt.slash.fill";
+    if ([triggerKey hasPrefix:@"trigger_watch_battery_above_"]) return @"battery.100";
+    if ([triggerKey hasPrefix:@"trigger_watch_battery_below_"]) return @"battery.25";
     if ([triggerKey hasPrefix:@"trigger_watch_ping"]) {
         if (@available(iOS 14.0, *)) return @"applewatch.radiowaves.left.and.right";
         return @"bell.fill";
@@ -335,6 +355,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([RCAddOnCatalog isAddOnTriggerKey:triggerKey]) return [RCAddOnCatalog iconForTriggerKey:triggerKey] ?: @"puzzlepiece.extension";
     if ([triggerKey hasPrefix:@"app_launch_"]) return @"app.badge";
     if ([triggerKey hasPrefix:@"app_exit_"]) return [UIImage systemImageNamed:@"rectangle.portrait.and.arrow.right"] ? @"rectangle.portrait.and.arrow.right" : @"arrow.right.square"; // iOS 15+
+    if ([triggerKey hasPrefix:@"app_hold_"]) return @"hand.tap";
     if ([triggerKey hasPrefix:@"notiftap_"] || [triggerKey hasPrefix:@"notifbtn_"]) return @"bell.fill";
     if ([triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"]) return @"bell.badge.fill";
     if ([triggerKey hasPrefix:@"sched_"]) return @"clock.fill";
@@ -725,7 +746,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     addSection(@[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"], @"Power Button", YES);
     addSection(@[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"], @"Status Bar", YES);
     addSection(@[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"], @"Edge Gestures", YES);
-    addSection(@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"], @"Bottom Bar Gestures", YES);
+    addSection(@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"], @"Bottom Bar Gestures", YES);
     // Multi-Finger Gestures Section (Only show if added)
     NSMutableArray *multiFingerKeys = [NSMutableArray array];
     for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
@@ -738,9 +759,24 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     addSection(@[@"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle"], @"Ringer Switch", YES);
     // Apple Watch Section (Only show if added)
     NSMutableArray *watchKeys = [NSMutableArray array];
-    for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold"]) {
+    for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop", @"trigger_watch_face"]) {
         if ([[RCConfigManager sharedManager] triggerDataForKey:key]) [watchKeys addObject:key];
     }
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"trigger_watch_face_"]) [watchKeys addObject:key];
+    }
+    NSMutableArray *watchBatteryKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"trigger_watch_battery_"]) [watchBatteryKeys addObject:key];
+    }
+    [watchBatteryKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        NSString *(^level)(NSString *) = ^NSString *(NSString *key) {
+            return key.length > 28 ? [key substringFromIndex:28] : @"";
+        };
+        NSComparisonResult byLevel = [@([level(a) integerValue]) compare:@([level(b) integerValue])];
+        return byLevel != NSOrderedSame ? byLevel : [b compare:a]; // "below" before "above"
+    }];
+    [watchKeys addObjectsFromArray:watchBatteryKeys];
     addSection(watchKeys, @"Apple Watch", YES);
     // Device State Section (Only show if configured, hide if empty)
     NSMutableArray *deviceStateKeys = [NSMutableArray array];
@@ -877,6 +913,12 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         if ([key hasPrefix:@"app_exit_"]) [appExitKeys addObject:key];
     }
     addSection(appExitKeys, @"App Exit Triggers", YES);
+
+    NSMutableArray *appHoldKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"app_hold_"]) [appHoldKeys addObject:key];
+    }
+    addSection(appHoldKeys, @"App Long Press Triggers", YES);
 
     // Scheduled Triggers Section
     NSMutableArray *schedKeys = [NSMutableArray array];
@@ -1028,14 +1070,66 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             };
             push(vc);
         } },
+        @{ @"title": @"Long Press App Icon", @"icon": @"hand.tap", @"section": @"Apps", @"handler": ^{
+            RCAppPickerViewController *vc = [[RCAppPickerViewController alloc] init];
+            vc.allowsMultipleApps = YES;
+            vc.suppressAutoPop = YES; // We handle navigation ourselves
+            vc.onAppsSelected = ^(NSArray<NSString *> *names, NSArray<NSString *> *bundleIds) {
+                __strong typeof(weakSelf) self = weakSelf;
+                if (!self) return;
+                NSString *triggerKey = [[RCConfigManager sharedManager] saveAppTriggerWithPrefix:@"app_hold_" names:names bundleIds:bundleIds replacing:nil];
+
+                // Push actionsVC, then let the app picker pop (leaving [TriggersVC, ActionsVC])
+                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
+                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
+                [vcs removeLastObject]; // Remove the app picker
+                [vcs addObject:actionsVC];
+                [self.navigationController setViewControllers:vcs animated:YES];
+            };
+            push(vc);
+        } },
         @{ @"title": @"Notification", @"icon": @"bell.badge", @"section": @"Apps", @"handler": ^{ push([[RCNotificationTriggerViewController alloc] init]); } },
         @{ @"title": @"Notification Tap", @"icon": @"hand.tap", @"image": RCTriggerIconImage(@"notiftap_", 22), @"section": @"Apps", @"handler": ^{ push([[RCNotificationTapTriggerViewController alloc] init]); } },
         @{ @"title": @"Scheduled Trigger", @"icon": @"calendar.badge.clock", @"section": @"Time", @"handler": ^{ push([[RCScheduledTriggerViewController alloc] init]); } },
-        @{ @"title": @"Battery Level", @"icon": [UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25", @"section": @"Device", @"handler": ^{ push([[RCBatteryTriggerViewController alloc] init]); } },
-        @{ @"title": @"Focus", @"icon": @"moon.fill", @"section": @"Device", @"handler": ^{ push([[RCFocusTriggerViewController alloc] init]); } },
+        @{ @"title": @"Battery Level", @"icon": [UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25", @"section": @"Device State", @"handler": ^{ push([[RCBatteryTriggerViewController alloc] init]); } },
+        @{ @"title": @"Focus", @"icon": @"moon.fill", @"section": @"Device State", @"handler": ^{ push([[RCFocusTriggerViewController alloc] init]); } },
     ] mutableCopy];
+    // Watch triggers only make sense where the Apple Watch app is installed
+    if ([RCConfigManager watchFeaturesAvailable]) {
+        [items addObject:@{ @"title": @"Watch Battery Level", @"icon": ([UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25"), @"section": @"Apple Watch", @"handler": ^{
+            push([[RCBatteryTriggerViewController alloc] initWithTriggerKey:nil isWatch:YES]);
+        } }];
+        [items addObject:@{ @"title": @"Watch Face", @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"section": @"Apple Watch", @"handler": ^{
+            RCDevicePickerViewController *vc = [[RCDevicePickerViewController alloc] initWithKind:RCDevicePickerKindWatchFace title:@"Watch Face Trigger"];
+            vc.includeAnyOption = YES;
+            vc.onDeviceSelected = ^(NSDictionary *device) {
+                __strong typeof(weakSelf) self = weakSelf;
+                if (!self) return;
+                NSString *target = device[@"target"] ?: @"";
+                NSString *name = device[@"name"] ?: @"Watch Face";
+                NSString *triggerKey = @"trigger_watch_face";
+                NSString *triggerName = @"Watch Face: Any";
+                if (![target isEqualToString:@"__ANY__"]) {
+                    NSRange hash = [target rangeOfString:@" # "];
+                    NSString *uuid = (hash.location != NSNotFound) ? [target substringToIndex:hash.location] : target;
+                    triggerKey = [NSString stringWithFormat:@"trigger_watch_face_%@", uuid];
+                    triggerName = [NSString stringWithFormat:@"Watch Face: %@", name];
+                }
+                RCConfigManager *cm = [RCConfigManager sharedManager];
+                if (![cm triggerDataForKey:triggerKey]) {
+                    [cm updateTrigger:triggerKey withData:@{ @"name": triggerName, @"enabled": @YES, @"actions": @[] }];
+                }
+                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
+                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
+                [vcs removeLastObject];
+                [vcs addObject:actionsVC];
+                [self.navigationController setViewControllers:vcs animated:YES];
+            };
+            push(vc);
+        } }];
+    }
     if ([RCConfigManager supportsControlCenterButtons]) {
-        [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
+        [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
     }
 
     // A trigger over the config itself: its settings screen adds it (and is where the debounce
@@ -1093,7 +1187,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *key in @[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"]) {
         addBuiltIn(key, @"Edge Gestures");
     }
-    for (NSString *key in @[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"]) {
+    for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
         addBuiltIn(key, @"Bottom Bar Gestures");
     }
     for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
@@ -1121,8 +1215,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *key in @[@"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end"]) {
         addBuiltIn(key, @"Calls");
     }
-    for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold"]) {
-        addBuiltIn(key, @"Apple Watch");
+    // Watch connection and ping triggers only make sense where the Apple Watch app is installed
+    if ([RCConfigManager watchFeaturesAvailable]) {
+        for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop"]) {
+            addBuiltIn(key, @"Apple Watch");
+        }
     }
 
     // Add-ons: a row for each one that has triggers, opening its list (last, so they come after
@@ -1144,8 +1241,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     // picks it), and an add-on with its own picture
     NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Bluetooth Device": @"bt_",
                                                           @"Audio Output": @"output_", @"App Launch": @"app_launch_", @"App Exit": @"app_exit_",
+                                                          @"Long Press App Icon": @"app_hold_",
                                                           @"Notification": @"notif_", @"Scheduled Trigger": @"sched_",
                                                           @"Battery Level": @"trigger_device_battery_below_", @"Focus": @"trigger_device_focus_on",
+                                                          @"Watch Battery Level": @"trigger_watch_battery_below_", @"Watch Face": @"trigger_watch_face",
                                                           @"MQTT Topic": @"mqtt_" };
     for (NSUInteger i = 0; i < items.count; i++) {
         NSDictionary *item = items[i];
@@ -1599,7 +1698,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 + (UIImage *)iconImageForTrigger:(NSString *)triggerKey size:(CGFloat)size {
     UIImage *custom = nil;
     if (custom) return custom;
-    for (NSString *prefix in @[@"app_launch_", @"app_exit_"]) {
+    for (NSString *prefix in @[@"app_launch_", @"app_exit_", @"app_hold_"]) {
         if ([triggerKey hasPrefix:prefix]) {
             UIImage *app = RCAppTriggerIconImage([triggerKey substringFromIndex:prefix.length], size + 7, [prefix isEqualToString:@"app_exit_"]);
             if (app) return app;
@@ -1624,9 +1723,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     return nil;
 }
 
-// An App Launch or App Exit trigger's app icon (its first app's) with its launch or exit badge, or nil
+// An App Launch, App Exit or App Long Press trigger's app icon (its first app's) with its launch,
+// exit or hold badge, or nil
 - (UIImage *)appIconForTrigger:(NSString *)triggerKey side:(CGFloat)side {
-    for (NSString *prefix in @[@"app_launch_", @"app_exit_"]) {
+    for (NSString *prefix in @[@"app_launch_", @"app_exit_", @"app_hold_"]) {
         if ([triggerKey hasPrefix:prefix]) return RCAppTriggerIconImage([triggerKey substringFromIndex:prefix.length], side, [prefix isEqualToString:@"app_exit_"]);
     }
     return nil;

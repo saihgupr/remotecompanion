@@ -57,7 +57,7 @@ static BOOL RCHasOwnBanner(NSString *command) {
 
 // The picker's catalog, minus entries that don't run an action of their own
 static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> **titlesOut) {
-    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect"]];
+    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect", @"__DEV_ANNOTATE__"]];
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     NSArray *catalog = [picker catalogSections];
     NSArray *titles = [picker catalogSectionTitles];
@@ -232,6 +232,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__BT_CONNECT__": @[@"bt connect ", @"bluetooth connect "],
             @"__BT_DISCONNECT__": @[@"bt disconnect ", @"bluetooth disconnect "],
             @"__AIRPLAY_CONNECT__": @[@"airplay connect "],
+            @"__WATCH_FACE__": @[@"watch face "],
             @"__FOCUS__": @[@"focus on ", @"focus toggle ", @"focus off"],
             @"__OPEN_APP__": @[@"uiopen "],
             @"__KILL_APP__": @[@"kill "],
@@ -241,7 +242,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__KM_TRIGGER__": @[@"km "],
             @"__MQTT_PUBLISH__": @[@"mqtt "],
             @"__SHORTCUT_PICKER__": @[@"shortcut:"],
-            @"__LUA_SCRIPT__": @[@"lua ", @"lua_eval "],
+            @"__LUA_SCRIPT__": @[@"lua ", @"lua_eval ", @"lua:"],
             @"__SSH_COMMAND__": @[@"ssh-run "],
             @"__REMOTE_RC_COMMAND__": @[@"rc-run "],
             @"__HTTP_REQUEST__": @[@"http-request "],

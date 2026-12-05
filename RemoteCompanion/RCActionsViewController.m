@@ -17,6 +17,8 @@
 #import "RCRemoteActionEditorViewController.h"
 #import "RCHTTPRequestEditorViewController.h"
 #import "RCHTTPAction.h"
+#import "RCDevAnnotateAction.h"
+#import "RCDevAnnotateEditorViewController.h"
 #import "RCShortcutPickerViewController.h"
 #import "RCAppPickerViewController.h"
 #import "RCConditionPickerViewController.h"
@@ -25,6 +27,9 @@
 #import "RCSetVariableViewController.h"
 #import "RCVariableConditionViewController.h"
 #import "RCNumberSettingViewController.h"
+#import "RCInlineRowItem.h"
+#import "RCInlineRowEditor.h"
+#import "RCInlineRowChip.h"
 #import "RCVariableEditorParts.h"
 #import "RCVariableIcon.h"
 #import "RCSymbolPickerViewController.h"
@@ -176,7 +181,216 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
 + (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleIdentifier format:(int)format scale:(CGFloat)scale;
 @end
 
+// The row's value editor, under its title: a divider, a little air above the caption, then the
+// panel, which the row's own card closes at the bottom. The side and bottom insets are measured
+// from the card, as the approved reference draws them.
+static CGFloat const RCActionCellInlineTopGap = 12.0;
+static CGFloat const RCActionCellInlineBottomGap = 14.0;
+static CGFloat const RCActionCellInlineSideInset = 16.0;
+static CGFloat const RCActionCellCardCornerRadius = 12.0;
+// Every row stands alone as its own card, the prototype sequence look: the card is inset this much
+// at the top and bottom of the cell, so a breath shows between rows
+static CGFloat const RCActionCellCardGap = 3.0;
+// The row's icon, as the prototype draws it: a rounded tile with the symbol inside
+static CGFloat const RCActionCellIconTileSize = 40.0;
+static CGFloat const RCActionCellIconTileInset = 12.0;
+static CGFloat const RCActionCellIconTileGap = 12.0;
+// The rows around an open editor step back a little, still readable and still tappable
+static CGFloat const RCActionCellDimmedAlpha = 0.4;
+// The prototype row's title: the body text style at medium weight
+static inline UIFont *RCActionCellTitleFont(void) {
+    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17 weight:UIFontWeightMedium]];
+}
+@interface RCActionCardBackgroundView : UIView
+@property (nonatomic, strong) UIColor *fillColor;
+@property (nonatomic, strong) UIColor *borderColor;
+@property (nonatomic, assign) CGFloat borderWidth;
+@property (nonatomic, assign) BOOL squareTrailingCorners;
+// A leading swipe (Copy / Paste / Cut) squares the other end, so the card still meets the buttons
+@property (nonatomic, assign) BOOL squareLeadingCorners;
+// A nested row's card starts at its guide line: the card keeps its right edge and gives up this
+// much on the left only
+@property (nonatomic, assign) CGFloat leftInset;
+@end
+
+@interface UITableViewCell (RCActionSwipeSync)
+- (void)rc_syncSwipeAppearance;
+@end
+
+@implementation RCActionCardBackgroundView {
+    UIView *_cardView;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.userInteractionEnabled = NO;
+        _cardView = [[UIView alloc] init];
+        _cardView.userInteractionEnabled = NO;
+        _cardView.clipsToBounds = YES;
+        _cardView.layer.cornerRadius = RCActionCellCardCornerRadius;
+        _cardView.layer.cornerCurve = kCACornerCurveContinuous;
+        [self addSubview:_cardView];
+    }
+    return self;
+}
+
+- (void)applyAppearance {
+    _cardView.backgroundColor = [(self.fillColor ?: [UIColor clearColor]) resolvedColorWithTraitCollection:self.traitCollection];
+    _cardView.layer.borderColor = [(self.borderColor ?: [UIColor clearColor]) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    _cardView.layer.borderWidth = self.borderWidth;
+    BOOL isRTL = ([UIView userInterfaceLayoutDirectionForSemanticContentAttribute:self.semanticContentAttribute] == UIUserInterfaceLayoutDirectionRightToLeft);
+    CACornerMask allCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    CACornerMask leadingCorners = isRTL
+        ? (kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner)
+        : (kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner);
+    CACornerMask trailingCorners = isRTL
+        ? (kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner)
+        : (kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner);
+    if (self.squareLeadingCorners) {
+        _cardView.layer.maskedCorners = trailingCorners; // square where a leading swipe's buttons meet it
+    } else if (self.squareTrailingCorners) {
+        _cardView.layer.maskedCorners = leadingCorners;
+    } else {
+        _cardView.layer.maskedCorners = allCorners;
+    }
+}
+
+- (void)setFillColor:(UIColor *)fillColor {
+    _fillColor = fillColor;
+    [self applyAppearance];
+}
+
+- (void)setBorderColor:(UIColor *)borderColor {
+    _borderColor = borderColor;
+    [self applyAppearance];
+}
+
+- (void)setBorderWidth:(CGFloat)borderWidth {
+    _borderWidth = borderWidth;
+    [self applyAppearance];
+}
+
+- (void)setFrame:(CGRect)frame {
+    [super setFrame:frame];
+    if ([self.superview respondsToSelector:@selector(rc_syncSwipeAppearance)]) {
+        [(UITableViewCell *)self.superview rc_syncSwipeAppearance];
+    }
+}
+
+- (void)setCenter:(CGPoint)center {
+    [super setCenter:center];
+    if ([self.superview respondsToSelector:@selector(rc_syncSwipeAppearance)]) {
+        [(UITableViewCell *)self.superview rc_syncSwipeAppearance];
+    }
+}
+
+- (void)setSquareTrailingCorners:(BOOL)squareTrailingCorners {
+    if (_squareTrailingCorners == squareTrailingCorners) return;
+    _squareTrailingCorners = squareTrailingCorners;
+    [self applyAppearance];
+}
+
+- (void)setSquareLeadingCorners:(BOOL)squareLeadingCorners {
+    if (_squareLeadingCorners == squareLeadingCorners) return;
+    _squareLeadingCorners = squareLeadingCorners;
+    [self applyAppearance];
+}
+
+- (void)setLeftInset:(CGFloat)leftInset {
+    if (_leftInset == leftInset) return;
+    _leftInset = leftInset;
+    [self setNeedsLayout];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (@available(iOS 13.0, *)) {
+        if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
+            [self applyAppearance];
+        }
+    }
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+
+    // The card keeps the cell's right edge and is inset from its top and bottom, the same breath
+    // the folded rows' cards keep from their cells. A nested row's leftInset moves its left edge
+    // to the guide line, so the card itself is what looks indented.
+    CGFloat left = MAX(0.0, MIN(self.leftInset, self.bounds.size.width));
+    CGRect card = CGRectMake(left, RCActionCellCardGap,
+                              self.bounds.size.width - left,
+                              self.bounds.size.height - 2.0 * RCActionCellCardGap);
+    if (CGRectGetWidth(card) <= 0 || CGRectGetHeight(card) <= 0) {
+        _cardView.hidden = YES;
+        return;
+    }
+    _cardView.hidden = NO;
+    _cardView.frame = card;
+    [self applyAppearance];
+}
+
+@end
+
+// A row's hairline, hidden while the row (or the row just above it) is the open card, so the card
+// stands on its own instead of being underlined. The row's own inset comes back when it folds.
+static void *RCActionCellSeparatorInsetKey = &RCActionCellSeparatorInsetKey;
+
+static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
+    if (!cell) return;
+    NSValue *original = objc_getAssociatedObject(cell, RCActionCellSeparatorInsetKey);
+    if (!original) {
+        original = [NSValue valueWithUIEdgeInsets:cell.separatorInset];
+        objc_setAssociatedObject(cell, RCActionCellSeparatorInsetKey, original, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIEdgeInsets inset = original.UIEdgeInsetsValue;
+    if (hidden) inset.left = 10000.0; // longer than any row: the hairline has no length left
+    cell.separatorInset = inset;
+}
+
 @interface RCActionCell : UITableViewCell
+@property (nonatomic, strong) UIView *inlinePanel;
+@property (nonatomic, strong) UIView *inlinePanelContainer;
+@property (nonatomic, assign) CGFloat inlineRowContentHeight;
+// The last touch that landed in the open value editor: its own buttons and menu take their taps,
+// and a tap there must not read as a tap on the row (which would fold it, and the menu with it)
+@property (nonatomic, assign, readonly) BOOL rcTouchInInlinePanel;
+// YES while the cell sits in a trailing swipe wrapper, so its card squares off cleanly where it
+// meets the red delete button
+@property (nonatomic, assign, readonly) BOOL rcSwipingTrailing;
+// YES while the cell sits in a leading swipe wrapper (Copy, Paste, Cut)
+@property (nonatomic, assign, readonly) BOOL rcSwipingLeading;
+// How far the row's card starts from the cell's left edge (its nesting indent)
+@property (nonatomic, assign) CGFloat rcCardLeftInset;
+// Shows the value editor under the row (nil takes it away)
+- (void)rc_showInlinePanel:(UIView *)panel rowContentHeight:(CGFloat)rowContentHeight;
+// Whether a point in the cell's own coordinates lands in the open editor
+- (BOOL)rc_pointIsInInlinePanel:(CGPoint)pointInCell;
+// The row's value on the right, as a chip ("2 s", "40%"). Nil takes the chip away.
+- (void)rc_showValueChipText:(NSString *)text;
+// A chip on the open row takes the row's tint, as the card does
+- (void)rc_setValueChipAccented:(BOOL)accented;
+// Keeps the swipe container clipped to the card's own rounded rect so delete aligns with the card
+- (void)rc_syncSwipeAppearance;
+@end
+
+@interface RCActionCell ()
+@property (nonatomic, strong) RCInlineRowChip *rcValueChip;
+@property (nonatomic, strong) UILabel *rcValueChipLabel;
+@property (nonatomic, strong) UILabel *rcInlineTitleLabel;
+@property (nonatomic, strong) UIView *rcIconTile;
+@property (nonatomic, assign) CGFloat rcFoldedTitleCenterY;
+@property (nonatomic, strong) NSLayoutConstraint *rcValueChipCenterY;
+@property (nonatomic, strong) NSLayoutConstraint *rcValueChipWidth;
+@property (nonatomic, assign) CGFloat rcValueChipWidthValue;
+@property (nonatomic, assign, readwrite) BOOL rcSwipingTrailing;
+@property (nonatomic, assign, readwrite) BOOL rcSwipingLeading;
+@property (nonatomic, assign) CGFloat rcSavedDimmedAlpha;
+- (void)rc_buildValueChipIfNeeded;
+- (void)rc_buildIconTileIfNeeded;
+- (void)rc_showInlineTitleFromLabel:(UILabel *)source;
 @end
 
 @implementation RCActionCell
@@ -184,6 +398,294 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuseIdentifier];
     return self;
+}
+
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    self.rcSwipingTrailing = NO;
+    self.rcSavedDimmedAlpha = 0.0;
+    self.rcFoldedTitleCenterY = 0.0;
+    [self rc_showValueChipText:nil];
+    [self rc_showInlinePanel:nil rowContentHeight:70.0];
+}
+
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    [self rc_syncSwipeAppearance];
+    // UIKit inserts UISwipeActionPullView and shifts the row immediately after reparenting it
+    // into the swipe wrapper without calling setFrame: or layoutSubviews on the cell.
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf rc_syncSwipeAppearance];
+    });
+}
+
+- (void)setFrame:(CGRect)frame {
+    [super setFrame:frame];
+    [self rc_syncSwipeAppearance];
+}
+
+- (void)setCenter:(CGPoint)center {
+    [super setCenter:center];
+    [self rc_syncSwipeAppearance];
+}
+
+- (UIView *)rc_swipeContainerView {
+    UIView *superview = self.superview;
+    if (!superview) return nil;
+    if ([superview isKindOfClass:[UITableView class]] || [NSStringFromClass(superview.class) isEqualToString:@"UITableViewWrapperView"]) {
+        return nil;
+    }
+    if ([NSStringFromClass(superview.class) containsString:@"Swipe"]) return superview;
+    for (UIView *sibling in superview.subviews) {
+        if (sibling != self && [NSStringFromClass(sibling.class) containsString:@"Swipe"]) return superview;
+    }
+    return nil;
+}
+
+- (void)rc_syncSwipeAppearance {
+    UIView *container = [self rc_swipeContainerView];
+    if (!container) {
+        if (self.rcSwipingTrailing || self.rcSwipingLeading) {
+            self.rcSwipingTrailing = NO;
+            self.rcSwipingLeading = NO;
+            if ([self.backgroundView isKindOfClass:[RCActionCardBackgroundView class]]) {
+                ((RCActionCardBackgroundView *)self.backgroundView).squareTrailingCorners = NO;
+                ((RCActionCardBackgroundView *)self.backgroundView).squareLeadingCorners = NO;
+            }
+            if ([self.selectedBackgroundView isKindOfClass:[RCActionCardBackgroundView class]]) {
+                ((RCActionCardBackgroundView *)self.selectedBackgroundView).squareTrailingCorners = NO;
+                ((RCActionCardBackgroundView *)self.selectedBackgroundView).squareLeadingCorners = NO;
+            }
+        }
+        if (self.rcSavedDimmedAlpha > 0.0) {
+            self.alpha = self.rcSavedDimmedAlpha;
+            self.rcSavedDimmedAlpha = 0.0;
+        }
+        return;
+    }
+
+    // InsetGrouped's swipe container defaults to full cell height and rounds only the section's
+    // outer corners. Clip it to this row's own standalone card rect instead so delete matches.
+    if (container.layer.cornerRadius != 0.0) {
+        container.layer.cornerRadius = 0.0;
+    }
+    for (UIView *sibling in container.subviews) {
+        if (sibling != self && [NSStringFromClass(sibling.class) containsString:@"Swipe"] && sibling.layer.cornerRadius != 0.0) {
+            sibling.layer.cornerRadius = 0.0;
+        }
+    }
+    // The wrapper carries both directions: the cell sits shifted right for a leading swipe (Copy,
+    // Paste, Cut) and left for a trailing one (Delete). The card squares the edge that meets them.
+    BOOL leading = self.rcSwipingLeading;
+    if (!leading && !self.rcSwipingTrailing) {
+        leading = CGRectGetMinX([self convertRect:self.bounds toView:container]) > 0.5;
+    }
+    CGRect maskFrame = CGRectMake(0.0, RCActionCellCardGap,
+                                  container.bounds.size.width,
+                                  MAX(0.0, container.bounds.size.height - 2.0 * RCActionCellCardGap));
+    if (!CGRectIsEmpty(maskFrame)) {
+        UIView *mask = container.maskView;
+        if (!mask || mask.tag != 998822) {
+            mask = [[UIView alloc] initWithFrame:maskFrame];
+            mask.tag = 998822;
+            mask.backgroundColor = [UIColor blackColor];
+            mask.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            mask.layer.cornerRadius = RCActionCellCardCornerRadius;
+            mask.layer.cornerCurve = kCACornerCurveContinuous;
+            mask.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+            container.maskView = mask;
+        } else if (!CGRectEqualToRect(mask.frame, maskFrame)) {
+            mask.frame = maskFrame;
+        }
+        mask.layer.maskedCorners = leading
+            ? (kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner)
+            : (kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner);
+    }
+
+    self.rcSwipingLeading = leading;
+    self.rcSwipingTrailing = !leading;
+    if (self.alpha < 0.99 && self.rcSavedDimmedAlpha == 0.0) {
+        self.rcSavedDimmedAlpha = self.alpha;
+        self.alpha = 1.0;
+    }
+    if ([self.backgroundView isKindOfClass:[RCActionCardBackgroundView class]]) {
+        ((RCActionCardBackgroundView *)self.backgroundView).squareLeadingCorners = leading;
+        ((RCActionCardBackgroundView *)self.backgroundView).squareTrailingCorners = !leading;
+    }
+    if ([self.selectedBackgroundView isKindOfClass:[RCActionCardBackgroundView class]]) {
+        ((RCActionCardBackgroundView *)self.selectedBackgroundView).squareLeadingCorners = leading;
+        ((RCActionCardBackgroundView *)self.selectedBackgroundView).squareTrailingCorners = !leading;
+    }
+}
+
+// The editor's own controls keep their touches; this only records where the touch went, so the
+// row can tell "the user is using the editor" from "the user tapped the row". Only a real
+// touch updates the record: anything else calling hitTest must not clear it before didSelect reads it.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (!event || event.type == UIEventTypeTouches) {
+        _rcTouchInInlinePanel = (self.inlinePanelContainer != nil && hit != nil && [hit isDescendantOfView:self.inlinePanelContainer]);
+    }
+    return hit;
+}
+
+// Direct check that needs no cached flag: the container is a subview of the cell itself, so a
+// point in cell coordinates either lands in it or it doesn't.
+- (BOOL)rc_pointIsInInlinePanel:(CGPoint)pointInCell {
+    UIView *container = self.inlinePanelContainer;
+    if (!container || !container.window) return NO;
+    return CGRectContainsPoint(container.frame, pointInCell);
+}
+
+- (void)rc_showInlinePanel:(UIView *)panel rowContentHeight:(CGFloat)rowContentHeight {
+    [self.inlinePanelContainer removeFromSuperview];
+    self.inlinePanelContainer = nil;
+    self.inlinePanel = panel;
+    self.inlineRowContentHeight = rowContentHeight;
+    if (!panel) {
+        // folded again: the system label shows the title once more
+        self.textLabel.hidden = NO;
+        self.rcInlineTitleLabel.hidden = YES;
+        self.accessibilityLabel = nil;
+        return;
+    }
+
+    UIView *container = [[UIView alloc] init];
+    container.translatesAutoresizingMaskIntoConstraints = NO;
+    container.clipsToBounds = YES; // while the row grows, the panel is revealed rather than drawn over the next row
+    // The container lives on the cell itself, not the content view: the accessory (chevron and
+    // handle) narrows the content view, and any control outside its bounds would never be hit.
+    // Touches there would fall through to the row and fold it instead of stepping.
+    self.clipsToBounds = NO;
+    // The divider the editor sits under, inside the row's own card
+    UIView *divider = [[UIView alloc] init];
+    divider.backgroundColor = [[RCConfigManager sharedManager] tweakColorForKey:@"separators" defaultVal:0.30];
+    divider.translatesAutoresizingMaskIntoConstraints = NO;
+    [container addSubview:divider];
+    [container addSubview:panel];
+    [self addSubview:container];
+    // The container spans the cell, which is the card's own width: the divider and the panel keep
+    // the card's inset on both sides, and the card closes just below the panel
+    CGFloat side = RCActionCellInlineSideInset;
+    [NSLayoutConstraint activateConstraints:@[
+        [container.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:self.rcCardLeftInset],
+        [container.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [container.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:rowContentHeight],
+        [container.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [divider.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:side],
+        [divider.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-side],
+        [divider.topAnchor constraintEqualToAnchor:container.topAnchor],
+        [divider.heightAnchor constraintEqualToConstant:1.0 / [UIScreen mainScreen].scale],
+        [panel.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:side],
+        [panel.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-side],
+        [panel.topAnchor constraintEqualToAnchor:divider.bottomAnchor constant:RCActionCellInlineTopGap],
+        [panel.bottomAnchor constraintLessThanOrEqualToAnchor:container.bottomAnchor constant:-(RCActionCellCardGap + RCActionCellInlineBottomGap)],
+    ]];
+    self.inlinePanelContainer = container;
+    [self rc_showInlineTitleFromLabel:self.textLabel];
+    // The open row's icon takes the row's tint
+    if (self.imageView) self.imageView.tintColor = self.tintColor ?: [UIColor systemBlueColor];
+}
+
+// The open row's title: the table lays its own label out for a row as tall as its editor, and that
+// layout never comes back up to the row's own height (the icon, pinned by hand, does draw there).
+// So the open row draws its title with a label of its own, pinned like the icon, while the system
+// label waits hidden for the fold. The system label keeps its text, and the cell carries it as its
+// accessibility label, so the row still reads the same.
+- (void)rc_showInlineTitleFromLabel:(UILabel *)source {
+    UILabel *label = self.rcInlineTitleLabel;
+    if (!label) {
+        label = [[UILabel alloc] init];
+        label.userInteractionEnabled = NO; // a tap on the title is a tap on the row, which folds it
+        label.isAccessibilityElement = NO; // the row reads its title; the label doesn't repeat it
+        [self.contentView addSubview:label];
+        self.rcInlineTitleLabel = label;
+    }
+    if (!source.text.length && source.attributedText.length) {
+        label.attributedText = source.attributedText;
+    } else {
+        label.text = source.text;
+        label.textColor = source.textColor;
+    }
+    label.font = source.font;
+    label.textAlignment = source.textAlignment;
+    label.numberOfLines = source.numberOfLines;
+    label.lineBreakMode = source.lineBreakMode;
+    label.adjustsFontSizeToFitWidth = source.adjustsFontSizeToFitWidth;
+    label.minimumScaleFactor = source.minimumScaleFactor;
+    label.hidden = NO;
+    label.alpha = 1.0; // the open row's own title never dims with the rows around it
+    self.accessibilityLabel = source.text;
+    // Where the row shows its title folded: the system label's own centre, read while it still
+    // shows, so the open title sits exactly there and opening never visibly moves the text.
+    // A frame outside the row's own height is a reused cell's stale tall layout: keep whatever
+    // the cell already measured, or fall back to the row's centre.
+    if (!source.hidden && !CGRectIsEmpty(source.frame) && CGRectGetMidY(source.frame) <= 70.0) {
+        self.rcFoldedTitleCenterY = CGRectGetMidY(source.frame);
+    }
+    source.hidden = YES;
+}
+
+#pragma mark - The value chip
+
+// The rounded square the row's symbol sits in, the prototype row's own icon tile
+- (void)rc_buildIconTileIfNeeded {
+    if (self.rcIconTile) return;
+    UIView *tile = [[UIView alloc] init];
+    tile.backgroundColor = [UIColor tertiarySystemFillColor];
+    tile.layer.cornerRadius = 10.0;
+    tile.layer.cornerCurve = kCACornerCurveContinuous;
+    tile.userInteractionEnabled = NO; // a tap on the icon is a tap on the row
+    tile.isAccessibilityElement = NO; // the row reads its own title; the tile isn't a control
+    [self.contentView insertSubview:tile atIndex:0];
+    self.rcIconTile = tile;
+}
+
+- (void)rc_buildValueChipIfNeeded {
+    if (self.rcValueChip) return;
+
+    RCInlineRowChip *chip = [[RCInlineRowChip alloc] initWithFrame:CGRectZero];
+    chip.userInteractionEnabled = NO; // a tap on the chip is a tap on the row, which opens the editor
+    chip.hidden = YES;
+    chip.titleLabel.isAccessibilityElement = NO; // the row reads its value, so the chip doesn't stop on it too
+
+    [self.contentView addSubview:chip];
+
+    self.rcValueChip = chip;
+    self.rcValueChipLabel = chip.titleLabel;
+    self.rcValueChipCenterY = [chip.centerYAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:35.0];
+    NSLayoutConstraint *width = [chip.widthAnchor constraintEqualToConstant:0];
+    width.priority = 999; // a long value truncates in the chip rather than squeezing the title
+    self.rcValueChipWidth = width;
+    CGFloat chipHeight = MAX(30.0, ceil(chip.titleLabel.font.lineHeight) + 12.0);
+
+    [NSLayoutConstraint activateConstraints:@[
+        self.rcValueChipCenterY,
+        width,
+        [chip.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10],
+        [chip.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.46],
+        [chip.heightAnchor constraintEqualToConstant:chipHeight],
+    ]];
+}
+
+- (void)rc_showValueChipText:(NSString *)text {
+    self.accessibilityValue = text.length ? text : nil;
+    if (!text.length) {
+        self.rcValueChip.hidden = YES;
+        return;
+    }
+    [self rc_buildValueChipIfNeeded];
+    self.rcValueChip.hidden = NO;
+    [self.rcValueChip setValueText:text];
+    CGFloat width = ceil([text sizeWithAttributes:@{ NSFontAttributeName: self.rcValueChipLabel.font }].width) + 35.0; // label insets, caret and its gaps
+    self.rcValueChipWidth.constant = width;
+    self.rcValueChipWidthValue = width;
+    [self setNeedsLayout];
+}
+
+- (void)rc_setValueChipAccented:(BOOL)accented {
+    self.rcValueChip.accented = accented;
 }
 
 // Grows to show the whole title and subtitle, never below the usual row height
@@ -198,30 +700,130 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
     CGFloat indentWidth = self.indentationWidth > 0 ? self.indentationWidth : 14.0f;
     CGFloat indentOffset = self.indentationLevel * indentWidth;
     
-    if (self.indentationLevel > 0 && self.imageView && !CGRectIsEmpty(self.imageView.frame)) {
+    // The row's own height: the centre everything on the row pins to, a row grown for its editor
+    // still shows its own height above it
+    CGFloat rowHeight = self.inlinePanel ? self.inlineRowContentHeight : self.contentView.bounds.size.height;
+    
+    // The icon in its tile, as the prototype row draws it: the tile stands at the row's own left
+    // inset (indent included) and centres on the row's own height, whatever the cell has grown to
+    if (self.imageView && self.imageView.image) {
+        [self rc_buildIconTileIfNeeded];
+        CGFloat tileX = RCActionCellIconTileInset + indentOffset;
+        self.rcIconTile.hidden = NO;
+        self.rcIconTile.frame = CGRectMake(tileX, rowHeight / 2.0 - RCActionCellIconTileSize / 2.0,
+                                           RCActionCellIconTileSize, RCActionCellIconTileSize);
+        CGFloat side = MIN(24.0, MAX(20.0, self.imageView.image.size.width));
+        self.imageView.contentMode = UIViewContentModeScaleAspectFit;
         CGRect imgFrame = self.imageView.frame;
-        imgFrame.origin.x += indentOffset;
+        imgFrame.size.width = side;
+        imgFrame.size.height = side;
+        imgFrame.origin.x = tileX + (RCActionCellIconTileSize - side) / 2.0;
+        imgFrame.origin.y = rowHeight / 2.0 - side / 2.0;
         self.imageView.frame = imgFrame;
+    } else if (self.rcIconTile) {
+        self.rcIconTile.hidden = YES;
     }
+    // Where the row's text begins: after the tile, or at the row's own left inset with no icon
+    CGFloat textLeft = RCActionCellIconTileInset + indentOffset;
+    if (self.rcIconTile && !self.rcIconTile.hidden) {
+        textLeft = CGRectGetMaxX(self.rcIconTile.frame) + RCActionCellIconTileGap;
+    }
+    
+    // The chip stays centred on the row itself, not on the row plus its editor
+    CGFloat chipWidth = 0;
+    if (self.rcValueChip && !self.rcValueChip.hidden) {
+        if (fabs(self.rcValueChipCenterY.constant - rowHeight / 2.0) > 0.5) {
+            self.rcValueChipCenterY.constant = rowHeight / 2.0;
+        }
+        chipWidth = MIN(self.rcValueChipWidthValue, self.contentView.bounds.size.width * 0.46);
+    }
+    CGFloat textRight = self.contentView.bounds.size.width - 6.0f;
+    if (chipWidth > 0) textRight = MIN(textRight, self.contentView.bounds.size.width - 6 - chipWidth - 10);
     
     if (self.textLabel && !CGRectIsEmpty(self.textLabel.frame)) {
         CGRect textFrame = self.textLabel.frame;
-        if (self.indentationLevel > 0) {
-            textFrame.origin.x += indentOffset;
-        }
-        CGFloat maxW = self.contentView.bounds.size.width - textFrame.origin.x - 6.0f;
+        textFrame.origin.x = textLeft;
+        CGFloat maxW = textRight - textFrame.origin.x;
         textFrame.size.width = MAX(0, maxW);
         self.textLabel.frame = textFrame;
+        // Where this row shows its title folded: the open state's own title comes back to this
+        // exact spot, so opening and closing never visibly move the text. A centre past the row's
+        // own height (a wrapped row, a grown cell) is not the spot a plain row opens at.
+        if (!self.textLabel.hidden && CGRectGetMidY(textFrame) > 0 && CGRectGetMidY(textFrame) <= 70.0) {
+            self.rcFoldedTitleCenterY = CGRectGetMidY(textFrame);
+        }
     }
     
     if (self.detailTextLabel && !CGRectIsEmpty(self.detailTextLabel.frame)) {
         CGRect detailFrame = self.detailTextLabel.frame;
-        if (self.indentationLevel > 0) {
-            detailFrame.origin.x += indentOffset;
-        }
-        CGFloat maxW = self.contentView.bounds.size.width - detailFrame.origin.x - 6.0f;
+        detailFrame.origin.x = textLeft;
+        CGFloat maxW = textRight - detailFrame.origin.x;
         detailFrame.size.width = MAX(0, maxW);
         self.detailTextLabel.frame = detailFrame;
+    }
+    
+    // An open panel doesn't move the row's title: it stays centred in the usual row height
+    // above it. Pinned absolutely (not shifted by a delta), so repeated layouts can't walk it
+    // off the card.
+    if (self.inlinePanel) {
+        CGFloat midY = self.inlineRowContentHeight / 2.0;
+        for (UIView *view in @[self.imageView, self.textLabel, self.detailTextLabel]) {
+            if (!view || view.hidden || CGRectIsEmpty(view.frame)) continue;
+            CGRect frame = view.frame;
+            frame.origin.y = midY - CGRectGetHeight(frame) / 2.0;
+            view.frame = frame;
+        }
+        UIView *accessory = self.accessoryView;
+        if (accessory && !accessory.hidden && !CGRectIsEmpty(accessory.frame)) {
+            CGRect frame = accessory.frame;
+            frame.origin.y = midY - CGRectGetHeight(frame) / 2.0;
+            accessory.frame = frame;
+        }
+        // The open row's own title, pinned like the icon rather than left to the table's layout of
+        // a grown row: it keeps the x the system label has (indent included), and its width never
+        // drops to nothing that could hide it
+        UILabel *inlineTitle = self.rcInlineTitleLabel;
+        if (inlineTitle && !inlineTitle.hidden) {
+            CGFloat x = RCActionCellIconTileInset + indentOffset;
+            if (self.rcIconTile && !self.rcIconTile.hidden) {
+                x = CGRectGetMaxX(self.rcIconTile.frame) + RCActionCellIconTileGap;
+            }
+            if (self.textLabel && !CGRectIsEmpty(self.textLabel.frame)) {
+                x = self.textLabel.frame.origin.x;
+            }
+            CGFloat maxW = MAX(8.0, textRight - x);
+            CGSize fit = [inlineTitle sizeThatFits:CGSizeMake(maxW, CGFLOAT_MAX)];
+            CGFloat h = MAX(inlineTitle.font.lineHeight, ceil(fit.height));
+            // Exactly where the row showed its title folded, so the text doesn't shift as the
+            // card opens or closes; the row's centre until that spot has been measured
+            CGFloat centerY = self.rcFoldedTitleCenterY > 0 ? self.rcFoldedTitleCenterY : midY;
+            inlineTitle.frame = CGRectMake(x, centerY - h / 2.0, maxW, h);
+        }
+    }
+    [self rc_syncSwipeAppearance];
+}
+
+@end
+
+@interface RCActionsTableView : UITableView
+@end
+
+@implementation RCActionsTableView
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    for (UIView *subview in self.subviews) {
+        if (![NSStringFromClass(subview.class) containsString:@"Swipe"]) continue;
+        for (UIView *child in subview.subviews) {
+            if ([child isKindOfClass:[RCActionCell class]]) {
+                [(RCActionCell *)child rc_syncSwipeAppearance];
+            }
+        }
+    }
+    for (UITableViewCell *cell in self.visibleCells) {
+        if ([cell isKindOfClass:[RCActionCell class]] && cell.superview != self) {
+            [(RCActionCell *)cell rc_syncSwipeAppearance];
+        }
     }
 }
 
@@ -234,6 +836,16 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
 @property (nonatomic, assign) BOOL titleInHeader;
 @property (nonatomic, assign) BOOL namePromptShown;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
+// Shown left of Play on an empty sequence when an action has been copied, so the copy can land
+// without a row to long-press
+@property (nonatomic, strong) UIBarButtonItem *pasteButton;
+// Undo/redo for the sequence: snapshots of the states before the latest change
+@property (nonatomic, strong) NSMutableArray<NSArray *> *actionsUndoStack;
+@property (nonatomic, strong) NSMutableArray<NSArray *> *actionsRedoStack;
+@property (nonatomic, copy) NSArray *actionsBaseline;
+@property (nonatomic, strong) UIBarButtonItem *playButton;
+@property (nonatomic, strong) UIBarButtonItem *undoButton;
+@property (nonatomic, strong) UIBarButtonItem *redoButton;
 // The action picker while it's open for an action that leads to another screen; closed once
 // that action is added
 @property (nonatomic, weak) UINavigationController *addingNav;
@@ -260,6 +872,29 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
 @property (nonatomic, strong) NSTimer *stripShowTimer;
 @property (nonatomic, strong) NSTimer *stripHideTimer;
 @property (nonatomic, assign) NSTimeInterval stripShownAt;
+// A row whose value editor is open in place (a delay, a volume, a brightness): the action it was
+// opened for, its panel (kept here so scrolling away and back doesn't lose what was typed), and
+// the height of the row above the panel
+@property (nonatomic, assign) NSInteger inlineEditorIndex;
+@property (nonatomic, copy) NSString *inlineEditorCommand;
+@property (nonatomic, assign) CGFloat inlineEditorRowHeight;
+// A choice or a text row's editor, open in place the same way: its value (kept here so scrolling
+// away and back doesn't lose what was typed) and whether a fold is already storing it
+@property (nonatomic, strong) RCInlineRowItem *inlineRowItem;
+@property (nonatomic, strong) RCInlineRowEditor *inlineRowEditor;
+@property (nonatomic, assign) BOOL inlineRowCommitting;
+// The row whose value editor is open (NSNotFound when none is), and whether the row is still the
+// one it was opened for after the actions changed under it
+- (NSInteger)inlineEditorOpenRow;
+- (BOOL)inlineEditorIsOpenAtRow:(NSInteger)row;
+// A delay or level row's name without its value, and the value as the chip shows it
+- (NSDictionary *)inlineValuePartsForCommand:(NSString *)command;
+// The other rows step back while one editor is open
+- (void)updateInlineEditorDimming;
+// Whether the hairline under a row comes off while the card above or below it is open
+- (BOOL)inlineEditorHairlineIsHiddenAtRow:(NSInteger)row;
+// Whether a point lands in a row's open value editor (its buttons take the touch, not the row)
+- (BOOL)pointIsInOpenValueEditor:(CGPoint)point;
 // Reordering: the rows being dragged (one action, or a whole block), the picture of them that
 // follows the finger, the line where they'd land, and the gap (insert before this row) it marks
 @property (nonatomic, assign) NSRange reorderRange;
@@ -278,8 +913,7 @@ static NSString *rc_build_toast_command(NSString *title, NSString *subtitle, NSS
 @property (nonatomic, assign) NSInteger pendingRemoteEditIndex;
 @property (nonatomic, copy) NSString *pendingRemoteEditClientId;
 // Title and message of a Notification action
-- (void)showNotificationEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
-// Apps and text filters of a Clear Notifications action
+- (void)showNotificationEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;// Apps and text filters of a Clear Notifications action
 - (void)showClearNotificationsEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
 // Duration, mode, and optional label of a Timer action
 - (void)showTimerEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
@@ -729,7 +1363,36 @@ static UIImage *RCGrabberImage(void) {
 
 @implementation RCActionsViewController
 
-static id g_actionClipboard = nil;
+// The clipboard holds one action, or a whole block as its rows in order. Everything that pastes
+// goes through the array, so a copied If / Repeat block arrives complete. It lives in the app's
+// own store, not the pasteboard, so menus and buttons built while loading never read clipboard
+// content (reading it would make iOS show its "pasted from" banner). The pasteboard is read only
+// inside an actual paste.
+static NSArray *RCActionClipboardItems(void) {
+    return [RCActionsViewController rc_storedActionClipboard];
+}
+
+// An empty list clears the store. Anything else is kept there and also written to the system
+// pasteboard, so a copy still pastes outside the app.
+static void RCActionClipboardSetItems(NSArray *items) {
+    [RCActionsViewController rc_storeActionClipboard:items];
+}
+
+static NSString *RCActionClipboardCountText(NSUInteger count) {
+    return count == 1 ? @"1 Action" : [NSString stringWithFormat:@"%lu Actions", (unsigned long)count];
+}
+
+// A detached copy of the action sequence, for undo/redo snapshots. JSON keeps every string,
+// number and dictionary isolated from the live array; a shallow copy is the fallback.
+static NSArray *RCActionSnapshot(NSArray *actions) {
+    if (!actions) return @[];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:actions options:0 error:nil];
+    if (data) {
+        id copy = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+        if ([copy isKindOfClass:[NSArray class]]) return copy;
+    }
+    return [[NSArray alloc] initWithArray:actions copyItems:YES];
+}
 
 - (NSString *)displayNameForCommand:(id)cmd {
     return [[RCConfigManager sharedManager] nameForCommand:cmd truncate:YES];
@@ -765,6 +1428,11 @@ static id g_actionClipboard = nil;
             baseText = @"Flashlight ";
             paramText = [NSString stringWithFormat:@"%@%%", val];
         }
+    } else if ([lower isEqualToString:@"dance party"] || [lower isEqualToString:@"dance party toggle"]) {
+        baseText = @"Dance Party";
+    } else if ([lower isEqualToString:@"dance party on"] || [lower isEqualToString:@"dance party off"]) {
+        baseText = @"Dance Party ";
+        paramText = [lower hasSuffix:@"on"] ? @"On" : @"Off";
     } else if ([lower hasPrefix:@"stop trigger "]) {
         baseText = @"Stop: ";
         paramText = [[RCConfigManager sharedManager] displayNameForTrigger:[cmd substringFromIndex:13]];
@@ -869,6 +1537,17 @@ static id g_actionClipboard = nil;
     } else if ([lower hasPrefix:@"notify "]) {
         baseText = @"Notification ";
         paramText = [RCNotifyCommand commandWithString:cmd].title;
+    } else if ([lower hasPrefix:@"watch face "]) {
+        NSString *val = [[cmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *lowVal = [val lowercaseString];
+        if (![lowVal isEqualToString:@"next"] && ![lowVal isEqualToString:@"prev"] && ![lowVal isEqualToString:@"previous"]) {
+            NSRange hash = [val rangeOfString:@" # "];
+            if (hash.location != NSNotFound) val = [val substringFromIndex:NSMaxRange(hash)];
+            if (val.length) {
+                baseText = @"Watch Face ";
+                paramText = val;
+            }
+        }
     } else if ([lower isEqualToString:@"unlock"] || [lower hasPrefix:@"unlock "]) {
         // Without a passcode (or with "saved" and none saved) it wakes the screen to the passcode screen
         baseText = @"Unlock Device ";
@@ -996,10 +1675,10 @@ static id g_actionClipboard = nil;
     NSMutableArray *menuActions = [NSMutableArray arrayWithObject:whenFiredAction];
     // Triggers that take over what iOS normally does can keep it as well: the ping sound, and with a
     // Home button the Accessibility Shortcut, App Switcher, Siri and screenshot, otherwise Siri, the
-    // Accessibility Shortcut, a screenshot and Wallet
+    // Accessibility Shortcut, a screenshot, Wallet and Reachability
     NSArray *keepsDefault = [RCConfigManager hasHomeButton]
         ? @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_home_triple_click", @"trigger_home_double_click", @"trigger_home_hold", @"trigger_home_power"]
-        : @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"power_long_press", @"power_triple_click", @"power_volume_up", @"power_double_tap"];
+        : @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"power_long_press", @"power_triple_click", @"power_volume_up", @"power_double_tap", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"];
     if ([keepsDefault containsObject:_triggerKey]) {
         id stored = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"keepDefault"];
         BOOL keep = stored ? [stored boolValue] : [_triggerKey isEqualToString:@"trigger_device_findmy_sound"];
@@ -1077,6 +1756,7 @@ static id g_actionClipboard = nil;
     if (self) {
         _triggerKey = triggerKey;
         _runningIndex = NSNotFound;
+        _inlineEditorIndex = NSNotFound;
     }
     return self;
 }
@@ -1106,6 +1786,8 @@ static void RCSetRunWatching(BOOL watching) {
         if (saved != wasSaved) [weakSelf.tableView reloadData];
     }];
     [self refreshTitle];
+    [self updatePasteButton];
+    [self updateUndoButtons];
 }
 
 // The name can change while this screen is open: a trigger's editor (Edit Schedule) saves it and
@@ -1203,6 +1885,8 @@ static void RCSetRunWatching(BOOL watching) {
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    // Leaving the screen with a value editor open keeps what it shows
+    if (self.isMovingFromParentViewController || self.isBeingDismissed) [self commitInlineRowEditor];
     [self stopRunWatch];
 }
 
@@ -1529,6 +2213,14 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     return self.debugRunID != nil;
 }
 
+- (void)loadView {
+    RCActionsTableView *tableView = [[RCActionsTableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    tableView.dataSource = self;
+    tableView.delegate = self;
+    self.tableView = tableView;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidEnterBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
@@ -1561,8 +2253,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                           [_triggerKey hasPrefix:@"bt_"] ||
                           [_triggerKey hasPrefix:@"output_"] ||
                           [_triggerKey hasPrefix:@"trigger_device_battery_"] ||
+                          [_triggerKey hasPrefix:@"trigger_watch_battery_"] ||
                           [_triggerKey hasPrefix:@"app_launch_"] ||
                           [_triggerKey hasPrefix:@"app_exit_"] ||
+                          [_triggerKey hasPrefix:@"app_hold_"] ||
                           [_triggerKey hasPrefix:@"notiftap_"] ||
                           [_triggerKey hasPrefix:@"notifbtn_"] ||
                           [_triggerKey isEqualToString:@"trigger_sequence_edited"];
@@ -1576,12 +2270,12 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         [rightItems addObject:settingsButton];
     }
     
-    UIBarButtonItem *playButton = [[UIBarButtonItem alloc] 
+    self.playButton = [[UIBarButtonItem alloc]
         initWithImage:[UIImage systemImageNamed:@"play"] 
         style:UIBarButtonItemStylePlain 
         target:self 
         action:@selector(runSequence)];
-    [rightItems addObject:playButton];
+    [rightItems addObject:self.playButton];
     
     self.navigationItem.rightBarButtonItems = rightItems;
     if (self.debugRunID) {
@@ -1613,6 +2307,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     
     // Load actions
     _actions = [[[RCConfigManager sharedManager] actionsForTrigger:_triggerKey] mutableCopy];
+    self.actionsUndoStack = [NSMutableArray array];
+    self.actionsRedoStack = [NSMutableArray array];
+    self.actionsBaseline = RCActionSnapshot(_actions);
     [self updateWrappedTitle];
     
     // Non-editing mode to allow swipe actions
@@ -1628,9 +2325,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     // rightBarButtonItems set above
 
     [self.tableView registerClass:[RCActionCell class] forCellReuseIdentifier:@"ActionCell"];
+    // Every row stands alone as its own card, so the table's own hairlines have nothing to divide
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     // Long names wrap and the row grows with them, never below the usual 70
     self.tableView.rowHeight = [[NSUserDefaults standardUserDefaults] boolForKey:@"RCWrapLongNamesEnabled"] ? UITableViewAutomaticDimension : 70.0;
     self.tableView.estimatedRowHeight = 70;
+    [self updatePasteButton];
+    [self updateUndoButtons];
 }
 
 - (void)wrapLongNamesSettingChanged:(NSNotification *)note {
@@ -1765,8 +2466,14 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
 - (void)handleConfigChanged:(NSNotification *)note {
     dispatch_async(dispatch_get_main_queue(), ^{
-        _actions = [[[RCConfigManager sharedManager] actionsForTrigger:_triggerKey] mutableCopy];
-        [self.tableView reloadData];
+        NSArray *fresh = [[RCConfigManager sharedManager] actionsForTrigger:_triggerKey];
+        // Our own save echoes back here; the sequence on screen is already that one, and its
+        // undo history must survive.
+        if (![fresh isEqualToArray:_actions ?: @[]]) {
+            _actions = [fresh mutableCopy];
+            [self resetUndoHistory]; // an edit from elsewhere starts a fresh history
+            [self.tableView reloadData];
+        }
         [self refreshTitle];
     });
 }
@@ -1808,6 +2515,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 }
 
 - (void)runSequence {
+    // What's in an open value editor is part of the sequence that runs
+    [self commitInlineRowEditor];
     UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [haptic impactOccurred];
     
@@ -1821,7 +2530,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
 - (void)editTriggerSettings {
     UIViewController *vc = nil;
-    if ([_triggerKey hasPrefix:@"trigger_device_battery_"]) {
+    if ([_triggerKey hasPrefix:@"trigger_device_battery_"] || [_triggerKey hasPrefix:@"trigger_watch_battery_"]) {
         [self.navigationController pushViewController:[[RCBatteryTriggerViewController alloc] initWithTriggerKey:_triggerKey] animated:YES];
         return;
     }
@@ -1840,9 +2549,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         vc = [[RCBluetoothTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"output_"]) {
         vc = [[RCAudioOutputTriggerViewController alloc] initWithTriggerKey:_triggerKey];
-    } else if ([_triggerKey hasPrefix:@"app_launch_"] || [_triggerKey hasPrefix:@"app_exit_"]) {
-        BOOL isExit = [_triggerKey hasPrefix:@"app_exit_"];
-        NSString *prefix = isExit ? @"app_exit_" : @"app_launch_";
+    } else if ([_triggerKey hasPrefix:@"app_launch_"] || [_triggerKey hasPrefix:@"app_exit_"] || [_triggerKey hasPrefix:@"app_hold_"]) {
+        NSString *prefix = @"app_launch_";
+        if ([_triggerKey hasPrefix:@"app_exit_"]) prefix = @"app_exit_";
+        else if ([_triggerKey hasPrefix:@"app_hold_"]) prefix = @"app_hold_";
         RCAppPickerViewController *appVC = [[RCAppPickerViewController alloc] init];
         appVC.allowsMultipleApps = YES;
         NSArray *apps = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"apps"];
@@ -1856,6 +2566,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             self.triggerKey = newKey;
             self.title = [config displayNameForTrigger:newKey];
             self.actions = [[config actionsForTrigger:newKey] mutableCopy];
+            [self resetUndoHistory];
             [self.tableView reloadData];
             [self updateWrappedTitle];
             // The picker closes itself once this returns (popping here too went back a screen too far)
@@ -2034,8 +2745,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     
     [alert addAction:[UIAlertAction actionWithTitle:@"Clear All Actions" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [self.actions removeAllObjects];
+        [self recordActionsForUndo];
         [[RCConfigManager sharedManager] setActions:self.actions forTrigger:self.triggerKey];
         [self.tableView reloadData];
+        [self updatePasteButton];
     }]];
     
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
@@ -2044,17 +2757,43 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (NSString *)inlineDefaultCommandForPlaceholder:(NSString *)action {
+    if (![action isKindOfClass:[NSString class]]) return nil;
+    static NSDictionary<NSString *, NSString *> *defaults;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        defaults = @{
+            @"__SET_VOLUME__": @"set-vol 50",
+            @"__SET_RINGER_VOLUME__": @"ringer volume 50",
+            @"__SET_BRIGHTNESS__": @"brightness 50",
+            @"__DELAY__": @"delay 1",
+            @"__CAMERA_PICKER__": @"camera photo",
+            @"__CAMERA_VIDEO_PICKER__": @"camera video 2x",
+        };
+    });
+    return defaults[action];
+}
+
 - (void)addAction {
+    if (self.inlineEditorIndex != NSNotFound) [self commitInlineRowEditor];
 
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     __weak typeof(self) weakSelf = self;
     BOOL (^staysOpen)(NSString *) = ^BOOL(NSString *action) {
-        // Placeholders this screen answers with a screen of its own (Exit Repeat is added as it is)
-        return [action hasPrefix:@"__"] && [action hasSuffix:@"__"] && ![action isEqualToString:@"__EXIT_REPEAT__"];
+        // Placeholders this screen answers with a screen of its own (Exit Repeat and inline-edited
+        // actions add straight into the sequence instead)
+        return [action hasPrefix:@"__"] && [action hasSuffix:@"__"]
+            && ![action isEqualToString:@"__EXIT_REPEAT__"]
+            && ![weakSelf inlineDefaultCommandForPlaceholder:action];
     };
     picker.staysOpenFor = staysOpen;
     picker.onActionSelected = ^(NSString *action) {
         if (!staysOpen(action)) weakSelf.addingNav = nil; // the picker closes itself
+        NSString *inlineDefault = [weakSelf inlineDefaultCommandForPlaceholder:action];
+        if (inlineDefault) {
+            [weakSelf appendInlineActionWithCommand:inlineDefault];
+            return;
+        }
         if ([action isEqualToString:@"__SHORTCUT_PICKER__"]) {
             // Present Shortcut Picker
             RCShortcutPickerViewController *vc = [[RCShortcutPickerViewController alloc] init];
@@ -2181,8 +2920,6 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                     [self.tableView reloadData];
                 }];
             });
-        } else if ([action isEqualToString:@"__DELAY__"]) {
-            [self presentDelayForIndex:NSNotFound current:nil after:0];
         } else if ([action isEqualToString:@"__APP_QUICK_SHORTCUT__"]) {
             RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
             appPicker.title = @"App Quick Action";
@@ -2309,8 +3046,6 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                     [weakSelf storeCommand:cmd atIndex:NSNotFound];
                 }];
             });
-        } else if ([self levelPrefixForCommand:action]) {
-            [self presentLevelActionForCommand:action index:NSNotFound after:0];
         } else {
             [self.actions addObject:action];
             [self saveActions];
@@ -2369,8 +3104,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     // A Remote RC action edited as its inner command gets its client wrapper back
     [self finishPendingRemoteEdit];
     [self finishAdding]; // closes the picker once this save is done
+    [self recordActionsForUndo];
     [[RCConfigManager sharedManager] setActions:_actions forTrigger:_triggerKey];
     if (self.namePromptShown && _actions.count > 0) [self updateWrappedTitle];
+    [self updatePasteButton];
 }
 
 - (NSString *)actionTypeForItem:(id)item {
@@ -2558,7 +3295,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 }
 
 - (NSArray<NSDictionary *> *)ifConditionDefinitions {
-    return RCAdaptVibrationConditions([@[
+    NSArray<NSDictionary *> *definitions = [@[
         @{
             @"key": @"time_between",
             @"title": @"Time of Day (Between)",
@@ -2656,6 +3393,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"key": @"carplay",
             @"title": @"CarPlay",
             @"icon": @"car.fill",
+            @"section": @"Connectivity",
+            @"values": @[
+                @{ @"value": @"CONNECTED", @"title": @"Connected" },
+                @{ @"value": @"NOT_CONNECTED", @"title": @"Not Connected" }
+            ]
+        },
+        @{
+            @"key": @"watch",
+            @"title": @"Apple Watch",
+            @"icon": @"applewatch",
             @"section": @"Connectivity",
             @"values": @[
                 @{ @"value": @"CONNECTED", @"title": @"Connected" },
@@ -2770,6 +3517,26 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"control_center",
+            @"title": @"Control Center",
+            @"icon": @"switch.2",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"OPEN", @"title": @"Open" },
+                @{ @"value": @"CLOSED", @"title": @"Closed" }
+            ]
+        },
+        @{
+            @"key": @"notification_center",
+            @"title": @"Notification Center",
+            @"icon": @"bell.badge",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"OPEN", @"title": @"Open" },
+                @{ @"value": @"CLOSED", @"title": @"Closed" }
+            ]
+        },
+        @{
             @"key": @"appearance",
             @"title": @"Appearance",
             @"icon": @"circle.lefthalf.fill",
@@ -2813,6 +3580,23 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"key": @"battery",
             @"title": @"Battery Level",
             @"icon": @"battery.100",
+            @"section": @"Power",
+            @"input": @"threshold"
+        },
+        @{
+            @"key": @"watch_charging",
+            @"title": @"Apple Watch Charging",
+            @"icon": @"applewatch",
+            @"section": @"Power",
+            @"values": @[
+                @{ @"value": @"CHARGING", @"title": @"Charging" },
+                @{ @"value": @"NOT_CHARGING", @"title": @"Not Charging" }
+            ]
+        },
+        @{
+            @"key": @"watch_battery",
+            @"title": @"Apple Watch Battery Level",
+            @"icon": @"applewatch",
             @"section": @"Power",
             @"input": @"threshold"
         },
@@ -2867,7 +3651,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"section": @"Variables",
             @"input": @"variable"
         }
-    ] arrayByAddingObjectsFromArray:[self addOnConditionDefinitions]]);
+    ] arrayByAddingObjectsFromArray:[self addOnConditionDefinitions]];
+    // The Watch conditions only make sense where the Apple Watch app is installed
+    if (![RCConfigManager watchFeaturesAvailable]) {
+        NSMutableArray<NSDictionary *> *kept = [NSMutableArray array];
+        for (NSDictionary *definition in definitions) {
+            NSString *condKey = definition[@"key"];
+            if ([condKey isEqualToString:@"watch"] || [condKey hasPrefix:@"watch_"]) continue;
+            [kept addObject:definition];
+        }
+        definitions = kept;
+    }
+    return RCAdaptVibrationConditions(definitions);
 }
 
 // Add-on conditions (ADDONS.md), one section per add-on
@@ -3286,6 +4081,344 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     return nil;
 }
 
+#pragma mark - A value row that opens in place
+
+// A tap on a delay, level, choice or text row. NO: the row holds no single value, so its own
+// editor opens as before.
+- (BOOL)toggleInlineEditorForCommand:(NSString *)command index:(NSInteger)index {
+    RCInlineRowItem *item = [self inlineRowItemForCommand:command];
+    if (!item) return NO;
+    // The tap itself lands with a tick, as the prototype sequence's rows do
+    UISelectionFeedbackGenerator *tick = [[UISelectionFeedbackGenerator alloc] init];
+    [tick selectionChanged];
+    if (self.inlineEditorIndex == index && self.inlineRowEditor) {
+        [self commitInlineRowEditor];
+        return YES;
+    }
+    [self expandInlineRowEditorForItem:item command:command index:index];
+    return YES;
+}
+
+- (RCInlineRowEditor *)prepareInlineRowEditorForItem:(RCInlineRowItem *)item command:(NSString *)command index:(NSInteger)index {
+    if (item.kind == RCInlineRowKindNumber) item.allowsRound = [self roundAvailableAtIndex:index];
+    RCInlineRowEditor *panel = [[RCInlineRowEditor alloc] initWithItem:item style:RCInlineRowEditorStyleCompact otherActions:self.actions];
+    __weak typeof(self) weakSelf = self;
+    panel.onChange = ^{ [weakSelf inlineRowEditorChanged]; };
+    panel.onCommit = ^{ [weakSelf commitInlineRowEditor]; };
+    self.inlineEditorIndex = index;
+    self.inlineEditorCommand = command;
+    self.inlineRowItem = item;
+    self.inlineRowEditor = panel;
+    self.inlineEditorRowHeight = 70.0;
+    return panel;
+}
+
+// Newly added inline-editable items enter the sequence already expanded instead of popping up a
+// modal sheet first
+- (void)appendInlineActionWithCommand:(NSString *)command {
+    if (!command.length) return;
+    NSInteger index = (NSInteger)self.actions.count;
+    [self.actions addObject:command];
+    [self saveActions];
+
+    RCInlineRowItem *item = [self inlineRowItemForCommand:command];
+    if (!item) {
+        [self.tableView reloadData];
+        return;
+    }
+    RCInlineRowEditor *panel = [self prepareInlineRowEditorForItem:item command:command index:index];
+    [self.tableView reloadData];
+    [self.tableView layoutIfNeeded];
+
+    NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"RCWrapLongNamesEnabled"]) {
+        UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:path];
+        if (cell) {
+            CGFloat wrapped = RCWrappedCellHeight(cell, self.tableView.bounds.size.width, 70.0);
+            if (fabs(wrapped - self.inlineEditorRowHeight) > 0.5) {
+                self.inlineEditorRowHeight = wrapped;
+                if ([cell isKindOfClass:[RCActionCell class]]) {
+                    [(RCActionCell *)cell rc_showInlinePanel:panel rowContentHeight:wrapped];
+                }
+                [self.tableView beginUpdates];
+                [self.tableView endUpdates];
+            }
+        }
+    }
+    [self updateInlineEditorDimming];
+    if (index < [self.tableView numberOfRowsInSection:0]) {
+        [self.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:NO];
+    }
+}
+
+// The row's editor, opened in place under it: the row's card, tinted and outlined, while the
+// rest of the sequence steps back. A choice saves each tap straight away; a number or a text row
+// saves when it folds.
+- (void)expandInlineRowEditorForItem:(RCInlineRowItem *)item command:(NSString *)command index:(NSInteger)index {
+    RCInlineRowEditor *panel = [self prepareInlineRowEditorForItem:item command:command index:index];
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"RCWrapLongNamesEnabled"]) {
+        UITableViewCell *oldCell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
+        if (oldCell) self.inlineEditorRowHeight = RCWrappedCellHeight(oldCell, self.tableView.bounds.size.width, 70.0);
+    }
+
+    NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
+    RCActionCell *cell = (RCActionCell *)[self.tableView cellForRowAtIndexPath:path];
+    if (!cell) {
+        [self.tableView reloadData];
+        return;
+    }
+    // The card opening lands with its own light tap, as the prototype's does
+    UIImpactFeedbackGenerator *impact = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [impact prepare];
+    [impact impactOccurred];
+    // The row grows in place into its open card, the way the prototype sequence expands: the panel
+    // fades in as the card grows, and the rows around step back in the same movement
+    [cell rc_setValueChipAccented:NO];
+    [cell rc_showInlinePanel:panel rowContentHeight:self.inlineEditorRowHeight];
+    [self applySectionCardStyleToCell:cell atIndexPath:path];
+    cell.inlinePanelContainer.alpha = 0.0;
+    void (^changes)(void) = ^{
+        [self.tableView beginUpdates];
+        [self.tableView endUpdates];
+        cell.inlinePanelContainer.alpha = 1.0;
+        [self updateInlineEditorDimming];
+    };
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        changes();
+    } else {
+        [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:changes completion:nil];
+    }
+    [self.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:YES];
+}
+
+// A choice lands as it is tapped; stepping, typing or picking a variable only repaints the
+// chip, and is kept when the row folds.
+- (void)inlineRowEditorChanged {
+    RCInlineRowItem *item = self.inlineRowItem;
+    if (!item || !self.inlineRowEditor) return;
+    if (self.inlineEditorIndex == NSNotFound) return;
+    if (item.kind == RCInlineRowKindChoice) {
+        NSString *command = [item command];
+        if (!command.length) return;
+        self.inlineEditorCommand = command; // the open row is still the row it was opened for
+        [self storeCommand:command atIndex:self.inlineEditorIndex]; // reloads, and cellForRow reattaches the editor
+    } else {
+        NSIndexPath *path = [NSIndexPath indexPathForRow:self.inlineEditorIndex inSection:0];
+        RCActionCell *cell = (RCActionCell *)[self.tableView cellForRowAtIndexPath:path];
+        [cell rc_showValueChipText:[item displayValue]];
+    }
+}
+
+// Folds the open choice or text editor, keeping what it shows. An empty message leaves the action as it was.
+- (void)commitInlineRowEditor {
+    if (!self.inlineRowEditor) return;
+    if (self.inlineRowCommitting) return; // the keyboard going away reports its commit through here
+    self.inlineRowCommitting = YES;
+    NSInteger index = self.inlineEditorIndex;
+    [self.inlineRowEditor endEditing];
+    [self.view endEditing:YES];
+    NSString *command = [self.inlineRowItem command];
+    RCActionCell *openCell = (index >= 0 && index < (NSInteger)self.actions.count)
+        ? (RCActionCell *)[self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]]
+        : nil;
+    self.inlineEditorIndex = NSNotFound;
+    self.inlineEditorCommand = nil;
+    self.inlineRowItem = nil;
+    self.inlineRowEditor = nil;
+    if (!openCell || UIAccessibilityIsReduceMotionEnabled()) {
+        // No card in view to fold, or no movement wanted: keep what it shows and settle at once
+        if (command.length && index >= 0 && index < (NSInteger)self.actions.count) {
+            [self storeCommand:command atIndex:index];
+        } else {
+            [self.tableView reloadData];
+        }
+        self.inlineRowCommitting = NO;
+        [self updateInlineEditorDimming];
+        return;
+    }
+    // The card folds back the way it grew: the panel fades as the row shrinks and the rows around
+    // come forward, and only then does the row take what the editor kept
+    NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
+    UIView *container = openCell.inlinePanelContainer;
+    void (^changes)(void) = ^{
+        [self.tableView beginUpdates];
+        [self.tableView endUpdates];
+        container.alpha = 0.0;
+        [self updateInlineEditorDimming];
+    };
+    [UIView animateWithDuration:0.26 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:changes completion:^(BOOL finished) {
+        [openCell rc_showInlinePanel:nil rowContentHeight:70.0];
+        [openCell rc_setValueChipAccented:NO];
+        [self applySectionCardStyleToCell:openCell atIndexPath:path];
+        if (command.length && index >= 0 && index < (NSInteger)self.actions.count) {
+            [self storeCommand:command atIndex:index];
+        } else {
+            [self.tableView reloadData];
+        }
+        self.inlineRowCommitting = NO;
+        [self updateInlineEditorDimming];
+    }];
+}
+
+// A delay or a level: its name alone, and its number or "{variable}" as the chip shows it.
+// nil for any other row.
+- (RCInlineRowItem *)inlineNumberItemForCommand:(NSString *)command {
+    if (![command isKindOfClass:[NSString class]]) return nil;
+    NSString *prefix = [command hasPrefix:@"delay "] ? @"delay " : [self levelPrefixForCommand:command];
+    if (!prefix.length || ![command hasPrefix:prefix]) return nil;
+    NSString *text = [[command substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!text.length) return nil;
+    BOOL delay = [prefix isEqualToString:@"delay "];
+
+    RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
+    item.kind = RCInlineRowKindNumber;
+    item.name = delay ? @"Wait" : [prefix isEqualToString:@"set-vol "] ? @"Set Volume"
+             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume" : @"Set Brightness";
+    item.caption = delay ? @"Seconds" : @"Percent";
+    item.unit = delay ? @"s" : @"%";
+    item.unitNeedsSpace = delay;
+    item.prefix = prefix;
+    item.minimumValue = 0;
+    item.maximumValue = delay ? 86400 : 100;
+    item.step = 1;
+    item.decimals = delay ? 2 : 0;
+    item.allowsDecimals = delay;
+    item.allowsRound = YES;
+
+    if ([text hasPrefix:@"{"]) {
+        NSString *name = [text stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"{}"]];
+        if (!name.length) return nil;
+        item.variableName = name;
+    } else {
+        NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
+        double number = 0;
+        if (![scanner scanDouble:&number] || !scanner.isAtEnd) return nil;
+        if (!delay && floor(number) != number) return nil;
+        item.numberValue = number;
+    }
+    return item;
+}
+
+// A choice or a text row's value, the way the prototype gallery draws its cards: the name alone
+// in the title, the value in the chip. nil for any other row, which keeps its own editor.
+- (RCInlineRowItem *)inlineRowItemForCommand:(NSString *)command {
+    if (![command isKindOfClass:[NSString class]]) return nil;
+    RCInlineRowItem *number = [self inlineNumberItemForCommand:command];
+    if (number) return number;
+    RCInlineRowItem *choice = [self inlineChoiceItemForCommand:command];
+    if (choice) return choice;
+    return [self inlineTextItemForCommand:command];
+}
+
+// A switch's states, ticked where the command stands. nil when the command's value isn't one of
+// them, so the row's own picker still has it.
+- (RCInlineRowItem *)inlineChoiceItemForCommand:(NSString *)command {
+    NSDictionary *toggle = [[RCConfigManager sharedManager] toggleInfoForCommand:command];
+    if (!toggle) return nil;
+    NSString *matchedPrefix = toggle[@"matchedPrefix"] ?: @"";
+    NSArray *prefixes = toggle[@"prefixes"];
+    NSString *canonicalPrefix = matchedPrefix.length ? matchedPrefix : (prefixes.firstObject ?: @"");
+    if (!canonicalPrefix.length) return nil;
+    NSString *rest = nil;
+    if (matchedPrefix.length) {
+        if (![command hasPrefix:matchedPrefix]) return nil;
+        rest = [[command substringFromIndex:matchedPrefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    } else {
+        // Exact matches like a bare "dance party" carry their current value separately; show the
+        // switch anyway, so an action added before its value was spelled out still gets the pill.
+        rest = toggle[@"currentSuffix"];
+    }
+    if (!rest.length) return nil;
+    NSArray *suffixes = toggle[@"suffixes"];
+    NSInteger index = NSNotFound;
+    for (NSUInteger i = 0; i < suffixes.count; i++) {
+        if ([suffixes[i] caseInsensitiveCompare:rest] == NSOrderedSame) { index = (NSInteger)i; break; }
+    }
+    if (index == NSNotFound) return nil;
+
+    RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
+    item.kind = RCInlineRowKindChoice;
+    item.name = toggle[@"name"] ?: command;
+    item.caption = item.name;
+    item.options = toggle[@"displaySuffixes"] ?: suffixes;
+    item.optionValues = suffixes;
+    item.choiceIndex = index;
+    NSString *key = toggle[@"key"];
+    item.commandBuilder = ^NSString *(RCInlineRowItem *row) {
+        if (row.choiceIndex < 0 || row.choiceIndex >= (NSInteger)suffixes.count) return nil;
+        NSString *suffix = suffixes[row.choiceIndex];
+        if (!matchedPrefix.length && [key isEqualToString:@"audiomix"] && [suffix isEqualToString:@"toggle"]) return @"audiomix";
+        return [canonicalPrefix stringByAppendingString:suffix];
+    };
+    return item;
+}
+
+// A toast: its message in the chip, its subtitle and icon kept as they are.
+- (RCInlineRowItem *)inlineTextItemForCommand:(NSString *)command {
+    if (![command hasPrefix:@"toast "] && ![command isEqualToString:@"toast"]) return nil;
+    NSString *title = nil, *subtitle = nil, *icon = nil;
+    rc_parse_toast_cmd(command, &title, &subtitle, &icon);
+    RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
+    item.kind = RCInlineRowKindText;
+    item.name = @"Toast";
+    item.caption = @"Message";
+    item.textValue = title ?: @"";
+    item.placeholder = @"Type a message";
+    item.commandBuilder = ^NSString *(RCInlineRowItem *row) {
+        NSString *text = [row.textValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!text.length) return nil;
+        return rc_build_toast_command(text, subtitle, icon);
+    };
+    return item;
+}
+
+// A delay, level, choice or text row's name without its value, and the value as the chip shows
+// it. nil for any other row.
+- (NSDictionary *)inlineValuePartsForCommand:(NSString *)command {
+    RCInlineRowItem *rowItem = [self inlineRowItemForCommand:command];
+    if (!rowItem) return nil;
+    return @{ @"title": rowItem.name, @"chip": [rowItem displayValue] };
+}
+
+// The row whose editor is open, or NSNotFound when there is none (or its action changed under it)
+- (NSInteger)inlineEditorOpenRow {
+    NSInteger row = self.inlineEditorIndex;
+    return [self inlineEditorIsOpenAtRow:row] ? row : NSNotFound;
+}
+
+- (BOOL)inlineEditorIsOpenAtRow:(NSInteger)row {
+    if (row == NSNotFound || row != self.inlineEditorIndex) return NO;
+    if (!self.inlineRowEditor) return NO;
+    if (row < 0 || row >= (NSInteger)self.actions.count) return NO;
+    id item = self.actions[row];
+    NSString *command = [item isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)item)[@"command"] : item;
+    return [command isKindOfClass:[NSString class]] && [self.inlineEditorCommand isEqualToString:command];
+}
+
+// The rows around an open editor step back a little, and the hairlines that used to touch the open
+// row come off it, so its card stands on its own. Everything stays where it is and still takes taps.
+- (void)updateInlineEditorDimming {
+    NSInteger openRow = [self inlineEditorOpenRow];
+    for (UITableViewCell *cell in self.tableView.visibleCells) {
+        NSIndexPath *path = [self.tableView indexPathForCell:cell];
+        if (!path) continue;
+        BOOL dragged = self.reorderSnapshot && NSLocationInRange(path.row, self.reorderRange);
+        BOOL dimmed = (openRow != NSNotFound && path.row != openRow);
+        BOOL swiping = [cell isKindOfClass:[RCActionCell class]] && (((RCActionCell *)cell).rcSwipingTrailing || ((RCActionCell *)cell).rcSwipingLeading);
+        if (swiping) {
+            ((RCActionCell *)cell).rcSavedDimmedAlpha = dimmed ? RCActionCellDimmedAlpha : 0.0;
+        }
+        cell.alpha = dragged ? 0.3 : (dimmed && !swiping ? RCActionCellDimmedAlpha : 1.0);
+        rc_setCellSeparatorHidden(cell, [self inlineEditorHairlineIsHiddenAtRow:path.row]);
+    }
+}
+
+// The hairlines that hug the open card (its own, and the one above it) come off while it is open
+- (BOOL)inlineEditorHairlineIsHiddenAtRow:(NSInteger)row {
+    NSInteger openRow = [self inlineEditorOpenRow];
+    return openRow != NSNotFound && (row == openRow || row == openRow - 1);
+}
+
 // A level action on the number panel: 0 to 100, or a variable. Edits the action at index, or adds one at the end.
 - (void)presentLevelActionForCommand:(NSString *)command index:(NSInteger)index after:(NSTimeInterval)delay {
     NSString *prefix = [self levelPrefixForCommand:command];
@@ -3320,6 +4453,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     editor.note = @"How long to wait before the next action, up to a day.";
     editor.allowsRound = [self roundAvailableAtIndex:editing ? index : NSNotFound];
     editor.saveTitle = editing ? @"Save" : @"Add";
+    editor.stepperStyle = YES;
     __weak typeof(self) weakSelf = self;
     editor.onSave = ^(id seconds, __unused NSInteger choice) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -3529,9 +4663,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             [self.tableView reloadData];
         }]];
         
-        // Copy option
+        // Copy option: a whole If / Repeat block when the row is one. The phone's own clipboard
+        // notice is the confirmation, so the app doesn't add a second toast.
         [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            g_actionClipboard = [item copy];
+            [self copyActionRangeForRow:indexPath.row];
         }]];
         
         // Duplicate option: a copy right below the row (a whole block for block rows)
@@ -3549,17 +4684,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
 
-        // Paste Above/Below options
-        if (g_actionClipboard) {
+        // Paste Above/Below options. The check reads only the app's own store and safe pasteboard
+        // type checks, never clipboard content.
+        if ([RCActionsViewController rc_hasPasteableActions]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Paste Above" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-                [self.actions insertObject:[RCNotifyCommand copyOfActionWithNewIDs:g_actionClipboard] atIndex:indexPath.row];
-                [self saveActions];
-                [self.tableView reloadData];
+                [self insertClipboardActionsAtIndex:indexPath.row];
             }]];
             [alert addAction:[UIAlertAction actionWithTitle:@"Paste Below" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-                [self.actions insertObject:[RCNotifyCommand copyOfActionWithNewIDs:g_actionClipboard] atIndex:indexPath.row + 1];
-                [self saveActions];
-                [self.tableView reloadData];
+                [self insertClipboardActionsAtIndex:indexPath.row + 1];
             }]];
         }
         
@@ -3703,12 +4835,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
     } else {
-        // Long press on empty space
-        if (g_actionClipboard) {
+        // Long press on empty space. Offered on the same content-free check; the paste itself
+        // reads the store, then the pasteboard if the store is empty.
+        if ([RCActionsViewController rc_hasPasteableActions]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Paste" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-                [self.actions addObject:[RCNotifyCommand copyOfActionWithNewIDs:g_actionClipboard]];
-                [self saveActions];
-                [self.tableView reloadData];
+                [self insertClipboardActionsAtIndex:self.actions.count];
             }]];
         } else {
             return; // Nothing to do on empty space if clipboard is empty
@@ -3755,6 +4886,202 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
 }
 
+// The whole If / Repeat block a row belongs to, or just the row. An Else or Else If row brings
+// its block, since those rows only mean something inside one.
+- (NSRange)wholeBlockRangeForRow:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)self.actions.count) return NSMakeRange(NSNotFound, 0);
+    id item = self.actions[row];
+    NSInteger start = row;
+    if ([self isElseIfActionItem:item] || [self isElseActionItem:item]) {
+        NSInteger depth = 0;
+        for (NSInteger i = row - 1; i >= 0; i--) {
+            id check = self.actions[i];
+            if ([self isEndIfActionItem:check]) depth++;
+            else if ([self isIfActionItem:check]) {
+                if (depth == 0) { start = i; break; }
+                depth--;
+            }
+        }
+    }
+    NSRange range = [self ifBlockRangeForIndex:start];
+    if (range.location == NSNotFound || range.length == 0 || NSMaxRange(range) > self.actions.count) {
+        return NSMakeRange(row, 1);
+    }
+    return range;
+}
+
+- (void)copyActionRangeForRow:(NSInteger)row {
+    NSRange range = [self wholeBlockRangeForRow:row];
+    if (range.location == NSNotFound || range.length == 0 || NSMaxRange(range) > self.actions.count) return;
+    RCActionClipboardSetItems([self.actions subarrayWithRange:range]);
+}
+
+// Puts the clipboard at an index, each action with IDs of its own. Returns how many were pasted.
+- (NSInteger)insertClipboardActionsAtIndex:(NSInteger)index {
+    // The person tapped Paste, so reading the pasteboard here is fine: the store first, then a
+    // copy made elsewhere (another app, a script, the Web UI)
+    NSArray *items = RCActionClipboardItems();
+    if (items.count == 0) items = [RCActionsViewController rc_actionsOnPasteboard];
+    if (items.count == 0) return 0;
+    NSInteger at = MAX(0, MIN(index, (NSInteger)self.actions.count));
+    for (id item in items) {
+        [self.actions insertObject:[RCNotifyCommand copyOfActionWithNewIDs:item] atIndex:at++];
+    }
+    [self saveActions];
+    [self.tableView reloadData];
+    [self updatePasteButton];
+    return items.count;
+}
+
+// The bar's paste button: left of Play, on an empty sequence, while there are copied actions
+- (UIBarButtonItem *)pasteButton {
+    if (!_pasteButton) {
+        // A touch smaller than the bar's own glyphs, so it reads as a secondary action beside Play
+        UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightRegular];
+        _pasteButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:symbol]
+                                                       style:UIBarButtonItemStylePlain
+                                                      target:self
+                                                      action:@selector(pasteClipboardToSequence)];
+        _pasteButton.accessibilityLabel = @"Paste Copied Action";
+    }
+    return _pasteButton;
+}
+
+- (void)updatePasteButton {
+    if (!self.isViewLoaded || self.debugRunID || self.rc_isSelectingActions) return;
+    // A content-free check (app store plus pasteboard type), so showing the button never reads
+    // the clipboard and never triggers the system's "pasted from" banner
+    BOOL show = self.actions.count == 0 && [RCActionsViewController rc_hasPasteableActions];
+    NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
+    UIBarButtonItem *paste = self.pasteButton;
+    if (show) {
+        if (![items containsObject:paste]) [items addObject:paste]; // leftmost, so left of Play
+    } else {
+        [items removeObject:paste];
+    }
+    self.navigationItem.rightBarButtonItems = items;
+}
+
+- (void)pasteClipboardToSequence {
+    NSInteger count = [self insertClipboardActionsAtIndex:self.actions.count];
+    if (count == 0) return;
+    [self showHUDToast:[NSString stringWithFormat:@"Pasted %@", RCActionClipboardCountText(count)]
+              subtitle:nil
+                  icon:@"doc.on.clipboard"];
+}
+
+// Called by saveActions: the first save keeps the loaded sequence as the undo baseline, and each
+// later save pushes the state before that change. Equal saves add nothing.
+- (void)recordActionsForUndo {
+    if (!self.actionsUndoStack) self.actionsUndoStack = [NSMutableArray array];
+    if (!self.actionsRedoStack) self.actionsRedoStack = [NSMutableArray array];
+    NSArray *current = _actions ?: @[];
+    if (!self.actionsBaseline) {
+        self.actionsBaseline = RCActionSnapshot(current);
+        [self updateUndoButtons];
+        return;
+    }
+    if ([current isEqualToArray:self.actionsBaseline]) {
+        [self updateUndoButtons];
+        return;
+    }
+    [self.actionsUndoStack addObject:self.actionsBaseline];
+    if (self.actionsUndoStack.count > 50) [self.actionsUndoStack removeObjectAtIndex:0];
+    [self.actionsRedoStack removeAllObjects];
+    self.actionsBaseline = RCActionSnapshot(current);
+    [self updateUndoButtons];
+}
+
+// An edit from outside this screen (another device, the tweak): keep it as the new starting point
+- (void)resetUndoHistory {
+    [self.actionsUndoStack removeAllObjects];
+    [self.actionsRedoStack removeAllObjects];
+    self.actionsBaseline = RCActionSnapshot(_actions ?: @[]);
+    [self updateUndoButtons];
+}
+
+- (UIBarButtonItem *)undoButton {
+    if (!_undoButton) {
+        _undoButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.uturn.backward"]
+                                                       style:UIBarButtonItemStylePlain
+                                                      target:self
+                                                      action:@selector(undoActionChange)];
+        _undoButton.accessibilityLabel = @"Undo";
+    }
+    return _undoButton;
+}
+
+- (UIBarButtonItem *)redoButton {
+    if (!_redoButton) {
+        _redoButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.uturn.forward"]
+                                                       style:UIBarButtonItemStylePlain
+                                                      target:self
+                                                      action:@selector(redoActionChange)];
+        _redoButton.accessibilityLabel = @"Redo";
+    }
+    return _redoButton;
+}
+
+// Undo and Redo sit immediately left of Play; Paste stays left of both
+- (void)updateUndoButtons {
+    if (!self.isViewLoaded || self.debugRunID || self.rc_isSelectingActions) return;
+    NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
+    [items removeObject:self.undoButton];
+    [items removeObject:self.redoButton];
+    NSUInteger playIndex = self.playButton ? [items indexOfObject:self.playButton] : NSNotFound;
+    if (playIndex == NSNotFound) {
+        self.navigationItem.rightBarButtonItems = items;
+        return;
+    }
+    BOOL canUndo = self.actionsUndoStack.count > 0 && ![self runShown];
+    BOOL canRedo = self.actionsRedoStack.count > 0 && ![self runShown];
+    NSUInteger insert = playIndex + 1;
+    if (canUndo) [items insertObject:self.undoButton atIndex:insert++];
+    if (canRedo) [items insertObject:self.redoButton atIndex:insert++];
+    self.navigationItem.rightBarButtonItems = items;
+}
+
+- (void)undoActionChange {
+    if ([self runShown] || self.debugRunID || self.rc_isSelectingActions) return;
+    if (self.actionsUndoStack.count == 0) return;
+    NSArray *previous = self.actionsUndoStack.lastObject;
+    [self.actionsUndoStack removeLastObject];
+    [self.actionsRedoStack addObject:RCActionSnapshot(_actions ?: @[])];
+    [self restoreActionsSnapshot:previous];
+}
+
+- (void)redoActionChange {
+    if ([self runShown] || self.debugRunID || self.rc_isSelectingActions) return;
+    if (self.actionsRedoStack.count == 0) return;
+    NSArray *next = self.actionsRedoStack.lastObject;
+    [self.actionsRedoStack removeLastObject];
+    [self.actionsUndoStack addObject:RCActionSnapshot(_actions ?: @[])];
+    [self restoreActionsSnapshot:next];
+}
+
+- (void)restoreActionsSnapshot:(NSArray *)snapshot {
+    [self resetInlineEditorForActionsReplace];
+    self.actions = [RCActionSnapshot(snapshot) mutableCopy];
+    self.actionsBaseline = RCActionSnapshot(self.actions);
+    // Write directly: this is the restored state, not a new change to record
+    [[RCConfigManager sharedManager] setActions:self.actions forTrigger:self.triggerKey];
+    if (self.namePromptShown && self.actions.count > 0) [self updateWrappedTitle];
+    [self.tableView reloadData];
+    [self updatePasteButton];
+    [self updateUndoButtons];
+}
+
+// A row's open editor belongs to the sequence it was opened in; a restored sequence has none
+- (void)resetInlineEditorForActionsReplace {
+    [self.view endEditing:YES];
+    self.inlineEditorIndex = NSNotFound;
+    self.inlineEditorCommand = nil;
+    self.inlineEditorRowHeight = 0;
+    self.inlineRowItem = nil;
+    self.inlineRowEditor = nil;
+    self.inlineRowCommitting = NO;
+}
+
 #pragma mark - Table View Data Source
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -3765,6 +5092,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (self.rc_isSelectingActions) { [self rc_selectionChanged]; return; } // a tap only selects
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if ([self runShown]) return;
+    // A tap that landed in the open editor is the editor's (its + menu, say), even when the table
+    // also reads it as a tap on the row: the row stays open, with what it was doing
+    if (indexPath.row == self.inlineEditorIndex) {
+        UITableViewCell *openCell = [tableView cellForRowAtIndexPath:indexPath];
+        if ([openCell isKindOfClass:[RCActionCell class]] && ((RCActionCell *)openCell).rcTouchInInlinePanel) return;
+    }
+    // Tapping another row folds the open value editor, keeping what it shows
+    if (self.inlineEditorIndex != NSNotFound && self.inlineEditorIndex != indexPath.row) {
+        [self commitInlineRowEditor];
+    }
     id actionData = self.actions[indexPath.row];
     
     if ([actionData isKindOfClass:[NSDictionary class]]) {
@@ -3801,6 +5138,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             [self.tableView reloadData];
         }];
     } else if (toggleInfo) {
+        if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         UIAlertController *picker = [UIAlertController alertControllerWithTitle:toggleInfo[@"name"]
                                                                          message:@"Select desired state"
                                                                   preferredStyle:UIAlertControllerStyleActionSheet];
@@ -3873,11 +5211,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:inputVC];
         [self presentViewController:nav animated:YES completion:nil];
     } else if ([self levelPrefixForCommand:currentAction]) {
+        if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         [self presentLevelActionForCommand:currentAction index:indexPath.row after:0];
-    } else if ([currentAction hasPrefix:@"Lua "] || [currentAction hasPrefix:@"lua_eval "] || [currentAction hasPrefix:@"lua "]) {
-        // Edit Lua Script
+    } else if ([currentAction hasPrefix:@"Lua "] || [currentAction hasPrefix:@"lua_eval "] || [currentAction hasPrefix:@"lua "] || [currentAction hasPrefix:@"lua:"]) {
+        // Edit Lua Script. It keeps its own form: "lua PATH" runs a file and "Lua CODE" or
+        // "lua_eval CODE" code; "lua:CODE", how the Web UI saved Lua until 4.7, becomes "Lua CODE".
+        NSString *prefix = [currentAction hasPrefix:@"lua_eval "] ? @"lua_eval " : [currentAction hasPrefix:@"lua "] ? @"lua " : @"Lua ";
         int prefixLength = [currentAction hasPrefix:@"lua_eval "] ? 9 : 4;
-        NSString *currentCode = [currentAction substringFromIndex:prefixLength];
+        NSString *currentCode = [[currentAction substringFromIndex:prefixLength] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
         
         RCTextInputViewController *inputVC = [[RCTextInputViewController alloc] init];
         inputVC.promptTitle = @"Edit Lua Script";
@@ -3885,8 +5226,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         inputVC.initialText = currentCode;
         inputVC.onComplete = ^(NSString *text) {
             if (text.length > 0) {
-                // We always save as Lua (direct) when editing
-                self.actions[indexPath.row] = [NSString stringWithFormat:@"Lua %@", text];
+                self.actions[indexPath.row] = [prefix stringByAppendingString:text];
                 [self saveActions];
                 [self.tableView reloadData];
             }
@@ -3902,6 +5242,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             [self.tableView reloadData];
         }];
     } else if ([currentAction hasPrefix:@"delay "]) {
+        if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         [self presentDelayForIndex:indexPath.row current:[currentAction substringFromIndex:6] after:0];
     } else if ([currentAction hasPrefix:@"shortcut:"]) {
         // Change the shortcut, or whether it runs silently (keeping its input)
@@ -3965,6 +5306,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self presentViewController:nav animated:YES completion:nil];
     } else if ([currentAction hasPrefix:@"airplay connect "] || [currentAction hasPrefix:@"airplay-connect "]) {
         [self editAirPlayConnectAtIndex:indexPath.row];
+    } else if ([[currentAction lowercaseString] hasPrefix:@"watch face "]) {
+        [self editWatchFaceAtIndex:indexPath.row];
     } else if ([currentAction hasPrefix:@"bt connect "] || [currentAction hasPrefix:@"bluetooth connect "] || [currentAction hasPrefix:@"bt-connect "]) {
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:NO];
     } else if ([currentAction hasPrefix:@"bt disconnect "] || [currentAction hasPrefix:@"bluetooth disconnect "] || [currentAction hasPrefix:@"bt-disconnect "]) {
@@ -4090,7 +5433,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             [weakSelf storeCommand:cmd atIndex:index];
         }];
     } else if ([currentAction hasPrefix:@"toast "] || [currentAction isEqualToString:@"toast"]) {
-        // Edit Toast: same editor as creation
+        // Edit Toast in place; anything without a message keeps the full editor
+        if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         NSString *toastTitle = nil, *toastSub = nil, *toastIcon = nil;
         rc_parse_toast_cmd(currentAction, &toastTitle, &toastSub, &toastIcon);
         __weak typeof(self) weakSelf = self;
@@ -4100,6 +5444,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }];
     } else if ([currentAction isEqualToString:@"http-request"] || [currentAction hasPrefix:@"http-request "]) {
         [self promptEditHTTPRequestActionAtIndex:indexPath.row];
+        return;
+    } else if ([RCDevAnnotateAction isDevAnnotateCommand:currentAction]) {
+        [self promptEditDevAnnotateActionAtIndex:indexPath.row];
         return;
     } else if ([currentAction hasPrefix:@"ssh-run "]) {
         [self promptEditSSHRunActionAtIndex:indexPath.row];
@@ -4135,6 +5482,33 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (![action isKindOfClass:[NSString class]]) return;
 
     RCHTTPRequestEditorViewController *editor = [[RCHTTPRequestEditorViewController alloc] initWithActionString:action];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *newAction) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        id existing = strongSelf.actions[index];
+        if ([existing isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary *dict = [(NSDictionary *)existing mutableCopy];
+            dict[@"command"] = newAction;
+            strongSelf.actions[index] = dict;
+        } else {
+            strongSelf.actions[index] = newAction;
+        }
+        [strongSelf saveActions];
+        [strongSelf.tableView reloadData];
+        [strongSelf.navigationController popViewControllerAnimated:YES];
+    };
+    [self.navigationController pushViewController:editor animated:YES];
+}
+
+- (void)promptEditDevAnnotateActionAtIndex:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)self.actions.count) return;
+
+    id actionData = self.actions[index];
+    NSString *action = [actionData isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)actionData)[@"command"] : actionData;
+    if (![RCDevAnnotateAction isDevAnnotateCommand:action]) return;
+
+    RCDevAnnotateEditorViewController *editor = [[RCDevAnnotateEditorViewController alloc] initWithActionString:action];
     __weak typeof(self) weakSelf = self;
     editor.onSave = ^(NSString *newAction) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -4592,6 +5966,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self presentDevicePickerWithKind:RCDevicePickerKindAirPlay title:@"AirPlay Device" commandPrefix:@"airplay connect" index:index];
 }
 
+- (void)editWatchFaceAtIndex:(NSInteger)index {
+    [self presentDevicePickerWithKind:RCDevicePickerKindWatchFace title:@"Switch Watch Face" commandPrefix:@"watch face" index:index];
+}
+
 - (void)editBluetoothConnectAtIndex:(NSInteger)index isDisconnect:(BOOL)isDisconnect {
     [self presentDevicePickerWithKind:RCDevicePickerKindBluetooth
                                 title:isDisconnect ? @"Disconnect Bluetooth" : @"Connect Bluetooth"
@@ -4604,10 +5982,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 - (void)presentDevicePickerWithKind:(RCDevicePickerKind)kind title:(NSString *)title commandPrefix:(NSString *)prefix index:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)self.actions.count || ![self.actions[index] isKindOfClass:[NSString class]]) return;
     NSString *action = self.actions[index];
-    // The device: everything after the command word(s), minus an AirPlay "UID # " part
+    // The device: everything after the command word(s), minus an AirPlay/WatchFace "UID # " part
     NSString *current = @"";
-    for (NSString *word in @[ @"airplay connect ", @"airplay-connect ", @"bluetooth disconnect ", @"bluetooth connect ", @"bt disconnect ", @"bt connect ", @"bt-disconnect ", @"bt-connect " ]) {
-        if ([action hasPrefix:word]) { current = [action substringFromIndex:word.length]; break; }
+    for (NSString *word in @[ @"airplay connect ", @"airplay-connect ", @"watch face ", @"bluetooth disconnect ", @"bluetooth connect ", @"bt disconnect ", @"bt connect ", @"bt-disconnect ", @"bt-connect " ]) {
+        if ([action.lowercaseString hasPrefix:word]) { current = [action substringFromIndex:word.length]; break; }
     }
     NSRange hash = [current rangeOfString:@" # "];
     if (hash.location != NSNotFound) current = [current substringFromIndex:NSMaxRange(hash)];
@@ -4634,59 +6012,48 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     UIColor *fillColor = [config tweakColorForKey:@"blockBackground" defaultVal:0.12];
     UIColor *selectedFillColor = [config tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
     UIColor *borderColor = [config tweakColorForKey:@"borders" defaultVal:0.14];
-    // The action a run of this trigger is on: green, like a debugger's current line
-    if ([self.runningIndexes containsIndex:indexPath.row]) {
+    BOOL running = [self.runningIndexes containsIndex:indexPath.row];
+    BOOL open = [self inlineEditorIsOpenAtRow:indexPath.row];
+    if (running) {
         fillColor = [[UIColor systemGreenColor] colorWithAlphaComponent:0.22];
+        selectedFillColor = [[UIColor systemGreenColor] colorWithAlphaComponent:0.28];
         borderColor = [UIColor systemGreenColor];
         cell.imageView.tintColor = [UIColor systemGreenColor];
     }
-    
-    NSInteger rowCount = [self.tableView numberOfRowsInSection:indexPath.section];
-    if (rowCount < 1) {
-        return;
-    }
-    
-    BOOL isSingle = (rowCount == 1);
-    BOOL isFirst = (indexPath.row == 0);
-    BOOL isLast = (indexPath.row == rowCount - 1);
-    
-    CGFloat lineWidth = 1.0;
-    CGFloat cornerRadius = 12.0;
+    CGFloat borderWidth = (running && open) ? 1.5 : 1.0;
 
-    RCSectionCardPosition position = RCSectionCardPositionMiddle;
-    if (isSingle) {
-        position = RCSectionCardPositionSingle;
-    } else if (isFirst) {
-        position = RCSectionCardPositionFirst;
-    } else if (isLast) {
-        position = RCSectionCardPositionLast;
-    }
+    RCActionCardBackgroundView *card = [cell.backgroundView isKindOfClass:[RCActionCardBackgroundView class]]
+        ? (RCActionCardBackgroundView *)cell.backgroundView
+        : [[RCActionCardBackgroundView alloc] initWithFrame:cell.bounds];
+    card.fillColor = fillColor;
+    card.borderColor = borderColor;
+    card.borderWidth = borderWidth;
 
-    // The cards are reused with their cell, so a row configured again only
-    // updates the colours. Each view rebuilds its shape from its own bounds,
-    // which is what keeps the card the right width after a rotation.
-    RCSectionCardView *normalCard = [cell.backgroundView isKindOfClass:[RCSectionCardView class]]
-        ? (RCSectionCardView *)cell.backgroundView
-        : [[RCSectionCardView alloc] initWithFrame:cell.bounds];
-    [normalCard configureWithFillColor:fillColor
-                           borderColor:borderColor
-                           borderWidth:lineWidth
-                          cornerRadius:cornerRadius
-                              position:position];
+    RCActionCardBackgroundView *selectedCard = [cell.selectedBackgroundView isKindOfClass:[RCActionCardBackgroundView class]]
+        ? (RCActionCardBackgroundView *)cell.selectedBackgroundView
+        : [[RCActionCardBackgroundView alloc] initWithFrame:cell.bounds];
+    selectedCard.fillColor = selectedFillColor;
+    selectedCard.borderColor = borderColor;
+    selectedCard.borderWidth = borderWidth;
 
-    RCSectionCardView *selectedCard = [cell.selectedBackgroundView isKindOfClass:[RCSectionCardView class]]
-        ? (RCSectionCardView *)cell.selectedBackgroundView
-        : [[RCSectionCardView alloc] initWithFrame:cell.bounds];
-    [selectedCard configureWithFillColor:selectedFillColor
-                             borderColor:borderColor
-                             borderWidth:lineWidth
-                            cornerRadius:cornerRadius
-                                position:position];
+    BOOL squareTrailing = [cell isKindOfClass:[RCActionCell class]] && ((RCActionCell *)cell).rcSwipingTrailing;
+    card.squareTrailingCorners = squareTrailing;
+    selectedCard.squareTrailingCorners = squareTrailing;
+
+    // Nested rows' cards start at their guide line: the rail sits on the parent level's content
+    // edge and the card's left edge moves out to meet it. The content inside keeps its inset, so
+    // only the left side of the row is indented.
+    NSInteger level = [self indentationLevelForRow:indexPath.row];
+    CGFloat indentWidth = cell.indentationWidth > 0 ? cell.indentationWidth : 14.0f;
+    CGFloat cardLeft = level > 0 ? RCActionCellIconTileInset + (level - 1) * indentWidth : 0.0;
+    card.leftInset = cardLeft;
+    selectedCard.leftInset = cardLeft;
+    if ([cell isKindOfClass:[RCActionCell class]]) ((RCActionCell *)cell).rcCardLeftInset = cardLeft;
 
     cell.backgroundColor = [UIColor clearColor];
     cell.contentView.backgroundColor = [UIColor clearColor];
-    cell.backgroundView = normalCard;
-    cell.selectedBackgroundView = selectedCard;
+    if (cell.backgroundView != card) cell.backgroundView = card;
+    if (cell.selectedBackgroundView != selectedCard) cell.selectedBackgroundView = selectedCard;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -4772,9 +6139,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [headerView addSubview:banner];
     }
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 15 + top, width - 40, 20)];
-    label.text = @"ACTION SEQUENCE";
-    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    label.textColor = [UIColor secondaryLabelColor];
+    // The prototype sequence's own eyebrow: caption type at semibold, with its slight tracking
+    UIFont *eyebrowFont = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption2] scaledFontForFont:[UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]];
+    label.attributedText = [[NSAttributedString alloc] initWithString:@"ACTION SEQUENCE" attributes:@{
+        NSFontAttributeName: eyebrowFont,
+        NSForegroundColorAttributeName: [UIColor secondaryLabelColor],
+        NSKernAttributeName: @1.2,
+    }];
     [headerView addSubview:label];
     return headerView;
 }
@@ -4787,6 +6158,26 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     return 40.0f + (bannerHeight > 0 ? bannerHeight + 12 : 0) + stripHeight;
 }
 
+// The open row grows by its panel: the divider, the gap above it, the air below it, and the card's
+// own bottom inset. Every other row keeps the table's own height (70, or as tall as its wrapped
+// name needs).
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    // The panel stays with the action it was opened for, even when the actions change under it
+    if (![self inlineEditorIsOpenAtRow:indexPath.row]) return self.tableView.rowHeight;
+    // The card is narrower than the table on an inset grouped list, so measure at the cell's width
+    // (not the content view's: the accessory narrows that one, and the panel keeps the card's insets)
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    CGFloat cellWidth = cell ? cell.bounds.size.width : tableView.bounds.size.width - 40.0;
+    // The open card keeps the row's nesting indent on its left, so the editor is measured inside it
+    NSInteger level = [self indentationLevelForRow:indexPath.row];
+    CGFloat indentWidth = cell.indentationWidth > 0 ? cell.indentationWidth : 14.0f;
+    CGFloat cardLeft = level > 0 ? RCActionCellIconTileInset + (level - 1) * indentWidth : 0.0;
+    CGFloat panelWidth = cellWidth - cardLeft - 2.0 * RCActionCellInlineSideInset;
+    UIView *panel = self.inlineRowEditor;
+    CGFloat panelHeight = [(id)panel preferredHeightForWidth:panelWidth];
+    return ceil(self.inlineEditorRowHeight + 1.0 / [UIScreen mainScreen].scale + RCActionCellInlineTopGap + panelHeight + RCActionCellCardGap + RCActionCellInlineBottomGap);
+}
+
 // The ordinary editor while its trigger runs (the debugger view has the run above its title instead)
 - (BOOL)showsRunStrip {
     return !self.debugRunID && self.stripRuns.count > 0;
@@ -4797,6 +6188,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         return @"Tap + to add actions. They will run in sequence when the trigger fires.";
     }
     return nil;
+}
+
+// The drag handle, and on a row that opens its value in place, a chevron that points down once open
+// The drag handle on its own: the value chip's caret says the row opens in place
+- (UIView *)grabberAccessory {
+    UIImageView *handle = [[UIImageView alloc] initWithImage:RCGrabberImage()];
+    handle.tintColor = [UIColor systemGray3Color];
+    return handle;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -4824,7 +6223,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
     if ([actionItem isKindOfClass:[NSDictionary class]] && !((NSDictionary *)actionItem)[@"command"]) {
         cell.textLabel.text = cleanName;
-        cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        cell.textLabel.font = RCActionCellTitleFont();
         // If / Else If rows can be long ("If Bluetooth Device Connected is …"): wrap to a second line
         cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
         cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -4836,9 +6235,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if ([stepIcon isEqualToString:@"x.squareroot"]) {
             cell.imageView.image = RCVariableMenuIconActionSized(22);
         } else {
-            cell.imageView.image = [UIImage systemImageNamed:stepIcon];
+            cell.imageView.image = [UIImage systemImageNamed:stepIcon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
         }
-        cell.imageView.tintColor = isControl ? [UIColor tertiaryLabelColor] : [UIColor systemGrayColor];
+        cell.imageView.tintColor = isControl ? [UIColor tertiaryLabelColor] : [UIColor secondaryLabelColor];
         
         UIImageView *handleView = [[UIImageView alloc] initWithImage:RCGrabberImage()];
         handleView.tintColor = [UIColor systemGray3Color];
@@ -4848,6 +6247,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         BOOL isDisabled = [[RCConfigManager sharedManager] isActionDisabled:actionItem];
         cell.contentView.alpha = isDisabled ? 0.38f : 1.0f;
         cell.accessoryView.alpha = isDisabled ? 0.38f : 1.0f;
+        [cell rc_showValueChipText:nil];
+        [cell rc_showInlinePanel:nil rowContentHeight:70.0];
         return cell;
     }
 
@@ -4856,8 +6257,19 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
     NSDictionary *toggleInfo = [[RCConfigManager sharedManager] toggleInfoForCommand:action];
 
+    // A delay or a level keeps its value on the right, in the row's chip, and its name alone in the
+    // title. Any other row, and one holding a variable, keeps the value in the title as before.
+    NSDictionary *inlineParts = remoteParts ? nil : [self inlineValuePartsForCommand:action];
+    [cell rc_showValueChipText:inlineParts[@"chip"]];
+
     // Logic to separate "Type" from "Value"
-    if (toggleInfo) {
+    if (inlineParts) {
+        cell.textLabel.attributedText = nil;
+        cell.textLabel.font = RCActionCellTitleFont();
+        cell.textLabel.text = inlineParts[@"title"];
+        cell.textLabel.textColor = [UIColor labelColor];
+        subtitle = nil;
+    } else if (toggleInfo) {
         NSString *baseName = toggleInfo[@"name"];
         NSString *suffix = toggleInfo[@"currentDisplaySuffix"];
         NSString *fullText = [NSString stringWithFormat:@"%@ %@", baseName, suffix];
@@ -4868,7 +6280,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         
         UIColor *accentColor = [UIColor systemBlueColor];
         
-        [attrStr addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:16 weight:UIFontWeightMedium] range:NSMakeRange(0, fullText.length)];
+        [attrStr addAttribute:NSFontAttributeName value:RCActionCellTitleFont() range:NSMakeRange(0, fullText.length)];
         [attrStr addAttribute:NSForegroundColorAttributeName value:[UIColor labelColor] range:baseRange];
         if (suffixRange.location != NSNotFound) {
             [attrStr addAttribute:NSForegroundColorAttributeName value:accentColor range:suffixRange];
@@ -4879,7 +6291,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         cell.textLabel.attributedText = nil; // Clear any attributed text
         // The plain style first: a reused cell keeps the font of the row it last showed (a Terminal
         // Command's monospace, say), and once text is set attributedText is never nil to check
-        cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        cell.textLabel.font = RCActionCellTitleFont();
         cell.textLabel.textColor = [UIColor labelColor];
         
         NSAttributedString *paramAttrStr = [self attributedDisplayNameForCommand:action];
@@ -4894,6 +6306,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 subtitle = [[RCClearNotificationsCommand commandWithString:action] actionDetailText];
             } else if ([RCTimerCommand isTimerCommand:action]) {
                 subtitle = [[RCTimerCommand commandWithString:action] actionDetailText];
+            } else if ([RCNotifyCommand isNotifyCommand:action]) {
+                RCNotifyCommand *notifyCmd = [RCNotifyCommand commandWithString:action];
+                if (notifyCmd.watchMode == RCNotifyWatchOnly) subtitle = @"Watch Only";
+                else if (notifyCmd.watchMode == RCNotifyWatchAlso) subtitle = @"Also Alert Watch";
             }
         } else {
             if ([action hasPrefix:@"exec "]) {
@@ -4905,6 +6321,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 NSString *url = components[@"url"] ?: @"";
                 cell.textLabel.text = url.length ? url : action;
                 subtitle = [NSString stringWithFormat:@"REST API Call · %@", method];
+            } else if ([RCDevAnnotateAction isDevAnnotateCommand:action]) {
+                NSDictionary *comp = [RCDevAnnotateAction componentsFromActionString:action];
+                NSDictionary *host = comp[@"hostId"] ? [[RCConfigManager sharedManager] sshHostForId:comp[@"hostId"]] : nil;
+                NSString *hostName = host[@"name"] ?: host[@"host"];
+                cell.textLabel.text = [RCDevAnnotateAction displayTitleForActionString:action];
+                subtitle = [RCDevAnnotateAction displaySubtitleForActionString:action hostName:hostName];
             } else if ([action hasPrefix:@"ssh-run "]) {
                 NSString *payload = [action substringFromIndex:8];
                 NSRange firstSpace = [payload rangeOfString:@" "];
@@ -4935,8 +6357,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             } else if ([action hasPrefix:@"root "]) {
                 cell.textLabel.text = [action substringFromIndex:5];
                 subtitle = @"Root Command";
-            } else if ([action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "]) {
-                cell.textLabel.text = [action hasPrefix:@"Lua "] ? [action substringFromIndex:4] : [action substringFromIndex:4];
+            } else if ([action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"lua:"] || [action hasPrefix:@"lua_eval "]) {
+                cell.textLabel.text = [action substringFromIndex:[action hasPrefix:@"lua_eval "] ? 9 : 4];
                 subtitle = @"Lua Script";
             } else if ([action hasPrefix:@"delay "]) {
                 cell.textLabel.text = [NSString stringWithFormat:@"Wait %@s", [action substringFromIndex:6]];
@@ -4984,7 +6406,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
 
         // Use monospace for code-like things
-        if ([action hasPrefix:@"exec "] || [action hasPrefix:@"root "] || [action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"ssh-run "] || [action hasPrefix:@"rc-run "] || [action hasPrefix:@"http-request"]) {
+        if ([action hasPrefix:@"exec "] || [action hasPrefix:@"root "] || [action hasPrefix:@"Lua "] || [action hasPrefix:@"lua "] || [action hasPrefix:@"lua:"] || [action hasPrefix:@"lua_eval "] || [action hasPrefix:@"ssh-run "] || [action hasPrefix:@"rc-run "] || [action hasPrefix:@"http-request"]) {
             cell.textLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
             cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
             cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -5011,68 +6433,48 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         cell.imageView.tintColor = nil;
     } else if ([iconName isEqualToString:@"x.squareroot"]) {
         cell.imageView.image = RCVariableMenuIconActionSized(22);
-        cell.imageView.tintColor = [UIColor systemGrayColor];
+        cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else {
         UIImage *custom = [action isKindOfClass:[NSString class]] ? [RCAddOnCatalog imageForCommand:action] : nil;   // an add-on's image icon
-        cell.imageView.image = custom ?: [UIImage systemImageNamed:iconName];
-        cell.imageView.tintColor = custom ? nil : [UIColor systemGrayColor];
+        UIImageSymbolConfiguration *symbolConfig = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold];
+        cell.imageView.image = custom ?: [UIImage systemImageNamed:iconName withConfiguration:symbolConfig];
+        cell.imageView.tintColor = custom ? nil : [UIColor secondaryLabelColor];
     }
 
-    // Custom reorder handle (since editing = NO)
-    UIImageView *handleView = [[UIImageView alloc] initWithImage:RCGrabberImage()];
-    handleView.tintColor = [UIColor systemGray3Color];
-    cell.accessoryView = handleView;
+    // Custom reorder handle (since editing = NO), with a chevron on a row that opens its value in place
+    BOOL expandsInline = !remoteParts && [self inlineRowItemForCommand:action] != nil;
+    BOOL inlineExpanded = expandsInline && [self inlineEditorIsOpenAtRow:indexPath.row];
+    cell.accessoryView = [self grabberAccessory];
+    if (inlineParts) [cell rc_setValueChipAccented:NO];
     [self applySectionCardStyleToCell:cell atIndexPath:indexPath];
     
     BOOL isDisabled = [[RCConfigManager sharedManager] isActionDisabled:actionItem];
     cell.contentView.alpha = isDisabled ? 0.38f : 1.0f;
     cell.accessoryView.alpha = isDisabled ? 0.38f : 1.0f;
+    UIView *openPanel = self.inlineRowEditor;
+    if (inlineExpanded && openPanel && [action isKindOfClass:[NSString class]] && [self.inlineEditorCommand isEqualToString:action]) {
+        [cell rc_showInlinePanel:openPanel rowContentHeight:self.inlineEditorRowHeight];
+    } else {
+        [cell rc_showInlinePanel:nil rowContentHeight:70.0];
+    }
     return cell;
-}
-
-- (void)applyIndentGuidesToCell:(UITableViewCell *)cell level:(NSInteger)indentationLevel {
-    for (UIView *subview in [cell.contentView.subviews copy]) {
-        if (subview.tag == 998811) {
-            [subview removeFromSuperview];
-        }
-    }
-    
-    if (indentationLevel <= 0) return;
-    
-    UIView *container = [[UIView alloc] initWithFrame:cell.contentView.bounds];
-    container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    container.userInteractionEnabled = NO;
-    container.tag = 998811;
-    
-    CGFloat indentWidth = cell.indentationWidth > 0 ? cell.indentationWidth : 14.0f;
-    CGFloat baseMargin = 16.0f;
-    CGFloat lineW = 1.0f / [UIScreen mainScreen].scale;
-    
-    RCConfigManager *config = [RCConfigManager sharedManager];
-    UIColor *lineColor = [config tweakColorForKey:@"separators" defaultVal:0.25];
-    
-    for (NSInteger i = 1; i <= indentationLevel; i++) {
-        CGFloat x = baseMargin + (i - 1) * indentWidth + 6.0f;
-        
-        UIView *line = [[UIView alloc] initWithFrame:CGRectMake(x, 0, lineW, cell.contentView.bounds.size.height)];
-        line.autoresizingMask = UIViewAutoresizingFlexibleHeight;
-        line.backgroundColor = lineColor;
-        line.userInteractionEnabled = NO;
-        [container addSubview:line];
-    }
-    
-    [cell.contentView addSubview:container];
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
     [self applySectionCardStyleToCell:cell atIndexPath:indexPath];
     if ([self runShown]) cell.accessoryView.hidden = YES; // no drag handles while it runs
     else cell.accessoryView.hidden = NO;
-    NSInteger level = [self indentationLevelForRow:indexPath.row];
-    [self applyIndentGuidesToCell:cell level:level];
-    // Rows being dragged stay dimmed as they scroll back into view (and a reused cell doesn't)
+    // Rows being dragged stay dimmed as they scroll back into view (and a reused cell doesn't),
+    // and the rows around an open value editor step back a little
     BOOL dragged = self.reorderSnapshot && NSLocationInRange(indexPath.row, self.reorderRange);
-    cell.alpha = dragged ? 0.3 : 1.0;
+    NSInteger openRow = [self inlineEditorOpenRow];
+    BOOL dimmed = (openRow != NSNotFound && openRow != indexPath.row);
+    BOOL swiping = [cell isKindOfClass:[RCActionCell class]] && (((RCActionCell *)cell).rcSwipingTrailing || ((RCActionCell *)cell).rcSwipingLeading);
+    if (swiping) {
+        ((RCActionCell *)cell).rcSavedDimmedAlpha = dimmed ? RCActionCellDimmedAlpha : 0.0;
+    }
+    cell.alpha = dragged ? 0.3 : (dimmed && !swiping ? RCActionCellDimmedAlpha : 1.0);
+    rc_setCellSeparatorHidden(cell, [self inlineEditorHairlineIsHiddenAtRow:indexPath.row]);
     [self fixColorsForDragOnCell:cell];
 }
 
@@ -5105,13 +6507,27 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    CGPoint point = [gesture locationInView:self.tableView];
+    BOOL inOpenEditor = [self pointIsInOpenValueEditor:point];
     if ([gesture.name isEqualToString:@"rc.grab"]) {
-        return ![self runShown] && !self.tableView.isEditing && [self isOnGrabber:[gesture locationInView:self.tableView]];
+        // The open editor's own buttons reach into the row's trailing edge: pressing one is not a grab
+        return !inOpenEditor && ![self runShown] && !self.tableView.isEditing && [self isOnGrabber:point];
     }
     if ([gesture.name isEqualToString:@"rc.press"]) {
-        return !self.reorderSnapshot && ![self isOnGrabber:[gesture locationInView:self.tableView]];
+        // And holding one is not a press on the row (which would ask for its options)
+        return !inOpenEditor && !self.reorderSnapshot && ![self isOnGrabber:point];
     }
     return YES;
+}
+
+// Whether a point lands in the row's open value editor, measured directly instead of trusting
+// the cell's cached touch flag (which a later hitTest can clear before the tap is read)
+- (BOOL)pointIsInOpenValueEditor:(CGPoint)point {
+    NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:point];
+    UITableViewCell *cell = indexPath ? [self.tableView cellForRowAtIndexPath:indexPath] : nil;
+    if (![cell isKindOfClass:[RCActionCell class]]) return NO;
+    CGPoint inCell = [self.tableView convertPoint:point toView:cell];
+    return [(RCActionCell *)cell rc_pointIsInInlinePanel:inCell];
 }
 
 - (void)handleGrab:(UILongPressGestureRecognizer *)gesture {
@@ -5151,8 +6567,59 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
 }
 
+- (UIView *)reorderSnapshotViewForRange:(NSRange)range areaOut:(CGRect *)areaOut {
+    CGRect visible = CGRectMake(0, self.tableView.contentOffset.y, self.tableView.bounds.size.width, self.tableView.bounds.size.height);
+    CGRect area = CGRectNull;
+    NSMutableArray<UITableViewCell *> *cells = [NSMutableArray array];
+    NSMutableArray<NSValue *> *frames = [NSMutableArray array];
+
+    for (NSUInteger row = range.location; row < NSMaxRange(range); row++) {
+        UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+        if (!cell) continue;
+        CGRect cardRect = CGRectInset(cell.bounds, 0.0, RCActionCellCardGap);
+        if (CGRectGetWidth(cardRect) <= 0 || CGRectGetHeight(cardRect) <= 0) continue;
+        CGRect cardInTable = [cell convertRect:cardRect toView:self.tableView];
+        if (!CGRectIntersectsRect(cardInTable, visible)) continue;
+        area = CGRectIsNull(area) ? cardInTable : CGRectUnion(area, cardInTable);
+        [cells addObject:cell];
+        [frames addObject:[NSValue valueWithCGRect:cardInTable]];
+    }
+    if (CGRectIsNull(area) || !cells.count) return nil;
+
+    // Snapshot each standalone card rather than the table background so margins and corners stay clear
+    UIView *container = [[UIView alloc] initWithFrame:area];
+    container.backgroundColor = [UIColor clearColor];
+    for (NSUInteger i = 0; i < cells.count; i++) {
+        UITableViewCell *cell = cells[i];
+        CGRect cardInTable = frames[i].CGRectValue;
+        CGRect cardRect = CGRectInset(cell.bounds, 0.0, RCActionCellCardGap);
+        UIView *cardSnap = [cell resizableSnapshotViewFromRect:cardRect afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
+        if (!cardSnap) continue;
+
+        UIView *holder = [[UIView alloc] initWithFrame:CGRectOffset(cardInTable, -area.origin.x, -area.origin.y)];
+        holder.backgroundColor = [UIColor clearColor];
+        holder.layer.shadowColor = [UIColor blackColor].CGColor;
+        holder.layer.shadowOpacity = 0.35;
+        holder.layer.shadowRadius = 10;
+        holder.layer.shadowOffset = CGSizeMake(0, 4);
+        holder.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:holder.bounds cornerRadius:RCActionCellCardCornerRadius].CGPath;
+
+        cardSnap.frame = holder.bounds;
+        cardSnap.layer.cornerRadius = RCActionCellCardCornerRadius;
+        cardSnap.layer.cornerCurve = kCACornerCurveContinuous;
+        cardSnap.clipsToBounds = YES;
+        [holder addSubview:cardSnap];
+        [container addSubview:holder];
+    }
+    if (!container.subviews.count) return nil;
+    if (areaOut) *areaOut = area;
+    return container;
+}
+
 - (void)beginReorderAtPoint:(CGPoint)point {
     if (self.reorderSnapshot) return;
+    // Picking a row up folds an open value editor first, keeping what it shows
+    if (self.inlineEditorIndex != NSNotFound) [self commitInlineRowEditor];
     NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:point];
     if (!indexPath || indexPath.row >= (NSInteger)self.actions.count) return;
     NSRange range = [self ifBlockRangeForIndex:indexPath.row];
@@ -5160,19 +6627,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     self.reorderRange = range;
     self.reorderGap = range.location;
 
-    // A picture of the rows (as far as they're on screen), taken by the page itself
-    CGRect first = [self.tableView rectForRowAtIndexPath:[NSIndexPath indexPathForRow:range.location inSection:0]];
-    CGRect last = [self.tableView rectForRowAtIndexPath:[NSIndexPath indexPathForRow:NSMaxRange(range) - 1 inSection:0]];
-    CGRect visible = CGRectMake(0, self.tableView.contentOffset.y, self.tableView.bounds.size.width, self.tableView.bounds.size.height);
-    CGRect area = CGRectIntersection(CGRectUnion(first, last), visible);
-    if (CGRectIsEmpty(area)) area = first;
-    UIView *snapshot = [self.tableView resizableSnapshotViewFromRect:area afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
+    CGRect area = CGRectZero;
+    UIView *snapshot = [self reorderSnapshotViewForRange:range areaOut:&area];
     if (!snapshot) return;
-    snapshot.frame = area;
-    snapshot.layer.shadowColor = [UIColor blackColor].CGColor;
-    snapshot.layer.shadowOpacity = 0.35;
-    snapshot.layer.shadowRadius = 10;
-    snapshot.layer.shadowOffset = CGSizeMake(0, 4);
     [self.tableView addSubview:snapshot];
     self.reorderSnapshot = snapshot;
     // Held above the finger and a little to the right, so the line where it lands (at the finger)
@@ -5339,15 +6796,119 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         return;
     }
     // Back where it came from
-    CGRect home = [self.tableView rectForRowAtIndexPath:[NSIndexPath indexPathForRow:range.location inSection:0]];
+    NSIndexPath *homePath = [NSIndexPath indexPathForRow:range.location inSection:0];
+    CGRect home = [self.tableView rectForRowAtIndexPath:homePath];
+    UITableViewCell *homeCell = [self.tableView cellForRowAtIndexPath:homePath];
+    CGFloat homeX = homeCell ? homeCell.frame.origin.x : (self.tableView.bounds.size.width - snapshot.frame.size.width) * 0.5;
     [UIView animateWithDuration:0.2 animations:^{
         snapshot.transform = CGAffineTransformIdentity;
-        snapshot.frame = CGRectMake(snapshot.frame.origin.x, home.origin.y, snapshot.frame.size.width, snapshot.frame.size.height);
+        snapshot.frame = CGRectMake(homeX, home.origin.y + RCActionCellCardGap, snapshot.frame.size.width, snapshot.frame.size.height);
         snapshot.alpha = 0;
     } completion:^(__unused BOOL finished) { [snapshot removeFromSuperview]; }];
 }
 
+- (void)adjustInlineEditorForRemovedIndexes:(NSIndexSet *)removedIndexes {
+    if (self.inlineEditorIndex == NSNotFound || !removedIndexes.count) return;
+    if ([removedIndexes containsIndex:self.inlineEditorIndex]) {
+        self.inlineEditorIndex = NSNotFound;
+        self.inlineEditorCommand = nil;
+        self.inlineRowItem = nil;
+        self.inlineRowEditor = nil;
+        self.inlineRowCommitting = NO;
+    } else {
+        self.inlineEditorIndex -= [removedIndexes countOfIndexesInRange:NSMakeRange(0, self.inlineEditorIndex)];
+    }
+}
+
 // Swipe Actions
+- (void)tableView:(UITableView *)tableView willBeginEditingRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    if ([cell isKindOfClass:[RCActionCell class]]) {
+        [(RCActionCell *)cell rc_syncSwipeAppearance];
+    }
+}
+
+- (void)tableView:(UITableView *)tableView didEndEditingRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    if ([cell isKindOfClass:[RCActionCell class]]) {
+        [(RCActionCell *)cell rc_syncSwipeAppearance];
+    }
+    [self updateInlineEditorDimming];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if ([self runShown]) return [UISwipeActionsConfiguration configurationWithActions:@[]];
+
+    NSRange block = [self wholeBlockRangeForRow:indexPath.row];
+    BOOL isBlock = block.length > 1;
+    __weak typeof(self) weakSelf = self;
+
+    UIContextualAction *copy = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+                                                                       title:isBlock ? @"Copy Block" : @"Copy"
+                                                                     handler:^(UIContextualAction * _Nonnull action, __kindof UIView * _Nonnull sourceView, void (^ _Nonnull completionHandler)(BOOL)) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) { completionHandler(NO); return; }
+        [strongSelf copyActionRangeForRow:indexPath.row]; // the phone's clipboard notice confirms it
+        completionHandler(YES);
+    }];
+    copy.image = [UIImage systemImageNamed:@"doc.on.doc"];
+    copy.backgroundColor = [UIColor systemBlueColor];
+
+    NSMutableArray<UIContextualAction *> *actions = [NSMutableArray arrayWithObject:copy];
+
+    // Whether Paste is offered comes from the app's own store and a pasteboard type check, never
+    // from clipboard content the swipe config would otherwise read while building
+    BOOL canPaste = [RCActionsViewController rc_hasPasteableActions];
+    if (canPaste) {
+        UIContextualAction *paste = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+                                                                           title:@"Paste"
+                                                                         handler:^(UIContextualAction * _Nonnull action, __kindof UIView * _Nonnull sourceView, void (^ _Nonnull completionHandler)(BOOL)) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) { completionHandler(NO); return; }
+            // The count comes from what was actually pasted, so a copy that only lived on the
+            // pasteboard reports its real number
+            NSInteger count = [strongSelf insertClipboardActionsAtIndex:NSMaxRange(block)];
+            if (count > 0) {
+                [strongSelf showHUDToast:[NSString stringWithFormat:@"Pasted %@", RCActionClipboardCountText(count)]
+                              subtitle:nil
+                                  icon:@"doc.on.clipboard"];
+            }
+            completionHandler(YES);
+        }];
+        paste.image = [UIImage systemImageNamed:@"doc.on.clipboard"];
+        paste.backgroundColor = [UIColor systemGreenColor];
+        [actions addObject:paste];
+    }
+
+    UIContextualAction *cut = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                     title:isBlock ? @"Cut Block" : @"Cut"
+                                                                   handler:^(UIContextualAction * _Nonnull action, __kindof UIView * _Nonnull sourceView, void (^ _Nonnull completionHandler)(BOOL)) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) { completionHandler(NO); return; }
+        NSRange range = [strongSelf wholeBlockRangeForRow:indexPath.row];
+        if (range.location == NSNotFound || range.length == 0 || NSMaxRange(range) > strongSelf.actions.count) {
+            completionHandler(NO);
+            return;
+        }
+        [strongSelf copyActionRangeForRow:indexPath.row];
+        NSIndexSet *removed = [NSIndexSet indexSetWithIndexesInRange:range];
+        [strongSelf.actions removeObjectsInRange:range];
+        [strongSelf adjustInlineEditorForRemovedIndexes:removed];
+        [strongSelf saveActions];
+        [tableView reloadData];
+        [strongSelf showHUDToast:(isBlock ? @"Cut Block" : [NSString stringWithFormat:@"Cut %@", RCActionClipboardCountText(range.length)])
+                      subtitle:nil
+                          icon:@"scissors"];
+        completionHandler(YES);
+    }];
+    cut.image = [UIImage systemImageNamed:@"scissors"];
+    [actions addObject:cut];
+
+    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:actions];
+    configuration.performsFirstActionWithFullSwipe = NO; // a full swipe must not copy or cut by accident
+    return configuration;
+}
+
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     if ([self runShown]) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     NSRange rangeToDelete = [self ifBlockRangeForIndex:indexPath.row];
@@ -5363,13 +6924,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self confirmDeleteBlockRange:rangeToDelete actionCount:inside from:sourceView completion:completionHandler];
                 return;
             }
+            NSIndexSet *removed = nil;
             if (rangeToDelete.location != NSNotFound && rangeToDelete.length > 0 && NSMaxRange(rangeToDelete) <= self.actions.count) {
+                removed = [NSIndexSet indexSetWithIndexesInRange:rangeToDelete];
                 [self.actions removeObjectsInRange:rangeToDelete];
             } else if (indexPath.row < self.actions.count) {
+                removed = [NSIndexSet indexSetWithIndex:indexPath.row];
                 [self.actions removeObjectAtIndex:indexPath.row];
             }
+            [self adjustInlineEditorForRemovedIndexes:removed];
             [self saveActions];
             [tableView reloadData];
+            [self updateInlineEditorDimming];
             completionHandler(YES);
         }];
 
@@ -5400,8 +6966,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf && NSMaxRange(range) <= strongSelf.actions.count) {
             [strongSelf.actions removeObjectsInRange:range];
+            [strongSelf adjustInlineEditorForRemovedIndexes:[NSIndexSet indexSetWithIndexesInRange:range]];
             [strongSelf saveActions];
             [strongSelf.tableView reloadData];
+            [strongSelf updateInlineEditorDimming];
         }
         completion(YES);
     }]];
@@ -5429,8 +6997,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         else if (depth == 0 && ([self isElseActionItem:item] || [self isElseIfActionItem:item])) [remove addIndex:i];
     }
     [self.actions removeObjectsAtIndexes:remove];
+    [self adjustInlineEditorForRemovedIndexes:remove];
     [self saveActions];
     [self.tableView reloadData];
+    [self updateInlineEditorDimming];
 }
 
 // Reordering (legacy but kept for logic reference, though drag/drop is primary now)

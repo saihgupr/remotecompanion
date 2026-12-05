@@ -14,6 +14,8 @@
 #import "RCCategoryBar.h"
 #import "RCSSHActionEditorViewController.h"
 #import "RCSSHSettingsViewController.h"
+#import "RCDevAnnotateAction.h"
+#import "RCDevAnnotateEditorViewController.h"
 #import "RCActionTile.h"
 #import "RCVariableIcon.h"
 
@@ -218,7 +220,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     
     RCConfigManager *cm = [RCConfigManager sharedManager];
     
-    _sectionTitles = @[@"Media", @"Sound", @"Capture", @"Apps & Navigation", @"Device Controls", @"Connectivity", @"System", @"Integrations", @"Scripting & Logic"];
+    _sectionTitles = @[@"Media", @"Sound", @"Capture", @"Apps & Navigation", @"Device Controls", @"Apple Watch", @"Connectivity", @"System", @"Integrations", @"Scripting & Logic"];
     
     _sections = @[
         // Media
@@ -266,8 +268,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         @[
             @{ @"name": @"Volume Up", @"command": @"volume up", @"icon": @"speaker.wave.3.fill" },
             @{ @"name": @"Volume Down", @"command": @"volume down", @"icon": @"speaker.wave.1.fill" },
-            @{ @"name": @"Set Volume...", @"command": @"__SET_VOLUME__", @"icon": @"slider.horizontal.3" },
-            @{ @"name": @"Set Ringer Volume...", @"command": @"__SET_RINGER_VOLUME__", @"icon": @"bell.fill" },
+            @{ @"name": @"Set Volume", @"command": @"__SET_VOLUME__", @"icon": @"slider.horizontal.3" },
+            @{ @"name": @"Set Ringer Volume", @"command": @"__SET_RINGER_VOLUME__", @"icon": @"bell.fill" },
             @{ @"name": @"Mute", @"command": @"mute toggle", @"icon": @"speaker.slash.fill" },
             @{ @"name": @"Noise Control", @"command": @"anc on", @"icon": @"ear" },
             @{ @"name": @"Silent Mode", @"command": @"ringer toggle", @"icon": @"bell.slash.fill" },
@@ -278,8 +280,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         @[
             @{ @"name": @"Screenshot", @"command": @"screenshot", @"icon": @"camera.viewfinder" },
             @{ @"name": @"Screen Recording", @"command": @"screenrecord toggle", @"icon": @"record.circle.fill" },
-            @{ @"name": @"Open Camera...", @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
-            @{ @"name": @"Open Video Camera...", @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
+            @{ @"name": @"Open Camera", @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
+            @{ @"name": @"Open Video Camera", @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
             @{ @"name": @"Camera Shutter / Snap", @"command": @"camera shutter", @"icon": @"camera.circle.fill" },
             @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" }
         ],
@@ -293,6 +295,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"App Switcher", @"command": @"switcher", @"icon": @"square.stack.3d.up.fill" },
             @{ @"name": @"Previous App", @"command": @"previous app", @"icon": @"arrow.uturn.backward" },
             @{ @"name": @"Control Center", @"command": @"open control center", @"icon": @"switch.2" },
+            @{ @"name": @"Notification Center", @"command": @"open notification center", @"icon": @"bell.badge" },
             @{ @"name": @"Activate Siri", @"command": @"siri", @"icon": @"mic.circle.fill" },
             @{ @"name": @"Play Gesture...", @"command": @"__PLAY_GESTURE__", @"icon": @"hand.draw.fill" },
             @{ @"name": @"Record Gesture", @"command": @"__RECORD_GESTURE__", @"icon": @"record.circle" },
@@ -305,8 +308,9 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
-            @{ @"name": @"Set Brightness...", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
+            @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
             @{ @"name": @"Flashlight", @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
+            @{ @"name": @"Dance Party", @"command": @"dance party toggle", @"icon": @"flashlight.on.fill", @"keywords": @"flashlight torch party music light dance" },
             @{ @"name": @"Rotation Lock", @"command": @"rotate toggle", @"icon": @"lock.rotation" },
             @{ @"name": @"Set Orientation...", @"command": @"__SET_ORIENTATION__", @"icon": @"rotate.right", @"keywords": @"rotate rotation landscape portrait orientation screen sideways" },
             @{ @"name": @"Lock Device", @"command": @"lock", @"icon": @"lock.fill" },
@@ -320,6 +324,15 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Timer...", @"command": @"__TIMER__", @"icon": @"timer", @"keywords": @"timer countdown clock alarm watch nap reminder start stop pause resume" },
             @{ @"name": @"NFC Scanner", @"command": @"nfc scanner toggle", @"icon": @"wave.3.right" },
             @{ @"name": @"Button Triggers", @"command": @"button triggers pause 15", @"icon": @"pause.circle" }
+        ],
+        // Apple Watch
+        @[
+            @{ @"name": @"Theater Mode", @"command": @"watch theater toggle", @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"), @"keywords": @"watch theater theatre cinema mode silent display toggle" },
+            @{ @"name": @"Silent Mode", @"command": @"watch silent toggle", @"icon": @"bell.slash.fill", @"keywords": @"watch silent mute sound vibrate toggle" },
+            @{ @"name": @"Wake on Wrist Raise", @"command": @"watch wake toggle", @"icon": @"hand.raised.fill", @"keywords": @"watch wake wrist raise screen display toggle" },
+            @{ @"name": @"Water Lock", @"command": @"watch water toggle", @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"), @"keywords": @"watch water lock swim eject toggle" },
+            @{ @"name": @"Always On Display", @"command": @"watch alwayson toggle", @"icon": @"sun.max.fill", @"keywords": @"watch always on display screen toggle" },
+            @{ @"name": @"Switch Watch Face...", @"command": @"__WATCH_FACE__", @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"keywords": @"watch face switch change cycle next prev" }
         ],
         // Connectivity
         @[
@@ -345,7 +358,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         ({
             NSMutableArray *integrations = [NSMutableArray array];
             if (cm.haEnabled) {
-                [integrations addObject:@{ @"name": @"Home Assistant: Control Entity...", @"command": @"__HA_PICKER__", @"icon": @"lightbulb.fill" }];
+                [integrations addObject:@{ @"name": @"Home Assistant: Control Entity...", @"command": @"__HA_PICKER__", @"icon": @"house.fill" }];
             }
             if (cm.kmEnabled) {
                 [integrations addObject:@{ @"name": @"Keyboard Maestro: Trigger Macro...", @"command": @"__KM_TRIGGER__", @"icon": @"command" }];
@@ -456,11 +469,25 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Stop Trigger...", @"command": @"__STOP_TRIGGER__", @"icon": @"stop.circle" },
             @{ @"name": @"Terminal Command", @"command": @"__CUSTOM__", @"icon": @"terminal.fill" },
             @{ @"name": @"Toast...", @"command": @"__TOAST__", @"icon": @"text.bubble.fill" },
-            @{ @"name": @"Notification...", @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill" },
+            @{ @"name": @"Notification...", @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill", @"keywords": @"notify alert banner apple watch only" },
             @{ @"name": @"Clear Notifications...", @"command": @"__CLEAR_NOTIFICATIONS__", @"icon": @"bell.slash.fill" },
             @{ @"name": @"Haptic Feedback", @"command": @"haptic", @"icon": @"hand.tap.fill" }
         ]
     ];
+
+    // Watch actions only make sense where the Apple Watch app is installed, so leave the
+    // Apple Watch section out (both arrays, so they stay aligned)
+    if (![RCConfigManager watchFeaturesAvailable]) {
+        NSUInteger watchIndex = [_sectionTitles indexOfObject:@"Apple Watch"];
+        if (watchIndex != NSNotFound && watchIndex < _sections.count) {
+            NSMutableArray *titles = [_sectionTitles mutableCopy];
+            NSMutableArray *sections = [_sections mutableCopy];
+            [titles removeObjectAtIndex:watchIndex];
+            [sections removeObjectAtIndex:watchIndex];
+            _sectionTitles = titles;
+            _sections = sections;
+        }
+    }
 
     // The vibration settings as this iOS version's Settings shows them: iOS 17's one Haptics
     // menu in place of the two switches, or the switches by their name for this version
@@ -492,6 +519,15 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         [titles insertObject:@"Add-ons" atIndex:at];
         [sections insertObject:addOns atIndex:at];
     }
+    if (cm.developerMode) {
+        [titles addObject:@"Developer"];
+        [sections addObject:@[
+            @{ @"name": @"Annotate & Send to Editor...",
+               @"command": @"__DEV_ANNOTATE__",
+               @"icon": @"viewfinder",
+               @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity" }
+        ]];
+    }
     _sectionTitles = titles;
     _sections = sections;
 
@@ -504,7 +540,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             remotePlaceholders = [NSSet setWithArray:@[
                 @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__", @"__TAP__", @"__HOLD__", @"__SWIPE__",
                 @"__PLAY_GESTURE__", @"__RECORD_GESTURE__", @"__AIRPLAY_CONNECT__",
-                @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__FOCUS__", @"__HA_PICKER__",
+                @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__WATCH_FACE__", @"__FOCUS__", @"__HA_PICKER__",
                 @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"__SET_ORIENTATION__"
             ]];
         });
@@ -694,20 +730,26 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     if (action[@"children"]) return YES;
     NSString *command = action[@"command"];
-    static NSSet *more;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        more = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__", @"__SET_FLASHLIGHT__",
-                                     @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__AIRPLAY_CONNECT__", @"__FOCUS__",
-                                     @"__SHORTCUT_PICKER__", @"__OPEN_APP__", @"__KILL_APP__", @"__LUA_SCRIPT__", @"__TOAST__", @"__NOTIFICATION__", @"__CLEAR_NOTIFICATIONS__", @"__TIMER__",
-                                     @"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__WAIT_UNTIL__", @"__DELAY__",
-                                     @"__STOP_TRIGGER__", @"__CUSTOM__", @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__",
-                                     @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"__TAP__", @"__HOLD__", @"__SWIPE__",
-                                     @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__", @"__SET_ORIENTATION__"]];
-    });
     if (![command isKindOfClass:[NSString class]]) return NO;
+    // Inline-editable items add straight into the sequence expanded rather than opening a modal
+    static NSSet *inlineDirect;
+    static dispatch_once_t inlineOnce;
+    dispatch_once(&inlineOnce, ^{
+        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__",
+                                             @"__DELAY__", @"__EXIT_REPEAT__"]];
+    });
+    if ([inlineDirect containsObject:command]) return NO;
     // Any other placeholder opens something too; a plain command is added as it is
-    return [more containsObject:command] || ([command hasPrefix:@"__"] && [command hasSuffix:@"__"]);
+    return ([command hasPrefix:@"__"] && [command hasSuffix:@"__"]);
+}
+
+- (BOOL)actionOpensMore:(NSDictionary *)action {
+    NSString *command = action[@"command"];
+    if ([command isKindOfClass:[NSString class]] &&
+        ([command isEqualToString:@"__CAMERA_PICKER__"] || [command isEqualToString:@"__CAMERA_VIDEO_PICKER__"])) {
+        return self.remoteClientId.length > 0;
+    }
+    return RCPickerActionOpensMore(action) || [RCAddOnCatalog commandAsksForDetails:command];
 }
 
 - (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)collectionView {
@@ -729,7 +771,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         UIImage *custom = [action[@"image"] isKindOfClass:[UIImage class]] ? action[@"image"] : nil;
         if ([action[@"command"] isEqualToString:@"__SET_VARIABLE__"]) custom = RCVariableMenuIconActionSized(22);
         [row setName:action[@"name"] icon:icon image:custom];
-        row.opensMore = RCPickerActionOpensMore(action) || [RCAddOnCatalog commandAsksForDetails:action[@"command"]];
+        row.opensMore = [self actionOpensMore:action];
         NSInteger count = [collectionView numberOfItemsInSection:indexPath.section];
         [row setFirst:indexPath.item == 0 last:indexPath.item == count - 1];
         row.showsNew = [self isNewSection:indexPath.section];
@@ -742,7 +784,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     UIImage *custom = [action[@"image"] isKindOfClass:[UIImage class]] ? action[@"image"] : nil;   // an add-on's own picture
     if ([action[@"command"] isEqualToString:@"__SET_VARIABLE__"]) custom = RCVariableMenuIconActionSized(22);
     [cell setName:action[@"name"] icon:icon image:custom];
-    cell.opensMore = RCPickerActionOpensMore(action) || [RCAddOnCatalog commandAsksForDetails:action[@"command"]];
+    cell.opensMore = [self actionOpensMore:action];
     cell.showsNew = [self isNewSection:indexPath.section];
     return cell;
 }
@@ -875,6 +917,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         [self handleAirPlayConnect];
         return;
     }
+
+    if ([command isEqualToString:@"__WATCH_FACE__"]) {
+        [self handleWatchFace];
+        return;
+    }
     
     if ([command isEqualToString:@"__BT_CONNECT__"]) {
         [self handleBluetoothConnect];
@@ -911,6 +958,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
 
+    if ([command isEqualToString:@"__DEV_ANNOTATE__"]) {
+        [self handleDevAnnotate];
+        return;
+    }
+
     if ([command isEqualToString:@"__REMOTE_RC_COMMAND__"]) {
         [self handleRemoteRCCommand];
         return;
@@ -926,12 +978,12 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
 
-    if ([command isEqualToString:@"__CAMERA_PICKER__"]) {
+    if ([command isEqualToString:@"__CAMERA_PICKER__"] && self.remoteClientId.length > 0) {
         [self handleCameraPicker:NO];
         return;
     }
 
-    if ([command isEqualToString:@"__CAMERA_VIDEO_PICKER__"]) {
+    if ([command isEqualToString:@"__CAMERA_VIDEO_PICKER__"] && self.remoteClientId.length > 0) {
         [self handleCameraPicker:YES];
         return;
     }
@@ -1255,6 +1307,10 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     [self pushDevicePickerWithKind:RCDevicePickerKindAirPlay title:@"Connect AirPlay" commandPrefix:@"airplay connect"];
 }
 
+- (void)handleWatchFace {
+    [self pushDevicePickerWithKind:RCDevicePickerKindWatchFace title:@"Switch Watch Face" commandPrefix:@"watch face"];
+}
+
 - (void)handleBluetoothConnect {
     [self pushDevicePickerWithKind:RCDevicePickerKindBluetooth title:@"Connect Bluetooth" commandPrefix:@"bt connect"];
 }
@@ -1503,6 +1559,48 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }
         // Dismiss the editor, then the picker itself so Save returns to the
         // main actions sequence like every other action editor.
+        void (^dismissPickerToActions)(void) = ^{
+            UINavigationController *pickerNav = strongSelf.navigationController;
+            [pickerNav.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+        };
+        if (strongSelf.searchController.isActive) {
+            [strongSelf.searchController dismissViewControllerAnimated:NO completion:^{
+                [strongSelf dismissViewControllerAnimated:YES completion:^{
+                    dismissPickerToActions();
+                }];
+            }];
+        } else {
+            [strongSelf dismissViewControllerAnimated:YES completion:^{
+                dismissPickerToActions();
+            }];
+        }
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)handleDevAnnotate {
+    if (![RCSSHSettingsViewController ensureSSHInstalledInViewController:self requireSSHPass:NO]) {
+        return;
+    }
+    NSArray<NSDictionary *> *hosts = [RCConfigManager sharedManager].sshHosts;
+    if (hosts.count == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No SSH Hosts Configured"
+                                                                       message:@"You must add at least one SSH host before creating an Annotate & Send action.\nGo to Settings > Integrations > SSH Hosts."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
+    RCDevAnnotateEditorViewController *editor = [[RCDevAnnotateEditorViewController alloc] initWithActionString:nil];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *actionString) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (strongSelf.onActionSelected) {
+            strongSelf.onActionSelected(actionString);
+        }
         void (^dismissPickerToActions)(void) = ^{
             UINavigationController *pickerNav = strongSelf.navigationController;
             [pickerNav.presentingViewController dismissViewControllerAnimated:YES completion:nil];
