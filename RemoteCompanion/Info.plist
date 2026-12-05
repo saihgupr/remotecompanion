@@ -60,14 +60,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location centers the map when you choose a place for a Location trigger.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RemoteCompanion connects to other devices running the RemoteCompanion Web UI.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Location triggers run when you arrive at or leave a place, even while RemoteCompanion is closed.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>Location triggers run when you arrive at or leave a place, even while RemoteCompanion is closed.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>RemoteCompanion connects to other devices running the RemoteCompanion Web UI.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location centers the map when you choose a place for a Location trigger.</string>
 	<key>SBAppUsesLocalNotifications</key>
 	<true/>
 	<key>UIDeviceFamily</key>

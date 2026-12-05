@@ -38,7 +38,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 - **Only Unlock Out of Pocket**: an off-by-default option in Settings > Security that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
 - **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
 - **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
-- **Two-Finger Slides**: two-finger slide up from the bottom bar and slide down from the status bar are their own triggers, with distance-based firing, a widened landing zone, and an optional Lock Scrolling During Gestures toggle.
+- **Multi-Finger Gestures**: tap, swipe in four directions, rotate either way, slide down from the status bar and slide up from the bottom bar, with two to five fingers. Every gesture is a kind plus a count: the New Trigger menu lists the nine gestures by name (Finger Tap, Finger Swipe Left, and so on), asks how many fingers when one is added and opens that count if it already exists, so two-, three- and four-finger versions of one gesture sit side by side without a row per count. Slides fire by distance with a widened landing zone, and an optional Lock Scrolling During Gestures toggle keeps lists still.
 - **Compact Layout and Trigger Icons**: Triggers, Select Action and Settings > Banners can each show a grid of tiles instead of a list (Settings > Layout, list stays default). Button and gesture triggers show a small phone or screen-area icon, app triggers show the app icon, and "Screen Gestures" now reads "Status Bar".
 - **Copy and Paste Actions**: select actions in a trigger's ••• menu to copy or delete together, then paste into any trigger. An If block brings its whole block, and the clipboard survives closing the app.
 - **Loops and Waits**: Repeat and Repeat While blocks, Exit Repeat and Wait Until, with `{round}` for the current round and nesting inside If blocks.
@@ -97,7 +97,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ### Media, Sound & Volume
 - `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` (or `rc previous`) - Control media playback.
-- `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing, through that app's add-on (Music, Spotify via Zefy, or AudioStream). Add `--player music|zefy|audiostream` to pick the app by hand.
+- `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing, through that app's add-on (Music, Spotify via Zefy Reborn, or AudioStream). Add `--player music|zefy|audiostream` to pick the app by hand.
 - `rc player like` (or `rc player love`) - Like or love the song that is playing, through that app's add-on (Music or Spotify). Add `--player music|zefy` to pick the app by hand.
 - `rc volume 0-100` - Set volume level.
 - `rc volume up [N]` / `rc volume down [N]` - Step volume up or down by N percent (default is 1 native step) and return the resulting volume percentage (e.g. `Volume: 45%`).
@@ -162,7 +162,8 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc bluetooth list` - List the names of paired Bluetooth devices, classic and low-energy.
 - `rc airplay list` - See speakers and their UIDs.
 - `rc airplay connect <name|UID>` - Stream audio to an AirPlay receiver.
-- `rc airplay disconnect` - Stop AirPlay streaming.
+- `rc airplay iphone` - Play audio back on the device's own speaker (iPhone or iPad), out of AirPlay speakers or CarPlay.
+- `rc airplay disconnect` - Stop AirPlay streaming (the same as `airplay iphone`).
 
 ### Text & Notifications
 - `rc type "Text"` - Type text (supports symbols).
@@ -232,9 +233,10 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
 - **NFC Triggers**: Scan physical NFC tags to run actions on screen wake (Optional toggle in Settings).
 - **Ringer Switch**: Mute, Unmute, or Toggle triggers.
 - **Gestures**: 
-  - **Status Bar**: Hold (Left/Center/Right), Double-Tap, Swipe Left/Right, or a two-finger slide down.
+  - **Status Bar**: Hold (Left/Center/Right), Double-Tap, Swipe Left/Right, or a multi-finger slide down (2-5 fingers).
   - **Edge Gestures**: Vertical swipe on left/right edges.
-  - **Bottom Bar Gestures**: Swipe Left/Right, **3-Zone Swipe Up** (Left 33%, Center 34%, Right 33%), **3-Zone Swipe Down** in place of Reachability (needs Reachability on in Settings > Accessibility > Touch), or a two-finger slide up.
+  - **Multi-Finger**: Tap, Swipe Left/Right/Up/Down, Rotate Clockwise/Counter-Clockwise, Top Slide Down and Bottom Slide Up, each at 2, 3, 4 or 5 fingers. The New Trigger menu lists them by name and asks how many fingers when one is added, so a three-finger version needs no two-finger one first and each count is its own trigger. Change the count later from the trigger's More menu or the **Fingers** button on the actions screen; its actions, name and history move with it.
+  - **Bottom Bar Gestures**: Swipe Left/Right, **3-Zone Swipe Up** (Left 33%, Center 34%, Right 33%), **3-Zone Swipe Down** in place of Reachability (needs Reachability on in Settings > Accessibility > Touch), or a multi-finger slide up (2-5 fingers).
 - **Motion Gestures**:
   - **Shake**: Fire actions when the device is physically shaken.
 - **System Events**:
@@ -545,6 +547,18 @@ Trigger RemoteCompanion commands inside iOS Shortcuts automations:
 ### Add-ons
 
 Another app or tweak can add its own actions, conditions, triggers and banners to RemoteCompanion with one JSON file in its package, without any change to RemoteCompanion. Start with the guide, [ADDONS-GUIDE.md](ADDONS-GUIDE.md); every key is in the reference, [ADDONS.md](ADDONS.md). [`tools/addon-lint.py`](tools/addon-lint.py) checks a file on the Mac before it's packaged.
+
+### Featured add-ons
+
+Apps you can drive through an add-on today, each shipped by the app or tweak in the second column:
+
+| App | Add-on | What it adds |
+| :--- | :--- | :--- |
+| Music | [MusicRemote](https://github.com/saihgupr/musicremote) | Queue the album or artist that's playing, and toggle the loved flag |
+| Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Queue the album or artist that's playing, and like the current song |
+| AudioStream | [AudioStream](https://github.com/saihgupr/AudioStream) | Queue the album or artist that's playing |
+
+The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
 
 <details>
 <summary><b>Lua Scripting & Objective-C Bridge</b></summary>

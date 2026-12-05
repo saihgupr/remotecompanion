@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCTriggerAppExclusions.h"
@@ -843,6 +844,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, assign) BOOL titleInHeader;
 @property (nonatomic, assign) BOOL namePromptShown;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
+// A multi-finger gesture's count, shown in the navigation bar as "3 Fingers"
+@property (nonatomic, strong) UIBarButtonItem *fingersButton;
 // Shown left of Play on an empty sequence when an action has been copied, so the copy can land
 // without a row to long-press
 @property (nonatomic, strong) UIBarButtonItem *pasteButton;
@@ -1811,6 +1814,29 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:excluded];
     }
 
+    // A multi-finger gesture's count. Moving it carries the whole trigger, so the count lives here
+    // and the New Trigger menu never needs a row per count.
+    RCMultiFingerKind multiKind;
+    NSInteger multiFingers = 0;
+    if (RCMultiFingerParseKey(key, &multiKind, &multiFingers) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
+        NSMutableArray<UIMenuElement *> *fingerChoices = [NSMutableArray array];
+        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
+            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+                                                   image:nil
+                                              identifier:nil
+                                                 handler:^(__unused UIAction *a) {
+                [weakSelf changeFingers:n];
+            }];
+            choice.state = (n == multiFingers) ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [fingerChoices addObject:choice];
+        }
+        [items addObject:[UIMenu menuWithTitle:@"Fingers"
+                                         image:[UIImage systemImageNamed:@"hand.point.up.left.fill"]
+                                    identifier:nil
+                                       options:0
+                                      children:fingerChoices]];
+    }
+
     BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
     if (swipe) {
         [items addObject:[UIAction actionWithTitle:@"Adjust Zones" image:[UIImage systemImageNamed:@"hand.point.up.left.fill"] identifier:nil handler:^(__unused UIAction *a) {
@@ -1833,6 +1859,62 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:nfc];
     }
     return items;
+}
+
+// The count of a multi-finger gesture: two through five
+- (UIMenu *)fingersMenu {
+    __weak typeof(self) weakSelf = self;
+    RCMultiFingerKind kind;
+    NSInteger current = 0;
+    RCMultiFingerParseKey(self.triggerKey, &kind, &current);
+    NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+    for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
+        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+                                               image:nil
+                                          identifier:nil
+                                             handler:^(__unused UIAction *a) {
+            [weakSelf changeFingers:n];
+        }];
+        choice.state = (n == current) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [choices addObject:choice];
+    }
+    return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
+}
+
+// Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
+// excluded apps, run history), and chain steps and favorites follow it.
+- (void)changeFingers:(NSInteger)fingers {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    NSString *oldKey = self.triggerKey;
+    NSString *newKey = [cm setFingers:fingers forTrigger:oldKey];
+    if (!newKey) {
+        RCMultiFingerKind kind;
+        NSInteger current = 0;
+        RCMultiFingerParseKey(oldKey, &kind, &current);
+        NSString *target = RCMultiFingerKey(kind, fingers);
+        NSString *name = target ? [cm defaultNameForTrigger:target] : @"That gesture";
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Already Added"
+                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", name]
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        if (target) {
+            [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                if (!self.navigationController) return;
+                [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
+            }]];
+        }
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    if ([newKey isEqualToString:oldKey]) return;
+    self.triggerKey = newKey;
+    self.title = [cm displayNameForTrigger:newKey];
+    if (self.fingersButton) {
+        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
+        self.fingersButton.menu = [self fingersMenu];
+    }
+    [self refreshMoreMenu];
+    [self.tableView reloadData];
 }
 
 - (void)chooseExcludedApps {
@@ -2415,6 +2497,17 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
+    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
+    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
+    RCMultiFingerKind multiKind;
+    NSInteger multiFingers = 0;
+    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
+        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
+                                                                         menu:[self fingersMenu]];
+        self.fingersButton = fingersButton;
+        [rightItems insertObject:fingersButton atIndex:0];
+    }
+
     self.navigationItem.rightBarButtonItems = rightItems;
     if (self.debugRunID) {
         // The debugger view: just Stop for the run it follows
@@ -4216,19 +4309,30 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
     
     if ([condition[@"key"] isEqualToString:@"front_app"]) {
+        // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
         RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
+        appPicker.allowsMultipleApps = YES;
+        if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count) {
+            id old = self.actions[existingIndex];
+            if ([old isKindOfClass:[NSDictionary class]] && [old[@"conditionKey"] isEqual:@"front_app"]) {
+                NSArray *oldIds = [old[@"expectedValues"] isKindOfClass:[NSArray class]] ? old[@"expectedValues"]
+                    : ([old[@"expectedValue"] isKindOfClass:[NSString class]] ? @[old[@"expectedValue"]] : nil);
+                appPicker.selectedBundleIds = oldIds;
+            }
+        }
         __weak typeof(self) weakSelf = self;
-        appPicker.onAppSelected = ^(NSString *name, NSString *bundleId) {
+        appPicker.onAppsSelected = ^(NSArray<NSString *> *names, NSArray<NSString *> *bundleIds) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || bundleIds.count == 0) return;
             
-            NSDictionary *ifAction = @{
+            NSMutableDictionary *ifAction = [@{
                 @"type": actionType,
                 @"conditionKey": @"front_app",
                 @"conditionTitle": @"Front Application",
-                @"expectedValue": bundleId,
-                @"expectedTitle": name
-            };
+                @"expectedValue": bundleIds.firstObject,
+                @"expectedTitle": [names componentsJoinedByString:@", "]
+            } mutableCopy];
+            if (bundleIds.count > 1) ifAction[@"expectedValues"] = bundleIds;
             
             [strongSelf applyIfAction:ifAction existingIndex:existingIndex insertIndex:insertIndex];
             [strongSelf.navigationController popToViewController:strongSelf animated:YES];

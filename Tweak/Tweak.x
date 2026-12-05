@@ -49,7 +49,8 @@
 #import <QuartzCore/QuartzCore.h>
 #import "RCQuickActions.h"
 #import "RCLocationTriggers.h"
-#import "RCTwoFingerGestures.h"
+#import "RCMultiFingerGestures.h"
+#import "RCTriggerCatalog.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -2191,12 +2192,7 @@ static BOOL RC_TriggersPaused(void) {
 // The triggers a pause stops: the hardware buttons, Touch ID, the ringer switch and screen gestures
 static BOOL RC_IsButtonTrigger(NSString *key) {
     if ([key isEqualToString:@"shake"]) return YES;
-    for (NSString *prefix in @[@"volume_", @"power_", @"touchid_", @"trigger_home_", @"trigger_ringer_",
-                               @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_", @"trigger_bottom_swipe_",
-                               @"trigger_bottom_two_finger_", @"trigger_two_finger_"]) {
-        if ([key hasPrefix:prefix]) return YES;
-    }
-    return NO;
+    return RCTriggerStopsOnPause(key);
 }
 
 // The master toggle as the button handling sees it: off while button triggers are paused, so it
@@ -2239,10 +2235,12 @@ static NSObject *rc_trigger_config_lock(void) {
     return lock;
 }
 
-static volatile uint32_t g_twoFingerConfiguredMask = 0;
-// Swipe Triggers > 2-Finger Swipe, read when the config loads: the touchscreen thread uses it on
-// every frame, so it doesn't look it up there
-static volatile double g_twoFingerSwipeDistance = 32;
+// Every multi-finger gesture that is on, per finger count, and its three distances. Written when
+// the config loads and copied by the touchscreen thread each frame.
+static RCMFConfig g_multiFingerConfig;
+// Whether the multi-finger engine has anything to do: a gesture added, or a picker open
+static BOOL rc_multi_finger_configured(void);
+static os_unfair_lock g_multiFingerConfigLock = OS_UNFAIR_LOCK_INIT;
 static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 static volatile BOOL g_rcDisableWakeOnPower = NO;
 static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
@@ -2278,12 +2276,7 @@ static BOOL rc_screen_is_off_or_dim(void) {
 // gestures, NFC tags...), never states or times, which would be swallowed
 static BOOL rc_chain_step_kind_allowed(NSString *key) {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
-    for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
-                               @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
-                               @"trigger_ringer_", @"trigger_two_finger_", @"nfc_", @"trigger_cc_button_"]) {
-        if ([key hasPrefix:prefix]) return YES;
-    }
-    return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
+    return RCTriggerCanBeChainStep(key);
 }
 
 // The triggers that are steps of an enabled Chained Trigger (with actions) in this config
@@ -2316,31 +2309,56 @@ static BOOL rc_trigger_on(NSString *key) {
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
 }
 
-static uint32_t rc_two_finger_mask_for_config(NSDictionary *config) {
-    if (![config isKindOfClass:[NSDictionary class]] || ![config[@"masterEnabled"] boolValue]) return 0;
-    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
-    if (!triggers) return 0;
-    struct { __unsafe_unretained NSString *key; uint32_t bit; } items[] = {
-        { @"trigger_two_finger_tap",                  RCTFMaskTap },
-        { @"trigger_two_finger_swipe_left",           RCTFMaskSwipeLeft },
-        { @"trigger_two_finger_swipe_right",          RCTFMaskSwipeRight },
-        { @"trigger_two_finger_swipe_up",             RCTFMaskSwipeUp },
-        { @"trigger_two_finger_swipe_down",           RCTFMaskSwipeDown },
-        { @"trigger_two_finger_rotate_cw",            RCTFMaskRotateCW },
-        { @"trigger_two_finger_rotate_ccw",           RCTFMaskRotateCCW },
-        { @"trigger_statusbar_two_finger_swipe_down", RCTFMaskBarTop },
-        { @"trigger_bottom_two_finger_swipe_up",      RCTFMaskBarBottom },
-    };
-    uint32_t mask = 0;
-    NSSet *chainSteps = rc_chain_steps_in_config(config);
-    for (size_t i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
-        if ([chainSteps containsObject:items[i].key]) { mask |= items[i].bit; continue; }
-        NSDictionary *t = triggers[items[i].key];
-        if (![t isKindOfClass:[NSDictionary class]] || ![t[@"enabled"] boolValue]) continue;
-        NSArray *actions = t[@"actions"];
-        if ([actions isKindOfClass:[NSArray class]] && actions.count > 0) mask |= items[i].bit;
+static uint32_t rc_mask_for_multi_kind(NSInteger kind) {
+    switch (kind) {
+        case RCMultiFingerKindTap:                   return RCMFMaskTap;
+        case RCMultiFingerKindSwipeLeft:             return RCMFMaskSwipeLeft;
+        case RCMultiFingerKindSwipeRight:            return RCMFMaskSwipeRight;
+        case RCMultiFingerKindSwipeUp:               return RCMFMaskSwipeUp;
+        case RCMultiFingerKindSwipeDown:             return RCMFMaskSwipeDown;
+        case RCMultiFingerKindRotateClockwise:       return RCMFMaskRotateCW;
+        case RCMultiFingerKindRotateCounterClockwise: return RCMFMaskRotateCCW;
+        case RCMultiFingerKindTopSlideDown:          return RCMFMaskTopSlideDown;
+        case RCMultiFingerKindBottomSlideUp:         return RCMFMaskBottomSlideUp;
+        default:                                     return 0;
     }
-    return mask;
+}
+
+// The gestures that are on, per finger count. A two-finger bar slide is still fired by the
+// UIKit path (top slide down, bottom slide up), so the engine watches it but leaves the firing
+// to it; 3, 4 and 5 fingers are fired here.
+static void rc_build_multi_finger_config(NSDictionary *config, RCMFConfig *out) {
+    RCMFConfig cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    if ([config isKindOfClass:[NSDictionary class]] && [config[@"masterEnabled"] boolValue]) {
+        NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+        NSSet *chainSteps = rc_chain_steps_in_config(config);
+        if (triggers) {
+            for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
+                for (NSInteger kind = 0; kind < RCMultiFingerKindCount; kind++) {
+                    NSString *key = RCMultiFingerKey(kind, fingers);
+                    if (!key) continue;
+                    BOOL on = [chainSteps containsObject:key];
+                    if (!on) {
+                        NSDictionary *trigger = triggers[key];
+                        NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
+                        on = [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue] &&
+                             [actions isKindOfClass:[NSArray class]] && actions.count > 0;
+                    }
+                    if (!on) continue;
+                    uint32_t bit = rc_mask_for_multi_kind(kind);
+                    cfg.kinds[fingers] |= bit;
+                    if (!(fingers == 2 && RCMultiFingerKindIsBarSlide((RCMultiFingerKind)kind))) {
+                        cfg.fire[fingers] |= bit;
+                    }
+                }
+            }
+        }
+    }
+    cfg.swipeDistance = RC_SwipeSetting(@"swipeTwoFingerDistance", 32);
+    cfg.topSlideDistance = MAX(10.0, RC_SwipeSetting(@"swipeTopTwoFingerDistance", 28));
+    cfg.bottomSlideDistance = MAX(10.0, RC_SwipeSetting(@"swipeBottomTwoFingerDistance", 28));
+    *out = cfg;
 }
 
 static void rc_sync_watch_notify_unlocked_state(BOOL enabled) {
@@ -2413,8 +2431,11 @@ static void rc_set_trigger_config(NSDictionary *config) {
         old = g_triggerConfig;
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
-        g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
-        g_twoFingerSwipeDistance = RC_SwipeSetting(@"swipeTwoFingerDistance", 32);
+        RCMFConfig multiFinger;
+        rc_build_multi_finger_config(config, &multiFinger);
+        os_unfair_lock_lock(&g_multiFingerConfigLock);
+        g_multiFingerConfig = multiFinger;
+        os_unfair_lock_unlock(&g_multiFingerConfigLock);
         g_rcDisableWakeOnPower = [config isKindOfClass:[NSDictionary class]] && [config[@"disableWakeOnPower"] boolValue];
         g_rcDisablePowerConnectedHaptics = [config isKindOfClass:[NSDictionary class]] && [config[@"disablePowerConnectedHaptics"] boolValue];
         g_rcDisableUnlockedNotificationVibration = [config isKindOfClass:[NSDictionary class]] && [config[@"disableUnlockedNotificationVibration"] boolValue];
@@ -2670,88 +2691,8 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
         return triggerData[@"title"];
     }
     
-    // 2. Built-in mappings
-    static NSDictionary *builtInNames = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        builtInNames = @{
-            @"shake": @"Shake Device",
-            @"volume_up_hold": @"Volume Up Hold",
-            @"volume_down_hold": @"Volume Down Hold",
-            @"volume_both_press": @"Volume Up + Down (Both)",
-            @"volume_up_then_down": @"Volume Up then Down",
-            @"volume_down_then_up": @"Volume Down then Up",
-            @"power_double_tap": @"Power Double-Tap",
-            @"power_long_press": @"Power Long Press",
-            @"power_triple_click": @"Power Triple Click",
-            @"power_quadruple_click": @"Power Quadruple Click",
-            @"power_volume_up": @"Power + Volume Up",
-            @"power_volume_down": @"Power + Volume Down",
-            @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
-            @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-            @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
-            @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
-            @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
-            @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
-            @"trigger_statusbar_left_tap": @"Status Bar Tap (Left)",
-            @"trigger_statusbar_center_tap": @"Status Bar Tap (Center)",
-            @"trigger_statusbar_right_tap": @"Status Bar Tap (Right)",
-            @"trigger_statusbar_left_double_tap": @"Status Bar Double Tap (Left)",
-            @"trigger_statusbar_center_double_tap": @"Status Bar Double Tap (Center)",
-            @"trigger_statusbar_right_double_tap": @"Status Bar Double Tap (Right)",
-            @"trigger_statusbar_left_swipe_left": @"Status Bar Swipe Left (Left)",
-            @"trigger_statusbar_left_swipe_right": @"Status Bar Swipe Right (Left)",
-            @"trigger_statusbar_center_swipe_left": @"Status Bar Swipe Left (Center)",
-            @"trigger_statusbar_center_swipe_right": @"Status Bar Swipe Right (Center)",
-            @"trigger_statusbar_right_swipe_left": @"Status Bar Swipe Left (Right)",
-            @"trigger_statusbar_right_swipe_right": @"Status Bar Swipe Right (Right)",
-            @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
-            @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
-            @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
-            @"trigger_home_triple_click": @"Home Button (Triple Click)",
-            @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
-            @"trigger_home_double_click": @"Home Button (Double Click)",
-            @"trigger_home_hold": @"Home Button (Hold)",
-            @"trigger_home_power": @"Home + Power",
-            @"touchid_hold": @"Touch ID Hold (Rest Finger)",
-            @"touchid_tap": @"Touch ID Single Tap",
-            @"trigger_edge_left_swipe_up": @"Left Edge Swipe Up",
-            @"trigger_edge_left_swipe_down": @"Left Edge Swipe Down",
-            @"trigger_edge_right_swipe_up": @"Right Edge Swipe Up",
-            @"trigger_edge_right_swipe_down": @"Right Edge Swipe Down",
-            @"trigger_ringer_mute": @"Ringer Muted",
-            @"trigger_ringer_unmute": @"Ringer Unmuted",
-            @"trigger_ringer_toggle": @"Ringer Toggled",
-            @"trigger_watch_ping": @"Ping iPhone",
-            @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
-            @"trigger_watch_connect": @"Watch Connected",
-            @"trigger_watch_disconnect": @"Watch Disconnected",
-            @"trigger_watch_charging_start": @"Watch Started Charging",
-            @"trigger_watch_charging_stop": @"Watch Stopped Charging",
-            @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
-            @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
-            @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
-            @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
-            @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
-            @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
-            @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
-            @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)",
-            @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
-            @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
-            @"trigger_device_airplane_on": @"Airplane Mode On",
-            @"trigger_device_airplane_off": @"Airplane Mode Off",
-            @"trigger_two_finger_tap": @"2-Finger Tap",
-            @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
-            @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
-            @"trigger_two_finger_swipe_up": @"2-Finger Swipe Up",
-            @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
-            @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
-            @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
-            @"trigger_sequence_edited": @"Action Sequence Edited"
-        };
-    });
-    
-    NSString *builtIn = builtInNames[key];
+    // 2. The trigger catalog (built-in triggers, and every finger count of the gestures)
+    NSString *builtIn = RCTriggerBuiltInTitle(key);
     if (builtIn) return builtIn;
     
     // 3. Prefix-based fallback
@@ -5595,6 +5536,9 @@ static NSString *rc_condition_log_text(NSDictionary *condition) {
     if ([[condition[@"conditionKey"] description] isEqualToString:@"variable"]) {
         return [NSString stringWithFormat:@"%@ %@ %@", condition[@"variable"], condition[@"comparison"] ?: @"is", condition[@"expectedValue"] ?: @""];
     }
+    if ([condition[@"expectedValues"] isKindOfClass:[NSArray class]] && [condition[@"expectedValues"] count] > 1) {
+        return [NSString stringWithFormat:@"%@ in %@", condition[@"conditionKey"], [condition[@"expectedValues"] componentsJoinedByString:@", "]];
+    }
     return [NSString stringWithFormat:@"%@ == %@", condition[@"conditionKey"], condition[@"expectedValue"]];
 }
 
@@ -5651,8 +5595,15 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
     }
 
     if ([conditionKey isEqualToString:@"front_app"]) {
+        // Any one of the chosen apps (expectedValues), else the single expectedValue
+        NSMutableSet<NSString *> *expectedIds = [NSMutableSet set];
+        id many = ifAction[@"expectedValues"];
+        if ([many isKindOfClass:[NSArray class]]) {
+            for (id bid in many) if ([bid isKindOfClass:[NSString class]] && [bid length]) [expectedIds addObject:bid];
+        }
         NSString *expectedValue = ifAction[@"expectedValue"] ?: ifAction[@"expected"];
-        if (expectedValue.length == 0) return NO;
+        if (expectedIds.count == 0 && [expectedValue isKindOfClass:[NSString class]] && expectedValue.length) [expectedIds addObject:expectedValue];
+        if (expectedIds.count == 0) return NO;
         
         __block NSString *actualBundleId = nil;
         void (^getBlock)(void) = ^{
@@ -5663,7 +5614,7 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
         if ([NSThread isMainThread]) getBlock();
         else dispatch_sync(dispatch_get_main_queue(), getBlock);
         
-        return [actualBundleId isEqualToString:expectedValue];
+        return actualBundleId && [expectedIds containsObject:actualBundleId];
     }
     
     if ([conditionKey isEqualToString:@"proximity"] || [conditionKey isEqualToString:@"pocket"] || [conditionKey isEqualToString:@"device_in_pocket"]) {
@@ -11706,6 +11657,81 @@ static NSArray* RCFetchAirPlayDeviceNames() {
     return deviceNames ?: @[];
 }
 
+// Picks the device's own speaker (the AirPlay menu's "iPhone" or "iPad" row) as the audio
+// output, so audio stops going to AirPlay speakers, a Bluetooth speaker or CarPlay. The pick
+// runs on the main thread, where MPAVRoutingController belongs, and retries briefly because a
+// route list fetched right after another route change can still be the old one.
+static NSString *rc_pick_builtin_audio_output(void) {
+    // The built-in output is the iPhone's speaker or the iPad's
+    NSString *deviceName = rc_is_pad() ? @"iPad" : @"iPhone";
+    __block NSString *result = nil;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPAVRoutingController *ctrl = [[objc_getClass("MPAVRoutingController") alloc] init];
+        ctrl.discoveryMode = 3; // Detailed discovery, as in airplay list and airplay connect
+
+        __block int attempts = 0;
+        __block void (^attemptPick)(void) = nil;
+
+        attemptPick = ^void(void) {
+            [ctrl fetchAvailableRoutesWithCompletionHandler:^(NSArray<MPAVRoute *> *routes) {
+                MPAVRoute *speaker = nil;
+                for (MPAVRoute *route in routes) {
+                    if ([route.routeUID isEqualToString:@"Speaker"]) {
+                        speaker = route;
+                        break;
+                    }
+                }
+                // The built-in route's UID is "Speaker"; the names cover a build that reports
+                // it differently.
+                if (!speaker) {
+                    for (MPAVRoute *route in routes) {
+                        NSString *name = [route.routeName lowercaseString];
+                        if ([name isEqualToString:@"iphone"] || [name isEqualToString:@"ipad"] ||
+                            [name isEqualToString:@"iphone speaker"] || [name isEqualToString:@"ipad speaker"] ||
+                            [name isEqualToString:@"speaker"]) {
+                            speaker = route;
+                            break;
+                        }
+                    }
+                }
+
+                if (!speaker) {
+                    if (attempts++ < 6) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (attemptPick) attemptPick();
+                        });
+                    } else {
+                        result = [NSString stringWithFormat:@"Error: The %@ output was not in the route list\n", deviceName];
+                        attemptPick = nil;
+                        dispatch_semaphore_signal(sema);
+                    }
+                    return;
+                }
+
+                BOOL picked = [ctrl pickRoute:speaker];
+                if (!picked) {
+                    // Some builds answer NO for the built-in route; the setter still moves it
+                    SEL setPicked = NSSelectorFromString(@"setPickedRoute:");
+                    if ([ctrl respondsToSelector:setPicked]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(ctrl, setPicked, speaker);
+                        picked = YES;
+                    }
+                }
+                result = picked ? [NSString stringWithFormat:@"Audio Output: %@\n", deviceName]
+                                : [NSString stringWithFormat:@"Error: Could not switch the audio output to the %@\n", deviceName];
+                attemptPick = nil;
+                dispatch_semaphore_signal(sema);
+            }];
+        };
+        attemptPick();
+    });
+
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    return result ?: [NSString stringWithFormat:@"Error: Timeout switching the audio output to the %@\n", deviceName];
+}
+
 static NSString *formatIvarValue(id obj, Ivar ivar) {
     ptrdiff_t offset = ivar_getOffset(ivar);
     const char *type = ivar_getTypeEncoding(ivar);
@@ -12717,6 +12743,11 @@ static void rc_observe_shortcut_replies(void) {
                     dispatch_semaphore_signal(request[@"semaphore"]);
                 }
                 if (![state isEqualToString:@"started"]) {
+                    // A caller waiting for the end too (a Watch setting) gets the last answer
+                    if (request[@"done"] && !request[@"final"]) {
+                        request[@"final"] = info;
+                        dispatch_semaphore_signal(request[@"done"]);
+                    }
                     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
                 }
             }];
@@ -12725,8 +12756,8 @@ static void rc_observe_shortcut_replies(void) {
 }
 
 // Sends a request to the helper and returns its first answer, or nil if none came within 2 s.
-// Not on the main thread.
-static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+// With done, that is signalled at its last answer, kept in *request as "final". Not on the main thread.
+static NSDictionary *rc_ask_shortcuts_helper_until(NSDictionary *info, NSString *name, dispatch_semaphore_t done, NSMutableDictionary **requestOut) {
     id center = [objc_getClass("NSDistributedNotificationCenter") defaultCenter];
     if (!center) return nil;
     rc_observe_shortcut_replies();
@@ -12735,6 +12766,8 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     NSString *requestID = [NSUUID UUID].UUIDString;
     dispatch_semaphore_t answered = dispatch_semaphore_create(0);
     NSMutableDictionary *request = [@{ @"name": name, @"semaphore": answered } mutableCopy];
+    if (done) request[@"done"] = done;
+    if (requestOut) *requestOut = request;
     @synchronized (g_shortcutRequests) { g_shortcutRequests[requestID] = request; }
 
     NSMutableDictionary *message = [info mutableCopy];
@@ -12745,6 +12778,10 @@ static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name)
     if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC))) == 0) return request[@"reply"];
     @synchronized (g_shortcutRequests) { [g_shortcutRequests removeObjectForKey:requestID]; }
     return nil;
+}
+
+static NSDictionary *rc_ask_shortcuts_helper(NSDictionary *info, NSString *name) {
+    return rc_ask_shortcuts_helper_until(info, name, nil, NULL);
 }
 
 // YES once the helper has taken the shortcut (started it, or found none by that name); NO when it
@@ -13599,6 +13636,7 @@ static NSString *rc_iamlazy_backup(void) {
 // The CLI's command reference: `rc help` prints it, `rc help <word>` narrows it. One list, so the
 // help stays with the commands it describes.
 static NSArray *RCCommandHelpSections(void) {
+    NSString *builtinOutput = rc_is_pad() ? @"iPad" : @"iPhone";
     return @[
         @{@"title": @"Media", @"rows": @[
             @[@"play | pause | playpause", @"Play, pause, or toggle playback"],
@@ -13614,7 +13652,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
-            @[@"airplay disconnect", @"Stop AirPlay streaming"],
+            @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
+            @[@"airplay disconnect", @"Stop AirPlay streaming (back to the iPhone)"],
             @[@"spotify play", @"Resume Spotify"],
             @[@"spotify <type> <id>", @"type: playlist, album, or artist"],
             @[@"playlist <id>", @"Play a Spotify playlist"],
@@ -14335,16 +14374,56 @@ static NSString *rc_handle_watch_setting_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Error: Failed to encode %s workflow (%@)\n", spec->label, plistErr.localizedDescription ?: @"unknown"];
     }
 
+    // iOS 15/16 put the descriptor in the run request and run it here. iOS 17 gives it to the
+    // runner (-initWithInput:presentationMode:) and never finishes a workflow run from SpringBoard
+    // or given as data, so the helper sends the action to the Watch itself.
+    BOOL descInRequest = [reqCls instancesRespondToSelector:@selector(initWithDescriptor:input:presentationMode:)];
+    BOOL descInRunner = !descInRequest && [reqCls instancesRespondToSelector:@selector(initWithInput:presentationMode:)];
+    if (descInRunner) {
+        // The action goes straight to the Watch from RCShortcutsHelper in siriactionsd, as Shortcuts
+        // sends it (rc_run_remote_action)
+        NSString *label = @(spec->label);
+        NSMutableDictionary *values = [params mutableCopy];
+        [values removeObjectForKey:@"ShowWhenRun"];
+        NSDictionary *info = @{ @"action": @"remoteAction", @"identifier": @(spec->intentIdentifier), @"parameters": values, @"name": label };
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rc_ask_shortcuts_helper(info, label); });
+            return [NSString stringWithFormat:@"%s updated\n", spec->label];
+        }
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        NSMutableDictionary *request = nil;
+        NSDictionary *reply = rc_ask_shortcuts_helper_until(info, label, done, &request);
+        if (!reply) return [NSString stringWithFormat:@"Error: %s runner did not answer\n", spec->label];
+        if (![reply[@"state"] isEqualToString:@"started"]) {
+            return [NSString stringWithFormat:@"Error: %s failed (%@)\n", spec->label, reply[@"error"] ?: reply[@"state"]];
+        }
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC))) != 0) {
+            SRLogMin(@"[WatchSetting] Timed out waiting for %s response", spec->label);
+            return [NSString stringWithFormat:@"Error: %s timed out\n", spec->label];
+        }
+        NSDictionary *final = request[@"final"];
+        if (![final[@"state"] isEqualToString:@"finished"]) {
+            SRLogMin(@"[WatchSetting] %s %@: %@", spec->label, final[@"state"], final[@"error"] ?: @"");
+            return [NSString stringWithFormat:@"Error: %s %@%@%@\n", spec->label, final[@"state"], final[@"error"] ? @": " : @"", final[@"error"] ?: @""];
+        }
+        SRLog(@"[WatchSetting] %s %@", spec->label, stStr ?: @"toggled");
+        if ([stStr isEqualToString:@"on"]) return [NSString stringWithFormat:@"%s enabled\n", spec->label];
+        if ([stStr isEqualToString:@"off"]) return [NSString stringWithFormat:@"%s disabled\n", spec->label];
+        return [NSString stringWithFormat:@"%s toggled\n", spec->label];
+    }
     id desc = [(id<RCWFWorkflowDataRunDescriptor>)[descCls alloc] initWithWorkflowData:wfData];
+    if (!desc || !descInRequest) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
+    }
     id req = [(id<RCWFWorkflowRunRequest>)[reqCls alloc] initWithDescriptor:desc input:nil presentationMode:3];
+    if (!req) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
     if ([req respondsToSelector:@selector(setAllowsDialogNotifications:)]) [(id<RCWFWorkflowRunRequest>)req setAllowsDialogNotifications:NO];
     if ([req respondsToSelector:@selector(setDonateInteraction:)]) [(id<RCWFWorkflowRunRequest>)req setDonateInteraction:NO];
 
-    id runner = [clientCls alloc];
-    if (![runner respondsToSelector:@selector(initWithRunRequest:)]) {
-        return @"Error: WFWorkflowRunnerClient initWithRunRequest unavailable\n";
+    if (![clientCls instancesRespondToSelector:@selector(initWithRunRequest:)]) {
+        return [NSString stringWithFormat:@"Error: %s runner unavailable on this iOS\n", spec->label];
     }
-    runner = [(id<RCWFWorkflowRunnerClientRun>)runner initWithRunRequest:req];
+    id runner = [(id<RCWFWorkflowRunnerClientRun>)[clientCls alloc] initWithRunRequest:req];
     if (!runner) return [NSString stringWithFormat:@"Error: Failed to initialize %s runner\n", spec->label];
 
     RCWFTheaterRunDelegate *del = [[RCWFTheaterRunDelegate alloc] init];
@@ -14526,9 +14605,9 @@ static NSString *rc_ssh_test_host(NSString *hostId) {
 static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
     return @[
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
-          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
+          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen on Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics", @"requires": @"iphone"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Charging Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
           @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
@@ -18562,6 +18641,11 @@ static NSString *handle_command(NSString *cmd) {
         dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC));
         return result ?: @"Error: Timeout connecting to AirPlay device\n";
 
+    } else if ([cleanCmd isEqualToString:@"airplay iphone"] || [cleanCmd isEqualToString:@"airplay speaker"] ||
+               [cleanCmd isEqualToString:@"airplay disconnect"]) {
+        // Back to the device's own speaker, out of AirPlay speakers, Bluetooth or CarPlay
+        return rc_pick_builtin_audio_output();
+
     } else if ([cleanCmd hasPrefix:@"webui "]) {
         NSString *sub = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         load_trigger_config();
@@ -20979,8 +21063,7 @@ static BOOL RC_DefaultHapticsForTrigger(NSString *triggerKey) {
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
+    if ([triggerKey containsString:@"_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }
@@ -22126,9 +22209,24 @@ static double g_hidFingerX[32], g_hidFingerY[32];
 static volatile double g_rcCachedScreenS = 0;
 static volatile double g_rcCachedScreenL = 0;
 static volatile UIInterfaceOrientation g_rcCachedOrientation = UIInterfaceOrientationPortrait;
-static RCTFState g_twoFingerHIDState = {0};
+static RCMFState g_multiFingerHIDState = {0};
 
-static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
+// The engine's bar slide, at any finger count: 3-5 fingers fire it, 2 is only watched (the UIKit
+// path fires that one). While it is down the bar's own gesture (Notification Center, Control
+// Center, Home) must stay held back, so the claim checks ask this too.
+static inline BOOL rc_multi_finger_bar_active(BOOL top) {
+    RCMFState state = g_multiFingerHIDState;
+    if (state.phase == RCMFPhaseIdle || state.locked < RCMultiFingerCountMin) return NO;
+    if (!(top ? state.barTop : state.barBottom)) return NO;
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    uint32_t bit = top ? RCMFMaskTopSlideDown : RCMFMaskBottomSlideUp;
+    return (cfg.kinds[state.locked] & bit) != 0;
+}
+
+static void rc_multi_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
 
 static void rc_track_hid_fingers(IOHIDEventRef event) {
     CFArrayRef children = IOHIDEventGetChildren(event);
@@ -22155,14 +22253,14 @@ static void rc_track_hid_fingers(IOHIDEventRef event) {
     }
     if (sawRealChild && !anyTouching) g_hidFingerMask = 0; // every finger is up
     mask = g_hidFingerMask;
-    BOOL processMulti = sawRealChild && ((g_twoFingerConfiguredMask & RCTFMaskAnyTrigger) || g_twoFingerHIDState.phase != RCTFPhaseIdle);
+    BOOL processMulti = sawRealChild && (rc_multi_finger_configured() || g_multiFingerHIDState.phase != RCMFPhaseIdle);
     if (processMulti) {
         memcpy(xs, g_hidFingerX, sizeof(xs));
         memcpy(ys, g_hidFingerY, sizeof(ys));
     }
     os_unfair_lock_unlock(&g_hidFingerLock);
     if (processMulti) {
-        rc_two_finger_hid_process(mask, xs, ys, CACurrentMediaTime());
+        rc_multi_finger_hid_process(mask, xs, ys, CACurrentMediaTime());
     }
 }
 
@@ -23723,6 +23821,18 @@ static NSTimeInterval g_lastStatusBarDoubleTapTime = 0;
 // double taps and swipes run that zone's trigger when it's set up, else the whole-bar one
 static NSString *g_statusBarZone = nil;
 static NSUInteger g_statusBarTapGeneration = 0; // a second tap cancels the first tap's pending single tap
+// Double taps are counted here, not with UITouch.tapCount: iOS counts a touch that lands right after
+// one that slid (a Control Center pull at the edge) as a second tap. Both touches must be taps
+// (barely moved, short), the second landing near the first after a real gap, and it runs on lift.
+#define RC_STATUS_BAR_DOUBLE_TAP_WINDOW 0.35 // longest gap between the first lift and the second touch
+#define RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP 0.04 // shorter gaps are one touch bouncing, not two taps
+#define RC_STATUS_BAR_TAP_MAX_TIME 0.5
+// Times are the touches' own (UITouch.timestamp), not when SpringBoard got to them
+static NSTimeInterval g_statusBarLastTapEndTime = 0; // 0 when there's no first tap to pair with
+static CGPoint g_statusBarLastTapPoint;
+static BOOL g_statusBarDoubleTapPending = NO; // this touch is a second tap, waiting for its lift
+static NSTimeInterval g_statusBarTouchStamp = -1; // UITouch timestamp at Began: each touch arrives
+                                                  // once per window (system gesture, status bar)
 
 // Which third of a strip a touch is in (0 left, 1 center, 2 right), from how far along the strip it
 // is (0 to 1) and the left and right zones' share of the strip, in percent: config keys from Swipe
@@ -23816,28 +23926,29 @@ static NSMapTable *g_rcBeganOffsets = nil;
 static unsigned g_rcBeganGen = 0;
 static unsigned g_rcFreezeBeganGen = 0;
 
+// The triggers whose lists are held still while the gesture runs: the screen gestures, and the
+// multi-finger bar slides (from the catalog, so a third or fourth finger comes with them)
+static NSSet<NSString *> *rc_freeze_scroll_keys(void) {
+    static NSSet *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableSet *set = [NSMutableSet set];
+        for (NSString *section in @[@"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures"]) {
+            [set addObjectsFromArray:RCTriggerKeysForSection(section)];
+        }
+        for (NSString *key in RCMultiFingerAllKeys()) {
+            if (RCTriggerFreezesScroll(key)) [set addObject:key];
+        }
+        keys = [set copy];
+    });
+    return keys;
+}
+
 static BOOL RC_GestureScrollSuppressionWanted(void) {
     // On unless the user opts out in Settings (default on).
     if ([g_triggerConfig[@"freezeListsDuringGestures"] isEqual:@NO]) return NO;
-    static NSString * const keys[] = {
-        @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right",
-        @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold",
-        @"trigger_statusbar_right_hold", @"trigger_statusbar_double_tap",
-        @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center",
-        @"trigger_statusbar_swipe_down_right",
-        @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right",
-        @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right",
-        @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right",
-        @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap",
-        @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
-        @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center",
-        @"trigger_bottom_swipe_up_right",
-        @"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down",
-        @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down",
-        @"trigger_statusbar_two_finger_swipe_down", @"trigger_bottom_two_finger_swipe_up"
-    };
-    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-        if (RC_TriggerIsActionable(keys[i])) return YES;
+    for (NSString *key in rc_freeze_scroll_keys()) {
+        if (RC_TriggerIsActionable(key)) return YES;
     }
     return NO;
 }
@@ -24197,32 +24308,45 @@ static BOOL rc_hid_two_bottom_fingers(UIInterfaceOrientation orientation, CGFloa
     return near >= 2;
 }
 
-static inline RCTFOrientation rc_tf_orientation(UIInterfaceOrientation orientation) {
+static inline RCMFOrientation rc_mf_orientation(UIInterfaceOrientation orientation) {
     switch (orientation) {
-        case UIInterfaceOrientationPortraitUpsideDown: return RCTFOrientPortraitUpsideDown;
-        case UIInterfaceOrientationLandscapeLeft:      return RCTFOrientLandscapeLeft;
-        case UIInterfaceOrientationLandscapeRight:     return RCTFOrientLandscapeRight;
-        default:                                     return RCTFOrientPortrait;
+        case UIInterfaceOrientationPortraitUpsideDown: return RCMFOrientPortraitUpsideDown;
+        case UIInterfaceOrientationLandscapeLeft:      return RCMFOrientLandscapeLeft;
+        case UIInterfaceOrientationLandscapeRight:     return RCMFOrientLandscapeRight;
+        default:                                       return RCMFOrientPortrait;
     }
 }
 
-static NSString *rc_two_finger_key_for_trigger(RCTFTrigger trigger) {
+static NSInteger rc_multi_kind_for_trigger(RCMFTrigger trigger) {
     switch (trigger) {
-        case RCTFTriggerTap:        return @"trigger_two_finger_tap";
-        case RCTFTriggerSwipeLeft:  return @"trigger_two_finger_swipe_left";
-        case RCTFTriggerSwipeRight: return @"trigger_two_finger_swipe_right";
-        case RCTFTriggerSwipeUp:    return @"trigger_two_finger_swipe_up";
-        case RCTFTriggerSwipeDown:  return @"trigger_two_finger_swipe_down";
-        case RCTFTriggerRotateCW:   return @"trigger_two_finger_rotate_cw";
-        case RCTFTriggerRotateCCW:  return @"trigger_two_finger_rotate_ccw";
-        default:                    return nil;
+        case RCMFTriggerTap:           return RCMultiFingerKindTap;
+        case RCMFTriggerSwipeLeft:     return RCMultiFingerKindSwipeLeft;
+        case RCMFTriggerSwipeRight:    return RCMultiFingerKindSwipeRight;
+        case RCMFTriggerSwipeUp:       return RCMultiFingerKindSwipeUp;
+        case RCMFTriggerSwipeDown:     return RCMultiFingerKindSwipeDown;
+        case RCMFTriggerRotateCW:      return RCMultiFingerKindRotateClockwise;
+        case RCMFTriggerRotateCCW:     return RCMultiFingerKindRotateCounterClockwise;
+        case RCMFTriggerTopSlideDown:  return RCMultiFingerKindTopSlideDown;
+        case RCMFTriggerBottomSlideUp: return RCMultiFingerKindBottomSlideUp;
+        default:                       return -1;
     }
 }
 
-static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now) {
-    uint32_t configMask = g_twoFingerConfiguredMask;
-    if (!(configMask & RCTFMaskAnyTrigger) || RCGestureIsBusy() || RC_TriggersPaused()) {
-        RCTFReset(&g_twoFingerHIDState);
+static BOOL rc_multi_finger_configured(void) {
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    return RCMFConfigHasAny(&cfg);
+}
+
+static void rc_multi_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now) {
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    if (!RCMFConfigHasAny(&cfg) || RCGestureIsBusy() || RC_TriggersPaused()) {
+        RCMFReset(&g_multiFingerHIDState);
         return;
     }
     double S = g_rcCachedScreenS;
@@ -24230,30 +24354,22 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
     if (S <= 0 || L <= 0) return;
 
     UIInterfaceOrientation uiOrient = g_rcCachedOrientation;
-    bool barTopPriority = false;
-    bool barBottomPriority = false;
-    if (RCTFCountBits(mask) == 2 &&
-        (g_twoFingerHIDState.phase == RCTFPhaseIdle || g_twoFingerHIDState.phase == RCTFPhaseOneDown)) {
-        uint8_t s0 = (uint8_t)__builtin_ctz(mask);
-        uint8_t s1 = (uint8_t)__builtin_ctz(mask & ~(1u << s0));
-        CGPoint p0 = CGPointMake(xs[s0] * S, ys[s0] * L);
-        CGPoint p1 = CGPointMake(xs[s1] * S, ys[s1] * L);
-        if (configMask & RCTFMaskBarTop) {
-            barTopPriority =
-                (RC_InTopRegionMulti(p0, uiOrient, S, L) && RC_InTopRegionMultiLoose(p1, uiOrient, S, L)) ||
-                (RC_InTopRegionMulti(p1, uiOrient, S, L) && RC_InTopRegionMultiLoose(p0, uiOrient, S, L));
-        }
-        if (configMask & RCTFMaskBarBottom) {
-            barBottomPriority =
-                (RC_InBottomRegionMulti(p0, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p1, uiOrient, S, L)) ||
-                (RC_InBottomRegionMulti(p1, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p0, uiOrient, S, L));
-        }
+    uint32_t topStrict = 0, topLoose = 0, bottomStrict = 0, bottomLoose = 0;
+    for (int slot = 0; slot < 32; slot++) {
+        if (!(mask & (1u << slot))) continue;
+        CGPoint p = CGPointMake(xs[slot] * S, ys[slot] * L);
+        if (RC_InTopRegionMulti(p, uiOrient, S, L)) topStrict |= 1u << slot;
+        if (RC_InTopRegionMultiLoose(p, uiOrient, S, L)) topLoose |= 1u << slot;
+        if (RC_InBottomRegionMulti(p, uiOrient, S, L)) bottomStrict |= 1u << slot;
+        if (RC_InBottomRegionMultiLoose(p, uiOrient, S, L)) bottomLoose |= 1u << slot;
     }
 
-    RCTFTrigger trig = RCTFProcessFrame(&g_twoFingerHIDState, mask, xs, ys, now, S, L,
-                                        rc_tf_orientation(uiOrient), configMask,
-                                        barTopPriority, barBottomPriority, g_twoFingerSwipeDistance);
-    NSString *triggerKey = rc_two_finger_key_for_trigger(trig);
+    RCMFFrame frame = RCMFProcessFrame(&g_multiFingerHIDState, mask, xs, ys, now, S, L,
+                                       rc_mf_orientation(uiOrient), &cfg,
+                                       topStrict, topLoose, bottomStrict, bottomLoose);
+    NSInteger kind = rc_multi_kind_for_trigger(frame.trigger);
+    if (kind < 0 || frame.fingers < 2) return;
+    NSString *triggerKey = RCMultiFingerKey((RCMultiFingerKind)kind, frame.fingers);
     if (!triggerKey) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -24263,6 +24379,7 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
         if (!RC_TriggerIsActionable(triggerKey)) return;
         SRLogMin(@"[RCMultiFinger] %@ FIRED", triggerKey);
         RCTriggerHapticFor(triggerKey);
+        if (RCTriggerFreezesScroll(triggerKey)) RC_FreezeGestureScrolling();
         RCExecuteTrigger(triggerKey);
     });
 }
@@ -24404,6 +24521,12 @@ static inline BOOL rc_is_two_finger_top_active(void) {
            RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down");
 }
 
+// A top slide at any count: two fingers fire from the UIKit path, 3-5 from the engine, and the
+// panel stays shut for either.
+static inline BOOL rc_is_multi_finger_top_active(void) {
+    return rc_multi_finger_bar_active(YES) || rc_is_two_finger_top_active();
+}
+
 static NSString *get_top_swipe_down_trigger_for_touch(CGPoint loc, UIInterfaceOrientation orientation, BOOL *outInTopRegion) {
     CGFloat S = 0, L = 0;
     RC_ScreenSL(&S, &L);
@@ -24443,7 +24566,7 @@ static BOOL should_suppress_top_edge_gesture(CGPoint loc, UIInterfaceOrientation
     if (!g_triggerConfig || !RC_MasterEnabled()) {
         return NO;
     }
-    if (allowActiveOrCooldown && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+    if (allowActiveOrCooldown && (rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active())) {
         return YES;
     }
     BOOL inTop = NO;
@@ -24489,7 +24612,8 @@ static inline BOOL rc_is_bottom_gesture_active(void) {
                       RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger);
     BOOL oneFinger = (inLiveZone || g_bottomBarSwipeUpTriggered || (now - g_lastBottomSwipeTriggerTime < 0.8)) && has_any_bottom_swipe_trigger_enabled();
     BOOL twoFinger = (g_twoFingerBottomActive || g_twoFingerBottomTriggered || (now - g_lastTwoFingerBottomSwipeTriggerTime < 0.8)) && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up");
-    return oneFinger || twoFinger;
+    // A 3-5 finger bottom slide the engine is tracking: the Home swipe stays held back too
+    return oneFinger || twoFinger || rc_multi_finger_bar_active(NO);
 }
 
 static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientation orientation) {
@@ -24656,33 +24780,31 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 g_topSwipeDownTriggered = NO;
                 g_pendingTopSwipeDownTrigger = nil;
                 g_statusBarZone = rc_status_bar_zone_for_progress(RC_ProgressAlongEdge(loc, touchOrientation, S, L));
-                
-                if (touch.tapCount == 2) {
+
+                // Not this touch again from the other window (its copy's timestamp differs slightly)
+                if (fabs(touch.timestamp - g_statusBarTouchStamp) > 0.02) {
+                    g_statusBarTouchStamp = touch.timestamp;
+                    NSTimeInterval tapGap = touch.timestamp - g_statusBarLastTapEndTime;
+                    BOOL secondTap = g_statusBarLastTapEndTime > 0 &&
+                                     tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_STATUS_BAR_DOUBLE_TAP_WINDOW &&
+                                     hypot(loc.x - g_statusBarLastTapPoint.x, loc.y - g_statusBarLastTapPoint.y) < 40;
+                    g_statusBarLastTapEndTime = 0; // a tap pairs once
+                    g_statusBarDoubleTapPending = NO;
+                    if (secondTap) {
+                        load_trigger_config();
+                        g_statusBarDoubleTapPending = rc_status_bar_trigger_enabled(rc_status_bar_trigger(@"double_tap"));
+                    }
+                }
+
+                if (g_statusBarDoubleTapPending) {
+                    // Runs on lift if this touch is a tap too; a swipe from here still swipes
                     g_statusBarTapGeneration++; // the first tap's single tap doesn't run
                     if (g_statusBarHoldTimer) {
                         [g_statusBarHoldTimer invalidate];
                         g_statusBarHoldTimer = nil;
                     }
                     g_pendingStatusBarTrigger = nil;
-                    g_pendingTopSwipeDownTrigger = nil;
-                    
-                    load_trigger_config();
-                    NSString *doubleTapKey = rc_status_bar_trigger(@"double_tap");
-                    BOOL enabled = rc_status_bar_trigger_enabled(doubleTapKey);
-                    
-                    if (enabled) {
-                        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-                        if (now - g_lastStatusBarDoubleTapTime > 0.4) {
-                            g_lastStatusBarDoubleTapTime = now;
-                            g_statusBarHoldTriggered = YES;
-                            RCTriggerHapticFor(doubleTapKey);
-                            RCExecuteTrigger(doubleTapKey);
-                            SRLog(@"[RCStatus] %@ FIRED!", doubleTapKey);
-                        } else {
-                            g_statusBarHoldTriggered = YES;
-                            SRLog(@"[RCStatus] Status Bar Double Tap ignored (cooldown: %.3fs)", now - g_lastStatusBarDoubleTapTime);
-                        }
-                    }
+                    g_pendingTopSwipeDownTrigger = RC_TopSwipeDownTriggerForProgress(RC_ProgressAlongEdge(loc, touchOrientation, S, L));
                 } else {
                     // Zone along UI-top, left-to-right as the user sees it (central helper).
                     CGFloat progress = RC_ProgressAlongEdge(loc, touchOrientation, S, L);
@@ -24960,10 +25082,27 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                             NSString *trigger = rc_status_bar_trigger(user_dx > 0 ? @"swipe_right" : @"swipe_left");
                             RCExecuteTrigger(trigger);
                         }
-                        // A tap: lifted where it landed, before a hold. When a double tap is set up it
+                        // A tap: lifted where it landed, quickly. When a double tap is set up it
                         // waits to see whether a second tap follows, which then runs instead.
-                        NSString *tapKey = rc_status_bar_trigger(@"tap");
-                        if (!g_topSwipeDownTriggered && abs_udx < 10 && abs_udy < 10 && rc_status_bar_trigger_enabled(tapKey)) {
+                        BOOL isTap = !g_topSwipeDownTriggered && abs_udx < 10 && abs_udy < 10 &&
+                                     touch.timestamp - g_statusBarTouchStamp < RC_STATUS_BAR_TAP_MAX_TIME;
+                        NSString *tapKey = g_statusBarDoubleTapPending ? nil : rc_status_bar_trigger(@"tap");
+                        if (isTap && g_statusBarDoubleTapPending) {
+                            NSString *doubleTapKey = rc_status_bar_trigger(@"double_tap");
+                            NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+                            if (now - g_lastStatusBarDoubleTapTime > 0.4) {
+                                g_lastStatusBarDoubleTapTime = now;
+                                RCTriggerHapticFor(doubleTapKey);
+                                RCExecuteTrigger(doubleTapKey);
+                                SRLog(@"[RCStatus] %@ FIRED!", doubleTapKey);
+                            } else {
+                                SRLog(@"[RCStatus] Status Bar Double Tap ignored (cooldown: %.3fs)", now - g_lastStatusBarDoubleTapTime);
+                            }
+                        } else if (isTap) {
+                            g_statusBarLastTapEndTime = touch.timestamp;
+                            g_statusBarLastTapPoint = CGPointMake(g_statusBarSwipeStartX, g_statusBarSwipeStartY);
+                        }
+                        if (isTap && rc_status_bar_trigger_enabled(tapKey)) {
                             NSString *zoneDouble = [NSString stringWithFormat:@"trigger_statusbar_%@_double_tap", g_statusBarZone];
                             BOOL waits = rc_status_bar_trigger_enabled(zoneDouble) || rc_status_bar_trigger_enabled(@"trigger_statusbar_double_tap");
                             NSUInteger generation = ++g_statusBarTapGeneration;
@@ -24973,7 +25112,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                 RCExecuteTrigger(tapKey);
                                 SRLog(@"[RCStatus] %@ FIRED!", tapKey);
                             };
-                            if (waits) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), fire);
+                            if (waits) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(RC_STATUS_BAR_DOUBLE_TAP_WINDOW * NSEC_PER_SEC)), dispatch_get_main_queue(), fire);
                             else fire();
                         }
                     }
@@ -25923,7 +26062,7 @@ static BOOL rc_should_suppress_edge_recognizer(UIGestureRecognizer *recognizer, 
 
 static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
     if (g_rcCCPullEdge == UIRectEdgeBottom) return NO;
-    return rc_is_two_finger_top_active() || rc_is_top_swipe_down_active();
+    return rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active();
 }
 
 %hook UIScreenEdgePanGestureRecognizer
@@ -26086,7 +26225,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
         SRLog(@"[RCBottom] SBGrabberTongue _shouldAllowPulling: NO");
         return NO;
     }
-    if ((edge == UIRectEdgeTop && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+    if ((edge == UIRectEdgeTop && (rc_is_top_swipe_down_active() || rc_is_multi_finger_top_active())) ||
         (edge == 0 && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
         SRLog(@"[RCTop] SBGrabberTongue _shouldAllowPulling: NO");
         return NO;
@@ -26113,7 +26252,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
             return NO;
         }
     }
-    if (edge != UIRectEdgeBottom && rc_is_two_finger_top_active()) {
+    if (edge != UIRectEdgeBottom && rc_is_multi_finger_top_active()) {
         SRLogMin(@"[RCMultiFinger] Control Center grabber: touch refused during a two-finger top slide");
         return NO;
     }
@@ -26128,7 +26267,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
             return NO;
         }
     }
-    if (edge == UIRectEdgeTop && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+    if (edge == UIRectEdgeTop && (rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active())) {
         SRLogMin(@"[RCMultiFinger] Control Center grabber: top pull refused during a top slide");
         return NO;
     }
@@ -26362,7 +26501,7 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
         }
         BOOL hasEdges = [self respondsToSelector:@selector(edges)];
         UIRectEdge edges = hasEdges ? [(UIScreenEdgePanGestureRecognizer *)self edges] : 0;
-        if ((hasEdges && (edges & UIRectEdgeTop) && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+        if ((hasEdges && (edges & UIRectEdgeTop) && (rc_is_top_swipe_down_active() || rc_is_multi_finger_top_active())) ||
             ((!hasEdges || edges == 0) && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
             SRLog(@"[RCTop] Cover sheet edge gesture stopped for top swipe down");
             %orig(UIGestureRecognizerStateFailed);
@@ -26446,7 +26585,7 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         recognizer == bottomUpRecognizer || recognizer == topDownRecognizer) {
         return %orig;
     }
-    if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
+    if (rc_is_multi_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager shouldReceiveTouch: NO for top-edge recognizer %@", recognizer);
         return NO;
     }
@@ -26470,7 +26609,7 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         SRLog(@"[RCZones] SBSystemGestureManager gestureRecognizerShouldBegin: NO while Adjust on Screen is open: %@", recognizer);
         return NO;
     }
-    if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
+    if (rc_is_multi_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager gestureRecognizerShouldBegin: NO for top-edge recognizer %@", recognizer);
         return NO;
     }
