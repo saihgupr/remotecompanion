@@ -1,18 +1,17 @@
 # RemoteCompanion <img src="docs/images/Icon.png" width="80" align="right" alt="RemoteCompanion" />
 
-RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
+RemoteCompanion provides fast, scriptable system control for rootless, rootful and roothide jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
 > **What's New in v4.7.0**
-> - **Annotate and send to your editor**: freeze a screenshot, mark it up, and send it with a note to OpenCode or Antigravity over SSH. OpenCode Auto-Send queues it in the active session.
-> - **Apple Watch actions and triggers**: Theater, Silent, Wake on Raise, Water Lock, Always On, and face switching, with Connected, Disconnected, and Face Changed triggers plus Watch Only notifications.
-> - **Real touch gestures and screen text**: new gesture commands drive the touchscreen itself, and Copy, Tap, and Wait actions work on any text drawn on screen.
-> - **Control Center buttons**: create named buttons with icons that run action sequences straight from Control Center. Needs CCSupport and iOS 17 or earlier.
-> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center, and Apple Watch, with pause, resume, stop, and status.
-> - **New triggers**: Airplane Mode On and Off, physical orientation from the accelerometer, Long Press App Icon, Set Orientation action, and Action Sequence Edited.
-> - **Add-ons and full backup**: one JSON file per add-on in the AddOns folder, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
-> - **Smaller polish**: standard iOS notifications with buttons and tap triggers, compact trigger menu, remote control of a second device, and clearer Home Assistant names.
+> - **Apple Watch actions and triggers**: Theater, Silent, Water Lock, Always On and face switching, with Connected, Disconnected and Face Changed triggers, plus Watch Only notifications.
+> - **Swipe Down triggers**: three-zone swipes down from the top edge and from the bottom bar, where they would pull Notification Center or Reachability.
+> - **New triggers and actions**: Long Press App Icon, Open Notification Center, and Control Center or Notification Center conditions.
+> - **iOS Tweaks**: off-by-default switches for charging, unlocked vibration and Watch notifications, set from the app, the Web UI or `rc tweaks`.
+> - **Add-ons and full backup**: one JSON file per add-on, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
 > - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
+> - **Flashlight levels and Dance Party**: set the torch by level or percentage, step it up or down, or let it follow the music.
+> - **Smaller changes**: Swipe Triggers settings for the edge strip and swipe distances, `rc previous`, and plainer action names for Home Assistant and SSH.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -23,14 +22,6 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
   <a href="#installation--setup">Installation</a> •
   <a href="#developer-tools--apis">Developer Tools</a> •
   <a href="#troubleshooting">Troubleshooting</a>
-</p>
-
-<p align="center">
-  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
-  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
-  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
-  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
-  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
 </p>
 
 ## Features
@@ -419,7 +410,7 @@ To run something there, add a **Remote RC: Run Command...** action to any trigge
 1. In the RemoteCompanion iOS App, go to **Settings &rarr; Integrations &rarr; SSH Hosts** and tap **+**.
 2. Enter a name, the address (an IP or a `.local` name), the port, and the login user.
 3. Pick an auth type:
-   - **Password**: uses `sshpass`, which RemoteCompanion installs as a dependency. If it is ever missing after a jailbreak rebuild, `sudo apt-get install sshpass` puts it back.
+   - **Password**: uses `sshpass`. SSH tools are optional now, so install them once with `sudo apt-get install openssh-client sshpass`, and again after a jailbreak rebuild.
    - **Key**: needs a private key file on the device. Put its path in the host editor; `~` is expanded.
 
 ### Running a command from a trigger
@@ -432,7 +423,7 @@ rc "ssh-run <hostId> uptime"
 
 The device runs `ssh` itself with `StrictHostKeyChecking=no`, `UserKnownHostsFile=/dev/null` and a five second connect timeout. The remote command is single-quoted, so it reaches the other machine untouched.
 
-**If an SSH action does nothing:** it still reports "Executing SSH command on ..." even when the command is dropped, so check the logs (`rc logs`, or the Logs view in the app or Web UI) for `[RCSSH]`. The usual causes are a missing `sshpass` on password hosts (it comes with the package; reinstall it with `sudo apt-get install sshpass` after a jailbreak rebuild) and a missing or unreadable key file on key hosts.
+**If an SSH action does nothing:** it still reports "Executing SSH command on ..." even when the command is dropped, so check the logs (`rc logs`, or the Logs view in the app or Web UI) for `[RCSSH]`. The usual causes are a missing `sshpass` on password hosts (install it with `sudo apt-get install openssh-client sshpass`) and a missing or unreadable key file on key hosts.
 
 </details>
 
