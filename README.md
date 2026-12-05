@@ -7,7 +7,7 @@ RemoteCompanion provides fast, scriptable system control for rootless, rootful a
 > - **Apple Watch actions and triggers**: Theater, Silent, Water Lock, Always On and face switching, with Connected, Disconnected and Face Changed triggers, plus Watch Only notifications.
 > - **Swipe Down triggers**: three-zone swipes down from the top edge and from the bottom bar, where they would pull Notification Center or Reachability.
 > - **New triggers and actions**: Long Press App Icon, Open Notification Center, and Control Center or Notification Center conditions.
-> - **iOS Tweaks**: off-by-default switches for charging, unlocked vibration and Watch notifications, set from the app, the Web UI or `rc tweaks`.
+> - **iOS Tweaks**: switches for charging, unlocked vibration and Watch notifications, set from the app, the Web UI or `rc tweaks`.
 > - **Add-ons and full backup**: one JSON file per add-on, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
 > - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
 > - **Flashlight levels and Dance Party**: set the torch by level or percentage, step it up or down, or let it follow the music.
