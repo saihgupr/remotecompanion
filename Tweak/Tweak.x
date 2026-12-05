@@ -15191,7 +15191,8 @@ static NSString *rc_player_app_name(NSString *bundleID) {
 // Documents/zefyreborn.nowplaying. When expectedTitle is given and the file includes a title,
 // requires them to match so a stale file never hands off the wrong song.
 static BOOL rc_player_titles_match(NSString *first, NSString *second);
-static NSString *rc_player_spotify_uri(NSString *expectedTitle) {
+static NSString *rc_player_spotify_info(NSString *expectedTitle, BOOL *isLocalOut) {
+    if (isLocalOut) *isLocalOut = YES;
     NSString *container = nil;
     Class proxyClass = objc_getClass("LSApplicationProxy");
     if (proxyClass) {
@@ -15202,23 +15203,32 @@ static NSString *rc_player_spotify_uri(NSString *expectedTitle) {
 #pragma clang diagnostic pop
         if ([dataURL isKindOfClass:[NSURL class]]) container = dataURL.path;
     }
-    if (container.length == 0) {
+    NSString *nowPath = container.length ? [container stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"] : nil;
+    NSString *text = nowPath.length ? [NSString stringWithContentsOfFile:nowPath encoding:NSUTF8StringEncoding error:nil] : nil;
+    if (text.length == 0) {
         for (NSString *cachePath in @[@"/var/jb/tmp/zefyreborn.dir", @"/tmp/zefyreborn.dir"]) {
             NSString *cached = [NSString stringWithContentsOfFile:cachePath encoding:NSUTF8StringEncoding error:nil];
             cached = [cached stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (cached.length > 0) {
-                container = cached;
-                break;
+                NSString *cand = [cached stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
+                text = [NSString stringWithContentsOfFile:cand encoding:NSUTF8StringEncoding error:nil];
+                if (text.length > 0) break;
             }
         }
     }
-    if (container.length == 0) return nil;
-    NSString *nowPath = [container stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
-    NSString *text = [NSString stringWithContentsOfFile:nowPath encoding:NSUTF8StringEncoding error:nil];
+    if (text.length == 0) {
+        NSString *appsRoot = @"/var/mobile/Containers/Data/Application";
+        for (NSString *entry in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:appsRoot error:nil]) {
+            NSString *cand = [[appsRoot stringByAppendingPathComponent:entry] stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
+            text = [NSString stringWithContentsOfFile:cand encoding:NSUTF8StringEncoding error:nil];
+            if (text.length > 0) break;
+        }
+    }
     if (text.length == 0) return nil;
 
     NSString *uri = nil;
     NSString *fileTitle = nil;
+    NSString *localFlag = nil;
     for (NSString *line in [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
         NSRange eq = [line rangeOfString:@"="];
         if (eq.location == NSNotFound) continue;
@@ -15226,6 +15236,10 @@ static NSString *rc_player_spotify_uri(NSString *expectedTitle) {
         NSString *val = [line substringFromIndex:eq.location + 1];
         if ([key isEqualToString:@"uri"]) uri = val;
         else if ([key isEqualToString:@"title"]) fileTitle = val;
+        else if ([key isEqualToString:@"local"]) localFlag = val;
+    }
+    if (isLocalOut && [localFlag isEqualToString:@"0"]) {
+        *isLocalOut = NO;
     }
     if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:episode:"]) return nil;
     if (expectedTitle.length && fileTitle.length && !rc_player_titles_match(fileTitle, expectedTitle)) {
@@ -15299,9 +15313,10 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
     } else if (identifier.length && ([identifier hasPrefix:@"http://"] || [identifier hasPrefix:@"https://"] || [identifier rangeOfString:@"://"].location != NSNotFound || [identifier hasPrefix:@"spotify:"])) {
         link = identifier;
     }
-    if (link.length == 0 && [bundleID isEqualToString:@"com.spotify.client"]) {
-        NSString *spotifyURI = rc_player_spotify_uri(title);
-        if (spotifyURI.length) {
+    BOOL spotifyLocal = YES;
+    if ([bundleID isEqualToString:@"com.spotify.client"]) {
+        NSString *spotifyURI = rc_player_spotify_info(title, &spotifyLocal);
+        if (link.length == 0 && spotifyURI.length) {
             identifier = spotifyURI;
             link = spotifyURI;
         }
@@ -15318,16 +15333,22 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
         case 6: state = @"Seeking Backward"; break;
         default: state = [NSString stringWithFormat:@"Other (%u)", playbackState]; break;
     }
+    BOOL isPlaying = (bundleID.length > 0);
+    if ([bundleID isEqualToString:@"com.spotify.client"] && !spotifyLocal) {
+        isPlaying = NO;
+        state = @"Remote";
+    }
 
     NSString *addOnId = rc_player_addon_for(bundleID);
     NSMutableArray<NSString *> *handoffAddOns = [NSMutableArray array];
     if (RCAddOnsHasAction(@"music", @"transfer") || RCAddOnsHasAction(@"music", @"pull")) [handoffAddOns addObject:@"music"];
     if (RCAddOnsHasAction(@"zefy", @"play")) [handoffAddOns addObject:@"zefy"];
+    if (RCAddOnsHasAction(@"zefy", @"connect")) [handoffAddOns addObject:@"zefy-connect"];
     NSString *kind = addOnId ?: @"";
     if ([bundleID isEqualToString:@"com.google.ios.youtube"] && link.length) kind = @"youtube";
     else if ([bundleID isEqualToString:@"com.spotify.client"] && link.length) kind = @"spotify";
     return @{
-        @"playing": @(bundleID.length > 0),
+        @"playing": @(isPlaying),
         @"app": rc_player_app_name(bundleID),
         @"bundle": bundleID ?: @"",
         @"state": state,
@@ -15861,18 +15882,77 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
     BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
+    NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
+    if (isSpotify) {
+        NSString *error = nil;
+        NSDictionary *client = rc_player_handoff_client(requested, &error);
+        if (!client) return error;
+        NSString *name = rc_player_client_name(client);
+        NSString *fetchError = nil;
+        NSDictionary *remoteNow = rc_player_fetch(client, &fetchError);
+        if (!remoteNow) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not answer", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return fetchError ?: [NSString stringWithFormat:@"Error: %@ did not answer\n", name];
+        }
+        NSArray *remoteAddOns = remoteNow[@"addons"];
+        if (![remoteAddOns isKindOfClass:[NSArray class]] || ![remoteAddOns containsObject:@"zefy-connect"]) {
+            NSString *msg = [NSString stringWithFormat:@"Error: Spotify transfer requires updated Zefy Reborn (with Connect support) on %@.\n", name];
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Update Zefy Reborn on %@", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return msg;
+        }
+        if (![remoteNow[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+            rc_player_send(client, @"open com.spotify.client");
+            usleep(1500 * 1000);
+        }
+        NSString *problem = rc_player_send(client, @"zefy connect local");
+        if (problem) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", problem, @"arrow.left.arrow.right", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
+        }
+        BOOL wasPlaying = [now[@"state"] isEqualToString:@"Playing"];
+        double sentAt = rc_player_clock();
+        double deadline = sentAt + 30.0;
+        NSDictionary *started = nil;
+        while (1) {
+            NSDictionary *peerNow = rc_player_fetch(client, NULL);
+            if (peerNow && [peerNow[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+                if (!wasPlaying || [peerNow[@"state"] isEqualToString:@"Playing"]) {
+                    started = peerNow;
+                    break;
+                }
+            }
+            if (rc_player_clock() >= deadline) break;
+            usleep(500 * 1000);
+        }
+        if (!started) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not switch Spotify", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: %@ did not switch Spotify playback within 30 s.\n", name];
+        }
+        double startedIn = rc_player_clock() - sentAt;
+        usleep(600 * 1000);
+        NSDictionary *afterLocal = rc_player_snapshot(NULL);
+        if ([afterLocal[@"bundle"] isEqualToString:@"com.spotify.client"] && [afterLocal[@"state"] isEqualToString:@"Playing"]) {
+            RCAddOnsHandleCommand(@"zefy connect pause-local");
+        }
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transferred", [NSString stringWithFormat:@"%@ via Spotify Connect", name], @"arrow.left.arrow.right", 2.0);
+        }
+        return [NSString stringWithFormat:@"Transferred %@ to %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
+    }
+
     NSString *linkError = nil;
     NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
         ? rc_player_youtube_verified_link(now, &linkError)
         : now[@"url"];
     if (link.length == 0) {
-        if (isSpotify) {
-            NSString *msg = @"Error: Spotify transfer requires the Zefy Reborn add-on.\n";
-            if (rc_own_banner_enabled(@"player transfer")) {
-                RCShowPrompt(@"Transfer Failed", @"Requires Zefy Reborn add-on", @"arrow.left.arrow.right", 2.5);
-            }
-            return msg;
-        }
         if (linkError.length) {
             if (rc_own_banner_enabled(@"player transfer")) {
                 RCShowPrompt(@"Transfer Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.left.arrow.right", 2.5);
@@ -15885,29 +15965,7 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     NSDictionary *client = rc_player_handoff_client(requested, &error);
     if (!client) return error;
     NSString *name = rc_player_client_name(client);
-    if (isSpotify) {
-        NSString *fetchError = nil;
-        NSDictionary *remoteNow = rc_player_fetch(client, &fetchError);
-        if (!remoteNow) {
-            if (rc_own_banner_enabled(@"player transfer")) {
-                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not answer", name], @"arrow.left.arrow.right", 2.5);
-            }
-            return fetchError ?: [NSString stringWithFormat:@"Error: %@ did not answer\n", name];
-        }
-        NSArray *remoteAddOns = remoteNow[@"addons"];
-        if ([remoteAddOns isKindOfClass:[NSArray class]] && ![remoteAddOns containsObject:@"zefy"]) {
-            NSString *msg = [NSString stringWithFormat:@"Error: Spotify transfer requires the Zefy Reborn add-on on %@.\n", name];
-            if (rc_own_banner_enabled(@"player transfer")) {
-                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Install Zefy Reborn on %@", name], @"arrow.left.arrow.right", 2.5);
-            }
-            return msg;
-        }
-    }
-    NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
-    NSString *sendCmd = isSpotify
-        ? [@"zefy play " stringByAppendingString:link]
-        : [@"url " stringByAppendingString:link];
-    NSString *problem = rc_player_send(client, sendCmd);
+    NSString *problem = rc_player_send(client, [@"url " stringByAppendingString:link]);
     if (problem) {
         if (rc_own_banner_enabled(@"player transfer")) {
             RCShowPrompt(@"Transfer Failed", problem, @"arrow.left.arrow.right", 2.5);
@@ -16000,18 +16058,60 @@ static NSString *rc_player_pull_run(NSString *requested) {
         return msg;
     }
     BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
+    NSString *title = [(NSString *)remote[@"title"] length] ? remote[@"title"] : remote[@"app"];
+    if (isSpotify) {
+        if (!RCAddOnsHasAction(@"zefy", @"connect")) {
+            NSString *msg = @"Error: Spotify pull requires updated Zefy Reborn (with Connect support) on this device.\n";
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", @"Update Zefy Reborn here", @"arrow.down.circle.fill", 2.5);
+            }
+            return msg;
+        }
+        if (![rc_player_snapshot(NULL)[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                handle_command(@"open com.spotify.client");
+            });
+            usleep(1500 * 1000);
+        }
+        RCAddOnsHandleCommand(@"zefy connect local");
+        BOOL remotePlaying = [remote[@"state"] isEqualToString:@"Playing"];
+        double openedAt = rc_player_clock();
+        double deadline = openedAt + 30.0;
+        NSDictionary *here = nil;
+        while (1) {
+            NSDictionary *snap = rc_player_snapshot(NULL);
+            if ([snap[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+                if (!remotePlaying || [snap[@"state"] isEqualToString:@"Playing"]) {
+                    here = snap;
+                    break;
+                }
+            }
+            if (rc_player_clock() >= deadline) break;
+            usleep(400 * 1000);
+        }
+        if (!here) {
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", @"Spotify did not switch playback", @"arrow.down.circle.fill", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: Spotify did not switch playback here within 30 s, so %@ kept playing.\n", name];
+        }
+        double startedIn = rc_player_clock() - openedAt;
+        usleep(600 * 1000);
+        NSDictionary *afterPeer = rc_player_fetch(client, NULL);
+        if (afterPeer && [afterPeer[@"bundle"] isEqualToString:@"com.spotify.client"] && [afterPeer[@"state"] isEqualToString:@"Playing"]) {
+            rc_player_send(client, @"zefy connect pause-local");
+        }
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pulled", [NSString stringWithFormat:@"From %@ via Spotify Connect", name], @"arrow.down.circle.fill", 2.0);
+        }
+        return [NSString stringWithFormat:@"Pulled %@ from %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
+    }
+
     NSString *linkError = nil;
     NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
         ? rc_player_youtube_verified_link(remote, &linkError)
         : remote[@"url"];
     if (link.length == 0) {
-        if (isSpotify) {
-            NSString *msg = [NSString stringWithFormat:@"Error: Spotify pull requires the Zefy Reborn add-on on %@.\n", name];
-            if (rc_own_banner_enabled(@"player pull")) {
-                RCShowPrompt(@"Pull Failed", [NSString stringWithFormat:@"Install Zefy Reborn on %@", name], @"arrow.down.circle.fill", 2.5);
-            }
-            return msg;
-        }
         if (linkError.length) {
             if (rc_own_banner_enabled(@"player pull")) {
                 RCShowPrompt(@"Pull Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.down.circle.fill", 2.5);
@@ -16023,19 +16123,7 @@ static NSString *rc_player_pull_run(NSString *requested) {
         }
         return [NSString stringWithFormat:@"Error: %@ on %@ has no handoff link.\n", remote[@"app"], name];
     }
-    if (isSpotify && !RCAddOnsHasAction(@"zefy", @"play")) {
-        NSString *msg = @"Error: Spotify pull requires the Zefy Reborn add-on on this device.\n";
-        if (rc_own_banner_enabled(@"player pull")) {
-            RCShowPrompt(@"Pull Failed", @"Requires Zefy Reborn add-on", @"arrow.down.circle.fill", 2.5);
-        }
-        return msg;
-    }
-    NSString *title = [(NSString *)remote[@"title"] length] ? remote[@"title"] : remote[@"app"];
-    if (isSpotify) {
-        RCAddOnsHandleCommand([@"zefy play " stringByAppendingString:link]);
-    } else {
-        rc_player_open_link(link);
-    }
+    rc_player_open_link(link);
     double openedAt = rc_player_clock();
     NSDictionary *here = rc_player_wait_for_local(link, title, bundleID, 30.0);
     if (!here) {
@@ -16115,8 +16203,8 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
     BOOL hereLinked = herePlaying && [here[@"url"] length] > 0;
     BOOL hereYouTubeReady = hereYouTube && (hereLinked || [here[@"title"] length] > 0);
     BOOL hereMusicReady = hereMusic && RCAddOnsHasAction(@"music", @"transfer");
-    BOOL peerHasZefy = !remoteAddOns || [remoteAddOns containsObject:@"zefy"];
-    BOOL transferReady = client && answers && ((hereYouTube && hereYouTubeReady) || (hereMusic && hereMusicReady) || (hereSpotify && hereLinked && peerHasZefy) || (!hereYouTube && !hereMusic && !hereSpotify && hereLinked));
+    BOOL peerHasZefyConnect = [remoteAddOns isKindOfClass:[NSArray class]] && [remoteAddOns containsObject:@"zefy-connect"];
+    BOOL transferReady = client && answers && ((hereYouTube && hereYouTubeReady) || (hereMusic && hereMusicReady) || (hereSpotify && peerHasZefyConnect) || (!hereYouTube && !hereMusic && !hereSpotify && hereLinked));
 
     NSString *peerBundle = remote[@"bundle"];
     BOOL peerPlaying = [remote[@"playing"] boolValue];
@@ -16126,8 +16214,8 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
     BOOL peerLinked = peerPlaying && [remote[@"url"] length] > 0;
     BOOL peerYouTubeReady = peerYouTube && (peerLinked || [remote[@"title"] length] > 0);
     BOOL hereHasMusicPull = RCAddOnsHasAction(@"music", @"pull");
-    BOOL hereHasZefyPlay = RCAddOnsHasAction(@"zefy", @"play");
-    BOOL pullReady = client && answers && ((peerYouTube && peerYouTubeReady) || (peerMusic && hereHasMusicPull) || (peerSpotify && peerLinked && hereHasZefyPlay) || (!peerYouTube && !peerMusic && !peerSpotify && peerLinked));
+    BOOL hereHasZefyConnect = RCAddOnsHasAction(@"zefy", @"connect");
+    BOOL pullReady = client && answers && ((peerYouTube && peerYouTubeReady) || (peerMusic && hereHasMusicPull) || (peerSpotify && hereHasZefyConnect) || (!peerYouTube && !peerMusic && !peerSpotify && peerLinked));
 
     if (raw) {
         NSDictionary *json = @{ @"here": here, @"peer": peer, @"transferReady": @(transferReady), @"pullReady": @(pullReady) };
@@ -16146,14 +16234,14 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
 
     NSString *model = [UIDevice currentDevice].model ?: @"device";
     NSString *hereStatus = hereMusic ? (hereMusicReady ? @", MusicRemote ready" : @", needs MusicRemote")
-        : (hereSpotify ? (hereLinked ? @", Zefy link ready" : @", needs Zefy Reborn")
+        : (hereSpotify ? @", Spotify Connect"
            : (hereLinked ? @", link ready" : (hereYouTubeReady ? @", title ready" : @"")));
     NSMutableString *text = [NSMutableString stringWithFormat:@"This %@: %@%@\n", model, summary(here), hereStatus];
     if (!client) {
         [text appendFormat:@"%@\n", peer[@"error"] ?: @"Other device: none is set up"];
     } else if (answers) {
         NSString *peerStatus = peerMusic ? (hereHasMusicPull ? @", MusicRemote ready" : @", needs MusicRemote here")
-            : (peerSpotify ? (peerLinked ? (hereHasZefyPlay ? @", Zefy link ready" : @", needs Zefy Reborn here") : @", needs Zefy Reborn there")
+            : (peerSpotify ? (hereHasZefyConnect ? @", Zefy Connect ready" : @", needs updated Zefy Reborn here")
                : (peerLinked ? @", link ready" : (peerYouTubeReady ? @", title ready" : @"")));
         [text appendFormat:@"%@ (%@): answers, %@%@\n", peer[@"name"], peer[@"address"], summary(remote), peerStatus];
     } else {
@@ -16163,16 +16251,14 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
         : (!client ? @"not ready - no other device is set up"
            : (!answers ? @"not ready - the other device did not answer"
               : (hereMusic && !hereMusicReady ? @"not ready - install the MusicRemote add-on"
-                 : (hereSpotify && !hereLinked ? @"not ready - install Zefy Reborn on this device"
-                    : (hereSpotify && !peerHasZefy ? [NSString stringWithFormat:@"not ready - install Zefy Reborn on %@", peer[@"name"]]
-                       : @"not ready - nothing playing here has a handoff link")))));
+                 : (hereSpotify && !peerHasZefyConnect ? [NSString stringWithFormat:@"not ready - update Zefy Reborn (Connect) on %@", peer[@"name"]]
+                    : @"not ready - nothing playing here has a handoff link"))));
     NSString *pull = pullReady ? @"ready (rc player pull)"
         : (!client ? @"not ready - no other device is set up"
            : (!answers ? @"not ready - the other device did not answer"
               : (peerMusic && !hereHasMusicPull ? @"not ready - install the MusicRemote add-on here"
-                 : (peerSpotify && !peerLinked ? [NSString stringWithFormat:@"not ready - install Zefy Reborn on %@", peer[@"name"]]
-                    : (peerSpotify && !hereHasZefyPlay ? @"not ready - install Zefy Reborn on this device"
-                       : @"not ready - nothing on the other device has a handoff link")))));
+                 : (peerSpotify && !hereHasZefyConnect ? @"not ready - update Zefy Reborn (Connect) on this device"
+                    : @"not ready - nothing on the other device has a handoff link"))));
     [text appendFormat:@"Transfer: %@\nPull: %@\n", transfer, pull];
     return text;
 }
