@@ -95,6 +95,9 @@
 // Hide the floating AssistiveTouch button while AssistiveTouch keeps running, so a connected
 // accessory's gestures still work. Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL hideAssistiveTouchButton;
+// Lift Control Center's modules into the empty band under its status bar, so less of the
+// screen goes unused at the top. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL removeControlCenterTopGap;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;
