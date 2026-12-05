@@ -370,58 +370,50 @@
             <div class="changelog-header">
                 <div>
                     <div class="section-label">Release Notes</div>
-                    <h2 class="section-title">What's New in v4.6.1</h2>
+                    <h2 class="section-title">What's New in v4.7.0</h2>
                 </div>
-                <span class="version-badge">November 2026</span>
+                <span class="version-badge">December 2026</span>
             </div>
 
             <div class="changelog-list">
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Screen text actions:</strong> Copy Text on Screen lets you drag a rectangle over any drawn words and copies the lines it touches, Copy All Text on Screen takes every line at once, and Tap Text on Screen and Wait for Text find a line where it appears. A Text on Screen condition works in If and Wait Until. Matching ignores case.</p>
+                    <p class="changelog-text"><strong>Annotate and Send:</strong> freeze a screenshot, mark it up and add a typed or dictated note, then send both to OpenCode or Antigravity over SSH. OpenCode Auto-Send queues it in the active session and opens that session in a background tab.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Real touch gestures:</strong> <code>gesture tap</code>, <code>hold</code>, <code>swipe</code>, <code>drag</code>, <code>swipe2</code>, <code>pinch</code> and <code>rotate</code> move the touchscreen itself, so apps that ignored the older simulated taps respond. New <code>screen capture</code> and <code>screen settle</code> commands take a JPEG and wait for the screen to stop changing.</p>
+                    <p class="changelog-text"><strong>Apple Watch:</strong> Theater Mode, Silent Mode, Wake on Wrist Raise, Water Lock, Always On and Watch Face actions, plus Watch Connected, Watch Disconnected and Watch Face Changed triggers and Watch Only notifications that leave the iPhone dark.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>MCP server for assistants:</strong> <code>tools/rc-mcp</code> reads the screen, taps, swipes, types and runs any RC command over SSH, with an offline command index, one-call state, full trigger and config control, sequence checks, deeplinks and debugging tools. Nothing is installed on the phone.</p>
+                    <p class="changelog-text"><strong>Swipe Down triggers:</strong> three Top Swipe Down zones and three Bottom Swipe Down zones in place of Reachability, with Keep Default Action when you want both. Swipe Triggers settings set every distance and zone in the app, the Web UI and Adjust on Screen.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Native Apple timers:</strong> the Timer action and <code>timer</code> command use MobileTimer.framework, so timers are real Clock timers that sync with the Lock Screen, Control Center and Apple Watch. Start a duration, then pause, resume, stop or read the status; labels work on iOS 17 and later.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Standard iOS notifications:</strong> <code>notify</code> posts a real notification with a banner, a sound and a Notification Center entry, whether or not the app is running. The editor covers the title, message, a symbol or app icon, Time Sensitive, Remove After, up to four buttons and Wait for Response, and Notification Tap triggers run from a tap or a button.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Control Center buttons:</strong> up to four named buttons with SF Symbol icons, each running its own action sequence. They appear in Settings → Control Center as RemoteCompanion Button 1-4 and need CCSupport on iOS 17 or earlier.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>New triggers and actions:</strong> Airplane Mode On and Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down, read from the accelerometer), Set Orientation, and Action Sequence Edited with an optional debounce so a run of edits runs the sequence once.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Test Kit passcode Forever:</strong> a passcode set to Forever never expires by time and survives a respring and a restart, until it is forgotten, replaced, or fails an unlock.</p>
+                    <p class="changelog-text"><strong>New triggers and actions:</strong> Long Press App Icon, Open Notification Center, Control Center and Notification Center conditions, AssistiveTouch from scripts, and the off-by-default Tweaks screen.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-improved">Improved</span>
-                    <p class="changelog-text"><strong>Faster setup:</strong> a compact New Trigger menu with tiles and a category bar, banner categories, Clear Notifications for any app with pasted or inline text filters, the New Trigger large title, and tighter 25pt bar gesture zones.</p>
+                    <p class="changelog-text"><strong>Sequence editor:</strong> undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, a Test button on SSH hosts, and Delay, Volume and Brightness editing inline.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Improved</span>
+                    <p class="changelog-text"><strong>Flashlight levels and Dance Party:</strong> <code>rc flashlight low|medium|high|max</code> and stepped brightness with a status percentage, and a torch that follows the music in the room.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-fix">Fixed</span>
-                    <p class="changelog-text"><strong>Fixes:</strong> the app crash at launch and in Settings on iPhone 15 Pro / Pro Max (iOS 17.0) by granting GPU access, the large title on the Triggers screen, SSH tools ship with the package (<code>openssh-client</code> and <code>sshpass</code>), notification rows save cleanly, Wi-Fi off no longer fires its own disconnect trigger, cards redraw to full width after rotating, notification permission is asked on first launch, long Clear Notifications lists arrive whole, backups carry a privacy warning, and imported Keyboard Maestro actions show their macro names.</p>
+                    <p class="changelog-text"><strong>Fixes:</strong> Set Orientation on iOS 17 and later, Lua Script actions saved from the Web UI, Touch ID staying quiet while iOS asks for a fingerprint, the iPhone 15 Pro launch crash (#240), and low-energy devices in <code>rc bluetooth list</code>.</p>
                 </div>
             </div>
 
             <!-- Expandable Past Releases -->
             <details class="history-accordion">
-                <summary>View Previous Version History (v4.5.0 – v3.4.0)</summary>
+                <summary>View Previous Version History (v4.6.1 – v3.4.0)</summary>
                 <div class="history-content">
+                    <div class="changelog-item">
+                        <span class="changelog-tag tag-new">v4.6.1</span>
+                        <p class="changelog-text"><strong>Screen text and system tools:</strong> Copy, Tap and Wait for text on screen with a Text on Screen condition, real touch <code>gesture</code> commands, <code>screen capture</code> and <code>screen settle</code>, the MCP server, native Clock timers, standard iOS notifications, Control Center buttons, Airplane Mode and physical orientation triggers, Set Orientation, and the iPhone 15 Pro launch crash fix.</p>
+                    </div>
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.5.0</span>
                         <p class="changelog-text"><strong>Add-ons, full backup and Remote RC:</strong> JSON add-ons with validation and a Settings screen, one-file Export and Import for the whole configuration (<code>rc export</code> / <code>rc import</code>), <code>rc pull-backup</code>, a Triggers screen that starts empty with every trigger in the + menu, first-trigger onboarding, Remote RC actions on a second device, and duplicate actions including whole If and Repeat blocks.</p>
@@ -484,17 +476,17 @@
                     <h3 class="feature-title">2. Direct .deb Downloads</h3>
                     <p class="feature-desc">Download prebuilt Debian binaries directly for Filza or terminal installation:</p>
                     <div class="direct-downloads">
-                        <a href="com.saihgupr.remotecompanion_4.6.1_iphoneos-arm64.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.7.0_iphoneos-arm64.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootless (arm64) .deb</div>
-                                <span class="deb-meta">Dopamine / Palera1n • v4.6.1</span>
+                                <span class="deb-meta">Dopamine / Palera1n • v4.7.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
-                        <a href="com.saihgupr.remotecompanion_4.6.1_iphoneos-arm.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.7.0_iphoneos-arm.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootful (arm) .deb</div>
-                                <span class="deb-meta">Legacy Rootful • v4.6.1</span>
+                                <span class="deb-meta">Legacy Rootful • v4.7.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
