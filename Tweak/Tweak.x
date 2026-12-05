@@ -26061,35 +26061,36 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
 %end
 
 // The empty band under the status bar at the top of Control Center (Settings > iOS Tweaks >
-// Control Center). The pager that holds the module pages runs on under the header pocket, so
-// lifting it by the band's height takes the modules up with it and the screen goes less to
-// waste. The overlay sets the pager's frame in each layout pass, so it is lifted after every
-// one of them, and not at all on an iPad, where the header is laid out for a wider screen.
-static const CGFloat kRCControlCenterTopGap = 40.0;
+// Control Center). The module page sits below the pager's top content inset, which is taller
+// than the status bar it makes room for, so trimming that inset takes the modules up with it
+// and the screen goes less to waste. The overlay sets the inset in each layout pass, so it is
+// trimmed after every one of them, and not at all on an iPad, where the header is wider.
+static const CGFloat kRCControlCenterTopInsetTrim = 32.0;
 
-static void rc_lift_control_center_pages(UIViewController *overlay) {
-    if (!g_rcRemoveControlCenterTopGap) return;
-    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+static void rc_trim_control_center_top_gap(UIViewController *overlay) {
+    load_trigger_config();
     UIScrollView *pager = nil;
     @try {
         id value = [overlay valueForKey:@"overlayScrollView"];
         if ([value isKindOfClass:[UIScrollView class]]) pager = (UIScrollView *)value;
     } @catch (__unused NSException *exception) {
-        return;
     }
-    if (!pager || pager.hidden || CGRectIsEmpty(pager.bounds)) return;
-    CGRect frame = pager.frame;
-    frame.origin.y -= kRCControlCenterTopGap;
-    frame.size.height += kRCControlCenterTopGap;
-    if (CGRectEqualToRect(frame, pager.frame)) return;
-    pager.frame = frame;
+    if (!g_rcRemoveControlCenterTopGap) return;
+    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+    if (!pager || CGRectIsEmpty(pager.bounds)) return;
+    UIEdgeInsets inset = pager.contentInset;
+    CGFloat trimmed = MAX(0.0, inset.top - kRCControlCenterTopInsetTrim);
+    if (trimmed >= inset.top) return;
+    BOOL atTop = fabs(pager.contentOffset.y + inset.top) < 2.0;
+    pager.contentInset = UIEdgeInsetsMake(trimmed, inset.left, inset.bottom, inset.right);
+    if (atTop) pager.contentOffset = CGPointMake(pager.contentOffset.x, -trimmed);
 }
 
 %hook CCUIModularControlCenterOverlayViewController
 
 - (void)viewDidLayoutSubviews {
     %orig;
-    rc_lift_control_center_pages((UIViewController *)(id)self);
+    rc_trim_control_center_top_gap((UIViewController *)(id)self);
 }
 
 %end
