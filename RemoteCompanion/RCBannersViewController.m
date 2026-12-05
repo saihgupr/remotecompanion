@@ -180,7 +180,8 @@ static NSSet<NSString *> *RCOwnBannerIds(void) {
                                     @"sneakycam photo", @"sneakycam video",
                                     @"queue album", @"queue artist", @"shuffle all songs", @"delete current song",
                                     @"player queue album", @"player queue artist",
-                                    @"player like", @"player love"]];
+                                    @"player like", @"player love",
+                                    @"player transfer", @"player pull"]];
     });
     return ids;
 }

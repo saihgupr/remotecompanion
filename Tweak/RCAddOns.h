@@ -11,6 +11,9 @@ NSString *RCAddOnsHandleCommand(NSString *cmd);
 // Whether a command runs an add-on action that shows a banner of its own (so no generic banner)
 BOOL RCAddOnsCommandShowsOwnBanner(NSString *cmd);
 
+// Whether an enabled add-on provides the given action command (or exists when command is nil).
+BOOL RCAddOnsHasAction(NSString *addOnId, NSString *command);
+
 // The value of an add-on condition ("addon:<add-on id>:<condition id>"), or nil if unknown.
 // *isNumber says whether it's compared as a number.
 NSString *RCAddOnsConditionValue(NSString *key, BOOL *isNumber);

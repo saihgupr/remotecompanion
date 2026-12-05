@@ -52,8 +52,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `player queue artist` | Queue the artist of what is playing (same `--player` option) |
 | `player like` / `player love` | Like or love the song that is playing (Music or Spotify through their add-ons, add `--player music\|zefy` to pick) |
 | `player info [--raw]` | What is playing, as JSON (`--raw` adds every key MediaRemote reports) |
-| `player transfer [--to <client>]` | Hand off what is playing to another Remote RC device at the same position, waiting for it to start before pausing this one (YouTube by link and seek; music through its add-on) |
-| `player pull [--from <client>]` | Bring what another Remote RC device is playing here, at the same position, waiting for it to start before pausing that device |
+| `player transfer [--to <client>]` | Hand off what is playing to another Remote RC device at the same position, waiting for it to start before pausing this one (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn on both devices) |
+| `player pull [--from <client>]` | Bring what another Remote RC device is playing here, at the same position, waiting for it to start before pausing that device (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn on both devices) |
 | `player handoff [--to <client>]` | Check both ends of a transfer or pull without changing playback (`--raw` for JSON) |
 | `player seek <position>` | Seek the playing app (`mm:ss`, `h:mm:ss` or seconds) |
 | `volume up` | Volume up one step |

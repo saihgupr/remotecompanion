@@ -2066,11 +2066,19 @@ static void RCTKSuiteHandoff(NSMutableDictionary *run) {
     NSDictionary *here = report[@"here"] ?: @{};
     NSDictionary *peer = report[@"peer"] ?: @{};
     BOOL herePlaying = [here[@"playing"] boolValue];
+    BOOL hereMusic = herePlaying && [here[@"bundle"] isEqualToString:@"com.apple.Music"];
+    BOOL hereSpotify = herePlaying && [here[@"bundle"] isEqualToString:@"com.spotify.client"];
     BOOL linked = [here[@"url"] length] > 0;
+    BOOL transferReady = [report[@"transferReady"] boolValue];
+    BOOL pullReady = [report[@"pullReady"] boolValue];
     RCTKRecordResult(run, @"handoff.here", herePlaying ? @"pass" : @"skip",
                      @{ @"expected": @"something playing on this device", @"got": herePlaying ? (here[@"app"] ?: @"playing") : @"nothing is playing; play something and run it again" }, -1);
-    RCTKRecordResult(run, @"handoff.link", linked ? @"pass" : @"skip",
-                     @{ @"expected": @"a handoff link for what is playing", @"got": linked ? @"a handoff link is ready" : (herePlaying ? @"the app publishes no link; player info --raw shows what it does" : @"nothing is playing") }, -1);
+    NSString *linkGot = linked ? @"a handoff link is ready"
+        : (hereMusic ? (transferReady ? @"MusicRemote ready" : @"Music needs the MusicRemote add-on")
+           : (hereSpotify ? @"Spotify needs the Zefy Reborn add-on"
+              : (herePlaying ? @"the app publishes no link; player info --raw shows what it does" : @"nothing is playing")));
+    RCTKRecordResult(run, @"handoff.link", (linked || (hereMusic && transferReady)) ? @"pass" : @"skip",
+                     @{ @"expected": @"a handoff link or add-on for what is playing", @"got": linkGot }, -1);
 
     BOOL set = [peer[@"name"] length] > 0;
     RCTKRecordResult(run, @"handoff.client", set ? @"pass" : @"skip",
@@ -2080,10 +2088,10 @@ static void RCTKSuiteHandoff(NSMutableDictionary *run) {
     BOOL answers = [peer[@"answers"] boolValue];
     RCTKRecordResult(run, @"handoff.peer", answers ? @"pass" : @"fail",
                      @{ @"expected": @"the other device answers /api/nowplaying", @"got": answers ? @"answered" : (peer[@"error"] ?: @"no answer") }, -1);
-    RCTKRecordResult(run, @"handoff.transfer", [report[@"transferReady"] boolValue] ? @"pass" : @"skip",
-                     @{ @"expected": @"ready to transfer", @"got": answers ? (linked ? @"ready" : @"no handoff link here") : @"the other device did not answer" }, -1);
-    RCTKRecordResult(run, @"handoff.pull", [report[@"pullReady"] boolValue] ? @"pass" : @"skip",
-                     @{ @"expected": @"ready to pull", @"got": answers ? @"nothing there has a handoff link" : @"the other device did not answer" }, -1);
+    RCTKRecordResult(run, @"handoff.transfer", transferReady ? @"pass" : @"skip",
+                     @{ @"expected": @"ready to transfer", @"got": answers ? (transferReady ? @"ready" : @"not ready on this or the other device") : @"the other device did not answer" }, -1);
+    RCTKRecordResult(run, @"handoff.pull", pullReady ? @"pass" : @"skip",
+                     @{ @"expected": @"ready to pull", @"got": answers ? (pullReady ? @"ready" : @"nothing ready on the other device") : @"the other device did not answer" }, -1);
 
     // A name that is not set up is refused rather than sent somewhere
     NSString *bad = RCHandleCommand(@"player transfer --to rctk-no-such-client") ?: @"";

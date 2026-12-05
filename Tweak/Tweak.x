@@ -5836,7 +5836,8 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     if ([cmd isEqualToString:@"screen copy rect"] || [cmd hasPrefix:@"screen copy rect "]) return YES;
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
-                                         @"player queue album", @"player queue artist", @"player like", @"player love"]];
+                                         @"player queue album", @"player queue artist", @"player like", @"player love",
+                                         @"player transfer", @"player pull"]];
     return [exact containsObject:cmd];
 }
 
@@ -15186,6 +15187,53 @@ static NSString *rc_player_app_name(NSString *bundleID) {
     return bundleID.length ? bundleID : @"Nothing";
 }
 
+// Reads the currently playing Spotify track/episode URI written by Zefy Reborn into Spotify's
+// Documents/zefyreborn.nowplaying. When expectedTitle is given and the file includes a title,
+// requires them to match so a stale file never hands off the wrong song.
+static BOOL rc_player_titles_match(NSString *first, NSString *second);
+static NSString *rc_player_spotify_uri(NSString *expectedTitle) {
+    NSString *container = nil;
+    Class proxyClass = objc_getClass("LSApplicationProxy");
+    if (proxyClass) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+        id proxy = [proxyClass performSelector:@selector(applicationProxyForIdentifier:) withObject:@"com.spotify.client"];
+        NSURL *dataURL = [proxy respondsToSelector:@selector(dataContainerURL)] ? [proxy performSelector:@selector(dataContainerURL)] : nil;
+#pragma clang diagnostic pop
+        if ([dataURL isKindOfClass:[NSURL class]]) container = dataURL.path;
+    }
+    if (container.length == 0) {
+        for (NSString *cachePath in @[@"/var/jb/tmp/zefyreborn.dir", @"/tmp/zefyreborn.dir"]) {
+            NSString *cached = [NSString stringWithContentsOfFile:cachePath encoding:NSUTF8StringEncoding error:nil];
+            cached = [cached stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (cached.length > 0) {
+                container = cached;
+                break;
+            }
+        }
+    }
+    if (container.length == 0) return nil;
+    NSString *nowPath = [container stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
+    NSString *text = [NSString stringWithContentsOfFile:nowPath encoding:NSUTF8StringEncoding error:nil];
+    if (text.length == 0) return nil;
+
+    NSString *uri = nil;
+    NSString *fileTitle = nil;
+    for (NSString *line in [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+        NSRange eq = [line rangeOfString:@"="];
+        if (eq.location == NSNotFound) continue;
+        NSString *key = [line substringToIndex:eq.location];
+        NSString *val = [line substringFromIndex:eq.location + 1];
+        if ([key isEqualToString:@"uri"]) uri = val;
+        else if ([key isEqualToString:@"title"]) fileTitle = val;
+    }
+    if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:episode:"]) return nil;
+    if (expectedTitle.length && fileTitle.length && !rc_player_titles_match(fileTitle, expectedTitle)) {
+        return nil;
+    }
+    return uri;
+}
+
 // What is playing, as the fields player info prints and /api/nowplaying serves. rawOut, when
 // given, gets MediaRemote's own dictionary so player info --raw can show an app's keys.
 // Call it off the main thread: it waits on MediaRemote's main-queue callbacks for up to 3 s.
@@ -15248,8 +15296,15 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
                 ? [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@&t=%d", videoID, (int)elapsed]
                 : [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
         }
-    } else if (identifier.length && ([identifier hasPrefix:@"http://"] || [identifier hasPrefix:@"https://"] || [identifier rangeOfString:@"://"].location != NSNotFound)) {
+    } else if (identifier.length && ([identifier hasPrefix:@"http://"] || [identifier hasPrefix:@"https://"] || [identifier rangeOfString:@"://"].location != NSNotFound || [identifier hasPrefix:@"spotify:"])) {
         link = identifier;
+    }
+    if (link.length == 0 && [bundleID isEqualToString:@"com.spotify.client"]) {
+        NSString *spotifyURI = rc_player_spotify_uri(title);
+        if (spotifyURI.length) {
+            identifier = spotifyURI;
+            link = spotifyURI;
+        }
     }
 
     NSString *state = @"Unknown";
@@ -15265,6 +15320,12 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
     }
 
     NSString *addOnId = rc_player_addon_for(bundleID);
+    NSMutableArray<NSString *> *handoffAddOns = [NSMutableArray array];
+    if (RCAddOnsHasAction(@"music", @"transfer") || RCAddOnsHasAction(@"music", @"pull")) [handoffAddOns addObject:@"music"];
+    if (RCAddOnsHasAction(@"zefy", @"play")) [handoffAddOns addObject:@"zefy"];
+    NSString *kind = addOnId ?: @"";
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"] && link.length) kind = @"youtube";
+    else if ([bundleID isEqualToString:@"com.spotify.client"] && link.length) kind = @"spotify";
     return @{
         @"playing": @(bundleID.length > 0),
         @"app": rc_player_app_name(bundleID),
@@ -15277,7 +15338,8 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
         @"position": rc_player_position_text(elapsed),
         @"link": identifier ?: @"",
         @"url": link ?: @"",
-        @"kind": link.length ? @"youtube" : (addOnId ?: @""),
+        @"kind": kind,
+        @"addons": handoffAddOns,
     };
 }
 
@@ -15516,10 +15578,11 @@ static BOOL rc_player_wait_and_seek(NSString *bundleID, double seconds, NSTimeIn
 
 static NSString *rc_player_normalized_title(NSString *text) {
     NSString *folded = [text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+    NSCharacterSet *alnum = [NSCharacterSet alphanumericCharacterSet];
     NSMutableString *out = [NSMutableString string];
     for (NSUInteger i = 0; i < folded.length; i++) {
         unichar c = [folded characterAtIndex:i];
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [out appendFormat:@"%C", c];
+        if ([alnum characterIsMember:c]) [out appendFormat:@"%C", c];
     }
     return out;
 }
@@ -15529,6 +15592,21 @@ static BOOL rc_player_titles_match(NSString *first, NSString *second) {
     NSString *b = rc_player_normalized_title(second);
     if (a.length == 0 || b.length == 0) return NO;
     return [a isEqualToString:b] || [a containsString:b] || [b containsString:a];
+}
+
+// Stricter title match for YouTube lookup so a short title ("Step by step part 4") never
+// falsely matches a much longer unrelated title that happens to contain those words.
+static BOOL rc_player_youtube_titles_match(NSString *candidate, NSString *expected) {
+    NSString *a = rc_player_normalized_title(candidate);
+    NSString *b = rc_player_normalized_title(expected);
+    if (a.length == 0 || b.length == 0) return NO;
+    if ([a isEqualToString:b]) return YES;
+    if ([a containsString:b] || [b containsString:a]) {
+        NSUInteger shorter = MIN(a.length, b.length);
+        NSUInteger longer = MAX(a.length, b.length);
+        return shorter * 4 >= longer * 3;
+    }
+    return NO;
 }
 
 static NSData *rc_player_http_get(NSString *urlString, NSTimeInterval timeout) {
@@ -15553,21 +15631,19 @@ static NSData *rc_player_http_get(NSString *urlString, NSTimeInterval timeout) {
     return result;
 }
 
-static NSString *rc_player_youtube_oembed_title(NSString *videoID) {
+static NSDictionary *rc_player_youtube_oembed(NSString *videoID) {
     NSString *urlString = [NSString stringWithFormat:@"https://www.youtube.com/oembed?url=https%%3A%%2F%%2Fwww.youtube.com%%2Fwatch%%3Fv%%3D%@&format=json", videoID];
     NSData *data = rc_player_http_get(urlString, 4.0);
     id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if (![json isKindOfClass:[NSDictionary class]]) return nil;
-    id title = json[@"title"];
-    return [title isKindOfClass:[NSString class]] ? title : nil;
+    return [json isKindOfClass:[NSDictionary class]] ? json : nil;
 }
 
 // The video IDs in a YouTube search result page, in order.
-static NSArray<NSString *> *rc_player_youtube_search_ids(NSString *title, NSUInteger limit) {
+static NSArray<NSString *> *rc_player_youtube_search_ids(NSString *query, NSUInteger limit) {
     NSURLComponents *components = [NSURLComponents componentsWithString:@"https://www.youtube.com/results"];
     // The videos-only filter (sp=EgIQAQ==) is what makes YouTube's page carry video IDs; the
     // unfiltered page no longer includes them.
-    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"search_query" value:title],
+    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"search_query" value:query],
                               [NSURLQueryItem queryItemWithName:@"sp" value:@"EgIQAQ=="]];
     NSData *data = components.URL ? rc_player_http_get(components.URL.absoluteString, 6.0) : nil;
     NSString *html = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
@@ -15588,32 +15664,50 @@ static NSArray<NSString *> *rc_player_youtube_search_ids(NSString *title, NSUInt
 }
 
 // YouTube beneath YTKace/YTLite can hide the player response, leaving the captured link on an
-// older video while the title is current. Check the captured link against the title; if it is
-// stale, find the playing video by title and check that too. Nothing is sent on a guess.
+// older video while the title is current. Check the captured link against the title and channel;
+// if it is stale, search by title + channel and check each candidate the same way. Nothing is
+// sent on a guess.
 static NSString *rc_player_youtube_verified_link(NSDictionary *now, NSString **error) {
     NSString *captured = now[@"url"];
     NSString *title = now[@"title"];
+    NSString *artist = [now[@"artist"] isKindOfClass:[NSString class]] ? now[@"artist"] : @"";
     double elapsed = [now[@"elapsed"] doubleValue];
     NSString *(^linkFor)(NSString *) = ^NSString *(NSString *videoID) {
         return elapsed >= 1.0
             ? [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@&t=%d", videoID, (int)elapsed]
             : [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
     };
+    BOOL (^matches)(NSDictionary *) = ^BOOL(NSDictionary *meta) {
+        if (![meta isKindOfClass:[NSDictionary class]]) return NO;
+        id metaTitle = meta[@"title"];
+        if (![metaTitle isKindOfClass:[NSString class]] || [metaTitle length] == 0) return NO;
+        if (!rc_player_youtube_titles_match(metaTitle, title)) return NO;
+        id metaAuthor = meta[@"author_name"];
+        if (artist.length > 0 && [metaAuthor isKindOfClass:[NSString class]] && [metaAuthor length] > 0) {
+            if (!rc_player_titles_match(metaAuthor, artist)) return NO;
+        }
+        return YES;
+    };
 
     NSString *capturedID = rc_player_youtube_id(captured);
     if (capturedID.length == 11) {
         if (title.length == 0) return captured;
-        NSString *capturedTitle = rc_player_youtube_oembed_title(capturedID);
-        if (capturedTitle && rc_player_titles_match(capturedTitle, title)) return captured;
+        if (matches(rc_player_youtube_oembed(capturedID))) return captured;
     }
     if (title.length == 0) {
         if (error) *error = @"YouTube has no handoff link and no title to look up.\n";
         return nil;
     }
-    for (NSString *candidate in rc_player_youtube_search_ids(title, 5)) {
+    NSString *primaryQuery = artist.length > 0 ? [NSString stringWithFormat:@"%@ %@", title, artist] : title;
+    for (NSString *candidate in rc_player_youtube_search_ids(primaryQuery, 8)) {
         if (rc_player_youtube_id(candidate).length != 11) continue;
-        NSString *candidateTitle = rc_player_youtube_oembed_title(candidate);
-        if (candidateTitle && rc_player_titles_match(candidateTitle, title)) return linkFor(candidate);
+        if (matches(rc_player_youtube_oembed(candidate))) return linkFor(candidate);
+    }
+    if (artist.length > 0) {
+        for (NSString *candidate in rc_player_youtube_search_ids(title, 5)) {
+            if (rc_player_youtube_id(candidate).length != 11) continue;
+            if (matches(rc_player_youtube_oembed(candidate))) return linkFor(candidate);
+        }
     }
     if (error) {
         *error = [NSString stringWithFormat:@"Error: The handoff link for \"%@\" is out of date and YouTube did not turn up a matching video. Open the video from a link once, or turn off the YouTube tweak that hides it.\n", title];
@@ -15741,41 +15835,85 @@ static BOOL rc_player_seek_local_paused(double target, NSTimeInterval timeout, d
     return NO;
 }
 
-// Hands what is playing to another device. A music player with a transfer command in its
-// add-on does it itself (MusicRemote sends the track, queue and position); everything else
-// sends the app's own link, waits for the other device to actually start it (a cold app can
-// take a while), lines the position up and only then pauses this device.
+// Hands what is playing to another device. MusicRemote handles Apple Music itself (sending the
+// track, queue and position); Spotify uses Zefy Reborn to read and start the track URI; YouTube
+// sends the watch link from RCYouTube. For link/URI handoffs, waits for the receiving device to
+// start it (a cold app can take a while), pauses both ends, lines the position up while stopped,
+// and resumes the receiving device.
 static NSString *rc_player_transfer_run(NSString *requested) {
     NSDictionary *now = rc_player_snapshot(NULL);
     NSString *bundleID = now[@"bundle"];
     NSString *app = now[@"app"];
     NSString *addOnId = rc_player_addon_for(bundleID);
-    if (addOnId) {
-        NSString *reply = RCAddOnsHandleCommand([addOnId stringByAppendingString:@" transfer"]);
-        if (reply.length == 0) {
-            return [NSString stringWithFormat:@"Error: The %@ add-on has no transfer command (or is not installed)\n", app];
+    if (addOnId && RCAddOnsHasAction(addOnId, @"transfer")) {
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
+            : [addOnId stringByAppendingString:@" transfer"];
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+    }
+    if ([bundleID isEqualToString:@"com.apple.Music"]) {
+        NSString *msg = @"Error: Music transfer requires the MusicRemote add-on.\n";
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", @"Requires MusicRemote add-on", @"arrow.left.arrow.right", 2.5);
         }
-        if (requested.length) {
-            return [reply stringByAppendingString:@"Its add-on picks the target itself (MusicRemote: Settings > Add-ons > MusicRemote).\n"];
-        }
-        return reply;
+        return msg;
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
+    BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
     NSString *linkError = nil;
     NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
         ? rc_player_youtube_verified_link(now, &linkError)
         : now[@"url"];
     if (link.length == 0) {
-        if (linkError.length) return linkError;
+        if (isSpotify) {
+            NSString *msg = @"Error: Spotify transfer requires the Zefy Reborn add-on.\n";
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", @"Requires Zefy Reborn add-on", @"arrow.left.arrow.right", 2.5);
+            }
+            return msg;
+        }
+        if (linkError.length) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.left.arrow.right", 2.5);
+            }
+            return linkError;
+        }
         return [NSString stringWithFormat:@"Error: %@ has no handoff link. Run rc player info --raw to see what it publishes.\n", app];
     }
     NSString *error = nil;
     NSDictionary *client = rc_player_handoff_client(requested, &error);
     if (!client) return error;
     NSString *name = rc_player_client_name(client);
+    if (isSpotify) {
+        NSString *fetchError = nil;
+        NSDictionary *remoteNow = rc_player_fetch(client, &fetchError);
+        if (!remoteNow) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not answer", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return fetchError ?: [NSString stringWithFormat:@"Error: %@ did not answer\n", name];
+        }
+        NSArray *remoteAddOns = remoteNow[@"addons"];
+        if ([remoteAddOns isKindOfClass:[NSArray class]] && ![remoteAddOns containsObject:@"zefy"]) {
+            NSString *msg = [NSString stringWithFormat:@"Error: Spotify transfer requires the Zefy Reborn add-on on %@.\n", name];
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Install Zefy Reborn on %@", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return msg;
+        }
+    }
     NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
-    NSString *problem = rc_player_send(client, [@"url " stringByAppendingString:link]);
-    if (problem) return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
+    NSString *sendCmd = isSpotify
+        ? [@"zefy play " stringByAppendingString:link]
+        : [@"url " stringByAppendingString:link];
+    NSString *problem = rc_player_send(client, sendCmd);
+    if (problem) {
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", problem, @"arrow.left.arrow.right", 2.5);
+        }
+        return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
+    }
 
     double sentAt = rc_player_clock();
     NSString *waitError = nil;
@@ -15783,6 +15921,9 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     if (!started) {
         NSString *detail = [waitError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSString *suffix = detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"";
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not start %@", name, title], @"arrow.left.arrow.right", 2.5);
+        }
         return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" within 30 s%@, so this device kept playing.\n", name, title, suffix];
     }
     double startedIn = rc_player_clock() - sentAt;
@@ -15791,18 +15932,21 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     double gap = -1;
     double here = [now[@"elapsed"] doubleValue];
 
-    // The other device has the item now. Pause it, then this one: a paused YouTube publishes
+    // The other device has the item now. Pause it, then this one: a paused player publishes
     // the position it really reached, so the two are lined up exactly while stopped and the
     // other device resumes from that spot. This device pauses only after that start.
     rc_player_pause_peer(client, 5.0);
     if (playing) {
         MRMediaRemoteSendCommand(kMRPause, nil);
         NSDictionary *paused = rc_player_wait_local_paused(2.0);
-        here = [paused[@"elapsed"] doubleValue];
+        if ([paused[@"bundle"] isEqualToString:bundleID]) {
+            double pausedElapsed = [paused[@"elapsed"] doubleValue];
+            if (pausedElapsed > 0 || here <= 0) here = pausedElapsed;
+        }
     }
     matched = rc_player_seek_peer_paused(client, bundleID, here, 5.0, &gap);
     NSString *resumeProblem = playing ? rc_player_send(client, @"play") : nil;
-    // A seek near a cold start can land before YouTube republishes the value; read it once
+    // A seek near a cold start can land before the app republishes the value; read it once
     // more after the resume instead of reporting the stale gap.
     if (playing && !matched) {
         usleep(700 * 1000);
@@ -15812,6 +15956,11 @@ static NSString *rc_player_transfer_run(NSString *requested) {
             gap = here > there ? here - there : there - here;
             matched = gap <= 0.6;
         }
+    }
+
+    if (rc_own_banner_enabled(@"player transfer")) {
+        NSString *bannerSub = [NSString stringWithFormat:@"%@ at %@", name, rc_player_position_text(here)];
+        RCShowPrompt(@"Transferred", bannerSub, @"arrow.left.arrow.right", 2.0);
     }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Transferred %@ to %@ at %@ (started in %.1f s", title, name, rc_player_position_text(here), startedIn];
@@ -15834,24 +15983,65 @@ static NSString *rc_player_pull_run(NSString *requested) {
     NSDictionary *remote = rc_player_fetch(client, &error);
     if (!remote) return error;
     if (![remote[@"playing"] boolValue]) return [NSString stringWithFormat:@"Error: Nothing is playing on %@\n", name];
+    NSString *bundleID = remote[@"bundle"];
+    NSString *addOnId = rc_player_addon_for(bundleID);
+    if (addOnId && RCAddOnsHasAction(addOnId, @"pull")) {
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"%@ pull %@", addOnId, requested]
+            : [addOnId stringByAppendingString:@" pull"];
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+    }
+    if ([bundleID isEqualToString:@"com.apple.Music"]) {
+        NSString *msg = @"Error: Music pull requires the MusicRemote add-on.\n";
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pull Failed", @"Requires MusicRemote add-on", @"arrow.down.circle.fill", 2.5);
+        }
+        return msg;
+    }
+    BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
     NSString *linkError = nil;
-    NSString *link = [remote[@"bundle"] isEqualToString:@"com.google.ios.youtube"]
+    NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
         ? rc_player_youtube_verified_link(remote, &linkError)
         : remote[@"url"];
     if (link.length == 0) {
-        if (linkError.length) return linkError;
-        NSString *addOnId = rc_player_addon_for(remote[@"bundle"]);
+        if (isSpotify) {
+            NSString *msg = [NSString stringWithFormat:@"Error: Spotify pull requires the Zefy Reborn add-on on %@.\n", name];
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", [NSString stringWithFormat:@"Install Zefy Reborn on %@", name], @"arrow.down.circle.fill", 2.5);
+            }
+            return msg;
+        }
+        if (linkError.length) {
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.down.circle.fill", 2.5);
+            }
+            return linkError;
+        }
         if (addOnId) {
             return [NSString stringWithFormat:@"Error: %@ is playing on %@. Pull it with rc %@ pull (its add-on moves the queue and position).\n", remote[@"app"], name, addOnId];
         }
         return [NSString stringWithFormat:@"Error: %@ on %@ has no handoff link.\n", remote[@"app"], name];
     }
+    if (isSpotify && !RCAddOnsHasAction(@"zefy", @"play")) {
+        NSString *msg = @"Error: Spotify pull requires the Zefy Reborn add-on on this device.\n";
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pull Failed", @"Requires Zefy Reborn add-on", @"arrow.down.circle.fill", 2.5);
+        }
+        return msg;
+    }
     NSString *title = [(NSString *)remote[@"title"] length] ? remote[@"title"] : remote[@"app"];
-    NSString *bundleID = remote[@"bundle"];
-    rc_player_open_link(link);
+    if (isSpotify) {
+        RCAddOnsHandleCommand([@"zefy play " stringByAppendingString:link]);
+    } else {
+        rc_player_open_link(link);
+    }
     double openedAt = rc_player_clock();
     NSDictionary *here = rc_player_wait_for_local(link, title, bundleID, 30.0);
     if (!here) {
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pull Failed", [NSString stringWithFormat:@"%@ did not start %@", remote[@"app"], title], @"arrow.down.circle.fill", 2.5);
+        }
         return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" here within 30 s, so %@ kept playing.\n", remote[@"app"], title, name];
     }
     double startedIn = rc_player_clock() - openedAt;
@@ -15863,11 +16053,19 @@ static NSString *rc_player_pull_run(NSString *requested) {
     // Pause the other device first, so it publishes where it really is, then pause here and
     // line this one up while both are stopped. Resuming plays from exactly that spot.
     NSDictionary *remotePaused = rc_player_pause_peer(client, 5.0);
-    if (remotePaused) there = [remotePaused[@"elapsed"] doubleValue];
+    if (remotePaused && [remotePaused[@"bundle"] isEqualToString:bundleID]) {
+        double pausedElapsed = [remotePaused[@"elapsed"] doubleValue];
+        if (pausedElapsed > 0 || there <= 0) there = pausedElapsed;
+    }
     MRMediaRemoteSendCommand(kMRPause, nil);
     rc_player_wait_local_paused(2.0);
     matched = rc_player_seek_local_paused(there, 5.0, &gap);
     if (playing) MRMediaRemoteSendCommand(kMRPlay, nil);
+
+    if (rc_own_banner_enabled(@"player pull")) {
+        NSString *bannerSub = [NSString stringWithFormat:@"From %@ at %@", name, rc_player_position_text(there)];
+        RCShowPrompt(@"Pulled", bannerSub, @"arrow.down.circle.fill", 2.0);
+    }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Pulled %@ from %@ at %@ (started in %.1f s", title, name, rc_player_position_text(there), startedIn];
     if (matched) [text appendString:@", lined up"];
@@ -15907,10 +16105,29 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
 
     NSDictionary *remote = peer[@"now"];
     BOOL answers = [peer[@"answers"] boolValue];
-    BOOL hereLinked = [here[@"playing"] boolValue] && [here[@"url"] length] > 0;
-    BOOL peerLinked = [remote[@"playing"] boolValue] && [remote[@"url"] length] > 0;
-    BOOL transferReady = client && answers && hereLinked;
-    BOOL pullReady = client && answers && peerLinked;
+    NSArray *remoteAddOns = [remote[@"addons"] isKindOfClass:[NSArray class]] ? remote[@"addons"] : nil;
+
+    NSString *hereBundle = here[@"bundle"];
+    BOOL herePlaying = [here[@"playing"] boolValue];
+    BOOL hereYouTube = herePlaying && [hereBundle isEqualToString:@"com.google.ios.youtube"];
+    BOOL hereMusic = herePlaying && [hereBundle isEqualToString:@"com.apple.Music"];
+    BOOL hereSpotify = herePlaying && [hereBundle isEqualToString:@"com.spotify.client"];
+    BOOL hereLinked = herePlaying && [here[@"url"] length] > 0;
+    BOOL hereYouTubeReady = hereYouTube && (hereLinked || [here[@"title"] length] > 0);
+    BOOL hereMusicReady = hereMusic && RCAddOnsHasAction(@"music", @"transfer");
+    BOOL peerHasZefy = !remoteAddOns || [remoteAddOns containsObject:@"zefy"];
+    BOOL transferReady = client && answers && ((hereYouTube && hereYouTubeReady) || (hereMusic && hereMusicReady) || (hereSpotify && hereLinked && peerHasZefy) || (!hereYouTube && !hereMusic && !hereSpotify && hereLinked));
+
+    NSString *peerBundle = remote[@"bundle"];
+    BOOL peerPlaying = [remote[@"playing"] boolValue];
+    BOOL peerYouTube = peerPlaying && [peerBundle isEqualToString:@"com.google.ios.youtube"];
+    BOOL peerMusic = peerPlaying && [peerBundle isEqualToString:@"com.apple.Music"];
+    BOOL peerSpotify = peerPlaying && [peerBundle isEqualToString:@"com.spotify.client"];
+    BOOL peerLinked = peerPlaying && [remote[@"url"] length] > 0;
+    BOOL peerYouTubeReady = peerYouTube && (peerLinked || [remote[@"title"] length] > 0);
+    BOOL hereHasMusicPull = RCAddOnsHasAction(@"music", @"pull");
+    BOOL hereHasZefyPlay = RCAddOnsHasAction(@"zefy", @"play");
+    BOOL pullReady = client && answers && ((peerYouTube && peerYouTubeReady) || (peerMusic && hereHasMusicPull) || (peerSpotify && peerLinked && hereHasZefyPlay) || (!peerYouTube && !peerMusic && !peerSpotify && peerLinked));
 
     if (raw) {
         NSDictionary *json = @{ @"here": here, @"peer": peer, @"transferReady": @(transferReady), @"pullReady": @(pullReady) };
@@ -15928,24 +16145,34 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
     };
 
     NSString *model = [UIDevice currentDevice].model ?: @"device";
-    NSMutableString *text = [NSMutableString stringWithFormat:@"This %@: %@%@\n", model, summary(here),
-                             [here[@"url"] length] ? @", link ready" : @""];
+    NSString *hereStatus = hereMusic ? (hereMusicReady ? @", MusicRemote ready" : @", needs MusicRemote")
+        : (hereSpotify ? (hereLinked ? @", Zefy link ready" : @", needs Zefy Reborn")
+           : (hereLinked ? @", link ready" : (hereYouTubeReady ? @", title ready" : @"")));
+    NSMutableString *text = [NSMutableString stringWithFormat:@"This %@: %@%@\n", model, summary(here), hereStatus];
     if (!client) {
         [text appendFormat:@"%@\n", peer[@"error"] ?: @"Other device: none is set up"];
     } else if (answers) {
-        [text appendFormat:@"%@ (%@): answers, %@%@\n", peer[@"name"], peer[@"address"], summary(remote),
-         [remote[@"url"] length] ? @", link ready" : @""];
+        NSString *peerStatus = peerMusic ? (hereHasMusicPull ? @", MusicRemote ready" : @", needs MusicRemote here")
+            : (peerSpotify ? (peerLinked ? (hereHasZefyPlay ? @", Zefy link ready" : @", needs Zefy Reborn here") : @", needs Zefy Reborn there")
+               : (peerLinked ? @", link ready" : (peerYouTubeReady ? @", title ready" : @"")));
+        [text appendFormat:@"%@ (%@): answers, %@%@\n", peer[@"name"], peer[@"address"], summary(remote), peerStatus];
     } else {
         [text appendFormat:@"%@\n", peer[@"error"] ?: @"Other device: no answer"];
     }
     NSString *transfer = transferReady ? @"ready (rc player transfer)"
         : (!client ? @"not ready - no other device is set up"
            : (!answers ? @"not ready - the other device did not answer"
-              : @"not ready - nothing playing here has a handoff link"));
+              : (hereMusic && !hereMusicReady ? @"not ready - install the MusicRemote add-on"
+                 : (hereSpotify && !hereLinked ? @"not ready - install Zefy Reborn on this device"
+                    : (hereSpotify && !peerHasZefy ? [NSString stringWithFormat:@"not ready - install Zefy Reborn on %@", peer[@"name"]]
+                       : @"not ready - nothing playing here has a handoff link")))));
     NSString *pull = pullReady ? @"ready (rc player pull)"
         : (!client ? @"not ready - no other device is set up"
            : (!answers ? @"not ready - the other device did not answer"
-              : @"not ready - nothing on the other device has a handoff link"));
+              : (peerMusic && !hereHasMusicPull ? @"not ready - install the MusicRemote add-on here"
+                 : (peerSpotify && !peerLinked ? [NSString stringWithFormat:@"not ready - install Zefy Reborn on %@", peer[@"name"]]
+                    : (peerSpotify && !hereHasZefyPlay ? @"not ready - install Zefy Reborn on this device"
+                       : @"not ready - nothing on the other device has a handoff link")))));
     [text appendFormat:@"Transfer: %@\nPull: %@\n", transfer, pull];
     return text;
 }
