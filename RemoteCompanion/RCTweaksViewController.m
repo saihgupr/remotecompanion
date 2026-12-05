@@ -48,6 +48,12 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
                @{ @"id": @"hideAssistiveTouch", @"title": @"Hide AssistiveTouch Button", @"symbol": @"hand.point.up.left.fill", @"color": [UIColor systemTealColor],
                   @"get": ^BOOL{ return cm.hideAssistiveTouchButton; }, @"set": ^(BOOL on) { cm.hideAssistiveTouchButton = on; } },
            ] },
+        @{ @"title": @"Control Center", @"symbol": @"switch.2",
+           @"footer": @"Remove Top Gap lifts Control Center's modules into the empty band under its status bar, so less of the screen goes unused at the top. It applies the next time Control Center opens.",
+           @"rows": @[
+               @{ @"id": @"removeControlCenterTopGap", @"title": @"Remove Top Gap", @"symbol": @"arrow.up.to.line", @"color": [UIColor systemIndigoColor],
+                  @"get": ^BOOL{ return cm.removeControlCenterTopGap; }, @"set": ^(BOOL on) { cm.removeControlCenterTopGap = on; } },
+           ] },
     ];
 
     BOOL onPad = RCTweaksOnPad();

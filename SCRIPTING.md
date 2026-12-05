@@ -257,7 +257,7 @@ Call any HTTP endpoint. The action is one `http-request` string holding the requ
 In the app, pick **REST API Call...** under Integrations, which fills in this string for you.
 
 ### If / Else Condition
-Branch based on device state or time of day. Supported conditions: **front app**, **time of day (between)**, **lock status**, **player status**, **wifi**, **bluetooth**, **airplane mode**, **vibration**, etc.
+Branch based on device state or time of day. Supported conditions: **front app**, **time of day (between)**, **lock status**, **on lock screen**, **on home screen** (the home screen, with no app in front), **player status**, **wifi**, **bluetooth**, **airplane mode**, **vibration**, etc.
 
 ```json
 {

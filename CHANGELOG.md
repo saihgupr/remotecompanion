@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - **Select several actions in the Web UI**: the action list's more menu has Select Actions, with Select All and Deselect All, a count and Copy/Delete in a bar at the bottom, and Paste N Actions or Paste N Actions Below. Nested If and Repeat blocks expand as a whole.
 - **MCP capture and replay**: `rc-mcp` can capture a trigger sequence and replay it, with dry-run defaults and a confirmation before actions or Power.
 - **Annotate & Send without a screenshot**: the Developer Mode action can send just a note, and open a new Freebuff chat in a project.
+- **Remove Top Gap in Control Center**: Settings > iOS Tweaks has a Control Center switch that lifts Control Center's modules into the empty band under the status bar, so less of the screen is wasted at the top. It is off until switched on, and applies the next time Control Center opens.
 
 ### Changed
 - **Dynamic Island triggers removed**: the Dynamic Island Tap and Hold triggers are gone; the Dynamic Island condition and `rc island` remain.

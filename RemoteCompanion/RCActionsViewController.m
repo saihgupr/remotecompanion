@@ -3752,6 +3752,26 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"on_lock_screen",
+            @"title": @"On Lock Screen",
+            @"icon": @"lock.square",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"YES", @"title": @"Yes" },
+                @{ @"value": @"NO", @"title": @"No" }
+            ]
+        },
+        @{
+            @"key": @"on_home_screen",
+            @"title": @"On Home Screen",
+            @"icon": @"square.grid.2x2.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"YES", @"title": @"Yes" },
+                @{ @"value": @"NO", @"title": @"No" }
+            ]
+        },
+        @{
             @"key": @"autolock",
             @"title": @"Auto-Lock",
             @"values": @[
