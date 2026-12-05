@@ -26060,30 +26060,63 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
 
 %end
 
-// The empty band under the status bar at the top of Control Center (Settings > iOS Tweaks >
-// Control Center). The module page sits below the pager's top content inset, which is taller
-// than the status bar it makes room for, so trimming that inset takes the modules up with it
-// and the screen goes less to waste. The overlay sets the inset in each layout pass, so it is
-// trimmed after every one of them, and not at all on an iPad, where the header is wider.
-static const CGFloat kRCControlCenterTopInsetTrim = 32.0;
+// Remove the top header band in Control Center (Settings > iOS Tweaks > Control Center),
+// hiding the status bar and header chrome while keeping the chevron, and compacting the pager's
+// top content inset to 30 pt so the modules move up to show more below. Skipped on iPad, where
+// the header layout differs.
+static const CGFloat kRCControlCenterCompactTopInset = 30.0;
 
 static void rc_trim_control_center_top_gap(UIViewController *overlay) {
     load_trigger_config();
+    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+
+    UIView *headerView = nil;
     UIScrollView *pager = nil;
     @try {
-        id value = [overlay valueForKey:@"overlayScrollView"];
-        if ([value isKindOfClass:[UIScrollView class]]) pager = (UIScrollView *)value;
+        id headerVal = [overlay valueForKey:@"overlayHeaderView"];
+        if ([headerVal isKindOfClass:[UIView class]]) headerView = (UIView *)headerVal;
     } @catch (__unused NSException *exception) {
     }
-    if (!g_rcRemoveControlCenterTopGap) return;
-    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
-    if (!pager || CGRectIsEmpty(pager.bounds)) return;
-    UIEdgeInsets inset = pager.contentInset;
-    CGFloat trimmed = MAX(0.0, inset.top - kRCControlCenterTopInsetTrim);
-    if (trimmed >= inset.top) return;
-    BOOL atTop = fabs(pager.contentOffset.y + inset.top) < 2.0;
-    pager.contentInset = UIEdgeInsetsMake(trimmed, inset.left, inset.bottom, inset.right);
-    if (atTop) pager.contentOffset = CGPointMake(pager.contentOffset.x, -trimmed);
+    @try {
+        id scrollVal = [overlay valueForKey:@"overlayScrollView"];
+        if ([scrollVal isKindOfClass:[UIScrollView class]]) pager = (UIScrollView *)scrollVal;
+    } @catch (__unused NSException *exception) {
+    }
+
+    if (headerView) {
+        headerView.userInteractionEnabled = !g_rcRemoveControlCenterTopGap;
+        for (UIView *sub in headerView.subviews) {
+            NSString *cls = NSStringFromClass([sub class]);
+            BOOL isChevron = ([cls rangeOfString:@"Chevron" options:NSCaseInsensitiveSearch].location != NSNotFound) ||
+                             ([cls rangeOfString:@"Grabber" options:NSCaseInsensitiveSearch].location != NSNotFound);
+            if (isChevron) {
+                sub.hidden = NO;
+            } else {
+                sub.hidden = g_rcRemoveControlCenterTopGap;
+            }
+        }
+        SEL statusBarSel = NSSelectorFromString(@"statusBar");
+        if ([headerView respondsToSelector:statusBarSel]) {
+            @try {
+                id sb = [headerView valueForKey:@"statusBar"];
+                if ([sb isKindOfClass:[UIView class]]) {
+                    ((UIView *)sb).hidden = g_rcRemoveControlCenterTopGap;
+                }
+            } @catch (__unused NSException *exception) {
+            }
+        }
+    }
+
+    if (g_rcRemoveControlCenterTopGap && pager && !CGRectIsEmpty(pager.bounds)) {
+        UIEdgeInsets inset = pager.contentInset;
+        if (inset.top > kRCControlCenterCompactTopInset) {
+            BOOL atTop = fabs(pager.contentOffset.y + inset.top) < 2.0;
+            pager.contentInset = UIEdgeInsetsMake(kRCControlCenterCompactTopInset, inset.left, inset.bottom, inset.right);
+            if (atTop) {
+                pager.contentOffset = CGPointMake(pager.contentOffset.x, -kRCControlCenterCompactTopInset);
+            }
+        }
+    }
 }
 
 %hook CCUIModularControlCenterOverlayViewController
