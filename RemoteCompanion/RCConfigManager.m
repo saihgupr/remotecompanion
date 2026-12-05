@@ -473,6 +473,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"sendNotificationsToWatchWhenUnlocked": @NO,
             @"keepAudioPlayingWhenLocked": @NO,
             @"hideAssistiveTouchButton": @NO,
+            @"removeControlCenterTopGap": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -867,6 +868,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setHideAssistiveTouchButton:(BOOL)hideAssistiveTouchButton {
     _config[@"hideAssistiveTouchButton"] = @(hideAssistiveTouchButton);
+    [self saveConfig];
+}
+
+- (BOOL)removeControlCenterTopGap {
+    return [_config[@"removeControlCenterTopGap"] boolValue];
+}
+
+- (void)setRemoveControlCenterTopGap:(BOOL)removeControlCenterTopGap {
+    _config[@"removeControlCenterTopGap"] = @(removeControlCenterTopGap);
     [self saveConfig];
 }
 

@@ -2249,6 +2249,7 @@ static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
 static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
 static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
 static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
+static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
@@ -2422,6 +2423,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         keepAudioPlaying = [config isKindOfClass:[NSDictionary class]] && [config[@"keepAudioPlayingWhenLocked"] boolValue];
         g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
         hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
+        g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
@@ -26054,6 +26056,40 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
         return NO;
     }
     return %orig;
+}
+
+%end
+
+// The empty band under the status bar at the top of Control Center (Settings > iOS Tweaks >
+// Control Center). The pager that holds the module pages runs on under the header pocket, so
+// lifting it by the band's height takes the modules up with it and the screen goes less to
+// waste. The overlay sets the pager's frame in each layout pass, so it is lifted after every
+// one of them, and not at all on an iPad, where the header is laid out for a wider screen.
+static const CGFloat kRCControlCenterTopGap = 40.0;
+
+static void rc_lift_control_center_pages(UIViewController *overlay) {
+    if (!g_rcRemoveControlCenterTopGap) return;
+    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+    UIScrollView *pager = nil;
+    @try {
+        id value = [overlay valueForKey:@"overlayScrollView"];
+        if ([value isKindOfClass:[UIScrollView class]]) pager = (UIScrollView *)value;
+    } @catch (__unused NSException *exception) {
+        return;
+    }
+    if (!pager || pager.hidden || CGRectIsEmpty(pager.bounds)) return;
+    CGRect frame = pager.frame;
+    frame.origin.y -= kRCControlCenterTopGap;
+    frame.size.height += kRCControlCenterTopGap;
+    if (CGRectEqualToRect(frame, pager.frame)) return;
+    pager.frame = frame;
+}
+
+%hook CCUIModularControlCenterOverlayViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    rc_lift_control_center_pages((UIViewController *)(id)self);
 }
 
 %end
