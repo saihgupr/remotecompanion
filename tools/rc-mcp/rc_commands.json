@@ -13,8 +13,8 @@
   {"command": "player love", "args": "[--player music|zefy]", "description": "Alias for player like", "category": "Playback", "example": "player love", "status": ""},
   {"command": "player info", "args": "[--raw]", "description": "What is playing, as JSON (raw adds every key MediaRemote reports)", "category": "Playback", "example": "player info", "status": ""},
   {"command": "player handoff", "args": "[--to <client>] [--raw]", "description": "Check both ends of a transfer or pull without changing playback", "category": "Playback", "example": "player handoff", "status": ""},
-  {"command": "player transfer", "args": "[--to <client>]", "description": "Hand off what is playing to another device (YouTube built in; music through its add-on)", "category": "Playback", "example": "player transfer", "status": ""},
-  {"command": "player pull", "args": "[--from <client>]", "description": "Bring what another device is playing here, at the same position", "category": "Playback", "example": "player pull", "status": ""},
+  {"command": "player transfer", "args": "[--to <client>]", "description": "Hand off what is playing to another device (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn)", "category": "Playback", "example": "player transfer", "status": ""},
+  {"command": "player pull", "args": "[--from <client>]", "description": "Bring what another device is playing here, at the same position (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn)", "category": "Playback", "example": "player pull", "status": ""},
   {"command": "player seek", "args": "<position> [--bundle <id>] [--wait <seconds>]", "description": "Seek the playing app (mm:ss, h:mm:ss or seconds)", "category": "Playback", "example": "player seek 1:23", "status": ""},
 
   {"command": "volume up", "args": "", "description": "One step louder", "category": "Volume & Audio", "example": "volume up", "status": "volume"},
