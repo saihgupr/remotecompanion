@@ -9481,11 +9481,33 @@ static BOOL rc_view_tree_has_class(UIView *view, Class wanted, NSUInteger depth,
     return NO;
 }
 
+// The Touch ID & Passcode page is the only page in Settings that reads the sensor, but it lives in
+// another process. The Settings side (see RCSettingsBiometricPage) posts these when that page comes
+// and goes; until it has said anything, the page counts as up so the quiet it needs is never lost.
+#define RC_SETTINGS_BIOMETRIC_PAGE_ON  "com.saihgupr.remotecompanion.settings-biometric-page.on"
+#define RC_SETTINGS_BIOMETRIC_PAGE_OFF "com.saihgupr.remotecompanion.settings-biometric-page.off"
+static BOOL g_rcSettingsBiometricPage = NO;
+static BOOL g_rcSettingsBiometricPageKnown = NO;
+
+static void rc_settings_biometric_page_note(BOOL shown) {
+    BOOL changed = !g_rcSettingsBiometricPageKnown || g_rcSettingsBiometricPage != shown;
+    g_rcSettingsBiometricPage = shown;
+    g_rcSettingsBiometricPageKnown = YES;
+    if (changed) SRLog(@"[Bio] Settings Touch ID page %@ - Touch ID triggers %@", shown ? @"is up" : @"closed", shown ? @"stay quiet" : @"listen again");
+}
+
+static void rc_settings_biometric_page_on(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    rc_settings_biometric_page_note(YES);
+}
+
+static void rc_settings_biometric_page_off(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    rc_settings_biometric_page_note(NO);
+}
+
 // The Settings app's Touch ID page reads the sensor for itself: resting a finger there shows which
 // box the finger belongs to, and adding one asks for finger after finger. Neither is a Tap or a
-// Hold. That is the only place in Settings that uses the sensor, so the app being in front is enough
-// to tell its finger from a trigger. Unlocked only: behind the lock screen the page is not up, and the
-// finger is unlocking. Main thread.
+// Hold. The rest of Settings leaves the sensor alone, so a finger there is a trigger. Unlocked only:
+// behind the lock screen the page is not up, and the finger is unlocking. Main thread.
 static BOOL rc_biometric_settings_active(void) {
     Class lockClass = objc_getClass("SBLockScreenManager");
     SEL sharedLock = NSSelectorFromString(@"sharedInstance"), uiLocked = NSSelectorFromString(@"isUILocked");
@@ -9497,7 +9519,9 @@ static BOOL rc_biometric_settings_active(void) {
     SBApplication *front = [springBoard _accessibilityFrontMostApplication];
     if (![front respondsToSelector:@selector(bundleIdentifier)]) return NO;
     NSString *bundle = [front bundleIdentifier];
-    return [bundle isKindOfClass:[NSString class]] && [bundle isEqualToString:@"com.apple.Preferences"];
+    if (![bundle isKindOfClass:[NSString class]] || ![bundle isEqualToString:@"com.apple.Preferences"]) return NO;
+    if (!g_rcSettingsBiometricPageKnown) return YES;
+    return g_rcSettingsBiometricPage;
 }
 
 // Is iOS using the sensor itself - a prompt, or the Settings Touch ID page? Cheap enough to ask on
@@ -9548,6 +9572,141 @@ static BOOL rc_biometric_auth_active(void) {
     checkedAt = now;
     return active;
 }
+
+// --- Settings app: which page in front reads the sensor -------------------------------------------
+// com.apple.Preferences carries this tweak too (the UIKit-wide filter). Its Touch ID & Passcode page
+// is the only Settings page that uses the sensor, so SpringBoard is told when that page comes and
+// goes; Touch ID triggers stay quiet on that page and work on every other page in Settings.
+%group RCSettingsBiometricPage
+
+static BOOL g_rcSettingsPageQuiet = NO;
+static BOOL g_rcSettingsPagePosted = NO;
+
+// A page that reads the sensor names itself: the passcode page's class (PSBiometricPasscodeController
+// and later names), the specifier that opened it ("TOUCHID_PASSCODE"), or the fingerprint enrollment
+// controller that Add a Fingerprint presents. Inspect specifier properties as well as identifiers;
+// Preferences versions differ on which object exposes the selected specifier.
+static BOOL rc_settings_page_reads_sensor(UIViewController *controller) {
+    if (![controller isKindOfClass:[UIViewController class]]) return NO;
+
+    NSMutableString *names = [NSMutableString stringWithString:NSStringFromClass([controller class])];
+    SEL specifierSel = NSSelectorFromString(@"specifier");
+    if ([controller respondsToSelector:specifierSel]) {
+        id specifier = ((id (*)(id, SEL))objc_msgSend)(controller, specifierSel);
+        SEL identifierSel = NSSelectorFromString(@"identifier");
+        if ([specifier respondsToSelector:identifierSel]) {
+            id identifier = ((id (*)(id, SEL))objc_msgSend)(specifier, identifierSel);
+            if ([identifier isKindOfClass:[NSString class]]) [names appendFormat:@" %@", identifier];
+        }
+        SEL propertiesSel = NSSelectorFromString(@"properties");
+        if ([specifier respondsToSelector:propertiesSel]) {
+            id properties = ((id (*)(id, SEL))objc_msgSend)(specifier, propertiesSel);
+            if ([properties isKindOfClass:[NSDictionary class]]) {
+                for (NSString *key in @[ @"id", @"identifier", @"detail", @"pl_alt_plist_name" ]) {
+                    id value = ((NSDictionary *)properties)[key];
+                    if ([value isKindOfClass:[NSString class]]) [names appendFormat:@" %@", value];
+                }
+            }
+        }
+    }
+    NSString *lower = names.lowercaseString;
+    for (NSString *word in @[ @"passcode", @"touchid", @"faceid", @"biometric", @"fingerprint" ]) {
+        if ([lower containsString:word]) return YES;
+    }
+    return NO;
+}
+
+// Keep checking the selected page's navigation stack and containment tree. On iOS 15 the visible
+// generic Preferences controller can lose the page identifier while its parent retains the
+// TOUCHID_PASSCODE specifier; deeper enrollment controllers can also be presented above it.
+static BOOL rc_settings_controller_tree_reads_sensor(UIViewController *controller, NSUInteger depth) {
+    if (!controller || depth > 16) return NO;
+    if (rc_settings_page_reads_sensor(controller)) return YES;
+    if ([controller isKindOfClass:[UINavigationController class]]) {
+        for (UIViewController *stacked in ((UINavigationController *)controller).viewControllers) {
+            if (rc_settings_controller_tree_reads_sensor(stacked, depth + 1)) return YES;
+        }
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (rc_settings_controller_tree_reads_sensor(child, depth + 1)) return YES;
+    }
+    return controller.presentedViewController
+        ? rc_settings_controller_tree_reads_sensor(controller.presentedViewController, depth + 1)
+        : NO;
+}
+
+static void rc_settings_post_biometric_page(BOOL shown) {
+    if (g_rcSettingsPagePosted && shown == g_rcSettingsPageQuiet) return;
+    g_rcSettingsPagePosted = YES;
+    g_rcSettingsPageQuiet = shown;
+    notify_post(shown ? RC_SETTINGS_BIOMETRIC_PAGE_ON : RC_SETTINGS_BIOMETRIC_PAGE_OFF);
+}
+
+// Every window is checked, so the page still counts while an alert sits in a window of its own
+static void rc_settings_note_biometric_page(void) {
+    BOOL shown = NO;
+    for (UIWindow *window in [UIApplication sharedApplication].windows) {
+        if (window.hidden || window.alpha == 0 || !window.rootViewController) continue;
+        if (rc_settings_controller_tree_reads_sensor(window.rootViewController, 0)) {
+            shown = YES;
+            break;
+        }
+    }
+    rc_settings_post_biometric_page(shown);
+}
+
+// Asked again once the transition has settled: a passcode alert over the page closes without the
+// page appearing again, so the state at the end of the change is the one that counts.
+static void rc_settings_note_biometric_page_soon(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        rc_settings_note_biometric_page();
+    });
+}
+
+// Pages whose controller replaces the lifecycle methods without calling through do not reach the
+// hooks above, so while the app is in front the page is also read on a short timer.
+static NSTimer *g_rcSettingsPageWatch = nil;
+
+static void rc_settings_start_page_watch(void) {
+    if (g_rcSettingsPageWatch) return;
+    g_rcSettingsPageWatch = [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer) {
+        rc_settings_note_biometric_page();
+    }];
+}
+
+static void rc_settings_stop_page_watch(void) {
+    [g_rcSettingsPageWatch invalidate];
+    g_rcSettingsPageWatch = nil;
+}
+
+%hook UINavigationController
+- (void)pushViewController:(UIViewController *)viewController animated:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+- (UIViewController *)popViewControllerAnimated:(BOOL)animated {
+    UIViewController *popped = %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+    return popped;
+}
+%end
+
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+%end
+
+%end
 
 // Focus triggers. trigger_device_focus_on_<name> / trigger_device_focus_off_<name> fire when
 // that Focus turns on or off; trigger_device_focus_on fires when any Focus turns on and
@@ -27152,6 +27311,24 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
             NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
+
+        // The Settings app says when its Touch ID page is in front (see RCSettingsBiometricPage)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            (CFNotificationCallback)rc_settings_biometric_page_on,
+            CFSTR(RC_SETTINGS_BIOMETRIC_PAGE_ON),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            (CFNotificationCallback)rc_settings_biometric_page_off,
+            CFSTR(RC_SETTINGS_BIOMETRIC_PAGE_OFF),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
         
         // Start Background HID Listener immediately (safe for NFC)
         setup_background_hid_listener();
@@ -27210,6 +27387,25 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     } else {
         if (NSClassFromString(@"UIApplication") && NSClassFromString(@"UIWindow")) {
             %init(AppScrollGuard);
+            if ([bundleID isEqualToString:@"com.apple.Preferences"]) {
+                // Report which Settings page is in front, so Touch ID triggers stay quiet only on
+                // the Touch ID & Passcode page (see RCSettingsBiometricPage)
+                %init(RCSettingsBiometricPage);
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_note_biometric_page();
+                    rc_settings_start_page_watch();
+                }];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_stop_page_watch();
+                    rc_settings_post_biometric_page(NO);
+                }];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillTerminateNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_stop_page_watch();
+                    rc_settings_post_biometric_page(NO);
+                }];
+                rc_settings_note_biometric_page();
+                rc_settings_start_page_watch();
+            }
             CFNotificationCenterAddObserver(
                 CFNotificationCenterGetDarwinNotifyCenter(),
                 NULL,
