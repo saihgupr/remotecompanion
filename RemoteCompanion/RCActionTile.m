@@ -1,6 +1,7 @@
 #import "RCActionTile.h"
 #import "RCWhatsNew.h"
 #import "RCConfigManager.h"
+#import "RCSectionIndexBar.h"
 #import <objc/runtime.h>
 
 static const CGFloat RCGridSide = 16;    // space at the grid's left and right
@@ -580,6 +581,7 @@ NSString *const RCLayoutOptionPerRow = @"perRow";
 NSString *const RCLayoutOptionSections = @"sections";
 NSString *const RCLayoutOptionNames = @"names";
 NSString *const RCLayoutOptionBarLines = @"barLines";
+NSString *const RCLayoutOptionIndexBar = @"indexBar";
 NSString *const RCLayoutOptionKey = @"option";
 NSString *const RCLayoutChangedNotification = @"RCLayoutChangedNotification";
 
@@ -604,6 +606,7 @@ static NSString *RCLayoutKey(NSString *screen, NSString *option) {
     if ([option isEqualToString:RCLayoutOptionPerRow]) return triggers ? @"RCTriggerColumns" : [@"RCPerRow." stringByAppendingString:screen];
     if ([option isEqualToString:RCLayoutOptionSections]) return triggers ? @"RCCompactLayout.triggerSectionsHidden" : [@"RCSectionsHidden." stringByAppendingString:screen];
     if ([option isEqualToString:RCLayoutOptionNames]) return triggers ? @"RCCompactLayout.triggerTitlesHidden" : [@"RCNamesHidden." stringByAppendingString:screen];
+    if ([option isEqualToString:RCLayoutOptionIndexBar]) return RCIndexRailStyleKey; // Triggers only
     return triggers ? @"RCCategoryBarLines" : [@"RCCategoryBarLines." stringByAppendingString:screen];
 }
 
@@ -673,6 +676,16 @@ void RCLayoutSetBarLines(NSString *screen, NSInteger lines) {
     RCLayoutPostChange(screen, RCLayoutOptionBarLines);
 }
 
+NSInteger RCLayoutIndexBarStyle(void) {
+    return (NSInteger)RCIndexRailStyleCurrent();
+}
+
+void RCLayoutSetIndexBarStyle(NSInteger style) {
+    style = MAX((NSInteger)RCIndexRailStylePlain, MIN((NSInteger)RCIndexRailStyleCard, style));
+    [[NSUserDefaults standardUserDefaults] setInteger:style forKey:RCLayoutKey(RCLayoutTriggers, RCLayoutOptionIndexBar)];
+    RCLayoutPostChange(RCLayoutTriggers, RCLayoutOptionIndexBar);
+}
+
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
     if ([screen isEqualToString:RCLayoutIcons]) {
         // Always a grid in one piece: no List, no headings
@@ -685,6 +698,8 @@ NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
         [rows addObject:@[@"Tile Names", RCLayoutOptionNames]];
     }
     [rows addObject:@[@"Category Bar", RCLayoutOptionBarLines]];
+    // The rail down the side of the list, which only Triggers has
+    if (RCLayoutIsTriggers(screen)) [rows addObject:@[@"Index Bar", RCLayoutOptionIndexBar]];
     return rows;
 }
 
@@ -700,6 +715,7 @@ NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
     NSInteger i = control.selectedSegmentIndex;
     if ([self.option isEqualToString:RCLayoutOptionPerRow]) RCLayoutSetPerRow(self.screen, RCLayoutPerRowChoices(self.screen)[i].integerValue);
     else if ([self.option isEqualToString:RCLayoutOptionBarLines]) RCLayoutSetBarLines(self.screen, i); // Off, 1, 2, 3
+    else if ([self.option isEqualToString:RCLayoutOptionIndexBar]) RCLayoutSetIndexBarStyle(i); // Plain, Glass, Dots, Card
     else if ([self.option isEqualToString:RCLayoutOptionSections]) RCLayoutSetSectionsHidden(self.screen, i == 1);
     else if ([self.option isEqualToString:RCLayoutOptionNames]) RCLayoutSetNamesHidden(self.screen, i == 1);
     else RCLayoutSetCompact(self.screen, i == 1);
@@ -716,15 +732,18 @@ UITableViewCell *RCLayoutOptionCell(NSString *title, NSString *screen, NSString 
     cell.textLabel.textColor = [UIColor labelColor];
     BOOL perRow = [option isEqualToString:RCLayoutOptionPerRow];
     BOOL lines = [option isEqualToString:RCLayoutOptionBarLines];
+    BOOL indexBar = [option isEqualToString:RCLayoutOptionIndexBar];
     BOOL showHide = [option isEqualToString:RCLayoutOptionSections] || [option isEqualToString:RCLayoutOptionNames];
     NSMutableArray *items = [NSMutableArray array];
     if (perRow) for (NSNumber *n in RCLayoutPerRowChoices(screen)) [items addObject:n.stringValue];
     else if (lines) [items addObjectsFromArray:@[@"Off", @"1", @"2", @"3"]];
+    else if (indexBar) [items addObjectsFromArray:@[@"Plain", @"Glass", @"Dots", @"Card"]];
     else if (showHide) [items addObjectsFromArray:@[@"Show", @"Hide"]];
     else [items addObjectsFromArray:@[@"List", @"Compact"]];
     UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:items];
     if (perRow) control.selectedSegmentIndex = [RCLayoutPerRowChoices(screen) indexOfObject:@(RCLayoutPerRow(screen))];
     else if (lines) control.selectedSegmentIndex = RCLayoutBarLines(screen);
+    else if (indexBar) control.selectedSegmentIndex = RCLayoutIndexBarStyle();
     else if ([option isEqualToString:RCLayoutOptionSections]) control.selectedSegmentIndex = RCLayoutSectionsHidden(screen) ? 1 : 0;
     else if ([option isEqualToString:RCLayoutOptionNames]) control.selectedSegmentIndex = RCLayoutNamesHidden(screen) ? 1 : 0;
     else control.selectedSegmentIndex = RCLayoutIsCompact(screen) ? 1 : 0;
@@ -735,6 +754,8 @@ UITableViewCell *RCLayoutOptionCell(NSString *title, NSString *screen, NSString 
     } else if (lines) {
         [control setWidth:42 forSegmentAtIndex:0];
         for (NSInteger i = 1; i < 4; i++) [control setWidth:34 forSegmentAtIndex:i];
+    } else if (indexBar) {
+        for (NSInteger i = 0; i < 4; i++) [control setWidth:44 forSegmentAtIndex:i];
     }
     RCLayoutSegmentTarget *target = [[RCLayoutSegmentTarget alloc] init];
     target.screen = screen;

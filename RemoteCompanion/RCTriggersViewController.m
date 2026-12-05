@@ -553,6 +553,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if (![note.object isEqual:RCLayoutTriggers]) return;
     NSString *option = note.userInfo[RCLayoutOptionKey];
     if ([option isEqualToString:RCLayoutOptionCompact]) [self applyLayout];
+    else if ([option isEqualToString:RCLayoutOptionIndexBar]) [self.sectionIndexBar reloadStyle]; // the rail restyles itself
     else if (![option isEqualToString:RCLayoutOptionBarLines]) { // the category bar follows that one itself
         [self.grid.collectionView.collectionViewLayout invalidateLayout];
         [self.grid reload];
