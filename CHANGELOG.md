@@ -2,6 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]\n\n### Fixed\n- **Touch ID triggers in Settings**: Touch ID Tap and Hold stay quiet on Settings > Touch ID & Passcode and while iOS is using Touch ID for an authentication prompt, and work on other Settings pages. Page detection checks the Preferences navigation stack and stays updated while Settings is active.\n\n
 ## [4.9.0] - 2026-12-02
 
 ### Added
