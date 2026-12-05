@@ -13,6 +13,28 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"4.7": @{
+            @"features": @[
+                @{ @"symbols": @[@"square.and.pencil"], @"color": @"indigo",
+                   @"title": @"Annotate and Send", @"text": @"Mark up a screenshot and send it to your editor with a note." },
+                @{ @"symbols": @[@"applewatch"], @"color": @"blue",
+                   @"title": @"Apple Watch", @"text": @"Theater, Silent, Water Lock, Always On and face switching, plus Watch triggers." },
+                @{ @"symbols": @[@"arrow.down.circle.fill", @"arrow.down"], @"color": @"indigo",
+                   @"title": @"Swipe Down Triggers", @"text": @"Swipe down at the top or bottom edge to run a trigger." },
+                @{ @"symbols": @[@"bolt.circle.fill", @"bolt.fill"], @"color": @"orange",
+                   @"title": @"New Triggers and Actions", @"text": @"Long Press App Icon, Open Notification Center, and Control Center or Notification Center conditions." },
+                @{ @"symbols": @[@"gearshape.2.fill", @"gearshape.fill"], @"color": @"green",
+                   @"title": @"Tweaks and AssistiveTouch", @"text": @"New behavior switches and an AssistiveTouch action, from the app, the Web UI or rc." },
+                @{ @"symbols": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"], @"color": @"teal",
+                   @"title": @"Add-ons and Backup", @"text": @"One JSON file per add-on, plus Export and Import for the whole config." },
+                @{ @"symbols": @[@"list.bullet.rectangle.fill", @"list.bullet.rectangle"], @"color": @"purple",
+                   @"title": @"Sequence Editor", @"text": @"Undo and redo, copy and paste, nested cards, and a Test button on SSH hosts." },
+                @{ @"symbols": @[@"flashlight.on.fill"], @"color": @"yellow",
+                   @"title": @"Flashlight and Dance Party", @"text": @"Set the torch's brightness, or let it follow the music." },
+                @{ @"symbols": @[@"sparkles"], @"color": @"pink",
+                   @"title": @"Smaller Polish", @"text": @"Remote control of a second device, clearer Home Assistant names, and a redesigned Timer editor." },
+            ],
+        },
         @"4.6": @{
             @"features": @[
                 @{ @"symbols": @[@"airplane.circle.fill", @"airplane"], @"color": @"orange",
