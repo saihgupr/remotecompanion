@@ -6032,7 +6032,8 @@ function computeVisibleSections() {
     } else {
       keys = (sec.keys || []).filter(k => triggerIsAdded(k));
     }
-    if (sec.id !== 'favorites') keys = keys.filter(k => !favs.includes(k));
+    // A favorite is listed under Favorites and in its own section too, as in the app,
+    // so a picked category (Apple Watch) still shows it
     if (sec.id === 'home' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
     if (keys.length === 0) return;
     out.push({ sec, keys });
