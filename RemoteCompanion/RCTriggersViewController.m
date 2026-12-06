@@ -843,13 +843,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         return [config triggerDataForKey:key] != nil && ![config isChainStepOnly:key];
     }];
 
-    // Helper to filter out favorited triggers
-    NSArray* (^filterFavorites)(NSArray*) = ^NSArray*(NSArray *keys) {
-        return [keys filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *key, NSDictionary *bindings) {
-            return ![config isTriggerFavorite:key];
-        }]];
-    };
-
     // Get ordered favorites from config
     // A trigger that was deleted isn't shown, even if it was left in Favorites
     NSArray *allFavorites = [[config orderedFavorites] filteredArrayUsingPredicate:added];
@@ -860,9 +853,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [titles addObject:@"Favorites"];
     }
 
-    // Helper to add section
+    // Helper to add section. A favorite is listed under Favorites and in its own
+    // section too, so picking a category (Apple Watch) still shows it.
     void (^addSection)(NSArray *, NSString *, BOOL) = ^(NSArray *keys, NSString *title, BOOL hideIfEmpty) {
-        NSArray *filtered = filterFavorites([keys filteredArrayUsingPredicate:added]);
+        NSArray *filtered = [keys filteredArrayUsingPredicate:added];
         if (filtered.count > 0 || !hideIfEmpty) {
             [sections addObject:filtered];
             [titles addObject:title];
@@ -991,7 +985,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
-    // Dynamic Sections (Hide if empty/favorited)
+    // Dynamic Sections (Hide if empty)
     addSection([[RCConfigManager sharedManager] nfcTriggerKeys], @"NFC Tags", YES);
     addSection([[RCConfigManager sharedManager] notificationTapTriggerKeys], @"Notifications", YES);
 
@@ -2200,8 +2194,16 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (NSArray<NSString *> *)gridKeysInSection:(NSInteger)section {
     if ([self gridIsOneSection]) {
+        // One grid: each trigger once, even though a favorite sits in two sections
         NSMutableArray *all = [NSMutableArray array];
-        for (NSArray *keys in self.sections) [all addObjectsFromArray:keys];
+        NSMutableSet *seen = [NSMutableSet set];
+        for (NSArray *keys in self.sections) {
+            for (NSString *key in keys) {
+                if ([seen containsObject:key]) continue;
+                [seen addObject:key];
+                [all addObject:key];
+            }
+        }
         return all;
     }
     NSInteger real = [self realSectionForDisplaySection:section];
