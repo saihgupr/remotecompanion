@@ -16040,9 +16040,29 @@ static NSString *rc_player_pull_run(NSString *requested) {
     NSString *name = rc_player_client_name(client);
     NSDictionary *remote = rc_player_fetch(client, &error);
     if (!remote) return error;
-    if (![remote[@"playing"] boolValue]) return [NSString stringWithFormat:@"Error: Nothing is playing on %@\n", name];
     NSString *bundleID = remote[@"bundle"];
     NSString *addOnId = rc_player_addon_for(bundleID);
+    BOOL musicPullAvailable = [bundleID isEqualToString:@"com.apple.Music"] &&
+        addOnId && RCAddOnsHasAction(addOnId, @"pull");
+    if (musicPullAvailable) {
+        // MusicRemote owns Apple's queue handoff and only pauses the source after the local
+        // Music player accepts the queue and starts. Bring Music up first so a cold receiver
+        // has an active player session before MusicRemote applies the descriptor.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handle_command(@"open com.apple.Music");
+        });
+        usleep(1500 * 1000);
+
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"music pull %@", requested]
+            : @"music pull";
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+        return @"Error: MusicRemote pull returned no result.\n";
+    }
+    if (![remote[@"playing"] boolValue]) {
+        return [NSString stringWithFormat:@"Error: Nothing is playing on %@\n", name];
+    }
     if (addOnId && RCAddOnsHasAction(addOnId, @"pull")) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ pull %@", addOnId, requested]
