@@ -15866,19 +15866,44 @@ static NSString *rc_player_transfer_run(NSString *requested) {
     NSString *bundleID = now[@"bundle"];
     NSString *app = now[@"app"];
     NSString *addOnId = rc_player_addon_for(bundleID);
+    if ([bundleID isEqualToString:@"com.apple.Music"]) {
+        if (addOnId && RCAddOnsHasAction(addOnId, @"transfer")) {
+            NSString *clientError = nil;
+            NSDictionary *client = rc_player_handoff_client(requested, &clientError);
+            if (!client) return clientError;
+
+            NSString *name = rc_player_client_name(client);
+            NSString *problem = rc_player_send(client, @"open com.apple.Music");
+            if (problem) {
+                NSString *msg = [NSString stringWithFormat:@"Error: Could not open Music on %@: %@\n", name, problem];
+                if (rc_own_banner_enabled(@"player transfer")) {
+                    RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Could not open Music on %@", name], @"arrow.left.arrow.right", 2.5);
+                }
+                return msg;
+            }
+            // Give a cold Music app time to become the foreground player before the add-on
+            // applies its queue. MusicRemote still owns the transfer and source pause timing.
+            usleep(1500 * 1000);
+
+            NSString *cmd = requested.length
+                ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
+                : [addOnId stringByAppendingString:@" transfer"];
+            NSString *reply = RCAddOnsHandleCommand(cmd);
+            if (reply.length > 0) return reply;
+            return @"Error: MusicRemote transfer returned no result.\n";
+        }
+        NSString *msg = @"Error: Music transfer requires the MusicRemote add-on.\n";
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", @"Requires MusicRemote add-on", @"arrow.left.arrow.right", 2.5);
+        }
+        return msg;
+    }
     if (addOnId && RCAddOnsHasAction(addOnId, @"transfer")) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
             : [addOnId stringByAppendingString:@" transfer"];
         NSString *reply = RCAddOnsHandleCommand(cmd);
         if (reply.length > 0) return reply;
-    }
-    if ([bundleID isEqualToString:@"com.apple.Music"]) {
-        NSString *msg = @"Error: Music transfer requires the MusicRemote add-on.\n";
-        if (rc_own_banner_enabled(@"player transfer")) {
-            RCShowPrompt(@"Transfer Failed", @"Requires MusicRemote add-on", @"arrow.left.arrow.right", 2.5);
-        }
-        return msg;
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
     BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
