@@ -32,6 +32,7 @@
 #import "RCServerClient.h"
 #import "RCDevicePickerViewController.h"
 #import "RCHolidayMode.h"
+#import "RCTitleLightsView.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
 
@@ -263,8 +264,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 @property (nonatomic, strong) UIRefreshControl *gridRefresh;
 @property (nonatomic, assign) BOOL pausedByAction; // Resume shows at the top left
 @property (nonatomic, strong) UIBarButtonItem *resumeItem;
-// The red present at the left of the header: turns the holiday snow on and off. Only in the
-// list while Holiday Mode is on.
+// The lights draped over the large title while Holiday Mode is on
+@property (nonatomic, strong) RCTitleLightsView *titleLights;
+@property (nonatomic, assign) BOOL updatingTitleLights;
 @property (nonatomic, assign) UITableViewStyle tableStyle;
 @property (nonatomic, strong) NSArray<NSArray<NSString *> *> *sections;
 @property (nonatomic, strong) NSArray<NSString *> *sectionTitles;
@@ -668,6 +670,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         // Holiday Mode may have been turned off in Settings or the Web UI: take the present
         // away and stop the snow right away, even while another screen is on top
         [RCHolidayMode refresh];
+        [self updateTitleLights];
         [self updateLeftItems];
         // Only reload if we're the visible VC; if we're buried in the stack
         // during an animated transition, skip — viewWillAppear will reload on return.
@@ -675,6 +678,87 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             [self reloadTableData];
         }
     });
+}
+
+#pragma mark - Holiday title lights
+
+// The big title's label in the navigation bar. The class name is checked first (the large title
+// lives in a private _UINavigationBarLargeTitleView), and the size is the fallback in case a
+// future iOS renames it: the compact title is 17 points, the large one 34.
+- (UILabel *)rc_largeTitleLabel {
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    if (!bar) return nil;
+
+    UILabel *largest = nil;
+    UILabel *largestInLargeTitle = nil;
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:bar];
+    NSUInteger visited = 0;
+    while (stack.count && visited++ < 500) {
+        UIView *view = stack.lastObject;
+        [stack removeLastObject];
+        [stack addObjectsFromArray:view.subviews];
+        if (![view isKindOfClass:[UILabel class]]) continue;
+
+        UILabel *label = (UILabel *)view;
+        if (!largest || label.font.pointSize > largest.font.pointSize) largest = label;
+
+        for (UIView *ancestor = view; ancestor && ancestor != bar; ancestor = ancestor.superview) {
+            if ([NSStringFromClass(ancestor.class) containsString:@"LargeTitle"]) {
+                if (!largestInLargeTitle || label.font.pointSize > largestInLargeTitle.font.pointSize) {
+                    largestInLargeTitle = label;
+                }
+                break;
+            }
+        }
+    }
+    if (largestInLargeTitle) return largestInLargeTitle;
+    return (largest && largest.font.pointSize >= 24.0) ? largest : nil;
+}
+
+// Hangs the strand while Holiday Mode is on and takes it down when it is off. Called from
+// layout, on returning to the screen and when the setting changes; safe to call as often.
+- (void)updateTitleLights {
+    if (self.updatingTitleLights) return;
+    // A buried screen shares the navigation bar with the one on top, so leave that one alone
+    if (self.navigationController.topViewController != self) return;
+
+    self.updatingTitleLights = YES;
+    UILabel *label = [self rc_largeTitleLabel];
+    if (![RCHolidayMode isEnabled] || !label || label.text.length == 0) {
+        [self takeDownTitleLights];
+        self.updatingTitleLights = NO;
+        return;
+    }
+
+    RCTitleLightsView *lights = self.titleLights;
+    if (!lights) {
+        lights = [[RCTitleLightsView alloc] initWithFrame:CGRectZero];
+        self.titleLights = lights;
+    }
+    if (lights.superview != label) {
+        [lights removeFromSuperview];
+        [label addSubview:lights];
+    }
+    // The view takes the label's bounds, so its outline lines up with the drawn letters
+    [lights attachToLabel:label];
+    lights.alpha = 1.0;
+
+    self.updatingTitleLights = NO;
+}
+
+- (void)takeDownTitleLights {
+    RCTitleLightsView *lights = self.titleLights;
+    if (!lights) return;
+    self.titleLights = nil;
+    [lights.layer removeAllAnimations];
+    if (!lights.window) {
+        [lights removeFromSuperview];
+        return;
+    }
+    [UIView animateWithDuration:0.25 delay:0
+                        options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{ lights.alpha = 0.0; }
+                     completion:^(__unused BOOL finished) { [lights removeFromSuperview]; }];
 }
 
 - (void)handleRefresh {
@@ -691,11 +775,13 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [super viewWillAppear:animated];
     [self reloadTableData];
     [self updatePauseState];
+    [self updateTitleLights];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self.categoryBar layoutInScrollView:[self activeScrollView]];
+    [self updateTitleLights];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -1559,6 +1645,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [super viewDidLayoutSubviews];
     [self.categoryBar layoutInScrollView:[self activeScrollView]];
     [self layoutSectionIndexBar];
+    [self updateTitleLights];
 
     // Keep the invitation below the navigation bar when its height changes
     if (!self.emptyView.hidden) [self.emptyView setNeedsLayout];
