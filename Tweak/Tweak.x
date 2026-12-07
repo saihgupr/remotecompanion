@@ -786,11 +786,22 @@ static int rc_log_level_from_config(NSDictionary *config) {
     return 1;
 }
 
+// Rules can watch new live-log lines (Settings > Rules); fired after the line is written. Defined
+// with the rest of the rule engine below.
+static void rc_fire_event_rules(NSString *eventKey, NSString *text);
+
 // Lines are written in order on a background queue, so a caller (often SpringBoard's main
 // thread) never waits on the disk
 static void rc_log_write(NSString *message) {
     // Log to console (stderr) for syslog capture if available
     NSLog(@"[RemoteCommand] %@", message);
+
+    // A rule's own run, or the condition checks that decide whether it runs, can write log lines;
+    // those never fire a Log Entry rule, so a rule can't match its own output.
+    NSDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *runKey = thread[@"rcRunKey"];
+    BOOL firesEvent = !([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]);
+    if ([thread[@"rcEventRuleEvaluating"] boolValue]) firesEvent = NO;
 
     static dispatch_queue_t queue;
     static dispatch_once_t once;
@@ -806,6 +817,7 @@ static void rc_log_write(NSString *message) {
         off_t size = lseek(fd, 0, SEEK_END);
         if (size > RC_LOG_MAX_BYTES) rc_log_trim(fd, size);
         close(fd);
+        if (firesEvent) rc_fire_event_rules(RCRuleEventLogEntryKey, message);
     });
 }
 
@@ -2313,7 +2325,10 @@ static NSSet<NSString *> *rc_rule_targets_in_config(NSDictionary *config) {
         NSArray *actions = rule[@"actions"];
         if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
         NSString *when = rule[@"ruleWhen"];
-        if ([when isKindOfClass:[NSString class]] && when.length) [targets addObject:when];
+        if (![when isKindOfClass:[NSString class]] || !when.length) continue;
+        // An event rule watches a command or log line, not a trigger: it arms nothing
+        if (RCRuleIsEventKey(when)) continue;
+        [targets addObject:when];
     }
     return targets;
 }
@@ -7448,15 +7463,37 @@ static BOOL rc_rule_conditions_match(NSDictionary *rule) {
 // in a loop.
 static NSMutableSet<NSString *> *g_ruleRunsInFlight = nil;
 
-static BOOL rc_rule_in_flight(NSString *ruleKey) {
+// Rules whose conditions are being checked right now. A condition can run a command, which can
+// fire an event; the rule is busy until it either runs or doesn't, so it can't match that event.
+static NSMutableSet<NSString *> *g_ruleRunsEvaluating = nil;
+
+static BOOL rc_rule_busy(NSString *ruleKey) {
     @synchronized (rc_run_lock()) {
-        return [g_ruleRunsInFlight containsObject:ruleKey];
+        return [g_ruleRunsInFlight containsObject:ruleKey] || [g_ruleRunsEvaluating containsObject:ruleKey];
+    }
+}
+
+// Claims a rule for its condition check, or returns NO when it is already running or being checked
+static BOOL rc_rule_claim(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        if (!g_ruleRunsEvaluating) g_ruleRunsEvaluating = [NSMutableSet set];
+        if ([g_ruleRunsInFlight containsObject:ruleKey] || [g_ruleRunsEvaluating containsObject:ruleKey]) return NO;
+        [g_ruleRunsEvaluating addObject:ruleKey];
+        return YES;
+    }
+}
+
+static void rc_rule_release(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        [g_ruleRunsEvaluating removeObject:ruleKey];
     }
 }
 
 static BOOL rc_key_is_rule(NSString *key) {
     return [key isKindOfClass:[NSString class]] && [key hasPrefix:@"rule_"];
 }
+
+static void rc_sort_rule_runs(NSMutableArray *rules);
 
 // Enabled rules watching a trigger, in ruleOrder then name order. A rule with no actions can't run
 // and takes no part; one already in flight is skipped.
@@ -7471,9 +7508,14 @@ static NSArray<NSDictionary *> *rc_rules_for_trigger(NSString *triggerKey) {
         if (![rule[@"ruleWhen"] isEqual:triggerKey]) continue;
         NSArray *actions = rule[@"actions"];
         if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
-        if (rc_rule_in_flight(ruleKey)) continue;
+        if (rc_rule_busy(ruleKey)) continue;
         [rules addObject:@{ @"key": ruleKey, @"actions": actions, @"rule": rule }];
     }
+    rc_sort_rule_runs(rules);
+    return rules;
+}
+
+static void rc_sort_rule_runs(NSMutableArray *rules) {
     [rules sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         NSInteger orderA = [a[@"rule"][@"ruleOrder"] integerValue];
         NSInteger orderB = [b[@"rule"][@"ruleOrder"] integerValue];
@@ -7484,6 +7526,28 @@ static NSArray<NSDictionary *> *rc_rules_for_trigger(NSString *triggerKey) {
         if (byName != NSOrderedSame) return byName;
         return [a[@"key"] compare:b[@"key"]];
     }];
+}
+
+// Rules can watch two events as well as triggers: a command that arrived from outside (the CLI's
+// socket or the Web UI), and a new line in the live log. The rule's Match text is compared to the
+// command or line without regard to case; no text matches every one.
+static NSArray<NSDictionary *> *rc_rules_for_event(NSString *eventKey, NSString *text) {
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]]) return @[];
+    NSMutableArray *rules = [NSMutableArray array];
+    for (NSString *ruleKey in triggers) {
+        if (!rc_key_is_rule(ruleKey)) continue;
+        NSDictionary *rule = triggers[ruleKey];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        if (![rule[@"ruleWhen"] isEqual:eventKey]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        NSString *match = [rule[RCRuleEventMatchKey] description];
+        if (match.length && [text rangeOfString:match options:NSCaseInsensitiveSearch].location == NSNotFound) continue;
+        if (rc_rule_busy(ruleKey)) continue;
+        [rules addObject:@{ @"key": ruleKey, @"actions": actions, @"rule": rule }];
+    }
+    rc_sort_rule_runs(rules);
     return rules;
 }
 
@@ -7549,6 +7613,43 @@ static void rc_start_sequence(NSString *key, NSArray *actions) {
             if (isRule) [g_ruleRunsInFlight removeObject:key];
         }
         notify_post(kRCRunsChangedNotification);
+    });
+}
+
+// Event rules run one event at a time: the config is read on the main thread, then conditions and
+// runs go through a serial queue, so two events can't claim the same rule at once.
+static dispatch_queue_t rc_rule_event_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("com.rc.ruleevents", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
+
+// Fires the rules watching a CLI command or a live-log line. Called from any queue; Master and the
+// global Excluded Apps list apply, haptics don't, and each rule ignores Instead/As well because
+// there is no trigger sequence to replace.
+static void rc_fire_event_rules(NSString *eventKey, NSString *text) {
+    if (!eventKey.length || ![text isKindOfClass:[NSString class]] || !text.length) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!g_triggerConfig) load_trigger_config();
+        if (![g_triggerConfig[@"masterEnabled"] boolValue]) return;
+        if (RC_IsForegroundAppExcluded()) return;
+        NSArray<NSDictionary *> *rules = rc_rules_for_event(eventKey, text);
+        if (rules.count == 0) return;
+        dispatch_async(rc_rule_event_queue(), ^{
+            NSMutableArray *claimed = [NSMutableArray array], *matching = [NSMutableArray array];
+            NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+            thread[@"rcEventRuleEvaluating"] = @YES;
+            for (NSDictionary *ruleRun in rules) {
+                if (!rc_rule_claim(ruleRun[@"key"])) continue;
+                [claimed addObject:ruleRun];
+                if (rc_rule_conditions_match(ruleRun[@"rule"])) [matching addObject:ruleRun];
+            }
+            [thread removeObjectForKey:@"rcEventRuleEvaluating"];
+            for (NSDictionary *ruleRun in claimed) rc_rule_release(ruleRun[@"key"]);
+            // Each event rule runs as its own sequence: its own history, its own highlighted line
+            for (NSDictionary *ruleRun in matching) rc_start_sequence(ruleRun[@"key"], ruleRun[@"actions"]);
+        });
     });
 }
 
@@ -7618,15 +7719,22 @@ void RCExecuteTrigger(NSString *triggerKey) {
             RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"rules": @(rules.count) });
         }
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            NSMutableArray *claimed = [NSMutableArray array];
             NSMutableArray *matching = [NSMutableArray array];
             BOOL instead = NO;
+            NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+            thread[@"rcEventRuleEvaluating"] = @YES;
             for (NSDictionary *ruleRun in rules) {
+                if (!rc_rule_claim(ruleRun[@"key"])) continue;
+                [claimed addObject:ruleRun];
                 if (!rc_rule_conditions_match(ruleRun[@"rule"])) continue;
                 [matching addObject:ruleRun];
                 // New rules start as Instead; only an explicit "add" leaves the trigger's actions on
                 NSString *ruleMode = [ruleRun[@"rule"][@"ruleMode"] description];
                 if (![ruleMode isEqualToString:@"add"]) instead = YES;
             }
+            [thread removeObjectForKey:@"rcEventRuleEvaluating"];
+            for (NSDictionary *ruleRun in claimed) rc_rule_release(ruleRun[@"key"]);
             if (matching.count == 0) {
                 SRLogMin(@"[Rules] No rule matched '%@'", triggerKey);
             } else {
@@ -16771,6 +16879,13 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
 }
 
+// A command that arrived from outside the tweak: the CLI's socket, or the Web UI. Commands that an
+// action, condition or chain runs never come through here, so a rule can't fire itself.
+static void rc_note_external_command(NSString *command) {
+    if (![command isKindOfClass:[NSString class]] || !command.length) return;
+    rc_fire_event_rules(RCRuleEventCLICommandKey, command);
+}
+
 static NSString *handle_command(NSString *cmd) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) {
         SRLogMin(@"ERROR: handle_command received nil or invalid command string");
@@ -21677,6 +21792,7 @@ static void start_web_server() {
                                         } else {
                                             // Action commands use async to avoid SpringBoard deadlocks
                                             dispatch_async(dispatch_get_main_queue(), ^{
+                                                rc_note_external_command(command);
                                                 handle_command(command);
                                             });
                                             NSString *safeCommand = command;
@@ -21843,6 +21959,7 @@ static void start_server() {
                     NSString *cmd = [[NSString alloc] initWithData:received encoding:NSUTF8StringEncoding];
                     // UNIX Sockets are inherently local, no need to check IP or tcpEnabled config
                     g_rcCommandFromLocalSocket = YES;
+                    rc_note_external_command(cmd);
                     NSString *response = handle_command(cmd);
                     g_rcCommandFromLocalSocket = NO;
                     if (response) {

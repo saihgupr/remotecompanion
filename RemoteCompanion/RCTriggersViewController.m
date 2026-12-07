@@ -310,6 +310,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 }
 
 + (NSString *)iconNameForTrigger:(NSString *)triggerKey {
+    if (RCRuleIsEventKey(triggerKey)) {
+        return [triggerKey isEqualToString:RCRuleEventCLICommandKey] ? @"terminal.fill" : @"doc.text.magnifyingglass";
+    }
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";

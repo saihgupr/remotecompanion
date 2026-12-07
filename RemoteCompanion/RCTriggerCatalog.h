@@ -73,4 +73,15 @@ extern NSString *const RCRuleConditionsKey;  // an array of If-style condition d
 extern NSString *const RCRuleModeKey;       // RCRuleModeInstead or RCRuleModeAdd
 extern NSString *const RCRuleModeInstead;   // skip the trigger's own actions when it matches
 extern NSString *const RCRuleModeAdd;       // run as well as the trigger's own actions
+extern NSString *const RCRuleEventMatchKey; // the text a CLI or log event rule matches
+
+// Rules can watch events as well as trigger keys. These are the "When" values for those rules;
+// no trigger list shows them.
+extern NSString *const RCRuleEventCLICommandKey; // "event_cli_command"
+extern NSString *const RCRuleEventLogEntryKey;  // "event_log_entry"
+NSArray<NSString *> *RCRuleEventKeys(void);
+BOOL RCRuleIsEventKey(NSString *key);
+NSString *RCRuleEventTitleForKey(NSString *key);      // "CLI Command" or "Log Entry"
+NSString *RCRuleEventMatchLabelForKey(NSString *key); // "Command Contains" or "Log Text Contains"
+NSString *RCRuleEventDetailForKey(NSString *key);     // the picker's subtitle
 BOOL RCTriggerIsRuleKey(NSString *key);
