@@ -6009,6 +6009,8 @@ function sectionMatches(sec, key) {
 // on, or carries the marker the New Trigger screen sets. Empty, disabled built-ins
 // left by older versions stay out.
 function triggerIsAdded(key) {
+  // Rules live in the same plist as private entries; they're not triggers on any screen
+  if (key.startsWith('rule_')) return false;
   const t = config.triggers[key];
   return !!t && ((t.actions || []).length > 0 || t.enabled === true || t.added === true);
 }

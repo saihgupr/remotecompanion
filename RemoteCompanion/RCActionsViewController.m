@@ -1730,13 +1730,17 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         sound.state = keep ? UIMenuElementStateOn : UIMenuElementStateOff;
         [menuActions addObject:sound];
     }
-    BOOL hapticsOn = [self isHapticsEnabledForTrigger];
-    UIImage *hapticImg = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] ?: [UIImage systemImageNamed:@"waveform"];
-    UIAction *hapticAction = [UIAction actionWithTitle:@"Haptic Feedback" image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
-        [weakSelf setHapticsEnabledForTrigger:!hapticsOn];
-    }];
-    hapticAction.state = hapticsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
-    [menuActions addObject:hapticAction];
+    // A rule has no haptic of its own: the trigger it watches already gives the feedback
+    BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
+    if (!isRule) {
+        BOOL hapticsOn = [self isHapticsEnabledForTrigger];
+        UIImage *hapticImg = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] ?: [UIImage systemImageNamed:@"waveform"];
+        UIAction *hapticAction = [UIAction actionWithTitle:@"Haptic Feedback" image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
+            [weakSelf setHapticsEnabledForTrigger:!hapticsOn];
+        }];
+        hapticAction.state = hapticsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [menuActions addObject:hapticAction];
+    }
 
     BOOL toastsOn = [self isToastsEnabledForTrigger];
     UIImage *toastImg = [UIImage systemImageNamed:@"text.bubble"] ?: [UIImage systemImageNamed:@"capsule"];
@@ -1767,19 +1771,22 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     [menuActions addObject:clearAction];
     // The trigger itself, once it's saved (asks first, like Clear All Actions)
     if ([[[RCConfigManager sharedManager] triggerDataForKey:self.triggerKey] isKindOfClass:[NSDictionary class]]) {
-        UIAction *deleteTrigger = [UIAction actionWithTitle:@"Delete Trigger" image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *deleteTrigger = [UIAction actionWithTitle:(isRule ? @"Delete Rule" : @"Delete Trigger") image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf confirmDeleteTrigger];
         }];
         deleteTrigger.attributes = UIMenuElementAttributesDestructive;
         [menuActions addObject:deleteTrigger];
     }
-    // A letter on its icon, as NFC tags and other created triggers have one (first in the menu, after Rename)
-    NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:self.triggerKey];
-    UIAction *tagAction = [UIAction actionWithTitle:@"Letter Tag" image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
-        [weakSelf editLetterTag];
-    }];
-    if (@available(iOS 15.0, *)) tagAction.subtitle = tag ?: @"None";
-    [menuActions insertObject:tagAction atIndex:0];
+    // A letter on its icon, as NFC tags and other created triggers have one (first in the menu, after Rename).
+    // Rules aren't triggers on any screen, so they have no letter tag.
+    if (!isRule) {
+        NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:self.triggerKey];
+        UIAction *tagAction = [UIAction actionWithTitle:@"Letter Tag" image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
+            [weakSelf editLetterTag];
+        }];
+        if (@available(iOS 15.0, *)) tagAction.subtitle = tag ?: @"None";
+        [menuActions insertObject:tagAction atIndex:0];
+    }
     // A name of the user's own, or back to the default (first in the menu)
     if ([RCConfigManager canRenameTrigger:self.triggerKey]) {
         [menuActions insertObject:[UIAction actionWithTitle:@"Rename" image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(__kindof UIAction *a) {
@@ -3000,14 +3007,15 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// Deletes this trigger and its actions, then goes back to Triggers
+// Deletes this trigger and its actions, then goes back to Triggers. A rule's page deletes the rule.
 - (void)confirmDeleteTrigger {
+    BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:self.triggerKey];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
-                                                                   message:@"Its actions are deleted too."
+                                                                   message:isRule ? @"Its actions and conditions are deleted too." : @"Its actions are deleted too."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete Trigger" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:(isRule ? @"Delete Rule" : @"Delete Trigger") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         // An open value editor saves first, so it can't put the trigger back as the screen closes
@@ -3714,6 +3722,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [adapted addObject:renamed];
     }
     return adapted;
+}
+
++ (NSArray<NSDictionary *> *)ifConditionDefinitions {
+    RCActionsViewController *editor = [[RCActionsViewController alloc] initWithTriggerKey:@""];
+    return [editor ifConditionDefinitions];
 }
 
 - (NSArray<NSDictionary *> *)ifConditionDefinitions {

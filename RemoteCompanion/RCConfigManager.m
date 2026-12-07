@@ -1334,11 +1334,83 @@ static NSString *RCActionCommand(id item) {
 }
 
 - (NSArray<NSString *> *)allConfiguredTriggerKeys {
-    return [_config[@"triggers"] allKeys];
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSString *key in [_config[@"triggers"] allKeys]) {
+        if (!RCTriggerIsRuleKey(key)) [keys addObject:key];
+    }
+    return keys;
+}
+
+#pragma mark - Rules
+
+- (NSArray<NSString *> *)ruleKeys {
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    NSDictionary *triggers = _config[@"triggers"];
+    for (NSString *key in triggers) {
+        if (RCTriggerIsRuleKey(key) && [triggers[key] isKindOfClass:[NSDictionary class]]) [keys addObject:key];
+    }
+    [keys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        NSInteger orderA = [_config[@"triggers"][a][@"ruleOrder"] integerValue];
+        NSInteger orderB = [_config[@"triggers"][b][@"ruleOrder"] integerValue];
+        if (orderA != orderB) return orderA < orderB ? NSOrderedAscending : NSOrderedDescending;
+        return [[self displayNameForTrigger:a] localizedCaseInsensitiveCompare:[self displayNameForTrigger:b]];
+    }];
+    return keys;
+}
+
+- (NSDictionary *)ruleDataForKey:(NSString *)ruleKey {
+    id rule = RCTriggerIsRuleKey(ruleKey) ? _config[@"triggers"][ruleKey] : nil;
+    return [rule isKindOfClass:[NSDictionary class]] ? rule : nil;
+}
+
+- (NSString *)createRuleForTrigger:(NSString *)triggerKey {
+    NSMutableDictionary *triggers = [NSMutableDictionary dictionaryWithDictionary:[_config[@"triggers"] isKindOfClass:[NSDictionary class]] ? _config[@"triggers"] : @{}];
+    _config[@"triggers"] = triggers;
+    NSInteger order = 0;
+    for (NSString *key in triggers) {
+        if (RCTriggerIsRuleKey(key)) order = MAX(order, [triggers[key][@"ruleOrder"] integerValue] + 1);
+    }
+    NSString *key = [RCRuleKeyPrefix stringByAppendingString:[NSUUID UUID].UUIDString];
+    triggers[key] = [@{
+        @"enabled": @YES,
+        @"actions": @[],
+        @"added": @YES,
+        RCRuleWhenKey: triggerKey ?: @"",
+        RCRuleModeKey: RCRuleModeInstead,
+        RCRuleConditionsKey: @[],
+        @"ruleOrder": @(order),
+    } mutableCopy];
+    [self saveConfig];
+    return key;
+}
+
+- (void)deleteRuleForKey:(NSString *)ruleKey {
+    if (!RCTriggerIsRuleKey(ruleKey)) return;
+    NSMutableDictionary *triggers = [NSMutableDictionary dictionaryWithDictionary:[_config[@"triggers"] isKindOfClass:[NSDictionary class]] ? _config[@"triggers"] : @{}];
+    [triggers removeObjectForKey:ruleKey];
+    _config[@"triggers"] = triggers;
+    NSArray *favorites = _config[@"favoriteTriggers"];
+    if ([favorites containsObject:ruleKey]) {
+        _config[@"favoriteTriggers"] = [favorites filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"self != %@", ruleKey]];
+    }
+    [self saveConfig];
+}
+
+- (NSString *)defaultRuleNameForKey:(NSString *)ruleKey {
+    NSDictionary *rule = [self ruleDataForKey:ruleKey];
+    NSString *when = [rule[RCRuleWhenKey] description];
+    if (!when.length) return @"Rule";
+    return [NSString stringWithFormat:@"When %@", [self displayNameForTrigger:when]];
 }
 
 // A trigger's name: the user's own, else its default
 - (NSString *)displayNameForTrigger:(NSString *)triggerKey {
+    if (RCTriggerIsRuleKey(triggerKey)) {
+        NSDictionary *rule = [self ruleDataForKey:triggerKey];
+        NSString *name = [rule[@"name"] description];
+        if (name.length) return name;
+        return [self defaultRuleNameForKey:triggerKey];
+    }
     return [self customNameForTrigger:triggerKey] ?: [self defaultNameForTrigger:triggerKey];
 }
 
@@ -1664,8 +1736,11 @@ static NSString *RCActionCommand(id item) {
     NSMutableDictionary *trigger = [self triggerDict:triggerKey];
     trigger[@"actions"] = [actions mutableCopy];
     
-    // Auto-enable trigger if it has actions, auto-disable if empty
-    trigger[@"enabled"] = @(actions.count > 0);
+    // Auto-enable trigger if it has actions, auto-disable if empty. A rule's switch is its own:
+    // clearing a rule's actions must not turn the rule off.
+    if (!RCTriggerIsRuleKey(triggerKey)) {
+        trigger[@"enabled"] = @(actions.count > 0);
+    }
     
     [self saveConfig];
 }

@@ -2299,11 +2299,31 @@ static NSSet<NSString *> *rc_chain_steps_in_config(NSDictionary *config) {
 // Worked out once per config (rc_set_trigger_config), as the touch handlers ask on every touch
 static NSSet<NSString *> *g_chainStepKeys = nil;
 
+// The triggers an enabled rule watches (and has actions for): these arm even when their own entry
+// has no actions or is switched off, because the rule runs its own sequence.
+static NSSet<NSString *> *g_ruleTargetKeys = nil;
+
+static NSSet<NSString *> *rc_rule_targets_in_config(NSDictionary *config) {
+    NSMutableSet *targets = [NSMutableSet set];
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    for (NSString *key in triggers) {
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"rule_"]) continue;
+        NSDictionary *rule = triggers[key];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        NSString *when = rule[@"ruleWhen"];
+        if ([when isKindOfClass:[NSString class]] && when.length) [targets addObject:when];
+    }
+    return targets;
+}
+
 // A trigger is on: switched on in its own settings, or a step of a chain (which needs no entry of
 // its own: a step that isn't in the Triggers list is still caught)
 static BOOL rc_trigger_on(NSString *key) {
     if (!key) return NO;
     if ([g_chainStepKeys containsObject:key]) return YES;
+    if ([g_ruleTargetKeys containsObject:key]) return YES;
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
     id trigger = [triggers isKindOfClass:[NSDictionary class]] ? triggers[key] : nil;
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
@@ -2338,7 +2358,7 @@ static void rc_build_multi_finger_config(NSDictionary *config, RCMFConfig *out) 
                 for (NSInteger kind = 0; kind < RCMultiFingerKindCount; kind++) {
                     NSString *key = RCMultiFingerKey(kind, fingers);
                     if (!key) continue;
-                    BOOL on = [chainSteps containsObject:key];
+                    BOOL on = [chainSteps containsObject:key] || [g_ruleTargetKeys containsObject:key];
                     if (!on) {
                         NSDictionary *trigger = triggers[key];
                         NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
@@ -2431,6 +2451,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         old = g_triggerConfig;
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
+        g_ruleTargetKeys = rc_rule_targets_in_config(config);
         RCMFConfig multiFinger;
         rc_build_multi_finger_config(config, &multiFinger);
         os_unfair_lock_lock(&g_multiFingerConfigLock);
@@ -7410,6 +7431,127 @@ static BOOL rc_chain_advance(NSString *key) {
     return swallow;
 }
 
+// A rule's conditions are the same If conditions the action editor uses; all of them must be true.
+static BOOL rc_rule_conditions_match(NSDictionary *rule) {
+    NSArray *conditions = rule[@"ruleConditions"];
+    if (![conditions isKindOfClass:[NSArray class]] || conditions.count == 0) return YES;
+    for (id item in conditions) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSMutableDictionary *condition = [item mutableCopy];
+        condition[@"type"] = @"if";
+        if (!rc_evaluate_if_condition(condition)) return NO;
+    }
+    return YES;
+}
+
+// Rules already running: one run per rule at a time, so a rule's actions can't set themselves off
+// in a loop.
+static NSMutableSet<NSString *> *g_ruleRunsInFlight = nil;
+
+static BOOL rc_rule_in_flight(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        return [g_ruleRunsInFlight containsObject:ruleKey];
+    }
+}
+
+static BOOL rc_key_is_rule(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && [key hasPrefix:@"rule_"];
+}
+
+// Enabled rules watching a trigger, in ruleOrder then name order. A rule with no actions can't run
+// and takes no part; one already in flight is skipped.
+static NSArray<NSDictionary *> *rc_rules_for_trigger(NSString *triggerKey) {
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]]) return @[];
+    NSMutableArray *rules = [NSMutableArray array];
+    for (NSString *ruleKey in triggers) {
+        if (!rc_key_is_rule(ruleKey)) continue;
+        NSDictionary *rule = triggers[ruleKey];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        if (![rule[@"ruleWhen"] isEqual:triggerKey]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        if (rc_rule_in_flight(ruleKey)) continue;
+        [rules addObject:@{ @"key": ruleKey, @"actions": actions, @"rule": rule }];
+    }
+    [rules sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSInteger orderA = [a[@"rule"][@"ruleOrder"] integerValue];
+        NSInteger orderB = [b[@"rule"][@"ruleOrder"] integerValue];
+        if (orderA != orderB) return orderA < orderB ? NSOrderedAscending : NSOrderedDescending;
+        NSString *nameA = [a[@"rule"][@"name"] description] ?: @"";
+        NSString *nameB = [b[@"rule"][@"name"] description] ?: @"";
+        NSComparisonResult byName = [nameA localizedCaseInsensitiveCompare:nameB];
+        if (byName != NSOrderedSame) return byName;
+        return [a[@"key"] compare:b[@"key"]];
+    }];
+    return rules;
+}
+
+// Runs one sequence (a trigger's own, or one rule's) as its own run: its own history entry, its own
+// highlighted line in the editor, its own switch. Master, pause and excluded apps are checked by
+// the caller.
+static void rc_start_sequence(NSString *key, NSArray *actions) {
+    if (!key.length || actions.count == 0) return;
+    BOOL isRule = rc_key_is_rule(key);
+    if (isRule) {
+        @synchronized (rc_run_lock()) {
+            if (!g_ruleRunsInFlight) g_ruleRunsInFlight = [NSMutableSet set];
+            if ([g_ruleRunsInFlight containsObject:key]) return;
+            [g_ruleRunsInFlight addObject:key];
+        }
+    }
+    NSDictionary *entry = g_triggerConfig[@"triggers"][key];
+    NSString *mode = [entry isKindOfClass:[NSDictionary class]] && [entry[@"mode"] isKindOfClass:[NSString class]] ? entry[@"mode"] : @"parallel";
+    NSNumber *generation;
+    @synchronized (rc_run_lock()) {
+        NSUInteger running = g_runCount[key].unsignedIntegerValue;
+        if (running && [mode isEqualToString:@"single"]) {
+            SRLogMin(@"[%@] Still running - this firing is skipped", key);
+            if (isRule) [g_ruleRunsInFlight removeObject:key];
+            return;
+        }
+        if (running && [mode isEqualToString:@"restart"]) {
+            rc_stop_trigger_runs(key);
+            SRLogMin(@"[%@] Restarting: the run that was going stops", key);
+        }
+        generation = g_runGeneration[key] ?: @0;
+        g_runGeneration[key] = generation;
+        g_runCount[key] = @(running + 1);
+    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+        dispatch_semaphore_t wait = dispatch_semaphore_create(0);
+        @synchronized (rc_run_lock()) {
+            if (!g_runWaits[key]) g_runWaits[key] = [NSHashTable weakObjectsHashTable];
+            [g_runWaits[key] addObject:wait];
+        }
+        NSString *runID = [NSUUID UUID].UUIDString;
+        NSMutableDictionary *info = [@{ @"id": runID, @"key": key, @"started": @([[NSDate date] timeIntervalSince1970]), @"actions": [actions copy] } mutableCopy];
+        @synchronized (rc_run_lock()) { g_runInfo[runID] = info; }
+        rc_run_register_id(runID, wait);
+        notify_post(kRCRunsChangedNotification);
+        thread[@"rcRunKey"] = key;
+        thread[@"rcRunGeneration"] = generation;
+        thread[@"rcRunWait"] = wait;
+        if (!RC_IsToastsEnabledForTrigger(key)) {
+            thread[@"rcRunToastsDisabled"] = @YES;
+        }
+        thread[@"rcRunInfo"] = info;
+        rc_execute_action_sequence(actions, key, NO);
+        rc_run_history_add(info, rc_run_stopped());
+        rc_run_forget_id(runID);
+        [thread removeObjectsForKeys:@[@"rcRunKey", @"rcRunGeneration", @"rcRunWait", @"rcRunToastsDisabled", @"rcRunInfo"]];
+        @synchronized (rc_run_lock()) {
+            [g_runInfo removeObjectForKey:runID];
+            [g_runWaits[key] removeObject:wait];
+            NSUInteger left = g_runCount[key].unsignedIntegerValue;
+            g_runCount[key] = @(left ? left - 1 : 0);
+            if (isRule) [g_ruleRunsInFlight removeObject:key];
+        }
+        notify_post(kRCRunsChangedNotification);
+    });
+}
+
 void RCExecuteTrigger(NSString *triggerKey) {
     RCTKEvent(@"trigger", @{ @"key": triggerKey ?: @"" });
     if (RCTKCaptureTrigger(triggerKey)) return;
@@ -7455,6 +7597,51 @@ void RCExecuteTrigger(NSString *triggerKey) {
         if (held) return;
     }
     
+    // Rules: checked off the main thread, then each matching rule runs as its own sequence. They run
+    // even when the trigger has no actions of its own, or its own switch is off.
+    NSArray<NSDictionary *> *rules = rc_rules_for_trigger(triggerKey);
+    if (rules.count > 0) {
+        if (RC_IsTriggerExcludedForForegroundApp(triggerKey)) {
+            SRLog(@"Trigger '%@' SUPPRESSED for its excluded foreground app", triggerKey);
+            return;
+        }
+        id ruleTrigger = ((NSDictionary *)triggers)[triggerKey];
+        BOOL triggerEnabled = [ruleTrigger isKindOfClass:[NSDictionary class]] && [ruleTrigger[@"enabled"] boolValue];
+        NSArray *ruleTriggerActions = [ruleTrigger isKindOfClass:[NSDictionary class]] && [ruleTrigger[@"actions"] isKindOfClass:[NSArray class]] ? ruleTrigger[@"actions"] : @[];
+        BOOL triggerWillRun = triggerEnabled && ruleTriggerActions.count > 0;
+        if (triggerWillRun) {
+            SRLogMin(@"TRIGGER FIRED: '%@' -> Executing %lu actions (with rules)", triggerKey, (unsigned long)ruleTriggerActions.count);
+            RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"actions": @(ruleTriggerActions.count), @"rules": @(rules.count) });
+            RCTriggerHapticFor(triggerKey);
+        } else {
+            SRLogMin(@"TRIGGER FIRED: '%@' -> %lu rule(s)", triggerKey, (unsigned long)rules.count);
+            RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"rules": @(rules.count) });
+        }
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            NSMutableArray *matching = [NSMutableArray array];
+            BOOL instead = NO;
+            for (NSDictionary *ruleRun in rules) {
+                if (!rc_rule_conditions_match(ruleRun[@"rule"])) continue;
+                [matching addObject:ruleRun];
+                // New rules start as Instead; only an explicit "add" leaves the trigger's actions on
+                NSString *ruleMode = [ruleRun[@"rule"][@"ruleMode"] description];
+                if (![ruleMode isEqualToString:@"add"]) instead = YES;
+            }
+            if (matching.count == 0) {
+                SRLogMin(@"[Rules] No rule matched '%@'", triggerKey);
+            } else {
+                SRLogMin(@"[Rules] %lu matched '%@'%@", (unsigned long)matching.count, triggerKey, instead ? @" (Instead)" : @"");
+            }
+            // One haptic per firing, as before; a rule never adds a second one
+            if (!triggerWillRun && matching.count > 0) {
+                dispatch_async(dispatch_get_main_queue(), ^{ RCTriggerHapticFor(triggerKey); });
+            }
+            if (triggerWillRun && !instead) rc_start_sequence(triggerKey, ruleTriggerActions);
+            for (NSDictionary *ruleRun in matching) rc_start_sequence(ruleRun[@"key"], ruleRun[@"actions"]);
+        });
+        return;
+    }
+
     id trigger = ((NSDictionary *)triggers)[triggerKey];
     if (!trigger || ![trigger isKindOfClass:[NSDictionary class]]) {
         SRLog(@"TRIGGER NOT FOUND or INVALID: '%@'", triggerKey);
@@ -7481,56 +7668,7 @@ void RCExecuteTrigger(NSString *triggerKey) {
     RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"actions": @(actions.count) });
     RCTriggerHapticFor(triggerKey);
     
-    // Execute on background queue to allow for delays and blocking operations
-    // Fired again while a run is going: "parallel" (the default) runs alongside, "restart" stops the
-    // run that's going and starts over, "single" skips this firing
-    NSString *mode = [trigger[@"mode"] isKindOfClass:[NSString class]] ? trigger[@"mode"] : @"parallel";
-    NSNumber *generation;
-    @synchronized (rc_run_lock()) {
-        NSUInteger running = g_runCount[triggerKey].unsignedIntegerValue;
-        if (running && [mode isEqualToString:@"single"]) {
-            SRLogMin(@"[%@] Still running - this firing is skipped", triggerKey);
-            return;
-        }
-        if (running && [mode isEqualToString:@"restart"]) {
-            rc_stop_trigger_runs(triggerKey);
-            SRLogMin(@"[%@] Restarting: the run that was going stops", triggerKey);
-        }
-        generation = g_runGeneration[triggerKey] ?: @0;
-        g_runGeneration[triggerKey] = generation;
-        g_runCount[triggerKey] = @(running + 1);
-    }
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
-        dispatch_semaphore_t wait = dispatch_semaphore_create(0);
-        @synchronized (rc_run_lock()) {
-            if (!g_runWaits[triggerKey]) g_runWaits[triggerKey] = [NSHashTable weakObjectsHashTable];
-            [g_runWaits[triggerKey] addObject:wait];
-        }
-        NSString *runID = [NSUUID UUID].UUIDString;
-        NSMutableDictionary *info = [@{ @"id": runID, @"key": triggerKey, @"started": @([[NSDate date] timeIntervalSince1970]), @"actions": [actions copy] } mutableCopy];
-        @synchronized (rc_run_lock()) { g_runInfo[runID] = info; }
-        rc_run_register_id(runID, wait);
-        notify_post(kRCRunsChangedNotification);
-        thread[@"rcRunKey"] = triggerKey;
-        thread[@"rcRunGeneration"] = generation;
-        thread[@"rcRunWait"] = wait;
-        if (!RC_IsToastsEnabledForTrigger(triggerKey)) {
-            thread[@"rcRunToastsDisabled"] = @YES;
-        }
-        thread[@"rcRunInfo"] = info;
-        rc_execute_action_sequence(actions, triggerKey, NO);
-        rc_run_history_add(info, rc_run_stopped());
-        rc_run_forget_id(runID);
-        [thread removeObjectsForKeys:@[@"rcRunKey", @"rcRunGeneration", @"rcRunWait", @"rcRunToastsDisabled", @"rcRunInfo"]];
-        @synchronized (rc_run_lock()) {
-            [g_runInfo removeObjectForKey:runID];
-            [g_runWaits[triggerKey] removeObject:wait];
-            NSUInteger left = g_runCount[triggerKey].unsignedIntegerValue;
-            g_runCount[triggerKey] = @(left ? left - 1 : 0);
-        }
-        notify_post(kRCRunsChangedNotification);
-    });
+    rc_start_sequence(triggerKey, actions);
 }
 
 // ============ SCHEDULING SYSTEM ============
@@ -7569,7 +7707,7 @@ static void check_scheduled_triggers() {
     for (NSString *key in triggers) {
         if ([key hasPrefix:@"sched_"]) {
             NSDictionary *trigger = triggers[key];
-            if (![trigger[@"enabled"] boolValue]) continue;
+            if (![trigger isKindOfClass:[NSDictionary class]] || !rc_trigger_on(key)) continue;
             
             NSDictionary *sched = trigger[@"schedule"];
             if (!sched) continue;
@@ -7600,7 +7738,7 @@ static void start_schedule_timer() {
     for (NSString *key in triggers) {
         if ([key hasPrefix:@"sched_"]) {
             NSDictionary *trigger = triggers[key];
-            if ([trigger[@"enabled"] boolValue]) {
+            if ([trigger isKindOfClass:[NSDictionary class]] && rc_trigger_on(key)) {
                 hasSchedules = YES;
                 break;
             }
@@ -20118,8 +20256,8 @@ static NSString *handle_command(NSString *cmd) {
         for (NSString *key in [allKeys sortedArrayUsingSelector:@selector(compare:)]) {
             NSDictionary *trigger = triggers[key];
             if ([trigger isKindOfClass:[NSDictionary class]]) {
-                // Skip watch triggers as they are deprecated/non-functional
-                if ([key hasPrefix:@"watch_"]) continue;
+                // Skip watch triggers as they are deprecated/non-functional, and rules, which aren't triggers
+                if ([key hasPrefix:@"watch_"] || [key hasPrefix:@"rule_"]) continue;
                 
                 NSString *title = get_human_name_for_trigger(key, trigger);
                 [list appendFormat:@"- %@: %@\n", key, title];
@@ -21226,7 +21364,7 @@ static void start_web_server() {
                                         for (NSString *key in [allKeys sortedArrayUsingSelector:@selector(compare:)]) {
                                             NSDictionary *trigger = triggers[key];
                                             if ([trigger isKindOfClass:[NSDictionary class]]) {
-                                                if ([key hasPrefix:@"watch_"]) continue;
+                                                if ([key hasPrefix:@"watch_"] || [key hasPrefix:@"rule_"]) continue;
                                                 NSString *title = get_human_name_for_trigger(key, trigger);
                                                 NSString *encodedKey = [key stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
                                                 [triggerList addObject:@{
@@ -22093,6 +22231,8 @@ static BOOL RC_TriggerIsActionable(NSString *key) {
     if (!RC_MasterEnabled()) return NO;
     // A chain's step counts as having actions: the gesture has to be caught for the chain
     if (RCChainTriggerIsStep(key) && !RC_IsTriggerExcludedForForegroundApp(key)) return YES;
+    // A trigger watched by an enabled rule arms too, even with no actions of its own
+    if ([g_ruleTargetKeys containsObject:key] && !RC_IsTriggerExcludedForForegroundApp(key)) return YES;
     id trigger = g_triggerConfig[@"triggers"][key];
     if (![trigger isKindOfClass:[NSDictionary class]]) return NO;
     if (![trigger[@"enabled"] boolValue]) return NO;
@@ -23770,7 +23910,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                         // Check if trigger is enabled and has actions BEFORE firing haptics
                         if (g_triggerConfig) {
                             NSDictionary *holdTrigger = g_triggerConfig[@"triggers"][@"touchid_hold"];
-                            if (rc_trigger_on(@"touchid_hold") && ([holdTrigger[@"actions"] count] > 0 || RCChainTriggerIsStep(@"touchid_hold"))) {
+                            if (rc_trigger_on(@"touchid_hold") && ([holdTrigger[@"actions"] count] > 0 || RCChainTriggerIsStep(@"touchid_hold") || [g_ruleTargetKeys containsObject:@"touchid_hold"])) {
                                 RCTriggerHapticFor(@"touchid_hold");
                                 RCExecuteTrigger(@"touchid_hold");
                             }

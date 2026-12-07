@@ -63,3 +63,14 @@ BOOL RCTriggerCanBeChainStep(NSString *key);
 BOOL RCTriggerStopsOnPause(NSString *key);
 BOOL RCTriggerFreezesScroll(NSString *key);
 BOOL RCTriggerCanRename(NSString *key);
+
+// Rules: private trigger entries whose actions run when another trigger fires (Settings > Rules).
+// The key starts with RCRuleKeyPrefix, and the entry keeps the rule's fields beside "actions", so
+// the normal action editor can edit its sequence. No trigger list shows these entries.
+extern NSString *const RCRuleKeyPrefix;
+extern NSString *const RCRuleWhenKey;       // the trigger key it watches
+extern NSString *const RCRuleConditionsKey;  // an array of If-style condition dictionaries
+extern NSString *const RCRuleModeKey;       // RCRuleModeInstead or RCRuleModeAdd
+extern NSString *const RCRuleModeInstead;   // skip the trigger's own actions when it matches
+extern NSString *const RCRuleModeAdd;       // run as well as the trigger's own actions
+BOOL RCTriggerIsRuleKey(NSString *key);
