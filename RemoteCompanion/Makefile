@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 APPLICATION_NAME = RemoteCompanion
 
 RemoteCompanion_FILES = main.m RCAppDelegate.m RCConfigManager.m RCTriggersViewController.m RCActionsViewController.m RCActionPickerViewController.m RCSettingsViewController.m RCBackup.m RCBannersViewController.m RCIntegrationsViewController.m RCHASettingsViewController.m RCKMSettingsViewController.m RCMQTTSettingsViewController.m RCAudioStreamSettingsViewController.m RCMQTTClient.m RCMQTTTriggerViewController.m RCNFCTriggerViewController.m RCShortcutPickerViewController.m RCTextInputViewController.m RCAppPickerViewController.m RCServerClient.m RCWiFiTriggerViewController.m RCLocationTriggerViewController.m RCBluetoothTriggerViewController.m RCAudioOutputTriggerViewController.m RCUITweaker.m RCNotificationTriggerViewController.m RCScheduledTriggerViewController.m RCChainTriggerViewController.m RCHAEntityPickerViewController.m RCKMMacroPickerViewController.m
-RemoteCompanion_FRAMEWORKS = UIKit Foundation UserNotifications CoreNFC MobileCoreServices LocalAuthentication JavaScriptCore CoreLocation MapKit
+RemoteCompanion_FRAMEWORKS = UIKit Foundation UserNotifications CoreNFC MobileCoreServices LocalAuthentication JavaScriptCore CoreLocation MapKit CoreText
 RemoteCompanion_CFLAGS = -fobjc-arc
 RemoteCompanion_FILES += RCNewTriggerViewController.m RCNotificationTapTriggerViewController.m RCNotificationEditorViewController.m RCNotifyCommand.m
 RemoteCompanion_FILES += RCIAmLazySettingsViewController.m
@@ -33,7 +33,7 @@ RemoteCompanion_FILES += RCCategoryBar.m RCActionTile.m RCTriggersGrid.m RCTrigg
 RemoteCompanion_FILES += RCSectionIndexBar.m
 RemoteCompanion_FILES += RCToastPill.m
 RemoteCompanion_FILES += RCSectionCardView.m
-RemoteCompanion_FILES += RCHolidayMode.m RCSnowfallView.m
+RemoteCompanion_FILES += RCHolidayMode.m RCSnowfallView.m RCTitleLightsView.m
 RemoteCompanion_FILES += RCActionsViewController+Selection.m
 RemoteCompanion_FILES += RCFocusPickerViewController.m
 RemoteCompanion_FILES += RCWebUIAccessViewController.m
