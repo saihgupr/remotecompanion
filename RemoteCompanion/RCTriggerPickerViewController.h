@@ -10,6 +10,9 @@
 
 // The trigger the action uses now: ticked, and listed even if it no longer has actions
 @property (nonatomic, copy) NSString *currentKey;
+// Rules can watch a trigger that has no actions yet: show every built-in trigger and every
+// configured one, with or without actions. Off for the Stop Trigger list.
+@property (nonatomic, assign) BOOL listsEveryTrigger;
 // Shown below the list
 @property (nonatomic, copy) NSString *footerText;
 // The caller closes the picker

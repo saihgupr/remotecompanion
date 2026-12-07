@@ -75,10 +75,16 @@
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *search = [self.searchController.searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     NSMutableDictionary<NSString *, NSMutableArray *> *bySection = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    if (self.listsEveryTrigger) [keys addObjectsFromArray:RCTriggerBuiltInKeys()];
     for (NSString *key in [config allConfiguredTriggerKeys]) {
+        if (![keys containsObject:key]) [keys addObject:key];
+    }
+    for (NSString *key in keys) {
         if ([key isEqualToString:self.excludedKey]) continue;
-        // Only triggers with actions can be stopped, plus the one the action names now
-        if ([self actionsForTrigger:key].count == 0 && ![key isEqualToString:self.currentKey]) continue;
+        // Only triggers with actions can be stopped, plus the one the action names now.
+        // A rule can watch a trigger before it has actions, so its list keeps those.
+        if (!self.listsEveryTrigger && [self actionsForTrigger:key].count == 0 && ![key isEqualToString:self.currentKey]) continue;
         NSString *name = [config displayNameForTrigger:key];
         if (search.length && [name rangeOfString:search options:NSCaseInsensitiveSearch].location == NSNotFound) continue;
         NSString *section = [self sectionForTrigger:key];
@@ -140,7 +146,7 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
-        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : @"No other triggers have actions";
+        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : (self.listsEveryTrigger ? @"No triggers available" : @"No other triggers have actions");
         return cell;
     }
 

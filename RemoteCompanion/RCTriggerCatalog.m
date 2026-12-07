@@ -379,3 +379,14 @@ BOOL RCTriggerCanRename(NSString *key) {
     }
     return NO;
 }
+
+NSString *const RCRuleKeyPrefix = @"rule_";
+NSString *const RCRuleWhenKey = @"ruleWhen";
+NSString *const RCRuleConditionsKey = @"ruleConditions";
+NSString *const RCRuleModeKey = @"ruleMode";
+NSString *const RCRuleModeInstead = @"instead";
+NSString *const RCRuleModeAdd = @"add";
+
+BOOL RCTriggerIsRuleKey(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && [key hasPrefix:RCRuleKeyPrefix];
+}

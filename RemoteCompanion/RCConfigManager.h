@@ -130,6 +130,14 @@
 + (instancetype)sharedManager;
 
 - (NSArray<NSString *> *)allTriggerKeys;
+// Settings > Rules. Each rule is a private trigger entry (key starts with "rule_") that keeps its
+// watched trigger and conditions beside its actions, so the normal action editor edits it.
+// ruleKeys is in the order the Rules screen shows; these keys never appear in trigger lists.
+- (NSArray<NSString *> *)ruleKeys;
+- (NSDictionary *)ruleDataForKey:(NSString *)ruleKey;
+- (NSString *)createRuleForTrigger:(NSString *)triggerKey;
+- (void)deleteRuleForKey:(NSString *)ruleKey;
+- (NSString *)defaultRuleNameForKey:(NSString *)ruleKey;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
 // Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,
 // exclusions and run history, and pointing the steps of any Chained Trigger at the new key.
