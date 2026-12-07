@@ -99,6 +99,11 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` (or `rc previous`) - Control media playback.
 - `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing, through that app's add-on (Music, Spotify via Zefy Reborn, or AudioStream). Add `--player music|zefy|audiostream` to pick the app by hand.
 - `rc player like` (or `rc player love`) - Like or love the song that is playing, through that app's add-on (Music or Spotify). Add `--player music|zefy` to pick the app by hand.
+- `rc player transfer [--to <client>]` - Hand off what is playing to another device set up as a Remote RC Client at the same position, wait for it to start (a cold app can take several seconds), line the positions up, and only then pause this one. YouTube is built in via `RCYouTube` (no add-on required, carrying the watch link and seeking to the exact spot); Apple Music hands off via the MusicRemote add-on; Spotify hands off via the Zefy Reborn add-on on both devices.
+- `rc player pull [--from <client>]` - Bring what another Remote RC device is playing here at the same position, waiting for the app to start here before pausing that device (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn on both devices).
+- `rc player seek <position>` - Seek the app that is playing, e.g. `rc player seek 1:23`. Transfer and pull use it to line the two devices up; it also takes `--bundle <id> --wait <seconds>` to wait for an app that is still starting.
+- `rc player info [--raw]` - What is playing, as JSON. `--raw` adds every key MediaRemote reports, for finding what an app publishes.
+- `rc player handoff [--to <client>]` - Check both ends of a transfer or pull without changing playback: what this device has to hand off, and whether the other device answers. `--raw` prints the same as JSON.
 - `rc volume 0-100` - Set volume level.
 - `rc volume up [N]` / `rc volume down [N]` - Step volume up or down by N percent (default is 1 native step) and return the resulting volume percentage (e.g. `Volume: 45%`).
 - `rc mute [on|off|toggle|status]` - Control media mute state.
@@ -106,6 +111,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc ringer volume 0-100` - Set ringer volume percentage.
 - `rc haptics [always|silent-only|ring-only|never]` - Set system haptics mode.
 - `rc anc [on|off|transparency]` - Control headphone ANC (requires Sonitus).
+
+> **Trying a handoff with an iPhone and an iPad:** both need this build. Turn on the Web UI on each, add the other under **Settings > Integrations > Remote RC Clients** (its address and port, and its API token if one is set), then play a YouTube video on one and run `rc player handoff`. `rc player transfer` sends it and seeks the other device to the same point; `rc player pull` on the other brings it back. Test Kit's **Handoff** suite runs the same two-device check on each device.
 
 ### Device Control
 - `rc lock` - Lock the screen.
