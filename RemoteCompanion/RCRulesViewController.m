@@ -66,7 +66,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"A rule runs when its trigger happens and every condition is true. Instead skips the trigger's own actions for that firing; As well runs the rule's actions too.";
+    return @"A rule runs when its trigger happens, a CLI command contains its text, or a log line contains its text, and every condition is true. Instead skips the trigger's own actions for that firing; As well runs the rule's actions too.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -76,7 +76,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.text = @"No rules yet";
         cell.textLabel.textColor = [UIColor labelColor];
-        cell.detailTextLabel.text = @"Tap + to pick a trigger. A rule adds conditions and actions to it.";
+        cell.detailTextLabel.text = @"Tap + to pick a trigger, a CLI command or a log line. A rule adds conditions and actions to it.";
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         cell.detailTextLabel.numberOfLines = 0;
         return cell;
@@ -89,8 +89,8 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
     cell.textLabel.text = [cm displayNameForTrigger:key];
     cell.textLabel.textColor = [UIColor labelColor];
 
-    NSString *when = [rule[RCRuleWhenKey] description];
-    NSString *whenText = when.length ? [cm displayNameForTrigger:when] : @"No trigger";
+    NSString *whenText = [cm whenDescriptionForRule:rule];
+    if (!whenText.length) whenText = @"No trigger";
     NSArray *conditions = [rule[RCRuleConditionsKey] isKindOfClass:[NSArray class]] ? rule[RCRuleConditionsKey] : @[];
     NSString *ifText = conditions.count ? RCRuleConditionSummary(conditions.firstObject) : @"Always";
     if (conditions.count > 1) ifText = [ifText stringByAppendingFormat:@" +%lu", (unsigned long)conditions.count - 1];
@@ -152,7 +152,8 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
 - (void)addRule {
     RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"When" excludingTrigger:nil];
     picker.listsEveryTrigger = YES;
-    picker.footerText = @"A rule can watch a trigger that has no actions of its own. Created triggers (Wi-Fi, apps, tags) appear once they exist.";
+    picker.listsEventSources = YES;
+    picker.footerText = @"A rule can watch a trigger that has no actions of its own, a CLI command or a log line. Created triggers (Wi-Fi, apps, tags) appear once they exist.";
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSString *triggerKey) {
         __strong typeof(weakSelf) strongSelf = weakSelf;

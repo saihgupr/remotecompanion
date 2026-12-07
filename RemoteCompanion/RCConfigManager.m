@@ -1398,9 +1398,23 @@ static NSString *RCActionCommand(id item) {
 
 - (NSString *)defaultRuleNameForKey:(NSString *)ruleKey {
     NSDictionary *rule = [self ruleDataForKey:ruleKey];
-    NSString *when = [rule[RCRuleWhenKey] description];
+    NSString *when = [self whenDescriptionForRule:rule];
     if (!when.length) return @"Rule";
-    return [NSString stringWithFormat:@"When %@", [self displayNameForTrigger:when]];
+    return [NSString stringWithFormat:@"When %@", when];
+}
+
+// The "When" part of a rule: a trigger's name, or an event's name and match text
+- (NSString *)whenDescriptionForRule:(NSDictionary *)rule {
+    if (![rule isKindOfClass:[NSDictionary class]]) return @"";
+    NSString *when = [rule[RCRuleWhenKey] description];
+    if (!when.length) return @"";
+    if (RCRuleIsEventKey(when)) {
+        NSString *title = RCRuleEventTitleForKey(when);
+        NSString *match = [rule[RCRuleEventMatchKey] description];
+        if (match.length) return [NSString stringWithFormat:@"%@ contains %@", title, match];
+        return title;
+    }
+    return [self displayNameForTrigger:when];
 }
 
 // A trigger's name: the user's own, else its default

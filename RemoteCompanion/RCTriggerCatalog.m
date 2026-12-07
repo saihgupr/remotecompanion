@@ -386,6 +386,36 @@ NSString *const RCRuleConditionsKey = @"ruleConditions";
 NSString *const RCRuleModeKey = @"ruleMode";
 NSString *const RCRuleModeInstead = @"instead";
 NSString *const RCRuleModeAdd = @"add";
+NSString *const RCRuleEventMatchKey = @"ruleEventMatch";
+
+NSString *const RCRuleEventCLICommandKey = @"event_cli_command";
+NSString *const RCRuleEventLogEntryKey = @"event_log_entry";
+
+NSArray<NSString *> *RCRuleEventKeys(void) {
+    return @[RCRuleEventCLICommandKey, RCRuleEventLogEntryKey];
+}
+
+BOOL RCRuleIsEventKey(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && ([key isEqualToString:RCRuleEventCLICommandKey] || [key isEqualToString:RCRuleEventLogEntryKey]);
+}
+
+NSString *RCRuleEventTitleForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"CLI Command";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Entry";
+    return nil;
+}
+
+NSString *RCRuleEventMatchLabelForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command Contains";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Text Contains";
+    return @"Match";
+}
+
+NSString *RCRuleEventDetailForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command sent to the phone";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Any new line in the live log";
+    return nil;
+}
 
 BOOL RCTriggerIsRuleKey(NSString *key) {
     return [key isKindOfClass:[NSString class]] && [key hasPrefix:RCRuleKeyPrefix];

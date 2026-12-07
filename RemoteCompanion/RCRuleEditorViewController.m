@@ -84,6 +84,10 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     return [mode isEqualToString:RCRuleModeAdd] ? RCRuleModeAdd : RCRuleModeInstead;
 }
 
+- (BOOL)isEventRule {
+    return RCRuleIsEventKey([self rule][RCRuleWhenKey]);
+}
+
 - (NSString *)conditionDetail:(NSDictionary *)condition {
     if (![condition isKindOfClass:[NSDictionary class]]) return nil;
     NSString *value = [condition[@"expectedTitle"] description];
@@ -101,9 +105,9 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
         case RCRuleSectionDetails: return 2;
-        case RCRuleSectionWhen: return 1;
+        case RCRuleSectionWhen: return [self isEventRule] ? 2 : 1;
         case RCRuleSectionConditions: return [self conditions].count + 1;
-        case RCRuleSectionThen: return 2;
+        case RCRuleSectionThen: return [self isEventRule] ? 1 : 2;
         case RCRuleSectionDelete: return 1;
         default: return 0;
     }
@@ -120,11 +124,16 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     switch (section) {
-        case RCRuleSectionWhen:
+        case RCRuleSectionWhen: {
+            NSString *when = [[self rule][RCRuleWhenKey] description];
+            if ([when isEqualToString:RCRuleEventCLICommandKey]) return @"Fires when a command arrives from the CLI or the Web UI. Text is compared without regard to case.";
+            if ([when isEqualToString:RCRuleEventLogEntryKey]) return @"Fires when a new line is written to the live log, at the current Log Level. Text is compared without regard to case.";
             return @"The rule watches this trigger even when it has no actions of its own.";
+        }
         case RCRuleSectionConditions:
             return @"Every condition must be true. With no conditions, the rule always runs.";
         case RCRuleSectionThen:
+            if ([self isEventRule]) return @"Each event rule runs its actions as its own sequence, so there is no trigger sequence to replace.";
             return @"Instead skips the trigger's own actions when this rule matches. As well runs this rule's actions too. Each rule runs as its own sequence.";
         default:
             return nil;
@@ -139,8 +148,8 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         cell.textLabel.text = @"Name";
         NSString *name = [rule[@"name"] description];
-        NSString *when = [rule[RCRuleWhenKey] description];
-        NSString *fallback = when.length ? [NSString stringWithFormat:@"When %@", [cm displayNameForTrigger:when]] : @"Rule";
+        NSString *when = [cm whenDescriptionForRule:rule];
+        NSString *fallback = when.length ? [NSString stringWithFormat:@"When %@", when] : @"Rule";
         cell.detailTextLabel.text = name.length ? name : fallback;
         cell.detailTextLabel.textColor = name.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -157,11 +166,22 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         return cell;
     }
     if (indexPath.section == RCRuleSectionWhen) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-        cell.textLabel.text = @"Trigger";
         NSString *when = [rule[RCRuleWhenKey] description];
-        cell.detailTextLabel.text = when.length ? [cm displayNameForTrigger:when] : @"Choose a Trigger";
-        cell.detailTextLabel.textColor = when.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+        if (indexPath.row == 1) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+            cell.textLabel.text = RCRuleEventMatchLabelForKey(when);
+            NSString *match = [rule[RCRuleEventMatchKey] description];
+            cell.detailTextLabel.text = match.length ? match : @"Any";
+            cell.detailTextLabel.textColor = match.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+        BOOL isEvent = RCRuleIsEventKey(when);
+        cell.textLabel.text = isEvent ? @"Event" : @"Trigger";
+        NSString *detail = isEvent ? RCRuleEventTitleForKey(when) : (when.length ? [cm displayNameForTrigger:when] : nil);
+        cell.detailTextLabel.text = detail.length ? detail : @"Choose a Trigger";
+        cell.detailTextLabel.textColor = detail.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -181,19 +201,19 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    if (indexPath.section == RCRuleSectionThen && indexPath.row == 0) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-        cell.textLabel.text = @"When It Matches";
-        cell.detailTextLabel.text = RCRuleModeTitle([self mode]);
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-    if (indexPath.section == RCRuleSectionThen && indexPath.row == 1) {
+    if (indexPath.section == RCRuleSectionThen && indexPath.row == ([self isEventRule] ? 0 : 1)) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         cell.textLabel.text = @"Actions";
         NSUInteger count = [rule[@"actions"] isKindOfClass:[NSArray class]] ? [rule[@"actions"] count] : 0;
         cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu action%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None";
         cell.detailTextLabel.textColor = count ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if (indexPath.section == RCRuleSectionThen && ![self isEventRule] && indexPath.row == 0) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+        cell.textLabel.text = @"When It Matches";
+        cell.detailTextLabel.text = RCRuleModeTitle([self mode]);
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -224,14 +244,15 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     if (indexPath.section == RCRuleSectionDetails && indexPath.row == 0) {
         [self editName];
     } else if (indexPath.section == RCRuleSectionWhen) {
-        [self chooseTrigger];
+        if (indexPath.row == 1) [self editEventMatch];
+        else [self chooseTrigger];
     } else if (indexPath.section == RCRuleSectionConditions) {
         NSInteger index = indexPath.row < (NSInteger)[self conditions].count ? indexPath.row : NSNotFound;
         [self editConditionAtIndex:index];
-    } else if (indexPath.section == RCRuleSectionThen && indexPath.row == 0) {
-        [self chooseMode:indexPath];
-    } else if (indexPath.section == RCRuleSectionThen && indexPath.row == 1) {
+    } else if (indexPath.section == RCRuleSectionThen && indexPath.row == ([self isEventRule] ? 0 : 1)) {
         [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:_ruleKey] animated:YES];
+    } else if (indexPath.section == RCRuleSectionThen && ![self isEventRule] && indexPath.row == 0) {
+        [self chooseMode:indexPath];
     } else if (indexPath.section == RCRuleSectionDelete) {
         [self confirmDelete];
     }
@@ -266,8 +287,9 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 - (void)chooseTrigger {
     RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"When" excludingTrigger:nil];
     picker.listsEveryTrigger = YES;
+    picker.listsEventSources = YES;
     picker.currentKey = [[self rule][RCRuleWhenKey] description];
-    picker.footerText = @"A rule can watch a trigger that has no actions of its own. Created triggers (Wi-Fi, apps, tags) appear once they exist.";
+    picker.footerText = @"A rule can watch a trigger that has no actions of its own, a CLI command or a log line. Created triggers (Wi-Fi, apps, tags) appear once they exist.";
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSString *triggerKey) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -275,10 +297,37 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         [strongSelf dismissViewControllerAnimated:YES completion:^{
             NSMutableDictionary *rule = [strongSelf rule];
             rule[RCRuleWhenKey] = triggerKey;
+            if (RCRuleIsEventKey(triggerKey)) {
+                // An event rule matches on text; until one is typed, every command or line matches
+                if (![rule[RCRuleEventMatchKey] isKindOfClass:[NSString class]]) rule[RCRuleEventMatchKey] = @"";
+            } else {
+                [rule removeObjectForKey:RCRuleEventMatchKey];
+            }
             [strongSelf saveRule:rule];
         }];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)editEventMatch {
+    NSMutableDictionary *rule = [self rule];
+    NSString *when = [rule[RCRuleWhenKey] description] ?: @"";
+    RCTextInputViewController *input = [[RCTextInputViewController alloc] init];
+    input.promptTitle = RCRuleEventMatchLabelForKey(when);
+    input.promptMessage = @"The rule fires when the text contains this, without regard to case. Leave it empty to match every one.";
+    input.initialText = [rule[RCRuleEventMatchKey] description] ?: @"";
+    __weak typeof(self) weakSelf = self;
+    input.onComplete = ^(NSString *text) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSMutableDictionary *rule = [strongSelf rule];
+        if (trimmed.length) rule[RCRuleEventMatchKey] = trimmed;
+        else [rule removeObjectForKey:RCRuleEventMatchKey];
+        [strongSelf saveRule:rule];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:input];
     [self presentViewController:nav animated:YES completion:nil];
 }
 

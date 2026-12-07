@@ -13,6 +13,9 @@
 // Rules can watch a trigger that has no actions yet: show every built-in trigger and every
 // configured one, with or without actions. Off for the Stop Trigger list.
 @property (nonatomic, assign) BOOL listsEveryTrigger;
+// Rules can also watch a CLI command or a log line: show those in an Events section above the
+// triggers. Off for the Stop Trigger list.
+@property (nonatomic, assign) BOOL listsEventSources;
 // Shown below the list
 @property (nonatomic, copy) NSString *footerText;
 // The caller closes the picker
