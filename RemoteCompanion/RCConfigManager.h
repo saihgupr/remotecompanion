@@ -47,6 +47,9 @@
 @property (nonatomic, assign) double touchIdHoldTime;
 // Seconds a touch on the status bar is held before it counts as a hold: 0.2 to 0.8, default 0.3
 @property (nonatomic, assign) double statusBarHoldTime;
+// Seconds a second status bar tap can follow the first and still count as a double tap; single
+// taps and the system's scroll to top wait this long where a double tap trigger is set: 0.2 to 0.8, default 0.35
+@property (nonatomic, assign) double statusBarDoubleTapWindow;
 // Settings > Banners: actions that show a banner when a trigger runs them (built by RCBannersViewController)
 @property (nonatomic, copy) NSArray<NSDictionary *> *bannerActions;
 // Actions with a banner of their own that have been switched off in Settings > Banners
