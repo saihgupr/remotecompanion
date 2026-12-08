@@ -1301,6 +1301,233 @@ def trigger_enable(phone, args):
             % (key, "on" if enabled else "off", backup))
 
 
+# ---- rules (the app's When/If/Then entries, saved as private rule_<uuid> triggers) ----
+
+RULE_PREFIX = "rule_"
+RULE_MODES = ("instead", "add")
+
+
+def rule_ids(triggers):
+    """The rule keys in a triggers object, sorted"""
+    return sorted(key for key, value in triggers.items()
+                  if key.startswith(RULE_PREFIX) and isinstance(value, dict))
+
+
+def rule_key(args, create=False):
+    """The rule's key. A new rule can leave it out: the app names rules rule_<UUID> too."""
+    key = str(args.get("id") or "").strip()
+    if key and not key.startswith(RULE_PREFIX):
+        raise ToolError("A rule's key starts with 'rule_' (got '%s'). rc_rule action=list shows them." % key)
+    if not key and not create:
+        raise ToolError("This needs a rule id: the key rc_rule action=list shows.")
+    return key
+
+
+def rule_summary(rule):
+    when = str(rule.get("ruleWhen") or "").strip() or "no trigger"
+    match = str(rule.get("ruleEventMatch") or "").strip()
+    if match:
+        when = "%s '%s'" % (when, match)
+    actions = rule.get("actions") if isinstance(rule.get("actions"), list) else []
+    conditions = rule.get("ruleConditions") if isinstance(rule.get("ruleConditions"), list) else []
+    bits = ["%d action%s" % (len(actions), "" if len(actions) == 1 else "s")]
+    if conditions:
+        bits.append("%d condition%s" % (len(conditions), "" if len(conditions) == 1 else "s"))
+    bits.append("on" if rule.get("enabled") else "off")
+    return "%s — %s" % (when, ", ".join(bits))
+
+
+def rule_from_args(args):
+    raw = args.get("rule")
+    if raw is None:
+        raise ToolError("save needs rule: the rule as a JSON object, or a JSON string holding one.")
+    if isinstance(raw, str):
+        try:
+            rule = json.loads(raw)
+        except ValueError as e:
+            raise ToolError("rule isn't valid JSON: %s" % e)
+    else:
+        rule = raw
+    if not isinstance(rule, dict):
+        raise ToolError("A rule is a JSON object with ruleWhen, actions, and so on.")
+    return json.loads(json.dumps(rule))
+
+
+def rule_problems(rule, create):
+    """What is wrong with one rule entry, checked before anything is written"""
+    problems = []
+    actions = rule.get("actions")
+    if not isinstance(actions, list) or not actions:
+        problems.append("a rule needs a non-empty actions array")
+    else:
+        found, _ = sequence_check(actions, strict=False)
+        problems.extend(found)
+    when = rule.get("ruleWhen")
+    if not isinstance(when, str) or not when.strip():
+        problems.append("ruleWhen is missing: the trigger key or event the rule watches "
+                        "(a trigger id, event_cli_command or event_log_entry)")
+    mode = rule.get("ruleMode")
+    if mode is not None and mode not in RULE_MODES:
+        problems.append("ruleMode must be 'instead' or 'add' (got %r)" % (mode,))
+    enabled = rule.get("enabled")
+    if enabled is not None and not isinstance(enabled, (bool, int)):
+        problems.append("enabled must be true/false or 1/0")
+    if create and enabled is None:
+        problems.append("a new rule needs enabled: true or false (1 or 0)")
+    conditions = rule.get("ruleConditions")
+    if conditions is not None:
+        if not isinstance(conditions, list):
+            problems.append("ruleConditions must be an array")
+        else:
+            for n, condition in enumerate(conditions, 1):
+                if not isinstance(condition, dict):
+                    problems.append("condition %d must be an object" % n)
+                    continue
+                if not str(condition.get("conditionKey") or "").strip():
+                    problems.append("condition %d needs conditionKey" % n)
+                if "expectedValue" not in condition:
+                    problems.append("condition %d needs expectedValue" % n)
+    return problems
+
+
+def t_rc_rule(args):
+    action = str(args.get("action") or "").strip().lower()
+    if action not in ("list", "get", "save", "delete", "enable"):
+        raise ToolError("action must be list, get, save, delete or enable (got '%s')." % (action or "nothing"))
+    # Everything is checked before a phone is looked for, so a bad call costs no round trip
+    rule, key, create = None, None, False
+    if action == "save":
+        create = bool(args.get("create"))
+        key = rule_key(args, create=create)
+        rule = rule_from_args(args)
+        problems = rule_problems(rule, create)
+        if problems:
+            raise ToolError("The rule has problems:\n%s" % "\n".join("- " + p for p in problems))
+    elif action == "enable":
+        key = rule_key(args)
+        if not isinstance(args.get("enabled"), bool):
+            raise ToolError("enable needs enabled: true or false.")
+    elif action in ("get", "delete"):
+        key = rule_key(args)
+    phone = phone_for(args.get("phone"))
+    if action == "list":
+        triggers = web_triggers(web_config(phone))
+        keys = rule_ids(triggers)
+        if not keys:
+            return "No rules on this phone."
+        lines = ["%s — %s" % (k, rule_summary(triggers[k])) for k in keys]
+        return "%d rule%s:\n%s" % (len(lines), "" if len(lines) == 1 else "s", "\n".join(lines))
+    if action == "get":
+        triggers = web_triggers(web_config(phone))
+        found = triggers.get(key)
+        if not isinstance(found, dict) or not key.startswith(RULE_PREFIX):
+            raise ToolError("No rule with the key '%s'. Ids on the phone: %s."
+                            % (key, ", ".join(rule_ids(triggers)) or "none"))
+        return ("key: %s\nwhen: %s\nenabled: %s\n\n%s"
+                % (key, rule_summary(found), _yes(found.get("enabled")),
+                   json.dumps(found, indent=1, sort_keys=True)))
+    if action == "save":
+        return rule_save(phone, key, rule, create)
+    if action == "delete":
+        return rule_delete(phone, key)
+    return rule_enable(phone, key, bool(args["enabled"]))
+
+
+def rule_save(phone, key, rule, create):
+    config = web_config(phone)
+    triggers = web_triggers(config)
+    before = None
+    if not key:
+        key = RULE_PREFIX + str(uuid.uuid4()).upper()
+        while key in triggers:
+            key = RULE_PREFIX + str(uuid.uuid4()).upper()
+        rule.setdefault("added", True)
+        rule.setdefault("ruleMode", "instead")
+        rule.setdefault("ruleConditions", [])
+        if "ruleOrder" not in rule:
+            order = 0
+            for other in rule_ids(triggers):
+                order = max(order, int(triggers[other].get("ruleOrder") or 0) + 1)
+            rule["ruleOrder"] = order
+        create = True
+    if key in triggers and create:
+        raise ToolError("A rule with the key '%s' already exists. Save without create to replace it." % key)
+    if key not in triggers and not create:
+        raise ToolError("No rule with the key '%s'. Pass create true to add it. Ids on the phone: %s."
+                        % (key, ", ".join(rule_ids(triggers)) or "none"))
+    if key in triggers and not isinstance(triggers[key], dict):
+        raise ToolError("'%s' is already in the config and isn't a rule object; not overwriting it." % key)
+    if isinstance(triggers.get(key), dict):
+        before = triggers[key]
+    backup = save_backup(config)
+    triggers[key] = rule
+    web(phone, "/api/config", json.dumps(config))
+    after = web_triggers(web_config(phone)).get(key)
+    if not isinstance(after, dict):
+        raise ToolError("The phone didn't keep the rule. The config before the write is at %s." % backup)
+    if after.get("actions") != rule.get("actions"):
+        raise ToolError("The phone's actions don't match what was sent. The config before the write is at %s." % backup)
+    if rule.get("enabled") is not None and bool(after.get("enabled")) != bool(rule["enabled"]):
+        raise ToolError("The phone's enabled flag doesn't match what was sent. The config before the write is at %s."
+                        % backup)
+    if str(after.get("ruleWhen") or "") != str(rule.get("ruleWhen") or ""):
+        raise ToolError("The phone's ruleWhen doesn't match what was sent. The config before the write is at %s."
+                        % backup)
+    lines = ["%s %s" % ("Added" if before is None else "Changed", key)]
+    lines.append("When: %s" % rule_summary(after))
+    if before is not None:
+        changes = []
+        if bool(before.get("enabled")) != bool(after.get("enabled")):
+            changes.append("enabled %s -> %s" % (_yes(before.get("enabled")), _yes(after.get("enabled"))))
+        old = before.get("actions") if isinstance(before.get("actions"), list) else []
+        if old != rule.get("actions"):
+            changes.append("actions %d -> %d" % (len(old), len(rule.get("actions") or [])))
+        if str(before.get("ruleWhen") or "") != str(after.get("ruleWhen") or ""):
+            changes.append("when '%s' -> '%s'" % (before.get("ruleWhen") or "", after.get("ruleWhen") or ""))
+        lines.append("Changes: " + (", ".join(changes) or "none"))
+    lines.append("Backup of the config before the write: %s" % backup)
+    lines.append("Read back from the phone: the rule's when, actions and enabled flag match.")
+    return "\n".join(lines)
+
+
+def rule_delete(phone, key):
+    config = web_config(phone)
+    triggers = web_triggers(config)
+    if not isinstance(triggers.get(key), dict) or not key.startswith(RULE_PREFIX):
+        raise ToolError("No rule with the key '%s'. Nothing to delete. Ids on the phone: %s."
+                        % (key, ", ".join(rule_ids(triggers)) or "none"))
+    backup = save_backup(config)
+    del triggers[key]
+    scrubbed = []
+    for field in ("favoriteTriggers", "notificationTriggers"):
+        if field in config:
+            config[field], removed = scrub_entries(config[field], key)
+            scrubbed.append("%s %d" % (field, removed))
+    web(phone, "/api/config", json.dumps(config))
+    if key in web_triggers(web_config(phone)):
+        raise ToolError("The phone still has the rule. The config before the write is at %s." % backup)
+    return ("Deleted %s.\nScrubbed from: %s\nBackup of the config before the write: %s\nRead back from the "
+            "phone: the rule is gone." % (key, ", ".join(scrubbed) or "nothing else", backup))
+
+
+def rule_enable(phone, key, enabled):
+    config = web_config(phone)
+    triggers = web_triggers(config)
+    if not isinstance(triggers.get(key), dict) or not key.startswith(RULE_PREFIX):
+        raise ToolError("No rule with the key '%s'. Ids on the phone: %s."
+                        % (key, ", ".join(rule_ids(triggers)) or "none"))
+    backup = save_backup(config)
+    rule = dict(triggers[key])
+    rule["enabled"] = 1 if enabled else 0  # everything else is left exactly as it was
+    triggers[key] = rule
+    web(phone, "/api/config", json.dumps(config))
+    after = web_triggers(web_config(phone)).get(key)
+    if not isinstance(after, dict) or bool(after.get("enabled")) != enabled:
+        raise ToolError("The phone's enabled flag doesn't match. The config before the write is at %s." % backup)
+    return ("%s is now %s.\nBackup of the config before the write: %s\nRead back from the phone: it matches."
+            % (key, "on" if enabled else "off", backup))
+
+
 def t_rc_config(args):
     action = str(args.get("action") or "").strip().lower()
     if action not in ("get", "backup", "restore", "set"):
@@ -1837,6 +2064,21 @@ TOOLS = [
       "create": {"type": "boolean", "description": "save: add this trigger; without it the key must already exist."},
       "force": {"type": "boolean", "description": "save: write even though no known producer fires this key."},
       "enabled": {"type": "boolean", "description": "enable: true to turn the trigger on, false to turn it off."}},
+     ["action"]),
+    ("rc_rule", t_rc_rule,
+     "Reads and changes RemoteCompanion rules: the When/If/Then entries that watch a trigger, a CLI "
+     "command or a log line and run their own actions. action=list (id — when, action count, on/off), "
+     "get (one rule's JSON), save (write a rule, adding it only with create true; a new rule can leave "
+     "id out and gets rule_<UUID>; backs the config up first and reads it back to check), delete, "
+     "enable (sets only the enabled flag). Reads and writes the same rule_ entries the app's Rules "
+     "screen edits, so backup, import and the app all see them.",
+     {"action": {"type": "string", "enum": ["list", "get", "save", "delete", "enable"]},
+      "id": {"type": "string", "description": "The rule's key (rule_<UUID>, rc_rule action=list shows them)."},
+      "rule": {"type": ["object", "string"],
+               "description": "save: the rule as a JSON object or JSON string (ruleWhen, actions, "
+                              "ruleConditions, ruleMode, ruleEventMatch, enabled)."},
+      "create": {"type": "boolean", "description": "save: add this rule; without it the key must already exist."},
+      "enabled": {"type": "boolean", "description": "enable: true to turn the rule on, false to turn it off."}},
      ["action"]),
     ("rc_config", t_rc_config,
      "The whole RemoteCompanion config. action=get (a compact summary: keys, trigger count, ids; full true for "
