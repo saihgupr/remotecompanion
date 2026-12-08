@@ -2512,6 +2512,9 @@ static NSTimeInterval RC_PowerHoldTime(void)    { return RC_ConfigTiming(@"power
 static NSTimeInterval RC_TouchIDHoldTime(void)  { return RC_ConfigTiming(@"touchIdHoldTime", 0.35, 0.2, 0.8); }
 // A touch hold (Settings > Swipe Triggers > Holds)
 static NSTimeInterval RC_StatusBarHoldTime(void) { return RC_ConfigTiming(@"statusBarHoldTime", 0.3, 0.2, 0.8); }
+// The longest gap between a status bar tap's lift and the next touch that still makes a double tap
+// (Settings > Swipe Triggers > Taps and Holds). Single taps and the system's scroll to top wait this long.
+static NSTimeInterval RC_StatusBarDoubleTapWindow(void) { return RC_ConfigTiming(@"statusBarDoubleTapWindow", 0.35, 0.2, 0.8); }
 
 // Find config file - check shared path first, then search app containers
 static NSString *find_config_path() {
@@ -26071,7 +26074,6 @@ static NSUInteger g_statusBarTapGeneration = 0; // a second tap cancels the firs
 // Double taps are counted here, not with UITouch.tapCount: iOS counts a touch that lands right after
 // one that slid (a Control Center pull at the edge) as a second tap. Both touches must be taps
 // (barely moved, short), the second landing near the first after a real gap, and it runs on lift.
-#define RC_STATUS_BAR_DOUBLE_TAP_WINDOW 0.35 // longest gap between the first lift and the second touch
 #define RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP 0.04 // shorter gaps are one touch bouncing, not two taps
 #define RC_STATUS_BAR_TAP_MAX_TIME 0.5
 // Times are the touches' own (UITouch.timestamp), not when SpringBoard got to them
@@ -26118,6 +26120,83 @@ static NSString *rc_status_bar_trigger(NSString *gesture) {
     if ([gesture isEqualToString:@"tap"]) return nil;
     return [@"trigger_statusbar_" stringByAppendingString:gesture];
 }
+
+// iOS scrolls the front app to the top on a single status bar tap: SpringBoard sends the app's scene
+// a UIStatusBarTapAction. Where a status bar double tap trigger is set, that action is held for the
+// double tap window: a second tap makes it a double tap, and both taps' actions are dropped, so the
+// page stays put; otherwise it goes on to the app, a little late.
+@interface FBScene : NSObject
+- (void)sendActions:(NSSet *)actions;
+@end
+
+static NSMutableArray *g_heldStatusBarTaps = nil; // blocks that send a held action on, oldest first
+static NSUInteger g_heldStatusBarTapGeneration = 0;
+
+static void rc_send_held_status_bar_taps(void) {
+    NSArray *held = [g_heldStatusBarTaps copy];
+    [g_heldStatusBarTaps removeAllObjects];
+    for (void (^send)(void) in held) send();
+}
+
+// A double tap ran: the taps' scroll to top doesn't
+static void rc_drop_held_status_bar_taps(void) {
+    if (g_heldStatusBarTaps.count) SRLog(@"[RCStatus] Dropped %lu held scroll to top", (unsigned long)g_heldStatusBarTaps.count);
+    [g_heldStatusBarTaps removeAllObjects];
+    g_heldStatusBarTapGeneration++;
+}
+
+// Sends what's held once no second tap can still come: the window has passed and no second tap is
+// on the glass (one that started in time is waited for until it lifts, up to a second)
+static void rc_flush_held_status_bar_taps_later(NSUInteger generation, NSTimeInterval delay, int checksLeft) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (generation != g_heldStatusBarTapGeneration) return;
+        if (g_statusBarTouchActive && g_statusBarDoubleTapPending && checksLeft > 0) {
+            rc_flush_held_status_bar_taps_later(generation, 0.05, checksLeft - 1);
+            return;
+        }
+        rc_send_held_status_bar_taps();
+    });
+}
+
+static BOOL rc_is_status_bar_tap_action_set(NSSet *actions) {
+    Class tapClass = objc_getClass("UIStatusBarTapAction");
+    if (!tapClass || actions.count == 0) return NO;
+    for (id action in actions) if (![action isKindOfClass:tapClass]) return NO;
+    return YES;
+}
+
+%group RCStatusBarTapHold
+%hook FBScene
+- (void)sendActions:(NSSet *)actions {
+    if (!rc_is_status_bar_tap_action_set(actions)) {
+        %orig;
+        return;
+    }
+    // Decided after the touch that caused it has been through the status bar code
+    void (^send)(void) = ^{
+        %orig;
+    };
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if (g_statusBarDoubleTapPending || now - g_lastStatusBarDoubleTapTime < 0.5) {
+            SRLog(@"[RCStatus] Second tap's scroll to top dropped");
+            rc_drop_held_status_bar_taps();
+            return;
+        }
+        BOOL firstTapWaiting = g_statusBarLastTapEndTime > 0 &&
+                               [NSProcessInfo processInfo].systemUptime - g_statusBarLastTapEndTime < 1.0 &&
+                               rc_status_bar_trigger_enabled(rc_status_bar_trigger(@"double_tap"));
+        if (!firstTapWaiting) {
+            send();
+            return;
+        }
+        if (!g_heldStatusBarTaps) g_heldStatusBarTaps = [NSMutableArray array];
+        [g_heldStatusBarTaps addObject:[send copy]];
+        rc_flush_held_status_bar_taps_later(++g_heldStatusBarTapGeneration, RC_StatusBarDoubleTapWindow() + 0.05, 20);
+    });
+}
+%end
+%end
 
 // Top Swipe Down (3-Zone) State, mirroring the bottom swipe up zones
 static NSString *g_pendingTopSwipeDownTrigger = nil;
@@ -27033,7 +27112,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     g_statusBarTouchStamp = touch.timestamp;
                     NSTimeInterval tapGap = touch.timestamp - g_statusBarLastTapEndTime;
                     BOOL secondTap = g_statusBarLastTapEndTime > 0 &&
-                                     tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_STATUS_BAR_DOUBLE_TAP_WINDOW &&
+                                     tapGap >= RC_STATUS_BAR_DOUBLE_TAP_MIN_GAP && tapGap <= RC_StatusBarDoubleTapWindow() &&
                                      hypot(loc.x - g_statusBarLastTapPoint.x, loc.y - g_statusBarLastTapPoint.y) < 40;
                     g_statusBarLastTapEndTime = 0; // a tap pairs once
                     g_statusBarDoubleTapPending = NO;
@@ -27335,6 +27414,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                      touch.timestamp - g_statusBarTouchStamp < RC_STATUS_BAR_TAP_MAX_TIME;
                         NSString *tapKey = g_statusBarDoubleTapPending ? nil : rc_status_bar_trigger(@"tap");
                         if (isTap && g_statusBarDoubleTapPending) {
+                            rc_drop_held_status_bar_taps();
                             NSString *doubleTapKey = rc_status_bar_trigger(@"double_tap");
                             NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
                             if (now - g_lastStatusBarDoubleTapTime > 0.4) {
@@ -27359,7 +27439,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                 RCExecuteTrigger(tapKey);
                                 SRLog(@"[RCStatus] %@ FIRED!", tapKey);
                             };
-                            if (waits) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(RC_STATUS_BAR_DOUBLE_TAP_WINDOW * NSEC_PER_SEC)), dispatch_get_main_queue(), fire);
+                            if (waits) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(RC_StatusBarDoubleTapWindow() * NSEC_PER_SEC)), dispatch_get_main_queue(), fire);
                             else fire();
                         }
                     }
@@ -29749,6 +29829,11 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
         if (iconViewTap) %init(RCAppMenuTapIconView);
         if (providerTap) %init(RCAppMenuTapProvider);
         if (!iconViewTap && !providerTap) SRLog(@"❌ [AppMenu] No shortcut activation method on this iOS version");
+
+        // Holds a status bar tap's scroll to top while a double tap may follow
+        if ([objc_getClass("FBScene") instancesRespondToSelector:@selector(sendActions:)] && objc_getClass("UIStatusBarTapAction")) {
+            %init(RCStatusBarTapHold);
+        }
 
         // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
         Class pipelineClass = objc_getClass("SBTraitsEmbeddedDisplayPipelineManager");

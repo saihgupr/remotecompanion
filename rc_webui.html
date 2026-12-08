@@ -2745,7 +2745,7 @@
     <div class="action-list-header" style="margin-top:28px">Zones and Distances</div>
     <div class="action-list-card" id="swipe-settings-card"></div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">How far a swipe goes before a swipe trigger runs, and where a status bar, edge or bottom swipe has to start. Longer distances and smaller zones leave more room for the Home swipe and other gestures. Settings &gt; Swipe Triggers &gt; Adjust on Screen in the app draws them over any app.</div>
-    <div class="action-list-header">Holds</div>
+    <div class="action-list-header">Taps and Holds</div>
     <div class="action-list-card" id="hold-settings-card"></div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">How long a touch is held before it counts as a hold rather than a tap.</div>
     <div class="action-list-header">While Swiping</div>
@@ -11400,9 +11400,10 @@ function rcSliderRow({ title, value, min, max, step, def, format, onCommit, lock
   return row;
 }
 
-// Swipe Triggers > Holds, in seconds, within the range the tweak accepts
+// Swipe Triggers > Taps and Holds, in seconds, within the range the tweak accepts
 const HOLD_SETTINGS = [
   { key: 'statusBarHoldTime', title: 'Status Bar Hold', def: 0.30, min: 0.20, max: 0.80 },
+  { key: 'statusBarDoubleTapWindow', title: 'Status Bar Double Tap', def: 0.35, min: 0.20, max: 0.80 },
 ];
 
 function renderHoldSettings() {
