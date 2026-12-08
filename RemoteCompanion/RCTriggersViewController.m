@@ -20,6 +20,7 @@
 #import "RCSequenceEditedTriggerViewController.h"
 #import "RCWrapSizing.h"
 #import "RCAppPickerViewController.h"
+#import "RCAppMenuItemViewController.h"
 #import "RCNotificationTriggerViewController.h"
 #import "RCChainTriggerViewController.h"
 #import "RCScheduledTriggerViewController.h"
@@ -316,6 +317,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
+    }
+    if ([triggerKey hasPrefix:@"app_menu_"]) {
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"bolt.fill";
     }
     RCMultiFingerKind multiKind;
     NSInteger multiFingers = 0;
@@ -969,6 +974,12 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     addSection(appHoldKeys, @"App Long Press Triggers", YES);
 
+    NSMutableArray *appMenuKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"app_menu_"]) [appMenuKeys addObject:key];
+    }
+    addSection(appMenuKeys, @"App Menu Item Triggers", YES);
+
     // Scheduled Triggers Section
     NSMutableArray *schedKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
@@ -1179,6 +1190,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             };
             push(vc);
         } },
+        @{ @"title": @"App Menu Item", @"icon": @"contextualmenu.and.cursorarrow", @"section": @"Apps", @"handler": ^{ push([[RCAppMenuItemViewController alloc] init]); } },
         @{ @"title": @"Notification", @"icon": @"bell.badge", @"section": @"Apps", @"handler": ^{ push([[RCNotificationTriggerViewController alloc] init]); } },
         @{ @"title": @"Notification Tap", @"icon": @"hand.tap", @"image": RCTriggerIconImage(@"notiftap_", 22), @"section": @"Apps", @"handler": ^{ push([[RCNotificationTapTriggerViewController alloc] init]); } },
         @{ @"title": @"Scheduled Trigger", @"icon": @"calendar.badge.clock", @"section": @"Time", @"handler": ^{ push([[RCScheduledTriggerViewController alloc] init]); } },
@@ -1340,7 +1352,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     // picks it), and an add-on with its own picture
     NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Location": @"loc_arrive_", @"Bluetooth Device": @"bt_",
                                                           @"Audio Output": @"output_", @"App Launch": @"app_launch_", @"App Exit": @"app_exit_",
-                                                          @"Long Press App Icon": @"app_hold_",
+                                                          @"Long Press App Icon": @"app_hold_", @"App Menu Item": @"app_menu_",
                                                           @"Notification": @"notif_", @"Scheduled Trigger": @"sched_",
                                                           @"Battery Level": @"trigger_device_battery_below_", @"Focus": @"trigger_device_focus_on",
                                                           @"Watch Battery Level": @"trigger_watch_battery_below_", @"Watch Face": @"trigger_watch_face",
@@ -1700,6 +1712,14 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         cell.detailTextLabel.font = [UIFont systemFontOfSize:13]; // Regular font for placeholder
     }
     
+    // A menu item's name is the label its menu shows, so its apps say where it is
+    if ([triggerKey hasPrefix:@"app_menu_"]) {
+        NSArray *apps = [config triggerDataForKey:triggerKey][@"apps"];
+        if ([apps isKindOfClass:[NSArray class]] && apps.count) {
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", RCAppNamesForBundleIds(apps), cell.detailTextLabel.text ?: @""];
+        }
+    }
+
     // A name of the user's own: its default name leads the line under it
     if ([config customNameForTrigger:triggerKey]) {
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];

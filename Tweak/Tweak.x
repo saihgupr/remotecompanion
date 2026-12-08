@@ -2744,6 +2744,10 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"app_launch_"]) return [NSString stringWithFormat:@"App Launched: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"app_exit_"]) return [NSString stringWithFormat:@"App Exited: %@", [key substringFromIndex:9]];
     if ([key hasPrefix:@"app_hold_"]) return [NSString stringWithFormat:@"App Icon Held: %@", [key substringFromIndex:9]];
+    if ([key hasPrefix:@"app_menu_"]) {
+        NSString *label = g_triggerConfig[@"triggers"][key][@"name"];
+        return [label isKindOfClass:[NSString class]] && label.length ? label : @"App Menu Item";
+    }
     if ([key hasPrefix:@"output_set_"]) return [NSString stringWithFormat:@"Audio Output Set: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"output_unset_"]) return [NSString stringWithFormat:@"Audio Output Unset: %@", [key substringFromIndex:13]];
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Trigger";
@@ -27484,6 +27488,117 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 
 %end
 
+// Menu items in an app icon's long-press menu. Every app_menu_ trigger that lists the app is one
+// item: its name is the label, its icon an SF Symbol, and a tap runs the trigger instead of opening
+// the app. They are handed to SpringBoard as the app's own dynamic Quick Actions, so the menu draws
+// them the way it draws the app's.
+static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
+
+static id RC_AppMenuIcon(NSString *symbol) {
+    Class iconClass = objc_getClass("SBSApplicationShortcutIcon");
+    SEL selector = NSSelectorFromString(@"initWithSymbolName:");
+    id icon = iconClass ? [iconClass alloc] : nil;
+    if (!icon || !RCQAMethod(icon, selector, '@', 1)) return nil;
+    return ((id (*)(id, SEL, id))objc_msgSend)(icon, selector, symbol);
+}
+
+static id RC_AppMenuItem(NSString *key, NSDictionary *data) {
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    if (!item) return nil;
+    NSString *label = [data[@"customName"] description];
+    if (!label.length) label = [data[@"name"] description];
+    if (!label.length) label = @"RemoteCompanion";
+    @try {
+        [item setValue:[kRCAppMenuTypePrefix stringByAppendingString:key] forKey:@"type"];
+        [item setValue:label forKey:@"localizedTitle"];
+        NSString *symbol = [data[@"icon"] description];
+        id icon = symbol.length ? RC_AppMenuIcon(symbol) : nil;
+        if (icon) [item setValue:icon forKey:@"icon"];
+    } @catch (NSException *exception) {
+        SRLog(@"[AppMenu] Could not build the item for %@: %@", key, exception.reason);
+        return nil;
+    }
+    return item;
+}
+
+static NSArray *RC_AppMenuItems(NSString *bundleId) {
+    if (!bundleId.length) return @[];
+    load_trigger_config();
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]] || ![g_triggerConfig[@"masterEnabled"] boolValue]) return @[];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (NSString *key in triggers) {
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"app_menu_"]) continue;
+        NSDictionary *data = triggers[key];
+        if (![data isKindOfClass:[NSDictionary class]] || ![data[@"enabled"] boolValue]) continue;
+        NSArray *apps = data[@"apps"];
+        if ([apps isKindOfClass:[NSArray class]] && [apps containsObject:bundleId]) [keys addObject:key];
+    }
+    // Creation order: the first item of an app has the bare key, the next ones _2, _3...
+    [keys sortUsingSelector:@selector(localizedStandardCompare:)];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *key in keys) {
+        id item = RC_AppMenuItem(key, triggers[key]);
+        if (item) [items addObject:item];
+    }
+    return items;
+}
+
+// One of our items was tapped: run its trigger and keep the app closed. A second call for the same
+// item within a second is the same tap reaching both activation classes.
+static BOOL RC_AppMenuRun(id item) {
+    NSString *type = nil;
+    @try { type = [item valueForKey:@"type"]; } @catch (NSException *exception) { return NO; }
+    if (![type isKindOfClass:[NSString class]] || ![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
+    NSString *key = [type substringFromIndex:kRCAppMenuTypePrefix.length];
+    static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lastFired = [NSMutableDictionary dictionary]; });
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - [lastFired[key] doubleValue] < 1.0) return YES;
+    lastFired[key] = @(now);
+    SRLog(@"[AppMenu] %@", key);
+    RCExecuteTrigger(key);
+    return YES;
+}
+
+%group RCAppMenuItems
+%hook SBApplication
+
+- (NSArray *)dynamicApplicationShortcutItems {
+    NSArray *items = %orig;
+    NSString *bundleId = ((id (*)(id, SEL))objc_msgSend)(self, @selector(bundleIdentifier));
+    NSArray *ours = RC_AppMenuItems(bundleId);
+    if (!ours.count) return items;
+    return [(items ?: @[]) arrayByAddingObjectsFromArray:ours];
+}
+
+%end
+%end
+
+%group RCAppMenuTapIconView
+%hook SBIconView
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
+// iOS 26 moved the activation off SBIconView (see RCQuickActions.h)
+%group RCAppMenuTapProvider
+%hook SBHIconViewApplicationShortcutsContextMenuProvider
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -28929,6 +29044,23 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+
+        // App long-press menu items (see RC_AppMenuItems). Each hook binds only where the method it
+        // replaces exists, so an iOS version that moved one still gets the other.
+        SEL activateShortcut = sel_registerName("activateShortcut:withBundleIdentifier:forIconView:");
+        Class menuAppClass = objc_getClass("SBApplication");
+        Class menuIconViewClass = objc_getClass("SBIconView");
+        Class menuProviderClass = objc_getClass("SBHIconViewApplicationShortcutsContextMenuProvider");
+        if (menuAppClass && class_getInstanceMethod(menuAppClass, sel_registerName("dynamicApplicationShortcutItems"))) {
+            %init(RCAppMenuItems);
+        } else {
+            SRLog(@"❌ [AppMenu] -[SBApplication dynamicApplicationShortcutItems] NOT FOUND on this iOS version");
+        }
+        BOOL iconViewTap = menuIconViewClass && class_getClassMethod(menuIconViewClass, activateShortcut);
+        BOOL providerTap = menuProviderClass && class_getClassMethod(menuProviderClass, activateShortcut);
+        if (iconViewTap) %init(RCAppMenuTapIconView);
+        if (providerTap) %init(RCAppMenuTapProvider);
+        if (!iconViewTap && !providerTap) SRLog(@"❌ [AppMenu] No shortcut activation method on this iOS version");
 
         // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
         Class pipelineClass = objc_getClass("SBTraitsEmbeddedDisplayPipelineManager");
