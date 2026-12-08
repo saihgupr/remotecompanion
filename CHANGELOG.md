@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [5.0.0] - 2026-12-08
 
 ### Added
 - **Rules for triggers**: Settings > Rules adds a rule to any trigger: When (the trigger), If (zero or more conditions, all of which must be true), Then (Instead of the trigger's own actions, or As well as them). Each rule has its own name and switch, and its actions open in the normal action editor. Every rule runs as its own sequence, so its run history and highlighted action line up, and a matching rule adds no second haptic. Rules are stored as private `rule_` entries beside your triggers, so backup and import keep them; they stay out of every trigger list, the Web UI and `rc list-triggers`. A rule runs even when its trigger has no actions, and its own switch decides whether it runs.

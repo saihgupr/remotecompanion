@@ -132,6 +132,26 @@ SHA256: 4470dc15ad19b222462ea8b56f53a77926f8e83eafe5f00aae2aa8cacdcd1bc1
 Package: com.saihgupr.remotecompanion
 Name: RemoteCompanion
 Depends: mobilesubstrate
+Suggests: com.opa334.ccsupport, openssh-client, sshpass
+Description: A modern Activator replacement for rootless and rootful jailbreaks. Bind triggers like Touch ID, Power/Volume buttons, and Status Bar gestures to system actions, Siri automation, and custom TCP commands. Supports arm64 and arm64e devices across iOS 14+. https://github.com/saihgupr/RemoteCompanion
+Icon: https://saihgupr.github.io/remotecompanion/CydiaIcon.png
+Maintainer: Saihgupr
+Author: Saihgupr
+Section: Tweaks
+Depiction: https://saihgupr.github.io/remotecompanion/
+SileoDepiction: https://saihgupr.github.io/remotecompanion/depiction.json
+Architecture: iphoneos-arm
+Version: 5.0.0
+Installed-Size: 10792
+Filename: ./com.saihgupr.remotecompanion_5.0.0_iphoneos-arm.deb
+Size: 2474432
+MD5sum: 669731b44b51d28a56ca3a94006b7f54
+SHA1: 24c7ad93c32062a9b09c4d6b4cc64ac8a9ef0d53
+SHA256: c60f7aa72d399db57caaac9e79b850c7e80a52f2ba3f9ffcdb999776c99e3ed0
+
+Package: com.saihgupr.remotecompanion
+Name: RemoteCompanion
+Depends: mobilesubstrate
 Description: A modern Activator replacement for rootless and rootful jailbreaks. Bind triggers like Touch ID, Power/Volume buttons, and Status Bar gestures to system actions, Siri automation, and custom TCP commands. Supports arm64 and arm64e devices across iOS 14+. https://github.com/saihgupr/RemoteCompanion
 Icon: https://saihgupr.github.io/remotecompanion/CydiaIcon.png
 Maintainer: Saihgupr
@@ -147,6 +167,26 @@ Size: 1536176
 MD5sum: e73a78babc17ef7a50946ebd0e109d6d
 SHA1: f4bcd15785c7ff2d6fa03e5f525833aaaa372ac6
 SHA256: e9fef3be383a7e5b01939434cfe0501cab319352d908bf13a848575c27d36753
+
+Package: com.saihgupr.remotecompanion
+Name: RemoteCompanion
+Depends: mobilesubstrate
+Suggests: com.opa334.ccsupport, openssh-client, sshpass
+Description: A modern Activator replacement for rootless and rootful jailbreaks. Bind triggers like Touch ID, Power/Volume buttons, and Status Bar gestures to system actions, Siri automation, and custom TCP commands. Supports arm64 and arm64e devices across iOS 14+. https://github.com/saihgupr/RemoteCompanion
+Icon: https://saihgupr.github.io/remotecompanion/CydiaIcon.png
+Maintainer: Saihgupr
+Author: Saihgupr
+Section: Tweaks
+Depiction: https://saihgupr.github.io/remotecompanion/
+SileoDepiction: https://saihgupr.github.io/remotecompanion/depiction.json
+Architecture: iphoneos-arm64
+Version: 5.0.0
+Installed-Size: 10792
+Filename: ./com.saihgupr.remotecompanion_5.0.0_iphoneos-arm64.deb
+Size: 2473912
+MD5sum: a970ee0015d94ce15275c1cc4c9ec485
+SHA1: 8c4b8dfb6185a91f1fa6db5837f1cf0e6adc744a
+SHA256: 8c070845af23e8911f06a235f3a8864a66249ec79d2ef194b41a13063f6ceb4f
 
 Package: com.saihgupr.remotecompanion
 Name: RemoteCompanion
