@@ -8,12 +8,12 @@ Components: main
 Architectures: iphoneos-arm iphoneos-arm64
 Description: A modern Activator replacement for rootless jailbreaks. Bind triggers to system actions, Siri automation, and custom TCP commands.
 MD5Sum:
- 48394da1305d9253c77e1992403d60b7 13407 Packages
- 7bb47753989f5e4025be5cb705b7fc77 2321 Packages.gz
- 545c68836e77869fc1f3b9ac61148842 2512 Packages.bz2
- 30b6df1416ae2152a0da042d4f4fad41 2131 Packages.zst
+ 790a8963d61bb9a069d606e342de94a0 15415 Packages
+ c6f6d99d4f31f735d02e330a2a90fbdb 2543 Packages.gz
+ e69a0e82b612b1e8f47b3ea364b7e477 2752 Packages.bz2
+ cb3a3e042c6b1365a7b1fef66c8e9072 2309 Packages.zst
 SHA256:
- 5f2fa62e456f739bd0d0e2ea1e4f43f0c61597d8b5f499ffeebfb36041758c1c 13407 Packages
- ae9a5e70cdf81abd04f781ad5c5eea4409303c5f13e754b249f96ef11388a9f3 2321 Packages.gz
- b43c309f70fa3ae62df992840152293632aa1e7110c1f7c0186f62b52a0577d8 2512 Packages.bz2
- 83b8ba85d350139e9c01f55cbdb7d5515afd0f644562345d70ddab3829d764f6 2131 Packages.zst
+ e9ff3b94af01229f8e85d55dbdfbdd81ef5f07df12aacfaf69a22d778c9b41e8 15415 Packages
+ e5d3d61c62b9502d02fc6ae2c47e12fb033afdc0634cbbeeda8282d3e4383842 2543 Packages.gz
+ 246548b08a293a9ede56cb11063f416bb0635a0ec97f32d18ce68a82c562c848 2752 Packages.bz2
+ 35d73568378726df77e8dca3567a9c6d00f000fb6c3be3f2062d7fbc5f94daf1 2309 Packages.zst

@@ -3,16 +3,14 @@
 RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What's New in v4.7.0**
-> - **Annotate and send to your editor**: freeze a screenshot, mark it up, and send it with a note to OpenCode or Antigravity over SSH. OpenCode Auto-Send queues it in the active session.
-> - **Apple Watch actions and triggers**: Theater, Silent, Wake on Raise, Water Lock, Always On, and face switching, with Connected, Disconnected, and Face Changed triggers plus Watch Only notifications.
-> - **Real touch gestures and screen text**: new gesture commands drive the touchscreen itself, and Copy, Tap, and Wait actions work on any text drawn on screen.
-> - **Control Center buttons**: create named buttons with icons that run action sequences straight from Control Center. Needs CCSupport and iOS 17 or earlier.
-> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center, and Apple Watch, with pause, resume, stop, and status.
-> - **New triggers**: Airplane Mode On and Off, physical orientation from the accelerometer, Long Press App Icon, Set Orientation action, and Action Sequence Edited.
-> - **Add-ons and full backup**: one JSON file per add-on in the AddOns folder, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
-> - **Smaller polish**: standard iOS notifications with buttons and tap triggers, compact trigger menu, remote control of a second device, and clearer Home Assistant names.
-> - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
+> **What's New in v5.0.0**
+> - **Rules for triggers**: attach When, If and Then rules to any trigger. A rule runs instead of the trigger's actions or as well as them, with its own conditions, sequence and switch.
+> - **Rules for CLI commands and log lines**: a rule can watch a command arriving from the CLI or Web UI, or a new line in the live log, matched on text without regard to case.
+> - **Three-, four- and five-finger gestures**: every multi-finger gesture now takes 2 to 5 fingers, each count with its own trigger and its own actions.
+> - **Playback between devices**: `rc player transfer` hands what's playing to another device and `rc player pull` brings it here, at the same position, for YouTube, Music and Spotify.
+> - **Audio to iPhone / iPad**: `rc airplay iphone` moves audio back to the device's own speaker from AirPlay, Bluetooth or CarPlay.
+> - **Rules from your editor**: the `rc-mcp` server reads and changes rules with `rc_rule`, so an agent can list, write, enable and delete them without opening the app.
+> - **Smaller polish**: the Power and Haptics switches are named for what the tweak does, and a favorited trigger stays in its own category too.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
