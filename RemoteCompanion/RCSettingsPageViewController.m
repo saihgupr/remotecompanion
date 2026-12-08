@@ -186,8 +186,8 @@ static NSString *const RCRowTestKit = @"testKit";
                    @"footer": @"Where a status bar, edge or bottom swipe has to start. Smaller zones leave more room for the Home swipe and other gestures." },
                 @{ @"title": @"Distances", @"rows": distances,
                    @"footer": @"How far a swipe goes before its trigger runs. Longer distances leave more room for other gestures." },
-                @{ @"title": @"Holds", @"rows": holds,
-                   @"footer": @"How long a touch is held before it counts as a hold rather than a tap." },
+                @{ @"title": @"Taps and Holds", @"rows": holds,
+                   @"footer": @"How long a touch is held before it counts as a hold rather than a tap, and how soon a second tap counts as a double tap." },
                 @{ @"title": @"While Swiping", @"rows": @[RCRowLockScrolling] },
             ];
         }
@@ -659,13 +659,16 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     return rows;
 }
 
-// The Swipe Triggers > Holds rows, shaped like the Button Timing rows
+// The Swipe Triggers > Taps and Holds rows, shaped like the Button Timing rows
 - (NSArray<NSDictionary *> *)holdRows {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSMutableArray *rows = [NSMutableArray array];
     [rows addObject:@{ @"title": @"Status Bar Hold", @"key": @"statusBarHoldTime",
         @"message": @"How long a touch on the status bar is held before it counts as a hold.", @"default": @0.30, @"min": @0.20, @"max": @0.80,
         @"get": ^double{ return cm.statusBarHoldTime; }, @"set": ^(double v) { cm.statusBarHoldTime = v; } }];
+    [rows addObject:@{ @"title": @"Status Bar Double Tap", @"key": @"statusBarDoubleTapWindow",
+        @"message": @"How soon a second tap on the status bar follows the first to count as a double tap. Where a double tap trigger is set, a single tap and the system's scroll to top wait this long.", @"default": @0.35, @"min": @0.20, @"max": @0.80,
+        @"get": ^double{ return cm.statusBarDoubleTapWindow; }, @"set": ^(double v) { cm.statusBarDoubleTapWindow = v; } }];
     return rows;
 }
 
