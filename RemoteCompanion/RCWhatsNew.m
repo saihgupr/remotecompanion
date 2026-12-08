@@ -13,6 +13,20 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"5.0": @{
+            @"features": @[
+                @{ @"symbols": @[@"wand.and.stars"], @"color": @"purple",
+                   @"title": @"Rules", @"text": @"Add conditions and actions to any trigger, instead of or as well as its own." },
+                @{ @"symbols": @[@"terminal.fill", @"terminal"], @"color": @"blue",
+                   @"title": @"CLI and Log Rules", @"text": @"Run a rule from a command you send, or from a line in the live log." },
+                @{ @"symbols": @[@"hand.tap.fill", @"hand.tap"], @"color": @"orange",
+                   @"title": @"Finger Gestures", @"text": @"Tap and swipe with two to five fingers, each count with its own trigger." },
+                @{ @"symbols": @[@"arrow.left.arrow.right.circle.fill", @"arrow.left.arrow.right"], @"color": @"indigo",
+                   @"title": @"Transfer and Pull", @"text": @"Hand what is playing to another device, or bring it here at the same position." },
+                @{ @"symbols": @[@"hifispeaker.fill", @"speaker.wave.2.fill"], @"color": @"teal",
+                   @"title": @"Audio to This Device", @"text": @"Move audio back from AirPlay, Bluetooth or CarPlay with one command." },
+            ],
+        },
         @"4.9": @{
             @"features": @[
                 @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
@@ -76,6 +90,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
 static NSArray<NSDictionary *> *RCVersionHistory(void) {
     NSDictionary *releases = RCWhatsNewReleases();
     return @[
+        @{ @"version": @"5.0", @"features": releases[@"5.0"][@"features"] },
         @{ @"version": @"4.9", @"features": releases[@"4.9"][@"features"] },
         @{ @"version": @"4.8", @"features": releases[@"4.8"][@"features"] },
         @{ @"version": @"4.7", @"date": @"December 2026", @"features": @[
