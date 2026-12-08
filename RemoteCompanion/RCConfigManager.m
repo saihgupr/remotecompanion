@@ -737,6 +737,8 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (void)setTouchIdHoldTime:(double)seconds { _config[@"touchIdHoldTime"] = @(seconds); [self saveConfig]; }
 - (double)statusBarHoldTime { return [self timingForKey:@"statusBarHoldTime" fallback:0.3 min:0.2 max:0.8]; }
 - (void)setStatusBarHoldTime:(double)seconds { _config[@"statusBarHoldTime"] = @(seconds); [self saveConfig]; }
+- (double)statusBarDoubleTapWindow { return [self timingForKey:@"statusBarDoubleTapWindow" fallback:0.35 min:0.2 max:0.8]; }
+- (void)setStatusBarDoubleTapWindow:(double)seconds { _config[@"statusBarDoubleTapWindow"] = @(seconds); [self saveConfig]; }
 
 - (NSArray<NSDictionary *> *)bannerActions {
     id list = _config[@"bannerActions"];
