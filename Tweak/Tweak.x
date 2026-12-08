@@ -27494,12 +27494,15 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
 
+// The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
+// and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
+// wraps. Without one the menu falls back to a plain circle.
 static id RC_AppMenuIcon(NSString *symbol) {
-    Class iconClass = objc_getClass("SBSApplicationShortcutIcon");
-    SEL selector = NSSelectorFromString(@"initWithSymbolName:");
-    id icon = iconClass ? [iconClass alloc] : nil;
-    if (!icon || !RCQAMethod(icon, selector, '@', 1)) return nil;
-    return ((id (*)(id, SEL, id))objc_msgSend)(icon, selector, symbol);
+    Class iconClass = objc_getClass("UIApplicationShortcutIcon");
+    SEL make = NSSelectorFromString(@"iconWithSystemImageName:");
+    if (!RCQAMethod(iconClass, make, '@', 1)) return nil;
+    id icon = ((id (*)(id, SEL, id))objc_msgSend)(iconClass, make, symbol);
+    return RCQAGet(icon, @"sbsShortcutIcon", NULL);
 }
 
 static id RC_AppMenuItem(NSString *key, NSDictionary *data) {
@@ -27515,7 +27518,7 @@ static id RC_AppMenuItem(NSString *key, NSDictionary *data) {
         id icon = symbol.length ? RC_AppMenuIcon(symbol) : nil;
         if (icon) [item setValue:icon forKey:@"icon"];
     } @catch (NSException *exception) {
-        SRLog(@"[AppMenu] Could not build the item for %@: %@", key, exception.reason);
+        SRLog(@"❌ [AppMenu] Could not build the item for %@: %@", key, exception.reason);
         return nil;
     }
     return item;
