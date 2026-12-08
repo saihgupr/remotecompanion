@@ -1549,7 +1549,7 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"loc_arrive_"] || [triggerKey hasPrefix:@"loc_leave_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: ([triggerKey hasPrefix:@"loc_arrive_"] ? @"Arrive at a Place" : @"Leave a Place");
     }
-    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
+    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"app_menu_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
     
@@ -3685,6 +3685,40 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         }
     }
     return newKey;
+}
+
+// One item of an app icon's long-press menu. Its key stays what it was when the item was made, so
+// changing the apps never moves the actions, the favourite or the place in the list.
+- (NSString *)saveAppMenuTriggerWithName:(NSString *)name icon:(NSString *)icon bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey {
+    if (bundleIds.count == 0) return oldKey;
+    NSString *key = oldKey;
+    if (!key.length) {
+        NSString *base = [@"app_menu_" stringByAppendingString:bundleIds.firstObject];
+        key = base;
+        if ([self triggerDataForKey:key]) {
+            // The first item of an app has the bare key, so the next one takes the next free number
+            NSInteger highest = 1;
+            NSString *numbered = [base stringByAppendingString:@"_"];
+            for (NSString *other in [self allConfiguredTriggerKeys]) {
+                if (![other hasPrefix:numbered]) continue;
+                NSInteger n = [[other substringFromIndex:numbered.length] integerValue];
+                if (n > highest) highest = n;
+            }
+            key = [NSString stringWithFormat:@"%@_%ld", base, (long)(highest + 1)];
+        }
+    }
+    NSDictionary *previous = [self triggerDataForKey:key];
+    NSMutableDictionary *data = [previous isKindOfClass:[NSDictionary class]] ? [previous mutableCopy] : [NSMutableDictionary dictionary];
+    NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    data[@"name"] = trimmed.length ? trimmed : @"Menu Item";
+    data[@"icon"] = icon.length ? icon : @"bolt.fill";
+    data[@"apps"] = bundleIds;
+    data[@"enabled"] = previous[@"enabled"] ?: @YES;
+    data[@"actions"] = previous[@"actions"] ?: @[];
+    // The menu shows this name, so it is not a custom name on top of one
+    [data removeObjectForKey:@"customName"];
+    [self updateTrigger:key withData:data];
+    return key;
 }
 
 @end

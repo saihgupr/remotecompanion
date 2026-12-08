@@ -180,6 +180,11 @@
 // of the trigger it replaces (oldKey), or of one that already exists for the first app, are kept.
 // Two or more apps are stored in the trigger's "apps" list.
 - (NSString *)saveAppTriggerWithPrefix:(NSString *)prefix names:(NSArray<NSString *> *)names bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey;
+
+// Saves one item of an app icon's long-press menu ("app_menu_") and returns its key. The name is
+// the label the menu shows, the icon an SF Symbol. A new item's key is the first app's, with _2,
+// _3... after it for the next items of the same app; an item keeps its key when its apps change.
+- (NSString *)saveAppMenuTriggerWithName:(NSString *)name icon:(NSString *)icon bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey;
 - (void)renameTrigger:(NSString *)triggerKey toName:(NSString *)newName;
 - (NSArray<NSString *> *)nfcTriggerKeys;
 

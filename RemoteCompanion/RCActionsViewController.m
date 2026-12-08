@@ -65,6 +65,7 @@
 #import <objc/runtime.h>
 #import "RCFocusTriggerViewController.h"
 #import "RCControlCenterTriggerViewController.h"
+#import "RCAppMenuItemViewController.h"
 #import "RCSequenceEditedTriggerViewController.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
@@ -2832,6 +2833,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     
     if (!vc && [_triggerKey hasPrefix:@"trigger_device_focus_"]) vc = [[RCFocusTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     if (!vc && [_triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) vc = [[RCControlCenterTriggerViewController alloc] initWithTriggerKey:_triggerKey];
+    if (!vc && [_triggerKey hasPrefix:@"app_menu_"]) vc = [[RCAppMenuItemViewController alloc] initWithTriggerKey:_triggerKey];
     if (vc) {
         [self.navigationController pushViewController:vc animated:YES];
     }

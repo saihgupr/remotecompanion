@@ -49,6 +49,7 @@ RemoteCompanion_FILES += RCSettingsPageViewController.m RCSliderCell.m RCLayoutP
 RemoteCompanion_FILES += RCTweaksViewController.m
 RemoteCompanion_FILES += RCFocusTriggerViewController.m
 RemoteCompanion_FILES += RCControlCenterTriggerViewController.m
+RemoteCompanion_FILES += RCAppMenuItemViewController.m
 RemoteCompanion_FILES += RCSSHSettingsViewController.m
 RemoteCompanion_FILES += RCSSHHostEditorViewController.m
 RemoteCompanion_FILES += RCSSHActionEditorViewController.m
