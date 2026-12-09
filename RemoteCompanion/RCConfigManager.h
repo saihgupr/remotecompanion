@@ -138,7 +138,7 @@
 - (NSString *)createRuleForTrigger:(NSString *)triggerKey;
 - (void)deleteRuleForKey:(NSString *)ruleKey;
 - (NSString *)defaultRuleNameForKey:(NSString *)ruleKey;
-// The "When" part of a rule: a trigger name, or "CLI Command contains player next" for an event rule
+// The "When" part of a rule: a trigger name, or "Command contains player next" for an event rule
 - (NSString *)whenDescriptionForRule:(NSDictionary *)rule;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
 // Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,

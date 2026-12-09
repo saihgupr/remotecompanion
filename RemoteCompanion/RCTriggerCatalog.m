@@ -401,7 +401,7 @@ BOOL RCRuleIsEventKey(NSString *key) {
 }
 
 NSString *RCRuleEventTitleForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"CLI Command";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command";
     if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Entry";
     return nil;
 }
@@ -413,7 +413,7 @@ NSString *RCRuleEventMatchLabelForKey(NSString *key) {
 }
 
 NSString *RCRuleEventDetailForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command sent to the phone";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command, however it was run";
     if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Any new line in the live log";
     return nil;
 }

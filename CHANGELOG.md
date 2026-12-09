@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Command rules fire however the command was run**: a rule watching a command (Settings > Rules > When > Command) used to fire only for commands arriving from the CLI or the Web UI command box, so a rule on `next` missed the same `next` run by a button press, a chained or scheduled trigger, or a test run from the app. Command rules now also fire when the command runs as an action in any sequence, under the same name in the picker ("Command", stored under the same key as before, so existing rules and backups are unchanged). A rule's own actions and the commands its condition checks run still never set rules off, and commands carrying a secret (unlock, passcode) are matched on their redacted form, the way the log writes them.
+
 ## [5.0.0] - 2026-12-08
 
 ### Added

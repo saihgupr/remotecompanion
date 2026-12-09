@@ -126,7 +126,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     switch (section) {
         case RCRuleSectionWhen: {
             NSString *when = [[self rule][RCRuleWhenKey] description];
-            if ([when isEqualToString:RCRuleEventCLICommandKey]) return @"Fires when a command arrives from the CLI or the Web UI. Text is compared without regard to case.";
+            if ([when isEqualToString:RCRuleEventCLICommandKey]) return @"Fires when a command runs, however it starts: from the CLI or Web UI, from a button or trigger, or from a test run. Text is compared without regard to case.";
             if ([when isEqualToString:RCRuleEventLogEntryKey]) return @"Fires when a new line is written to the live log, at the current Log Level. Text is compared without regard to case.";
             return @"The rule watches this trigger even when it has no actions of its own.";
         }
