@@ -1,4 +1,5 @@
 #import "RCInlineRowItem.h"
+#import "RCConfigManager.h"
 
 #import <math.h>
 
@@ -38,6 +39,7 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
         _minimumValue = 0;
         _maximumValue = 100;
         _step = 1;
+        _unitSeconds = 1;
         _decimals = 0;
         _allowsRound = YES;
         _options = @[];
@@ -47,7 +49,8 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
 }
 
 - (NSString *)numberText {
-    NSString *text = [NSString stringWithFormat:@"%.*f", (int)MAX(0, self.decimals), self.numberValue];
+    double number = self.numberValue / MAX(self.unitSeconds, 1.0);
+    NSString *text = [NSString stringWithFormat:@"%.*f", (int)MAX(0, self.decimals), number];
     if (self.decimals > 0) {
         while ([text hasSuffix:@"0"]) text = [text substringToIndex:text.length - 1];
         if ([text hasSuffix:@"."]) text = [text substringToIndex:text.length - 1];
@@ -85,6 +88,20 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
     if ([trimmed hasPrefix:@"{"]) {
         NSString *name = [trimmed stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"{}"]];
         self.variableName = name.length ? name : nil;
+        return;
+    }
+    if (self.durationStyle) {
+        // "30", "5m" or "2h": seconds are the value, a plain number is in the unit on show
+        double seconds = 0, unit = 0;
+        if (![RCConfigManager secondsFromDurationText:trimmed seconds:&seconds unitSeconds:&unit]) return;
+        if (unit <= 0) seconds *= MAX(self.unitSeconds, 1.0);
+        self.variableName = nil;
+        self.numberValue = seconds;
+        if (unit > 0) {
+            self.unitSeconds = unit;
+            self.unit = [RCConfigManager durationUnitNameForSeconds:unit];
+            self.step = unit;
+        }
         return;
     }
     double number = 0;

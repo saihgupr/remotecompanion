@@ -583,6 +583,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 @property (nonatomic, strong) UILabel *captionLabel;
 @property (nonatomic, strong) UIButton *variableButton;
 @property (nonatomic, strong) RCInlineRowStepperStrip *stepper;
+@property (nonatomic, strong) UISegmentedControl *unitControl;
 @property (nonatomic, strong) RCInlineRowExactField *exactRow;
 @property (nonatomic, strong) NSArray<RCInlineRowChoiceChip *> *choiceChips;
 @property (nonatomic, strong) NSArray<RCInlineRowOptionRow *> *optionRows;
@@ -592,6 +593,9 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 - (void)collectVariableNames:(NSArray *)otherActions;
 - (BOOL)isCompact;
 - (UIView *)captionRow;
+- (UIView *)unitEditor;
+- (void)unitChanged:(UISegmentedControl *)control;
+- (NSInteger)indexForUnitSeconds:(double)unitSeconds;
 - (UIView *)choiceEditor;
 - (UIView *)textEditor;
 - (void)installVariableMenu;
@@ -644,6 +648,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
             self.stepper = [[RCInlineRowStepperStrip alloc] initWithItem:item compact:[self isCompact]];
             self.stepper.onChange = ^{ [weakSelf refresh]; [weakSelf reportChange]; };
             [stack addArrangedSubview:self.stepper];
+            if (item.durationStyle) [stack addArrangedSubview:[self unitEditor]];
 
             if (![self isCompact]) {
                 self.exactRow = [[RCInlineRowExactField alloc] initWithItem:item compact:NO];
@@ -651,8 +656,10 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
                 self.exactRow.onCommit = ^{ [weakSelf reportCommit]; };
                 [stack addArrangedSubview:self.exactRow];
 
-                NSString *step = [NSString stringWithFormat:@"%g", item.step];
-                [stack addArrangedSubview:RCInlineRowEditorNote([NSString stringWithFormat:@"Steps by %@%@. Tap the number or type an exact value, or use + for a variable.", step, RCInlineRowEditorUnitSuffix(item)])];
+                NSString *note = item.durationStyle
+                    ? @"Steps by one second, minute or hour, as the unit below says. Tap the number or type an exact value, or use + for a variable."
+                    : [NSString stringWithFormat:@"Steps by %g%@. Tap the number or type an exact value, or use + for a variable.", item.step, RCInlineRowEditorUnitSuffix(item)];
+                [stack addArrangedSubview:RCInlineRowEditorNote(note)];
             }
         } else if (item.kind == RCInlineRowKindChoice) {
             [stack addArrangedSubview:[self choiceEditor]];
@@ -724,6 +731,38 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         [insert.heightAnchor constraintEqualToConstant:34],
     ]];
     return row;
+}
+
+// A time's unit: what the step buttons move by, and what a typed number means. The value itself
+// stays in seconds, so the row's chip and the sequence always hold the same number.
+- (UIView *)unitEditor {
+    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[@"s", @"min", @"h"]];
+    control.selectedSegmentIndex = [self indexForUnitSeconds:self.item.unitSeconds];
+    control.translatesAutoresizingMaskIntoConstraints = NO;
+    control.accessibilityLabel = @"Duration unit";
+    [control addTarget:self action:@selector(unitChanged:) forControlEvents:UIControlEventValueChanged];
+    [control.heightAnchor constraintEqualToConstant:32].active = YES;
+    self.unitControl = control;
+    return control;
+}
+
+- (NSInteger)indexForUnitSeconds:(double)unitSeconds {
+    if (unitSeconds >= 3600) return 2;
+    if (unitSeconds >= 60) return 1;
+    return 0;
+}
+
+- (void)unitChanged:(UISegmentedControl *)control {
+    double scale = control.selectedSegmentIndex == 2 ? 3600 : control.selectedSegmentIndex == 1 ? 60 : 1;
+    // A bigger unit starts from a whole one: 1 second becomes 0 min, then + makes it 1 min
+    if (self.item.numberValue > 0 && self.item.numberValue / scale < 1) self.item.numberValue = 0;
+    self.item.unitSeconds = scale;
+    self.item.unit = [RCConfigManager durationUnitNameForSeconds:scale];
+    self.item.step = scale;
+    [self refresh];
+    RCInlineRowEditorSelectTick();
+    RCInlineRowNotifyValueChanged(self.item);
+    [self reportChange];
 }
 
 // The choices as chips when they are short and few, as a list when they are not
@@ -865,6 +904,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 
 - (void)refresh {
     self.captionLabel.text = self.item.caption;
+    if (self.unitControl) self.unitControl.selectedSegmentIndex = [self indexForUnitSeconds:self.item.unitSeconds];
     [self.stepper refresh];
     [self.exactRow refresh];
     for (RCInlineRowChoiceChip *chip in self.choiceChips) {

@@ -21,6 +21,9 @@ typedef NS_ENUM(NSInteger, RCInlineRowKind) {
 @property (nonatomic, copy) NSString *caption;
 @property (nonatomic, copy) NSString *unit;
 @property (nonatomic, assign) BOOL unitNeedsSpace;
+// A time: s, min or h. unitSeconds is what numberValue and step count in, so 5 min is 300.
+@property (nonatomic, assign) BOOL durationStyle;
+@property (nonatomic, assign) double unitSeconds;
 @property (nonatomic, assign) double minimumValue;
 @property (nonatomic, assign) double maximumValue;
 @property (nonatomic, assign) double step;

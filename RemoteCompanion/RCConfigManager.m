@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <math.h>
 
 static NSDictionary *RCNativeQuickShortcutRequest(NSString *command) {
     if (![command hasPrefix:@"quickactions run "] || command.length > 32785) return nil;
@@ -2024,6 +2025,85 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     return [NSString stringWithFormat:@"%@ %@ %@", name, words[comparison] ?: @"is", value];
 }
 
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m" or "1h 30 min". NO when the text isn't one.
++ (BOOL)secondsFromDurationText:(NSString *)text seconds:(double *)seconds unitSeconds:(double *)unitSeconds {
+    NSString *value = [[(text ?: @"") stringByReplacingOccurrencesOfString:@"," withString:@"."] lowercaseString];
+    value = [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!value.length) return NO;
+    double total = 0;
+    double lastUnit = 0;
+    BOOL any = NO;
+    NSUInteger i = 0;
+    while (i < value.length) {
+        unichar c = [value characterAtIndex:i];
+        if (c == ' ' || c == '\t') { i++; continue; }
+        if (!((c >= '0' && c <= '9') || c == '.')) return NO;
+        NSUInteger start = i;
+        NSInteger dots = 0;
+        while (i < value.length) {
+            unichar d = [value characterAtIndex:i];
+            if (d >= '0' && d <= '9') { i++; continue; }
+            if (d == '.') { dots++; i++; continue; }
+            break;
+        }
+        if (dots > 1) return NO;
+        double number = [[value substringWithRange:NSMakeRange(start, i - start)] doubleValue];
+        while (i < value.length && ([value characterAtIndex:i] == ' ' || [value characterAtIndex:i] == '\t')) i++;
+        NSUInteger unitStart = i;
+        while (i < value.length) {
+            unichar u = [value characterAtIndex:i];
+            if (u < 'a' || u > 'z') break;
+            i++;
+        }
+        NSString *unit = [value substringWithRange:NSMakeRange(unitStart, i - unitStart)];
+        double scale = 1;
+        if (unit.length) {
+            unichar first = [unit characterAtIndex:0];
+            if (first == 'h') scale = 3600;
+            else if (first == 'm') scale = 60;
+            else if (first != 's') return NO;
+            lastUnit = scale;
+        }
+        total += number * scale;
+        any = YES;
+    }
+    if (!any) return NO;
+    if (seconds) *seconds = total;
+    if (unitSeconds) *unitSeconds = lastUnit;
+    return YES;
+}
+
++ (NSString *)durationTextForSeconds:(double)seconds {
+    if (seconds <= 0) return @"0 s";
+    double rest = seconds, hours = 0, minutes = 0;
+    if (rest >= 3600) { hours = floor(rest / 3600); rest -= hours * 3600; }
+    if (rest >= 60) { minutes = floor(rest / 60); rest -= minutes * 60; }
+    NSMutableArray *parts = [NSMutableArray array];
+    if (hours > 0) [parts addObject:[NSString stringWithFormat:@"%g h", hours]];
+    if (minutes > 0) [parts addObject:[NSString stringWithFormat:@"%g min", minutes]];
+    if (rest > 0.000001 || !parts.count) [parts addObject:[NSString stringWithFormat:@"%g s", rest]];
+    return [parts componentsJoinedByString:@" "];
+}
+
++ (NSString *)durationTextForCommandValue:(NSString *)value {
+    double seconds = 0;
+    if (![self secondsFromDurationText:value seconds:&seconds unitSeconds:NULL]) return value ?: @"";
+    return [self durationTextForSeconds:seconds];
+}
+
++ (double)naturalDurationUnitForSeconds:(double)seconds {
+    if (seconds >= 3600 && fabs(fmod(seconds, 3600)) < 0.000001) return 3600;
+    if (seconds >= 60 && fabs(fmod(seconds, 60)) < 0.000001) return 60;
+    return 1;
+}
+
++ (NSString *)durationUnitNameForSeconds:(double)unitSeconds {
+    if (unitSeconds >= 3600) return @"h";
+    if (unitSeconds >= 60) return @"min";
+    return @"s";
+}
+
 + (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step {
     if (![command isKindOfClass:[NSString class]]) return NO;
     NSString *lower = [command lowercaseString];
@@ -2462,7 +2542,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"exec "]) {
             result = [cmd substringFromIndex:5];
         } else if ([cmd hasPrefix:@"delay "]) {
-            result = [NSString stringWithFormat:@"Delay %@s", [cmd substringFromIndex:6]];
+            result = [NSString stringWithFormat:@"Delay %@", [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]]];
         } else if ([cmd hasPrefix:@"unlock "]) {
             result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Unlock Device (Saved Passcode)" : @"Unlock Device (Ask for Passcode)";
         } else if ([cmd hasPrefix:@"lock-toggle "] || [cmd hasPrefix:@"lock toggle "]) {
