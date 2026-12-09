@@ -244,6 +244,8 @@
 // The biggest whole unit a number of seconds fits (3600, 60 or 1), and its name ("h", "min", "s")
 + (double)naturalDurationUnitForSeconds:(double)seconds;
 + (NSString *)durationUnitNameForSeconds:(double)unitSeconds;
+// A time the way a sequence keeps it when a unit was chosen: "5m", "2h", or "300s"
++ (NSString *)durationCommandValueForSeconds:(double)seconds unitSeconds:(double)unitSeconds;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;

@@ -2104,6 +2104,15 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     return @"s";
 }
 
++ (NSString *)durationCommandValueForSeconds:(double)seconds unitSeconds:(double)unitSeconds {
+    if (unitSeconds < 60) return [NSString stringWithFormat:@"%.10gs", seconds];
+    double value = seconds / unitSeconds;
+    NSString *text = [NSString stringWithFormat:@"%.6f", value];
+    while ([text hasSuffix:@"0"]) text = [text substringToIndex:text.length - 1];
+    if ([text hasSuffix:@"."]) text = [text substringToIndex:text.length - 1];
+    return [text stringByAppendingString:unitSeconds >= 3600 ? @"h" : @"m"];
+}
+
 + (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step {
     if (![command isKindOfClass:[NSString class]]) return NO;
     NSString *lower = [command lowercaseString];

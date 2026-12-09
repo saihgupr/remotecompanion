@@ -83,6 +83,7 @@
         // A bigger unit starts from a whole one: 1 second becomes 0 min, then + makes it 1 min
         if (seconds > 0 && seconds / scale < 1) seconds = 0;
         self.unitSeconds = scale;
+        self.unitExplicit = YES;
         self.field.text = [self textForSeconds:seconds unitSeconds:scale];
     } else {
         self.unitSeconds = scale;
@@ -234,6 +235,9 @@
                                      [RCConfigManager durationTextForSeconds:self.minimum],
                                      [RCConfigManager durationTextForSeconds:self.maximum]];
             return nil;
+        }
+        if (self.unitExplicit || unit > 0) {
+            return [RCConfigManager durationCommandValueForSeconds:seconds unitSeconds:(unit > 0 ? unit : self.unitSeconds)];
         }
         return @(seconds);
     }

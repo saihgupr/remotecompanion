@@ -4789,6 +4789,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         double scale = unit > 0 ? unit : [RCConfigManager naturalDurationUnitForSeconds:seconds];
         item.numberValue = seconds;
         item.unitSeconds = scale;
+        item.unitExplicit = unit > 0;
         item.unit = [RCConfigManager durationUnitNameForSeconds:scale];
         item.step = scale;
     } else {

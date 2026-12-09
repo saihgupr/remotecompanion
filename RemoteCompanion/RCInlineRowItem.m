@@ -101,6 +101,7 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
             self.unitSeconds = unit;
             self.unit = [RCConfigManager durationUnitNameForSeconds:unit];
             self.step = unit;
+            self.unitExplicit = YES;
         }
         return;
     }
@@ -132,6 +133,10 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
     double number = self.numberValue;
     if (!self.allowsDecimals && floor(number) != number) return nil;
     if (number < self.minimumValue || number > self.maximumValue) return nil;
+    // A chosen unit stays in the command, so the row and the editor open on it again
+    if (self.durationStyle && self.unitExplicit) {
+        return [prefix stringByAppendingString:[RCConfigManager durationCommandValueForSeconds:number unitSeconds:self.unitSeconds]];
+    }
     NSString *text = self.allowsDecimals ? [NSString stringWithFormat:@"%.10g", number]
                                          : [NSString stringWithFormat:@"%ld", (long)llround(number)];
     return [prefix stringByAppendingString:text];

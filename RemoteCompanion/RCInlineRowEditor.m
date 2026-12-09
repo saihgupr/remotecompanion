@@ -757,6 +757,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
     // A bigger unit starts from a whole one: 1 second becomes 0 min, then + makes it 1 min
     if (self.item.numberValue > 0 && self.item.numberValue / scale < 1) self.item.numberValue = 0;
     self.item.unitSeconds = scale;
+    self.item.unitExplicit = YES;
     self.item.unit = [RCConfigManager durationUnitNameForSeconds:scale];
     self.item.step = scale;
     [self refresh];
