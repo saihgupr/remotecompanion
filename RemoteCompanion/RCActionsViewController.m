@@ -1469,7 +1469,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         paramText = [[RCConfigManager sharedManager] displayNameForTrigger:[cmd substringFromIndex:13]];
     } else if ([lower hasPrefix:@"delay "]) {
         baseText = @"Wait ";
-        paramText = [NSString stringWithFormat:@"%@s", [cmd substringFromIndex:6]];
+        paramText = [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]];
     } else if ([lower hasPrefix:@"shortcut:"]) {
         baseText = @"Shortcut: ";
         paramText = [RCConfigManager shortcutNameForAction:cmd silent:NULL input:NULL];
@@ -4767,7 +4767,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     item.kind = RCInlineRowKindNumber;
     item.name = delay ? @"Wait" : [prefix isEqualToString:@"set-vol "] ? @"Set Volume"
              : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume" : @"Set Brightness";
-    item.caption = delay ? @"Seconds" : @"Percent";
+    item.caption = delay ? @"Duration" : @"Percent";
     item.unit = delay ? @"s" : @"%";
     item.unitNeedsSpace = delay;
     item.prefix = prefix;
@@ -4777,11 +4777,20 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     item.decimals = delay ? 2 : 0;
     item.allowsDecimals = delay;
     item.allowsRound = YES;
+    item.durationStyle = delay;
 
     if ([text hasPrefix:@"{"]) {
         NSString *name = [text stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"{}"]];
         if (!name.length) return nil;
         item.variableName = name;
+    } else if (delay) {
+        double seconds = 0, unit = 0;
+        if (![RCConfigManager secondsFromDurationText:text seconds:&seconds unitSeconds:&unit]) return nil;
+        double scale = unit > 0 ? unit : [RCConfigManager naturalDurationUnitForSeconds:seconds];
+        item.numberValue = seconds;
+        item.unitSeconds = scale;
+        item.unit = [RCConfigManager durationUnitNameForSeconds:scale];
+        item.step = scale;
     } else {
         NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
         double number = 0;
@@ -4936,17 +4945,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self presentNumberSetting:editor after:delay];
 }
 
-// Delay: seconds, or a variable. Edits the delay at index, or adds one at the end.
+// Delay: seconds, minutes or hours, or a variable. Edits the delay at index, or adds one at the end.
 - (void)presentDelayForIndex:(NSInteger)index current:(NSString *)current after:(NSTimeInterval)delay {
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:@"Delay" label:@"Seconds" value:current otherActions:self.actions];
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:@"Delay" label:@"Duration" value:current otherActions:self.actions];
     editor.placeholder = @"1";
     editor.allowsDecimals = YES;
     editor.maximum = 86400;
-    editor.note = @"How long to wait before the next action, up to a day.";
+    editor.note = @"How long to wait before the next action, up to a day. Choose s, min or h.";
     editor.allowsRound = [self roundAvailableAtIndex:editing ? index : NSNotFound];
     editor.saveTitle = editing ? @"Save" : @"Add";
     editor.stepperStyle = YES;
+    editor.durationStyle = YES;
     __weak typeof(self) weakSelf = self;
     editor.onSave = ^(id seconds, __unused NSInteger choice) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -6908,8 +6918,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 cell.textLabel.text = [action substringFromIndex:[action hasPrefix:@"lua_eval "] ? 9 : 4];
                 subtitle = @"Lua Script";
             } else if ([action hasPrefix:@"delay "]) {
-                cell.textLabel.text = [NSString stringWithFormat:@"Wait %@s", [action substringFromIndex:6]];
-                subtitle = [NSString stringWithFormat:@"%@ seconds", [action substringFromIndex:6]];
+                cell.textLabel.text = [NSString stringWithFormat:@"Wait %@", [RCConfigManager durationTextForCommandValue:[action substringFromIndex:6]]];
+                subtitle = @"Waits before the next action";
             } else if ([action hasPrefix:@"shortcut:"]) {
                 cell.textLabel.text = cleanName;
                 subtitle = @"Siri Shortcut";

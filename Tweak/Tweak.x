@@ -6746,6 +6746,50 @@ BOOL RCRunStopped(void) {
     return rc_run_stopped();
 }
 
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m". Returns -1 when the text isn't one.
+static double rc_duration_seconds(NSString *text) {
+    NSString *value = [[(text ?: @"") stringByReplacingOccurrencesOfString:@"," withString:@"."] lowercaseString];
+    value = [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!value.length) return -1;
+    double total = 0;
+    BOOL any = NO;
+    NSUInteger i = 0;
+    while (i < value.length) {
+        unichar c = [value characterAtIndex:i];
+        if (c == ' ' || c == '\t') { i++; continue; }
+        if (!((c >= '0' && c <= '9') || c == '.')) return -1;
+        NSUInteger start = i;
+        NSInteger dots = 0;
+        while (i < value.length) {
+            unichar d = [value characterAtIndex:i];
+            if (d >= '0' && d <= '9') { i++; continue; }
+            if (d == '.') { dots++; i++; continue; }
+            break;
+        }
+        if (dots > 1) return -1;
+        double number = [[value substringWithRange:NSMakeRange(start, i - start)] doubleValue];
+        while (i < value.length && ([value characterAtIndex:i] == ' ' || [value characterAtIndex:i] == '\t')) i++;
+        NSUInteger unitStart = i;
+        while (i < value.length) {
+            unichar u = [value characterAtIndex:i];
+            if (u < 'a' || u > 'z') break;
+            i++;
+        }
+        NSString *unit = [value substringWithRange:NSMakeRange(unitStart, i - unitStart)];
+        double scale = 1;
+        if (unit.length) {
+            unichar first = [unit characterAtIndex:0];
+            if (first == 'h') scale = 3600;
+            else if (first == 'm') scale = 60;
+            else if (first != 's') return -1;
+        }
+        total += number * scale;
+        any = YES;
+    }
+    return any ? total : -1;
+}
+
 static BOOL RC_IsToastsEnabledForTrigger(NSString *triggerKey) {
     if (!triggerKey.length) return YES;
     NSString *cleanKey = triggerKey;
@@ -14016,7 +14060,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"shortcut \"Name\" [-i] [-p \"Input\"]", @"Run a Shortcut (-i is silent)"],
             @[@"trigger <ID>", @"Fire a RemoteCompanion trigger"],
             @[@"stop trigger <key>", @"Stop a running trigger sequence"],
-            @[@"delay <seconds>", @"Wait before the next action"],
+            @[@"delay <seconds|5m|2h>", @"Wait before the next action"],
             @[@"gesture <verb> ...", @"record, play, list, trim, rename, export"],
             @[@"tap <x> <y>", @"Tap a screen point"],
             @[@"hold <x> <y> [ms]", @"Hold a screen point"],
@@ -19652,13 +19696,13 @@ static NSString *handle_command(NSString *cmd) {
         SRLogMin(@"[Stop] '%@': %lu run(s) stopped", key, (unsigned long)running);
         return [NSString stringWithFormat:@"Stopped %lu run(s) of %@\n", (unsigned long)running, key];
     } else if ([cleanCmd hasPrefix:@"delay "]) {
-        NSString *delayStr = [cleanCmd substringFromIndex:6];
-        float seconds = [delayStr floatValue];
+        NSString *delayStr = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        double seconds = rc_duration_seconds(delayStr);
         if (seconds > 0) {
             SRLog(@"Delaying for %.2f seconds...", seconds);
             if (!rc_run_wait(seconds)) return @"Delay cut short: the run was stopped\n";
         }
-        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds];
+        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds > 0 ? seconds : 0];
     } else if ([cleanCmd isEqualToString:@"ialazy backup"]) {
         return rc_iamlazy_backup();
     } else if ([cleanCmd isEqualToString:@"ialazy list"]) {

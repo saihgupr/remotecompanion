@@ -233,6 +233,17 @@
 // Command Helpers
 // A Brightness Up/Down command's optional step, trimmed; NO for any other command
 + (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step;
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m". unitSeconds comes back as the last unit written (0 when none was), so a plain number
+// can keep the unit its editor shows.
++ (BOOL)secondsFromDurationText:(NSString *)text seconds:(double *)seconds unitSeconds:(double *)unitSeconds;
+// "30 s", "5 min", "1 h 30 min": a number of seconds the way a row shows it
++ (NSString *)durationTextForSeconds:(double)seconds;
+// A Delay action's value, formatted: "5 min", or the value as typed when it is a variable
++ (NSString *)durationTextForCommandValue:(NSString *)value;
+// The biggest whole unit a number of seconds fits (3600, 60 or 1), and its name ("h", "min", "s")
++ (double)naturalDurationUnitForSeconds:(double)seconds;
++ (NSString *)durationUnitNameForSeconds:(double)unitSeconds;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;
