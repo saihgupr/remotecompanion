@@ -506,6 +506,42 @@ def known_action(text):
     return False
 
 
+_DURATION_UNITS = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
+                   "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
+                   "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600}
+
+
+def duration_seconds(text):
+    """'30', '30s', '5m', '2h' or '1h30m' as seconds, or None when it isn't a time"""
+    value = text.strip().lower().replace(",", ".")
+    if not value:
+        return None
+    total, any_part, i = 0.0, False, 0
+    while i < len(value):
+        while i < len(value) and value[i].isspace():
+            i += 1
+        start = i
+        while i < len(value) and (value[i].isdigit() or value[i] == "."):
+            i += 1
+        if i == start:
+            return None
+        try:
+            number = float(value[start:i])
+        except ValueError:
+            return None
+        while i < len(value) and value[i].isspace():
+            i += 1
+        unit_start = i
+        while i < len(value) and value[i].isalpha():
+            i += 1
+        unit = value[unit_start:i]
+        if unit and unit not in _DURATION_UNITS:
+            return None
+        total += number * (_DURATION_UNITS[unit] if unit else 1)
+        any_part = True
+    return total if any_part else None
+
+
 def word_check(action, strict):
     """Problems (strict) or warnings (not strict) with a string action's command and arguments"""
     text = action.strip()
@@ -518,11 +554,11 @@ def word_check(action, strict):
     problems = []
     rest = text[len(first):].strip()
     if first == "delay":
-        try:
-            if float(rest) < 0:
-                problems.append("delay needs a positive number of seconds (got '%s')" % rest)
-        except ValueError:
-            problems.append("delay needs a number of seconds (got '%s')" % rest)
+        seconds = duration_seconds(rest)
+        if seconds is None:
+            problems.append("delay needs a time, like 30, 30s, 5m or 2h (got '%s')" % rest)
+        elif seconds < 0:
+            problems.append("delay can't be negative (got '%s')" % rest)
     elif first in NUMBERED:
         low, high = NUMBERED[first]
         second = (text.lower().split() + [""])[1]
