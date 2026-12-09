@@ -790,6 +790,10 @@ static int rc_log_level_from_config(NSDictionary *config) {
 // with the rest of the rule engine below.
 static void rc_fire_event_rules(NSString *eventKey, NSString *text);
 
+// A command that ran — from outside, or as an action in a sequence — is offered to the rules
+// watching commands. Defined with handle_command below.
+static void rc_note_command_ran(NSString *command);
+
 // Lines are written in order on a background queue, so a caller (often SpringBoard's main
 // thread) never waits on the disk
 static void rc_log_write(NSString *message) {
@@ -6863,6 +6867,10 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             NSString *action = rc_fill_action((NSString *)actionItem);
             SRLogMin(@"[%@] -> %@", triggerKey, action);
             RCTKEvent(@"action", @{ @"trigger": triggerKey ?: @"", @"command": action });
+            // A command run as an action counts for Command rules just like one sent from outside,
+            // so a rule on "next" fires however next was run; the guards in rc_note_command_ran
+            // keep a rule's own actions and its condition checks from setting rules off.
+            rc_note_command_ran(action);
             handle_command(action);
             if (toastsEnabled) {
                 rc_maybe_show_action_banner(action);
@@ -16883,11 +16891,31 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
 }
 
-// A command that arrived from outside the tweak: the CLI's socket, or the Web UI. Commands that an
-// action, condition or chain runs never come through here, so a rule can't fire itself.
-static void rc_note_external_command(NSString *command) {
-    if (![command isKindOfClass:[NSString class]] || !command.length) return;
-    rc_fire_event_rules(RCRuleEventCLICommandKey, command);
+// The text Command rules match on. Commands carrying a secret are matched on their redacted form
+// (as the log writes them), never on the secret itself.
+static NSString *rc_rule_event_text(NSString *command) {
+    if ([command hasPrefix:@"unlock "]) return @"unlock ****";
+    if ([command hasPrefix:@"unlock-passcode"]) return @"unlock-passcode ****";
+    if ([command hasPrefix:@"lock-toggle "]) return @"lock-toggle ****";
+    if ([command hasPrefix:@"lock toggle "]) return @"lock toggle ****";
+    if ([command hasPrefix:@"testkit passcode/set"]) return @"testkit passcode/set (redacted)";
+    return command;
+}
+
+// A command ran: sent from outside (the CLI's socket, the Web UI) or run as an action in a
+// sequence (a button press, a chain step, a test run). Command rules fire either way, so one
+// rule on a command works however the command was run. Two runs never count: a rule's own actions
+// (its run key starts rule_), and the commands a rule's condition checks run while it is being
+// checked — the same guards the log lines carry, so a rule can't set itself or another rule off.
+static void rc_note_command_ran(NSString *command) {
+    if (![command isKindOfClass:[NSString class]]) return;
+    NSString *trimmed = [command stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!trimmed.length) return;
+    NSDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *runKey = thread[@"rcRunKey"];
+    if ([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]) return;
+    if ([thread[@"rcEventRuleEvaluating"] boolValue]) return;
+    rc_fire_event_rules(RCRuleEventCLICommandKey, rc_rule_event_text(trimmed));
 }
 
 static NSString *handle_command(NSString *cmd) {
@@ -21796,7 +21824,7 @@ static void start_web_server() {
                                         } else {
                                             // Action commands use async to avoid SpringBoard deadlocks
                                             dispatch_async(dispatch_get_main_queue(), ^{
-                                                rc_note_external_command(command);
+                                                rc_note_command_ran(command);
                                                 handle_command(command);
                                             });
                                             NSString *safeCommand = command;
@@ -21963,7 +21991,7 @@ static void start_server() {
                     NSString *cmd = [[NSString alloc] initWithData:received encoding:NSUTF8StringEncoding];
                     // UNIX Sockets are inherently local, no need to check IP or tcpEnabled config
                     g_rcCommandFromLocalSocket = YES;
-                    rc_note_external_command(cmd);
+                    rc_note_command_ran(cmd);
                     NSString *response = handle_command(cmd);
                     g_rcCommandFromLocalSocket = NO;
                     if (response) {

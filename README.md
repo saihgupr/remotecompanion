@@ -5,7 +5,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 > [!IMPORTANT]
 > **What's New in v5.0.0**
 > - **Rules for triggers**: attach When, If and Then rules to any trigger. A rule runs instead of the trigger's actions or as well as them, with its own conditions, sequence and switch.
-> - **Rules for CLI commands and log lines**: a rule can watch a command arriving from the CLI or Web UI, or a new line in the live log, matched on text without regard to case.
+> - **Rules for commands and log lines**: a rule can watch any command, however it was run — from the CLI or Web UI, from a button or trigger, or from a test run — or a new line in the live log, matched on text without regard to case.
 > - **Three-, four- and five-finger gestures**: every multi-finger gesture now takes 2 to 5 fingers, each count with its own trigger and its own actions.
 > - **Playback between devices**: `rc player transfer` hands what's playing to another device and `rc player pull` brings it here, at the same position, for YouTube, Music and Spotify.
 > - **Audio to iPhone / iPad**: `rc airplay iphone` moves audio back to the device's own speaker from AirPlay, Bluetooth or CarPlay.
