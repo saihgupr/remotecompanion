@@ -12,6 +12,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"assistivetouch ",
     @"audiohandoff ",
     @"audiomix ",
+    @"authenticate ",
     @"blacklist",
     @"bluetooth connect ",
     @"bluetooth disconnect ",
