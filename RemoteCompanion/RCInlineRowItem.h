@@ -36,6 +36,8 @@ typedef NS_ENUM(NSInteger, RCInlineRowKind) {
 @property (nonatomic, copy) NSArray<NSString *> *options;
 @property (nonatomic, copy) NSArray<NSString *> *optionValues;
 @property (nonatomic, assign) NSInteger choiceIndex;
+// On a number, a choice shown under the stepper (Wait Until: Continue / Stop when time runs out)
+@property (nonatomic, copy) NSString *choiceCaption;
 // A text value
 @property (nonatomic, copy) NSString *textValue;
 @property (nonatomic, copy) NSString *placeholder;
@@ -43,6 +45,9 @@ typedef NS_ENUM(NSInteger, RCInlineRowKind) {
 @property (nonatomic, copy) NSString *prefix;
 // For a value that isn't a plain prefix and text ("toast" keeps its subtitle and icon)
 @property (nonatomic, copy) NSString *(^commandBuilder)(RCInlineRowItem *item);
+// For a dictionary action (Wait Until), the stored item itself instead of a command string.
+// Takes precedence over commandBuilder in -actionObject.
+@property (nonatomic, copy) id (^actionBuilder)(RCInlineRowItem *item);
 - (NSString *)numberText;
 - (NSString *)displayValue;
 // What the number field reads, and what typing in it sets
@@ -50,6 +55,9 @@ typedef NS_ENUM(NSInteger, RCInlineRowKind) {
 - (void)applyEditableNumberText:(NSString *)text;
 // The command this value makes, or nil when it isn't one (out of range, unfinished, empty)
 - (NSString *)command;
+// The stored action this value makes: the dictionary actionBuilder builds, or the command
+// string. nil when the value isn't a whole action yet.
+- (id)actionObject;
 @end
 
 void RCInlineRowNotifyValueChanged(RCInlineRowItem *item);

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Wait Until can stop the sequence on time limit**: the Wait Until time limit screen now has a Continue / Stop choice. Continue, the default, runs the next actions when the time runs out, as before. Stop ends the run there instead, and Run History shows the wait hit its time limit. The choice is saved on the action (`timeoutAction`), so sequences and backups from before keep carrying on, and a Stop row reads "then stop". The Web UI has the same choice and row text.
+- **Wait Until edits in place**: a Wait Until row now carries its time limit on its pill, like Delay, and pressing the row opens the time limit and Continue / Stop choice right in the row instead of opening the condition picker. A new Wait Until starts expanded so its time limit can be set straight away. The condition still edits from the row's long-press menu, and Edit Time Limit there now uses the delay editor's stepper.
 
 ## [5.0.0] - 2026-12-08
 
