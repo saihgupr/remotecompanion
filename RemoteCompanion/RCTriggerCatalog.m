@@ -356,6 +356,9 @@ BOOL RCTriggerCanBeChainStep(NSString *key) {
 BOOL RCTriggerStopsOnPause(NSString *key) {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
     if ([key isEqualToString:@"shake"]) return YES;
+    // NFC tags can be chain steps but are never paused: the pause is for buttons and gestures, and a tweak
+    // that pauses those may be waiting for a tag
+    if ([key hasPrefix:@"nfc_"]) return NO;
     for (NSString *prefix in RCGestureTriggerPrefixes()) {
         if ([key hasPrefix:prefix]) return YES;
     }
