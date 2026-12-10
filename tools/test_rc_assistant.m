@@ -1,0 +1,257 @@
+#import <Foundation/Foundation.h>
+#import "RCAssistant.h"
+
+static int g_total = 0;
+static int g_failed = 0;
+
+static void check(BOOL cond, NSString *name, NSString *detail) {
+    g_total++;
+    if (!cond) {
+        g_failed++;
+        fprintf(stderr, "FAIL [%s]: %s\n", [name UTF8String], [detail UTF8String]);
+    }
+}
+
+static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, int *btCalls, int *airplayCalls, int *focusCalls) {
+    RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
+    ctx.hasSavedPasscode = YES;
+    ctx.deviceKind = @"iPhone";
+    ctx.aliases = @{
+        @"goodnight": @"dnd on; brightness 15; lock",
+        @"bad alias": @"respring"
+    };
+
+    ctx.appsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        if (appsCalls) (*appsCalls)++;
+        return @[
+            @{@"name": @"Spotify", @"bundleId": @"com.spotify.client"},
+            @{@"name": @"YouTube", @"bundleId": @"com.google.ios.youtube"},
+            @{@"name": @"PodcastThis", @"bundleId": @"com.saihgupr.podcastthis"},
+            @{@"name": @"RemoteCompanion", @"bundleId": @"com.saihgupr.remotecompanion"},
+            @{@"name": @"Music", @"bundleId": @"com.apple.Music"},
+            @{@"name": @"MusicRemote", @"bundleId": @"com.saihgupr.musicremote"},
+            @{@"name": @"Settings", @"bundleId": @"com.apple.Preferences"},
+            @{@"name": @"Camera", @"bundleId": @"com.apple.camera"},
+            @{@"name": @"Messages", @"bundleId": @"com.apple.MobileSMS"},
+            @{@"name": @"Frigate Events", @"bundleId": @"", @"url": @"http://192.168.1.10:5000/events", @"isWebClip": @YES},
+        ];
+    };
+    ctx.triggersProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        if (triggersCalls) (*triggersCalls)++;
+        return @[
+            @{@"id": @"bedtime_routine", @"name": @"Bedtime Routine", @"hasPrivileged": @NO, @"hasHardBlocked": @NO},
+            @{@"id": @"desk_lamp", @"name": @"Desk Lamp", @"hasPrivileged": @NO, @"hasHardBlocked": @NO},
+            @{@"id": @"secret_ssh", @"name": @"Deploy Server", @"hasPrivileged": @YES, @"hasHardBlocked": @YES},
+            @{@"id": @"priv_unlock", @"name": @"Morning Unlock", @"hasPrivileged": @YES, @"hasHardBlocked": @NO},
+        ];
+    };
+    ctx.bluetoothProvider = ^NSArray<NSString *> * {
+        if (btCalls) (*btCalls)++;
+        return @[@"AirPods Pro", @"XM3 Headphones", @"Living Room Speaker"];
+    };
+    ctx.airplayProvider = ^NSArray<NSString *> * {
+        if (airplayCalls) (*airplayCalls)++;
+        return @[@"Bedroom Speaker", @"Living Room TV", @"Kitchen HomePod"];
+    };
+    ctx.focusProvider = ^NSArray<NSString *> * {
+        if (focusCalls) (*focusCalls)++;
+        return @[@"Work", @"Sleep", @"Personal", @"Fitness"];
+    };
+    return ctx;
+}
+
+static void assertStepCmd(NSString *utterance, RCAssistantContext *ctx, RCAssistantPolicy *pol, NSString *expectedCmd, NSString *label) {
+    RCAssistantPlan *plan = RCAssistantParse(utterance, ctx, pol);
+    check(plan.ok && plan.steps.count == 1 && [plan.steps[0].command isEqualToString:expectedCmd],
+          label,
+          [NSString stringWithFormat:@"input='%@' -> ok=%d code=%@ steps=%@ (expected '%@')",
+           utterance, plan.ok, plan.code, plan.steps.count ? plan.steps[0].command : @"<none>", expectedCmd]);
+}
+
+static void assertCode(NSString *utterance, RCAssistantContext *ctx, RCAssistantPolicy *pol, NSString *expectedCode, NSString *label) {
+    RCAssistantPlan *plan = RCAssistantParse(utterance, ctx, pol);
+    check(!plan.ok && [plan.code isEqualToString:expectedCode],
+          label,
+          [NSString stringWithFormat:@"input='%@' -> ok=%d code=%@ (expected '%@')",
+           utterance, plan.ok, plan.code, expectedCode]);
+}
+
+int main(void) {
+    @autoreleasepool {
+        int appsCalls = 0, triggersCalls = 0, btCalls = 0, airplayCalls = 0, focusCalls = 0;
+        RCAssistantContext *ctx = makeTestContext(&appsCalls, &triggersCalls, &btCalls, &airplayCalls, &focusCalls);
+        RCAssistantPolicy *pol = [RCAssistantPolicy defaultPolicy];
+
+        // 1. Lazy provider efficiency: common commands must NOT touch appsProvider or airplayProvider!
+        assertStepCmd(@"turn on flashlight", ctx, pol, @"flashlight on", @"flashlight_on");
+        assertStepCmd(@"turn off lpm", ctx, pol, @"low power mode off", @"lpm_off");
+        assertStepCmd(@"hey google, remote companion turn on flashlight", ctx, pol, @"flashlight on", @"wake_flashlight");
+        assertStepCmd(@"wake phone", ctx, pol, @"unlock", @"wake_phone");
+        assertCode(@"open iphone", ctx, pol, @"unlock_disabled", @"open_iphone_disabled");
+        check(appsCalls == 0, @"lazy_apps_not_called", [NSString stringWithFormat:@"appsCalls=%d", appsCalls]);
+        check(airplayCalls == 0, @"lazy_airplay_not_called", [NSString stringWithFormat:@"airplayCalls=%d", airplayCalls]);
+        check(btCalls == 0, @"lazy_bt_not_called", [NSString stringWithFormat:@"btCalls=%d", btCalls]);
+        check(focusCalls == 0, @"lazy_focus_not_called", [NSString stringWithFormat:@"focusCalls=%d", focusCalls]);
+        check(triggersCalls == 0, @"lazy_triggers_not_called", [NSString stringWithFormat:@"triggersCalls=%d", triggersCalls]);
+
+        // 2. Flashlight variations & non-hijack of room lights
+        assertStepCmd(@"torch off", ctx, pol, @"flashlight off", @"torch_off");
+        assertStepCmd(@"toggle flash", ctx, pol, @"flashlight toggle", @"toggle_flash");
+        assertStepCmd(@"flashlight", ctx, pol, @"flashlight toggle", @"bare_flashlight");
+        assertStepCmd(@"flashlight max", ctx, pol, @"flashlight max", @"flashlight_max");
+        assertStepCmd(@"set flashlight to 50%", ctx, pol, @"flashlight 50", @"flashlight_50pct");
+        assertStepCmd(@"set flashlight to fifty percent", ctx, pol, @"flashlight 50", @"flashlight_fifty_pct");
+        assertStepCmd(@"dim flashlight", ctx, pol, @"flashlight down", @"flashlight_down");
+        assertStepCmd(@"brighten flashlight", ctx, pol, @"flashlight up", @"flashlight_up");
+        assertStepCmd(@"is flashlight on", ctx, pol, @"flashlight status", @"flashlight_status");
+        assertStepCmd(@"turn on dance party", ctx, pol, @"dance party on", @"dance_party_on");
+        assertCode(@"turn on the lights", ctx, pol, @"no_match", @"room_lights_not_flashlight");
+
+        // 3. Natural phrasing & synonyms (LPM, DND, Rotate, Dark/Light mode, Connectivity)
+        assertStepCmd(@"disable low power mode", ctx, pol, @"low power mode off", @"disable_lpm");
+        assertStepCmd(@"shut off battery saver", ctx, pol, @"low power mode off", @"shut_off_battery_saver");
+        assertStepCmd(@"turn lpm off", ctx, pol, @"low power mode off", @"turn_lpm_off");
+        assertStepCmd(@"lpm off", ctx, pol, @"low power mode off", @"lpm_off_short");
+        assertStepCmd(@"is lpm on", ctx, pol, @"low power mode status", @"is_lpm_on");
+        assertStepCmd(@"enable quiet mode", ctx, pol, @"dnd on", @"quiet_mode_on");
+        assertStepCmd(@"turn off do not disturb", ctx, pol, @"dnd off", @"dnd_off");
+        assertStepCmd(@"flip dark mode", ctx, pol, @"appearance toggle", @"flip_dark_mode");
+        assertStepCmd(@"turn on dark mode", ctx, pol, @"appearance dark", @"dark_mode_on");
+        assertStepCmd(@"turn off dark mode", ctx, pol, @"appearance light", @"dark_mode_off");
+        assertStepCmd(@"turn off auto rotate", ctx, pol, @"rotate lock", @"auto_rotate_off");
+        assertStepCmd(@"turn on auto rotate", ctx, pol, @"rotate unlock", @"auto_rotate_on");
+        assertStepCmd(@"turn on rotation lock", ctx, pol, @"rotate lock", @"rotation_lock_on");
+        assertStepCmd(@"flight mode on", ctx, pol, @"airplane on", @"flight_mode_on");
+        assertStepCmd(@"turn off wi-fi please", ctx, pol, @"wifi off", @"wifi_off");
+        assertStepCmd(@"enable bluetooth", ctx, pol, @"bluetooth on", @"bt_on");
+        assertStepCmd(@"disable mobile data", ctx, pol, @"cellular off", @"cellular_off");
+        assertStepCmd(@"turn on gps", ctx, pol, @"location on", @"gps_on");
+        assertStepCmd(@"noise cancellation on", ctx, pol, @"anc on", @"anc_on");
+        assertStepCmd(@"enable transparency mode", ctx, pol, @"anc transparency", @"anc_transparency");
+
+        // 4. Typo tolerance + short-acronym protection
+        assertStepCmd(@"turn off low pwer mode", ctx, pol, @"low power mode off", @"typo_lpm");
+        assertStepCmd(@"turn on flashlite", ctx, pol, @"flashlight on", @"typo_flashlight");
+        assertStepCmd(@"set brighness to 50", ctx, pol, @"brightness 50", @"typo_brightness");
+        assertCode(@"turn off am", ctx, pol, @"no_match", @"short_acronym_am_no_match");
+        assertCode(@"turn on id", ctx, pol, @"no_match", @"short_acronym_id_no_match");
+
+        // 5. Wake-word, politeness & spoken-number normalization
+        assertStepCmd(@"rc could you please set volume to fifty percent", ctx, pol, @"volume 50", @"spoken_volume_50");
+        assertStepCmd(@"volume twenty five", ctx, pol, @"volume 25", @"spoken_volume_25");
+        assertStepCmd(@"louder", ctx, pol, @"vol up", @"louder");
+        assertStepCmd(@"quieter", ctx, pol, @"vol down", @"quieter");
+        assertStepCmd(@"dim screen", ctx, pol, @"brightness down", @"dim_screen");
+        assertStepCmd(@"set brightness to half", ctx, pol, @"brightness 50", @"brightness_half");
+        assertStepCmd(@"mute phone", ctx, pol, @"mute on", @"mute_on");
+        assertStepCmd(@"unmute", ctx, pol, @"mute off", @"mute_off");
+        assertStepCmd(@"silent mode", ctx, pol, @"ringer silent", @"ringer_silent");
+
+        // 6. Timers (including spoken numbers & compound duration non-splitting)
+        assertStepCmd(@"set a timer for five minutes", ctx, pol, @"timer 5m", @"timer_5m");
+        assertStepCmd(@"set a timer for 1 hour and 30 minutes", ctx, pol, @"timer 1h30m", @"timer_1h30m");
+        assertStepCmd(@"timer 20 minutes called pasta", ctx, pol, @"timer 20m --label \"pasta\"", @"timer_labeled");
+        assertStepCmd(@"pause timer", ctx, pol, @"timer pause", @"timer_pause");
+        assertStepCmd(@"stop timer", ctx, pol, @"timer stop", @"timer_stop");
+        assertStepCmd(@"how much time left on timer", ctx, pol, @"timer status", @"timer_status");
+
+        // 7. Media & quick system actions
+        assertStepCmd(@"pause music", ctx, pol, @"pause", @"media_pause");
+        assertStepCmd(@"next song", ctx, pol, @"next", @"media_next");
+        assertStepCmd(@"what's playing", ctx, pol, @"player info", @"media_info");
+        assertStepCmd(@"like this song", ctx, pol, @"player like", @"media_like");
+        assertStepCmd(@"take a screenshot", ctx, pol, @"screenshot", @"screenshot");
+        assertStepCmd(@"how much battery", ctx, pol, @"battery status", @"battery_status");
+        assertStepCmd(@"apple watch battery", ctx, pol, @"watch battery", @"watch_battery");
+        assertStepCmd(@"clear notifications", ctx, pol, @"clear-notifications", @"clear_notifs");
+        assertStepCmd(@"open control center", ctx, pol, @"open control center", @"control_center");
+        assertStepCmd(@"go home", ctx, pol, @"home", @"home");
+        assertStepCmd(@"close current app", ctx, pol, @"kill current", @"kill_current");
+
+        // 8. Unlock gating matrix
+        assertCode(@"open my phone", ctx, pol, @"unlock_disabled", @"unlock_disabled_my_phone");
+        assertCode(@"unlock iphone", ctx, pol, @"unlock_disabled", @"unlock_disabled_unlock");
+        assertStepCmd(@"wake screen", ctx, pol, @"unlock", @"wake_allowed_without_optin");
+        assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"lock_iphone");
+        assertStepCmd(@"is phone locked", ctx, pol, @"is-locked", @"is_locked");
+
+        RCAssistantPolicy *unlockPol = [RCAssistantPolicy defaultPolicy];
+        unlockPol.allowUnlock = YES;
+        ctx.hasSavedPasscode = NO;
+        assertCode(@"open iphone", ctx, unlockPol, @"passcode_not_set", @"unlock_missing_passcode");
+
+        ctx.hasSavedPasscode = YES;
+        RCAssistantPlan *unlockPlan = RCAssistantParse(@"hey google, rc open iphone", ctx, unlockPol);
+        check(unlockPlan.ok && unlockPlan.steps.count == 1 &&
+              [unlockPlan.steps[0].command isEqualToString:@"unlock saved"] &&
+              unlockPlan.steps[0].requiresUnlockOptIn && unlockPlan.steps[0].requiresToken,
+              @"unlock_saved_enabled",
+              @"Expected unlock saved with requiresUnlockOptIn & requiresToken");
+
+        // 9. Apps & Web Clips (all installed apps + CamelCase + Web Clips + ambiguity)
+        assertStepCmd(@"open podcast this", ctx, pol, @"open com.saihgupr.podcastthis", @"app_camelcase_split");
+        assertStepCmd(@"open podcastthis", ctx, pol, @"open com.saihgupr.podcastthis", @"app_camelcase_compact");
+        assertStepCmd(@"open frigate events", ctx, pol, @"url http://192.168.1.10:5000/events", @"webclip_frigate_events");
+        assertStepCmd(@"open spotfy", ctx, pol, @"open com.spotify.client", @"app_typo_spotify");
+        assertStepCmd(@"open yt", ctx, pol, @"open com.google.ios.youtube", @"app_short_alias_yt");
+        assertStepCmd(@"close youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_youtube");
+        assertStepCmd(@"open music", ctx, pol, @"open com.apple.Music", @"app_exact_wins_over_prefix");
+        assertCode(@"open musi", ctx, pol, @"ambiguous", @"app_ambiguous_musi");
+
+        // 10. Focus, Bluetooth, AirPlay, Triggers, Shortcuts
+        assertStepCmd(@"turn on work focus", ctx, pol, @"focus on Work", @"focus_work_on");
+        assertStepCmd(@"focus off", ctx, pol, @"focus off", @"focus_off");
+        assertStepCmd(@"connect airpods", ctx, pol, @"bluetooth connect AirPods Pro", @"bt_connect_airpods");
+        assertStepCmd(@"disconnect xm3 headphones", ctx, pol, @"bluetooth disconnect XM3 Headphones", @"bt_disconnect_xm3");
+        assertStepCmd(@"airplay to iphone", ctx, pol, @"airplay iphone", @"airplay_iphone");
+        assertStepCmd(@"stop airplay", ctx, pol, @"airplay disconnect", @"airplay_disconnect");
+        assertStepCmd(@"airplay to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"airplay_bedroom");
+        assertStepCmd(@"run trigger bedtime", ctx, pol, @"trigger bedtime_routine", @"trigger_explicit");
+        assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"trigger_fallback");
+        assertCode(@"run trigger deploy server", ctx, pol, @"blocked", @"trigger_hard_blocked");
+
+        RCAssistantPlan *privTrig = RCAssistantParse(@"run trigger morning unlock", ctx, pol);
+        check(privTrig.ok && privTrig.steps.count == 1 && privTrig.steps[0].requiresToken,
+              @"trigger_privileged_flags_token",
+              @"Expected privileged trigger to set requiresToken=YES");
+
+        // 11. Compound commands & maxSteps cap
+        RCAssistantPlan *compound = RCAssistantParse(@"turn on flashlight and lock phone", ctx, pol);
+        check(compound.ok && compound.steps.count == 2 &&
+              [compound.steps[0].command isEqualToString:@"flashlight on"] &&
+              [compound.steps[1].command isEqualToString:@"lock"],
+              @"compound_two_steps",
+              @"Expected flashlight on + lock");
+
+        RCAssistantPlan *capped = RCAssistantParse(@"turn on flashlight; pause; lock; wifi off", ctx, pol);
+        check(capped.ok && capped.steps.count == 3, @"compound_max_steps_3", @"Expected max 3 steps");
+
+        // 12. Custom aliases (single/multi-step + safety rejection)
+        RCAssistantPlan *aliasGood = RCAssistantParse(@"goodnight", ctx, pol);
+        check(aliasGood.ok && aliasGood.steps.count == 3 &&
+              [aliasGood.steps[0].command isEqualToString:@"dnd on"] &&
+              [aliasGood.steps[1].command isEqualToString:@"brightness 15"] &&
+              [aliasGood.steps[2].command isEqualToString:@"lock"],
+              @"alias_goodnight",
+              @"Expected goodnight alias 3-step chain");
+        assertCode(@"bad alias", ctx, pol, @"blocked", @"alias_blocked");
+
+        // 13. Safety blocklist & validator
+        NSArray<NSString *> *blockedInputs = @[
+            @"respring", @"safemode", @"safe mode", @"ldrestart", @"userspace reboot",
+            @"exec ls -la", @"root id", @"sudo whoami", @"lua print(1)",
+            @"unlock 1234", @"screen capture", @"tap 100 200", @"gesture tap 100 200"
+        ];
+        for (NSString *bad in blockedInputs) {
+            assertCode(bad, ctx, pol, @"blocked", [NSString stringWithFormat:@"blocked_%@", bad]);
+        }
+
+        NSString *reject = nil;
+        check(!RCAssistantValidateAliasTarget(@"dnd on; respring", NULL, &reject), @"validate_alias_rejects_respring", @"Should reject respring in alias");
+        check(!RCAssistantValidateAliasTarget(@"url javascript:alert(1)", NULL, &reject), @"validate_alias_rejects_js_url", @"Should reject non-http URL");
+        check(RCAssistantValidateAliasTarget(@"dnd on; brightness 20", NULL, &reject), @"validate_alias_allows_safe_chain", @"Should allow safe chain");
+
+        printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
+        return g_failed > 0 ? 1 : 0;
+    }
+}
