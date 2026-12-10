@@ -35,6 +35,7 @@
 #import "RCTestKit.h"
 #import "RCSwipeZones.h"
 #import "RCMenuPrompt.h"
+#import "RCAuthPrompt.h"
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
@@ -6861,6 +6862,40 @@ static NSString *rc_variable_operation(NSString *op, NSString *name, NSString *v
 
 static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerKey, BOOL simulationMode, NSMutableArray<NSMutableDictionary *> *loops);
 
+// Authenticate: Face ID or Touch ID before the actions go on, with the device passcode in their
+// place unless it's left out. Step: { type: "authenticate", reason, passcode (NO: Face ID or
+// Touch ID only), timeout (s; 30 when missing, 0 for none) }. The app's and Web UI's Require
+// Face ID / Touch ID switch is this step first in the list. YES when it passed; NO ends the run.
+// idx: the step's row, for the run record.
+static BOOL rc_run_authenticate(NSDictionary *options, NSInteger idx) {
+    NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *key = thread[@"rcRunKey"] ?: @"";
+    NSString *reason = rc_fill_placeholders([options[@"reason"] description] ?: @"");
+    if (!reason.length) {
+        id trigger = [g_triggerConfig[@"triggers"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"][key] : nil;
+        NSString *name = key.length ? get_human_name_for_trigger(key, [trigger isKindOfClass:[NSDictionary class]] ? trigger : nil) : nil;
+        reason = name.length ? [NSString stringWithFormat:@"Confirm to run %@.", name] : @"Confirm to continue.";
+    }
+    BOOL allowPasscode = options[@"passcode"] ? [options[@"passcode"] boolValue] : YES;
+    double timeout = 30;
+    if (options[@"timeout"] && !rc_number_from_setting(options[@"timeout"], &timeout)) timeout = 30;
+    timeout = MAX(0, MIN(timeout, 3600));
+    NSString *detail = nil;
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    RCAuthResult result = RCAuthPromptRun(reason, allowPasscode, timeout, ^BOOL { return rc_run_stopped(); }, &detail);
+    NSString *name = RCAuthResultName(result);
+    rc_run_trace(idx, @"auth", name);
+    RCTKEvent(@"authenticate", @{ @"trigger": key, @"result": name, @"passcode": @(allowPasscode) });
+    if (result == RCAuthPassed) {
+        SRLogMin(@"[%@] Authenticate -> passed after %.1f s", key, CFAbsoluteTimeGetCurrent() - started);
+        return YES;
+    }
+    if (result != RCAuthStopped) {
+        SRLogMin(@"[%@] Authenticate -> %@%@ - the rest of its actions were skipped", key, name, detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"");
+    }
+    return NO;
+}
+
 // Runs actions on this thread. The thread holds the loops going (for {round}) and the run's own
 // variables; a sequence run from inside another one shares its run's variables.
 static void rc_execute_action_sequence(NSArray *actions, NSString *triggerKey, BOOL simulationMode) {
@@ -7155,6 +7190,8 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
                 SRLogMin(@"[%@] Wait Until time limit, stop set - the rest of its actions were skipped", triggerKey);
                 break;
             }
+        } else if ([type isEqualToString:@"authenticate"]) {
+            if (!rc_run_authenticate(dictAction, idx)) break;
         } else if ([type isEqualToString:@"set_variable"]) {
             // Set Variable: { name, value, scope: "run" for only this run }. The value can hold
             // {round} and other variables.
@@ -9788,6 +9825,8 @@ static BOOL rc_biometric_settings_active(void) {
 // Is iOS using the sensor itself - a prompt, or the Settings Touch ID page? Cheap enough to ask on
 // a biometric event; cached for a moment so the tap and the hold look at the same answer.
 static BOOL rc_biometric_auth_active(void) {
+    // RC's own Authenticate prompt (RCAuthPrompt.m), and a moment after it closes
+    if (RCAuthPromptActive()) return YES;
     static BOOL cached = NO;
     static NSTimeInterval checkedAt = 0;
     static BOOL loggedActive = NO;
@@ -21064,6 +21103,20 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"Generated Web UI API Token: %@\n", token];
         }
         return @"Usage: rc webui <on|off|status|access any|access networks|access local|wifi|token [get|set <tok>|generate|clear]>\n";
+    } else if ([cleanCmd isEqualToString:@"authenticate"] || [cleanCmd hasPrefix:@"authenticate "]) {
+        // Shows the Face ID / Touch ID prompt and logs the answer; it doesn't wait for it.
+        // "authenticate [biometrics] [timeout N]": biometrics leaves the passcode out
+        NSArray *words = [[cleanCmd substringFromIndex:12] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        BOOL allowPasscode = ![words containsObject:@"biometrics"];
+        double timeout = 30;
+        NSUInteger t = [words indexOfObject:@"timeout"];
+        if (t != NSNotFound && t + 1 < words.count) timeout = [words[t + 1] doubleValue];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *detail = nil;
+            RCAuthResult result = RCAuthPromptRun(@"Confirm to continue.", allowPasscode, timeout, nil, &detail);
+            SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
+        });
+        return @"Authenticating\n";
     } else if ([cleanCmd isEqualToString:@"respring"]) {
         SRLog(@"Triggering Respring");
         

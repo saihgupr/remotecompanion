@@ -1696,6 +1696,67 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     [self setRunMode:@"restart"];
 }
 
+#pragma mark - Authenticate
+
+// Authenticate's editor: the text under the prompt, its time limit, and whether the passcode can
+// stand in for Face ID or Touch ID. index: the step's row, or NSNotFound to add one.
+- (void)presentAuthenticateEditorForIndex:(NSInteger)index {
+    BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count && [RCConfigManager isAuthenticateStep:self.actions[index]];
+    NSDictionary *current = editing ? self.actions[index] : [RCConfigManager authenticateStep];
+    NSString *biometry = [RCConfigManager biometryName];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Authenticate"
+        message:[NSString stringWithFormat:@"Asks for %@ before the next actions run. A cancel, a failed check or no answer in time ends the run.", biometry]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Text Shown (Optional)";
+        field.text = [current[@"reason"] description];
+        field.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Time Limit in Seconds (30)";
+        field.keyboardType = UIKeyboardTypeNumberPad;
+        if (current[@"timeout"]) field.text = [current[@"timeout"] description];
+    }];
+    __weak typeof(self) weakSelf = self;
+    __weak UIAlertController *weakAlert = alert;
+    void (^save)(BOOL) = ^(BOOL passcode) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        NSMutableDictionary *step = [current mutableCopy];
+        step[@"type"] = @"authenticate";
+        NSString *reason = [weakAlert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (reason.length) step[@"reason"] = reason; else [step removeObjectForKey:@"reason"];
+        NSString *limit = [weakAlert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (limit.length) step[@"timeout"] = @(MIN(MAX(limit.integerValue, 0), 3600)); else [step removeObjectForKey:@"timeout"];
+        if (passcode) [step removeObjectForKey:@"passcode"]; else step[@"passcode"] = @NO;
+        if (editing) self.actions[index] = step; else [self.actions addObject:step];
+        [self saveActions];
+        [self.tableView reloadData];
+    };
+    BOOL passcodeNow = current[@"passcode"] ? [current[@"passcode"] boolValue] : YES;
+    UIAlertAction *withPasscode = [UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@ or Passcode", biometry] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { save(YES); }];
+    UIAlertAction *alone = [UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@ Only", biometry] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { save(NO); }];
+    [alert addAction:withPasscode];
+    [alert addAction:alone];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    alert.preferredAction = passcodeNow ? withPasscode : alone;
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+// Require Face ID / Touch ID: an Authenticate step first in the list. Switching it on adds one
+// with the usual settings; off takes away the one at the top.
+- (BOOL)requiresAuthentication {
+    return self.actions.count && [RCConfigManager isAuthenticateStep:self.actions.firstObject];
+}
+
+- (void)setRequiresAuthentication:(BOOL)require {
+    if (require == [self requiresAuthentication]) return;
+    if (require) [self.actions insertObject:[RCConfigManager authenticateStep] atIndex:0];
+    else [self.actions removeObjectAtIndex:0];
+    [self saveActions];
+    [self.tableView reloadData];
+}
+
 - (UIMenu *)moreMenu {
     __weak typeof(self) weakSelf = self;
     NSString *current = [self runMode];
@@ -1750,6 +1811,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }];
     toastAction.state = toastsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
     [menuActions addObject:toastAction];
+
+    BOOL requireOn = [self requiresAuthentication];
+    UIAction *requireAction = [UIAction actionWithTitle:[@"Require " stringByAppendingString:[RCConfigManager biometryName]]
+        image:[UIImage systemImageNamed:[RCConfigManager hasHomeButton] ? @"touchid" : @"faceid"] identifier:nil handler:^(__kindof UIAction *a) {
+        [weakSelf setRequiresAuthentication:!requireOn];
+    }];
+    requireAction.state = requireOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+    [menuActions addObject:requireAction];
 
     // Settings that are about this kind of trigger, right here
     NSArray *shortcuts = [self settingsShortcutsForTrigger];
@@ -3307,6 +3376,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             [self.actions addObject:@{ @"type": @"exit_repeat" }];
             [self saveActions];
             [self.tableView reloadData];
+        } else if ([action isEqualToString:@"__AUTHENTICATE__"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self presentAuthenticateEditorForIndex:NSNotFound];
+            });
         } else if ([action isEqualToString:@"__WAIT_UNTIL__"]) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:NSNotFound type:@"wait_until"];
@@ -3438,6 +3511,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [[RCConfigManager sharedManager] setActions:_actions forTrigger:_triggerKey];
     if (self.namePromptShown && _actions.count > 0) [self updateWrappedTitle];
     [self updatePasteButton];
+    // Require Face ID / Touch ID shows whether the list starts with Authenticate
+    if (self.moreButton) [self refreshMoreMenu];
 }
 
 - (NSString *)actionTypeForItem:(id)item {
@@ -5430,6 +5505,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
 
+        // Authenticate: its text, time limit and whether the passcode can stand in
+        if ([RCConfigManager isAuthenticateStep:item]) {
+            [alert addAction:[UIAlertAction actionWithTitle:@"Edit Authenticate" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [self presentAuthenticateEditorForIndex:indexPath.row];
+            }]];
+        }
+
         // Wait Until: its condition and time limit
         if ([[self actionTypeForItem:item] isEqualToString:@"wait_until"]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Edit Condition" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
@@ -5734,6 +5816,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self presentRepeatCountForIndex:indexPath.row];
             } else if ([[self actionTypeForItem:actionData] isEqualToString:@"set_variable"]) {
                 [self presentSetVariable:actionData existingIndex:indexPath.row];
+            } else if ([RCConfigManager isAuthenticateStep:actionData]) {
+                [self presentAuthenticateEditorForIndex:indexPath.row];
             } else if ([self isMenuOptionActionItem:actionData]) {
                 // An option: what runs when it's picked goes under it
                 NSInteger row = indexPath.row;

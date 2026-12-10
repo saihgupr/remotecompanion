@@ -5551,6 +5551,10 @@ function nameForCmd(cmd) {
     if (t === 'menu_option') return cmd.name || 'Option';
     if (t === 'end_menu') return 'End Menu';
     if (t === 'exit_repeat') return 'Exit Repeat';
+    if (t === 'authenticate') {
+      const text = `Authenticate with ${biometryName()}${cmd.passcode === false ? '' : ' or Passcode'}`;
+      return cmd.reason ? `${text}: ${cmd.reason}` : text;
+    }
     if (t === 'wait_until') {
       const lim = parseInt(cmd.timeout, 10) > 0 ? parseInt(cmd.timeout, 10) : 60;
       let limText = (lim >= 60 && lim % 60 === 0) ? `${lim / 60} min` : `${lim} s`;
@@ -5860,6 +5864,7 @@ function iconForCmd(cmd) {
     if (t === 'menu_option') return { icon:'circle_fill', cls:'icon-blue' };
     if (t === 'end_menu') return { icon:'arrow_turn_up_left', cls:'icon-blue' };
     if (t === 'exit_repeat') return { icon:'arrow_right_to_line', cls:'icon-green' };
+    if (t === 'authenticate') return { icon:'lock_shield_fill', cls:'icon-green' };
     if (t === 'wait_until') return { icon:'hourglass', cls:'icon-orange' };
     if (t === 'set_variable') return { icon:'function', cls:'icon-orange' };
     return { icon:'repeat', cls:'icon-green' };
@@ -6087,6 +6092,7 @@ const ACTION_SECTIONS = [
     { name:'Repeat While…',     cmd:'__REPEAT_WHILE__',icon:'repeat', needs_input:true },
     { name:'Exit Repeat',       cmd:'__EXIT_REPEAT__', icon:'arrow_right_to_line', needs_input:true },
     { name:'Wait Until…',       cmd:'__WAIT_UNTIL__',  icon:'hourglass', needs_input:true },
+    { name:'Authenticate…',     cmd:'__AUTHENTICATE__', icon:'lock_shield_fill', needs_input:true },
     { name:'Set Variable…',     cmd:'__SET_VARIABLE__', icon:'function', needs_input:true },
     { name:'Delay…',            cmd:'__DELAY__',     icon:'hourglass', needs_input:true },
     { name:'Terminal Command…', cmd:'__CUSTOM__',    icon:'chevron_right_square_fill', needs_input:true },
@@ -9726,6 +9732,9 @@ function editAction(idx) {
     else if (type === 'set_variable') {
       promptSetVariable(idx);
     }
+    else if (type === 'authenticate') {
+      promptAuthenticate(idx);
+    }
     else if (type === 'menu') {
       openMenuEditor(idx);
     }
@@ -10202,6 +10211,8 @@ function selectPickerAction(act) {
     triggerData(currentKey).actions = actions;
     saveConfig();
     renderActionList();
+  } else if (c === '__AUTHENTICATE__') {
+    promptAuthenticate(null);
   } else if (c === '__WAIT_UNTIL__') {
     condPickerNewType = 'wait_until';
     openCondPicker(null);
@@ -10731,6 +10742,63 @@ function _varEditorBackdropClick(e) {
 }
 
 // Set Variable: edits the action at idx, or adds one
+// "Face ID" or "Touch ID", for the iPhone the Web UI runs on
+function biometryName() {
+  const home = typeof serverCapabilities !== 'undefined' ? serverCapabilities.home_button : undefined;
+  return home === true ? 'Touch ID' : 'Face ID';
+}
+
+// Authenticate: { type:'authenticate', reason (the text under the prompt), passcode (false: Face ID
+// or Touch ID only), timeout (s; 30 when missing, 0 for none) }. A cancel, a failed check or no
+// answer in time ends the run. Require Face ID / Touch ID is this step first in the list.
+function promptAuthenticate(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  const ex = (idx !== null && actions[idx] && typeof actions[idx] === 'object') ? actions[idx] : null;
+  const bio = biometryName();
+  showDialog('Authenticate', `Asks for ${bio} before the next actions run. A cancel, a failed check or no answer in time ends the run. Text shown (optional):`,
+    ex ? String(ex.reason || '') : '', 'Next', reason => {
+    const limitNow = ex && ex.timeout !== undefined ? ex.timeout : 30;
+    setTimeout(() => promptNumberSetting({ title: 'Time Limit', label: 'Seconds', value: limitNow, placeholder: '30', min: 0, max: 3600,
+      note: `How long the prompt waits for an answer, up to an hour. 0 waits until it's answered.`, saveLabel: 'Next',
+      allowsRound: roundAvailableAt(idx) }, limit => {
+      const save = passcode => {
+        const step = Object.assign({}, ex || {}, { type: 'authenticate' });
+        const text = String(reason || '').trim();
+        if (text) step.reason = text; else delete step.reason;
+        // A number, or a {variable} the tweak fills in when the step runs
+        if (limit === 30 || limit === null || limit === undefined || limit === '') delete step.timeout; else step.timeout = limit;
+        if (passcode) delete step.passcode; else step.passcode = false;
+        const list = triggerData(currentKey).actions || [];
+        if (ex) list[idx] = step; else appendNewActions(list, step);
+        triggerData(currentKey).actions = list;
+        saveConfig(); renderActionList();
+      };
+      setTimeout(() => showSheet('Authenticate', [
+        { label: `${bio} or Passcode`, action() { save(true); } },
+        { label: `${bio} Only`, action() { save(false); } },
+      ]), 250);
+    }), 250);
+  });
+}
+
+// Require Face ID / Touch ID: whether the list starts with Authenticate; switching it on adds one
+// at the top, off takes that one away
+function requiresAuthentication(key) {
+  const actions = (triggerData(key) || {}).actions || [];
+  return !!(actions.length && typeof actions[0] === 'object' && String(actions[0].type || '').toLowerCase() === 'authenticate');
+}
+
+function toggleCurrentTriggerAuthentication() {
+  const t = triggerData(currentKey);
+  if (!t) return;
+  const actions = t.actions || [];
+  const on = requiresAuthentication(currentKey);
+  if (on) actions.shift(); else actions.unshift({ type: 'authenticate' });
+  t.actions = actions;
+  saveConfig(); renderActionList();
+  showToast(on ? `✓ ${biometryName()} Not Required` : `✓ ${biometryName()} Required`);
+}
+
 function promptSetVariable(idx) {
   const actions = triggerData(currentKey).actions || [];
   const ex = (idx !== null && actions[idx] && typeof actions[idx] === 'object') ? actions[idx] : null;
@@ -11657,6 +11725,11 @@ function showEllipsisMenu(e) {
       label: toastsEnabled ? 'Disable Notification Banners' : 'Enable Notification Banners',
       icon: toastsEnabled ? 'slash_circle' : 'text_bubble',
       action: () => toggleCurrentTriggerToasts()
+    },
+    {
+      label: requiresAuthentication(currentKey) ? `Don't Require ${biometryName()}` : `Require ${biometryName()}`,
+      icon: 'lock_shield_fill',
+      action: () => toggleCurrentTriggerAuthentication()
     },
     { label: 'Select Actions', icon: 'checkmark_circle', action: () => startSelectingActions() },
     ...((g_copiedActions && g_copiedActions.length) ? [{
@@ -13846,7 +13919,7 @@ function editHAAction(idx) {
 // toggle, match, exclude }. "match"/"exclude" patterns ending in " ", ":" or "-"
 // are prefixes; anything else must equal the (lowercased) command.
 // Not offered: entries that don't run an action of their own, and Set Flashlight (covered by Flashlight)
-const BANNER_SKIP = new Set(['__IF_CONDITION__', '__CHOOSE_MENU__', '__REPEAT__', '__REPEAT_WHILE__', '__EXIT_REPEAT__', '__WAIT_UNTIL__', '__SET_VARIABLE__', '__DELAY__', '__TOAST__', '__SET_FLASHLIGHT__', '__DEV_ANNOTATE__']);
+const BANNER_SKIP = new Set(['__IF_CONDITION__', '__CHOOSE_MENU__', '__REPEAT__', '__REPEAT_WHILE__', '__EXIT_REPEAT__', '__AUTHENTICATE__', '__WAIT_UNTIL__', '__SET_VARIABLE__', '__DELAY__', '__TOAST__', '__SET_FLASHLIGHT__', '__DEV_ANNOTATE__']);
 // The app's names for the same actions, so both UIs share one setting
 const BANNER_ID_ALIASES = { '__SHORTCUT__': '__SHORTCUT_PICKER__', 'queuealbum': 'queue album', 'queueartist': 'queue artist',
   'shuffleall': 'shuffle all songs', 'deletesong': 'delete current song' };

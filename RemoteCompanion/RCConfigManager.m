@@ -2217,6 +2217,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             return @"End Menu";
         } else if ([type isEqualToString:@"exit_repeat"]) {
             return @"Exit Repeat";
+        } else if ([type isEqualToString:@"authenticate"]) {
+            // Authenticate: Face ID or Touch ID, with the passcode unless it's left out
+            BOOL passcode = dict[@"passcode"] ? [dict[@"passcode"] boolValue] : YES;
+            NSString *text = [NSString stringWithFormat:@"Authenticate with %@%@", [RCConfigManager biometryName], passcode ? @" or Passcode" : @""];
+            NSString *reason = [dict[@"reason"] description];
+            if (reason.length) text = [NSString stringWithFormat:@"%@: %@", text, reason];
+            if (shouldTruncate && text.length > 60) text = [[text substringToIndex:59] stringByAppendingString:@"…"];
+            return text;
         } else if ([type isEqualToString:@"set_variable"]) {
             NSString *text = [RCConfigManager setVariableText:dict];
             if ([[dict[@"scope"] description] isEqualToString:@"run"]) text = [text stringByAppendingString:@" (this run)"];
@@ -2921,6 +2929,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             return icon.length && [UIImage systemImageNamed:icon] ? icon : @"smallcircle.fill.circle";
         } else if ([type isEqualToString:@"exit_repeat"]) {
             return @"arrow.right.to.line";
+        } else if ([type isEqualToString:@"authenticate"]) {
+            return [RCConfigManager hasHomeButton] ? @"touchid" : @"faceid";
         } else if ([type isEqualToString:@"set_variable"]) {
             return @"x.squareroot";
         } else if ([type isEqualToString:@"wait_until"]) {
@@ -3246,6 +3256,18 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         has = (major == 15 && minor >= 2) || major == 16 || (major == 17 && minor != 5) || major >= 18;
     });
     return has;
+}
+
++ (NSString *)biometryName {
+    return [self hasHomeButton] ? @"Touch ID" : @"Face ID";
+}
+
++ (NSDictionary *)authenticateStep {
+    return @{ @"type": @"authenticate" };
+}
+
++ (BOOL)isAuthenticateStep:(id)item {
+    return [item isKindOfClass:[NSDictionary class]] && [[[((NSDictionary *)item)[@"type"] description] lowercaseString] isEqualToString:@"authenticate"];
 }
 
 + (BOOL)hasHomeButton {
