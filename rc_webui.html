@@ -5025,8 +5025,9 @@ function nameForCmd(cmd) {
       const lim = parseInt(cmd.timeout, 10) > 0 ? parseInt(cmd.timeout, 10) : 60;
       let limText = (lim >= 60 && lim % 60 === 0) ? `${lim / 60} min` : `${lim} s`;
       if (typeof cmd.timeout === 'string' && cmd.timeout.includes('{')) limText = `${cmd.timeout} s`;
-      if (cmd.conditionKey === 'variable') return `Wait Until ${variableConditionText(cmd)} (up to ${limText})`;
-      return (cmd.conditionKey === 'time_between') ? `Wait Until Time is Between ${cmd.expectedTitle||cmd.expectedValue||''} (up to ${limText})` : `Wait Until ${cmd.conditionTitle||'Condition'} is ${cmd.expectedTitle||'Value'} (up to ${limText})`;
+      const thenStop = String(cmd.timeoutAction || '').toLowerCase() === 'stop' ? ', then stop' : '';
+      if (cmd.conditionKey === 'variable') return `Wait Until ${variableConditionText(cmd)} (up to ${limText}${thenStop})`;
+      return (cmd.conditionKey === 'time_between') ? `Wait Until Time is Between ${cmd.expectedTitle||cmd.expectedValue||''} (up to ${limText}${thenStop})` : `Wait Until ${cmd.conditionTitle||'Condition'} is ${cmd.expectedTitle||'Value'} (up to ${limText}${thenStop})`;
     }
     return 'Block';
   }
@@ -9173,10 +9174,11 @@ function editAction(idx) {
       openCondPicker(idx);
     }
     else if (type === 'wait_until') {
-      promptTimeLimit(String(act.timeout || 60), 'Save', n => {
+      promptTimeLimit(String(act.timeout || 60), 'Save', (n, timeoutAction) => {
         act.timeout = n;
+        act.timeoutAction = timeoutAction;
         saveConfig(); renderActionList();
-      }, idx);
+      }, idx, act.timeoutAction);
     }
     else if (type === 'set_variable') {
       promptSetVariable(idx);
@@ -10652,10 +10654,13 @@ function roundAvailableAt(idx) {
   return depth > 0;
 }
 
-// Wait Until's time limit; Repeat's count; Delay's seconds. idx: the action's place (null: the end)
-function promptTimeLimit(current, saveLabel, onSave, idx = null) {
+// Wait Until's time limit and what happens when it runs out; Repeat's count; Delay's seconds.
+// idx: the action's place (null: the end). timeoutAction: 'stop' ends the run, anything else carries on
+function promptTimeLimit(current, saveLabel, onSave, idx = null, timeoutAction = 'continue') {
   promptNumberSetting({ title: 'Time Limit', label: 'Seconds', value: current, placeholder: '60', min: 1, max: 86400,
-    note: 'The longest to wait, up to a day. Then the actions go on anyway.', saveLabel, allowsRound: roundAvailableAt(idx) }, n => onSave(n));
+    choices: ['Continue', 'Stop'], choice: String(timeoutAction || '').toLowerCase() === 'stop' ? 1 : 0,
+    note: 'The longest to wait, up to a day. If the time runs out, Continue runs the next actions anyway; Stop ends this run.',
+    saveLabel, allowsRound: roundAvailableAt(idx) }, (n, c) => onSave(n, c === 1 ? 'stop' : 'continue'));
 }
 
 function promptRepeatCount(current, saveLabel, onSave, idx = null) {
@@ -10971,14 +10976,16 @@ function finishIfCondition(def, value, valueTitle, editIdx, extra) {
     condPickerNewType = 'if';
     if (editIdx !== null) {
       item.timeout = actions[editIdx].timeout || 60;
+      if (actions[editIdx].timeoutAction) item.timeoutAction = actions[editIdx].timeoutAction;
       actions[editIdx] = item;
       triggerData(currentKey).actions = actions;
       saveConfig();
       renderActionList();
       return;
     }
-    setTimeout(() => promptTimeLimit('60', 'Add', n => {
+    setTimeout(() => promptTimeLimit('60', 'Add', (n, timeoutAction) => {
       item.timeout = n;
+      item.timeoutAction = timeoutAction;
       appendNewActions(actions, item);
       triggerData(currentKey).actions = actions;
       saveConfig();

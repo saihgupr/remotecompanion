@@ -7061,7 +7061,7 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             idx = end;
         } else if ([type isEqualToString:@"wait_until"]) {
             // Wait Until: until the condition (as for If) is true, checked twice a second, for at most
-            // its time limit; then the actions go on either way
+            // its time limit. Then the actions go on, unless timeoutAction is stop, which ends the run
             double limit = 0;
             if (!rc_number_from_setting(dictAction[@"timeout"], &limit) || limit <= 0) limit = 60; // can be a variable
             limit = MIN(limit, 24 * 3600);
@@ -7092,6 +7092,12 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             rc_run_trace(idx, @"seconds", @(round((CFAbsoluteTimeGetCurrent() - started) * 10) / 10));
             SRLogMin(@"[%@] Wait Until %@ -> %@ after %.1f s", triggerKey, rc_condition_log_text(dictAction),
                      met ? @"TRUE" : @"time limit", CFAbsoluteTimeGetCurrent() - started);
+            // Stop on time limit: the rest of the sequence does not run (old saves have no
+            // timeoutAction and carry on, as before)
+            if (!met && [[rc_fill_placeholders([dictAction[@"timeoutAction"] description]) lowercaseString] isEqualToString:@"stop"]) {
+                SRLogMin(@"[%@] Wait Until time limit, stop set - the rest of its actions were skipped", triggerKey);
+                break;
+            }
         } else if ([type isEqualToString:@"set_variable"]) {
             // Set Variable: { name, value, scope: "run" for only this run }. The value can hold
             // {round} and other variables.

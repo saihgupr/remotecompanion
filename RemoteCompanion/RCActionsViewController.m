@@ -4197,6 +4197,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             NSMutableDictionary *item = [ifAction mutableCopy];
             id old = self.actions[existingIndex];
             item[@"timeout"] = ([old isKindOfClass:[NSDictionary class]] && old[@"timeout"]) ? old[@"timeout"] : @60;
+            if ([old isKindOfClass:[NSDictionary class]] && old[@"timeoutAction"]) item[@"timeoutAction"] = old[@"timeoutAction"];
             self.actions[existingIndex] = item;
             [self saveActions];
             [self.tableView reloadData];
@@ -4418,15 +4419,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     editor.placeholder = @"60";
     editor.minimum = 1;
     editor.maximum = 86400;
-    editor.note = @"The longest to wait, up to a day. Then the actions go on anyway.";
+    editor.choices = @[@"Continue", @"Stop"];
+    editor.selectedChoice = [[[waitAction[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? 1 : 0;
+    editor.note = @"The longest to wait, up to a day. If the time runs out, Continue runs the next actions anyway; Stop ends this run.";
     editor.allowsRound = [self roundAvailableAtIndex:existingIndex != NSNotFound ? existingIndex : insertIndex];
     editor.saveTitle = existingIndex == NSNotFound ? @"Add" : @"Save";
     __weak typeof(self) weakSelf = self;
-    editor.onSave = ^(id seconds, __unused NSInteger choice) {
+    editor.onSave = ^(id seconds, NSInteger choice) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         NSMutableDictionary *item = [waitAction mutableCopy];
         item[@"timeout"] = seconds;
+        item[@"timeoutAction"] = choice == 1 ? @"stop" : @"continue";
         if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)strongSelf.actions.count) {
             strongSelf.actions[existingIndex] = item;
         } else if (insertIndex != NSNotFound && insertIndex >= 0 && insertIndex <= (NSInteger)strongSelf.actions.count) {
