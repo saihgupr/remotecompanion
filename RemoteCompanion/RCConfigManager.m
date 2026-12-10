@@ -2103,9 +2103,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSInteger limit = [dict[@"timeout"] integerValue] > 0 ? [dict[@"timeout"] integerValue] : 60;
             NSString *limitText = limit % 60 == 0 && limit >= 60 ? [NSString stringWithFormat:@"%ld min", (long)(limit / 60)] : [NSString stringWithFormat:@"%ld s", (long)limit];
             if ([dict[@"timeout"] isKindOfClass:[NSString class]] && [dict[@"timeout"] rangeOfString:@"{"].location != NSNotFound) limitText = [dict[@"timeout"] stringByAppendingString:@" s"];
-            if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Wait Until Time is Between %@ (up to %@)", expectedTitle, limitText];
-            if (variableCondition) return [NSString stringWithFormat:@"Wait Until %@ (up to %@)", RCVariableConditionText(dict), limitText];
-            return [NSString stringWithFormat:@"Wait Until %@ is %@ (up to %@)", conditionTitle, expectedTitle, limitText];
+            NSString *thenStop = [[[dict[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? @", then stop" : @"";
+            if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Wait Until Time is Between %@ (up to %@%@)", expectedTitle, limitText, thenStop];
+            if (variableCondition) return [NSString stringWithFormat:@"Wait Until %@ (up to %@%@)", RCVariableConditionText(dict), limitText, thenStop];
+            return [NSString stringWithFormat:@"Wait Until %@ is %@ (up to %@%@)", conditionTitle, expectedTitle, limitText, thenStop];
         } else if ([type isEqualToString:@"end"] || [type isEqualToString:@"end_if"]) {
             return @"End If";
         }
