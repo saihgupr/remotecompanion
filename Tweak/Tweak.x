@@ -17231,7 +17231,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
     if (!plan.matched && [plan.code isEqualToString:@"no_match"] && appCacheAge > 5.0) {
         NSString *norm = plan.normalizedText ?: @"";
         if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "] ||
-            [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"]) {
+            [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"] ||
+            [norm hasPrefix:@"pause "] || [norm hasPrefix:@"resume "] || [norm hasPrefix:@"unpause "]) {
             RCAssistantContext *freshCtx = rc_build_assistant_context(YES, NULL);
             plan = RCAssistantParse(utterance ?: @"", freshCtx, policy);
         }

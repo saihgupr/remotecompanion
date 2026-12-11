@@ -471,6 +471,34 @@ int main(void) {
         assertTwoStepCmds(@"play album kind of blue", musicCtx, pol, @"open com.apple.Music", @"music name album -- kind of blue", @"default_music_album");
         assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name any -- chill", @"default_music_playlist");
 
+        // Per-app playback via Mixer
+        assertStepCmd(@"pause youtube", ctx, pol, @"mixer playback pause -- com.google.ios.youtube", @"mixer_pb_pause_yt");
+        assertStepCmd(@"pause yt", ctx, pol, @"mixer playback pause -- com.google.ios.youtube", @"mixer_pb_pause_yt_alias");
+        assertStepCmd(@"pause playback in spotify", ctx, pol, @"mixer playback pause -- com.spotify.client", @"mixer_pb_pause_in_spotify");
+        assertStepCmd(@"resume youtube", ctx, pol, @"mixer playback play -- com.google.ios.youtube", @"mixer_pb_resume_yt");
+        assertStepCmd(@"unpause youtube", ctx, pol, @"mixer playback play -- com.google.ios.youtube", @"mixer_pb_unpause_yt");
+        assertStepCmd(@"play youtube", ctx, pol, @"mixer playback play -- com.google.ios.youtube", @"mixer_pb_play_yt");
+        assertStepCmd(@"play spotify", spotifyCtx, pol, @"mixer playback play -- com.spotify.client", @"mixer_pb_play_spotify_over_default");
+        assertStepCmd(@"toggle youtube playback", ctx, pol, @"mixer playback toggle -- com.google.ios.youtube", @"mixer_pb_toggle_yt");
+        assertStepCmd(@"play pause youtube", ctx, pol, @"mixer playback toggle -- com.google.ios.youtube", @"mixer_pb_playpause_yt");
+        assertStepCmd(@"next track on spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify");
+        assertStepCmd(@"skip song in spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_skip_spotify");
+        assertStepCmd(@"previous track on youtube", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt");
+        assertStepCmd(@"prev video on yt", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt_short");
+        assertStepCmd(@"pause web audio", ctx, pol, @"mixer playback pause -- web", @"mixer_pb_pause_web");
+
+        RCAssistantPlan *missMixerPb = RCAssistantParse(@"pause youtube", noAddOnsCtx, pol);
+        check(!missMixerPb.ok && missMixerPb.matched && [missMixerPb.code isEqualToString:@"addon_missing"],
+              @"missing_mixer_pb_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missMixerPb.code, missMixerPb.matched]);
+
+        // Non-regressions for system playback, timers, NFC, watch face, default music player
+        assertStepCmd(@"pause", ctx, pol, @"pause", @"nonreg_pb_pause");
+        assertStepCmd(@"pause music", ctx, pol, @"pause", @"nonreg_pb_pause_music");
+        assertStepCmd(@"pause timer", ctx, pol, @"timer pause", @"nonreg_pb_pause_timer");
+        assertStepCmd(@"resume timer", ctx, pol, @"timer resume", @"nonreg_pb_resume_timer");
+        assertStepCmd(@"pause nfc scanner", ctx, pol, @"nfc scanner pause", @"nonreg_pb_pause_nfc");
+        assertStepCmd(@"next watch face", ctx, pol, @"watch face next", @"nonreg_pb_next_watch_face");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }
