@@ -274,6 +274,56 @@ int main(void) {
         assertStepCmd(@"open nc", ctx, pol, @"open notification center", @"open_nc");
         assertStepCmd(@"open switcher", ctx, pol, @"switcher", @"open_switcher");
 
+        // 16. Universal questions, mode grammar, buttons, orientation, UI panels, autolock, watch, tweaks, camera
+        assertStepCmd(@"what is the battery level", ctx, pol, @"battery status", @"q_battery_level");
+        assertStepCmd(@"what is the battery state", ctx, pol, @"battery status", @"q_battery_state");
+        assertStepCmd(@"what is the lock state", ctx, pol, @"is-locked", @"q_lock_state");
+        assertStepCmd(@"is control center open", ctx, pol, @"control center status", @"q_cc_open");
+        assertStepCmd(@"what orientation is the screen", ctx, pol, @"orientation status", @"q_orientation");
+        assertStepCmd(@"is music playing", ctx, pol, @"player status", @"q_player_status");
+        assertStepCmd(@"is carplay connected", ctx, pol, @"carplay status", @"q_carplay");
+        assertStepCmd(@"is my watch charging", ctx, pol, @"watch charging", @"q_watch_charging");
+        assertStepCmd(@"what is auto lock set to", ctx, pol, @"autolock status", @"q_autolock");
+
+        assertStepCmd(@"make the phone in landscape", ctx, pol, @"orientation set landscape left", @"mode_landscape");
+        assertStepCmd(@"put the phone in portrait", ctx, pol, @"orientation set portrait", @"mode_portrait");
+        assertStepCmd(@"make the screen upside down", ctx, pol, @"orientation set portrait upside down", @"mode_upside_down");
+        assertStepCmd(@"rotate the screen", ctx, pol, @"orientation rotate clockwise", @"rotate_screen");
+        assertStepCmd(@"rotate screen counterclockwise", ctx, pol, @"orientation rotate counterclockwise", @"rotate_ccw");
+
+        assertStepCmd(@"press power button", ctx, pol, @"button power", @"btn_power");
+        assertStepCmd(@"hit the side button", ctx, pol, @"button power", @"btn_side");
+        assertStepCmd(@"press volume up button", ctx, pol, @"button volup", @"btn_volup");
+
+        assertStepCmd(@"close control center", ctx, pol, @"close control center", @"close_cc_full");
+        assertStepCmd(@"close cc", ctx, pol, @"close control center", @"close_cc_short");
+        assertStepCmd(@"close notification center", ctx, pol, @"close notification center", @"close_nc");
+        assertStepCmd(@"show dynamic island", ctx, pol, @"island", @"show_island");
+        assertStepCmd(@"turn on reachability", ctx, pol, @"reachability on", @"reachability_on");
+
+        assertStepCmd(@"put my phone in silent mode", ctx, pol, @"ringer silent", @"mode_silent");
+        assertStepCmd(@"put the phone in airplane mode", ctx, pol, @"airplane on", @"mode_airplane");
+        assertStepCmd(@"put my phone in work focus", ctx, pol, @"focus on Work", @"mode_focus_work");
+
+        assertStepCmd(@"set auto lock to 5 minutes", ctx, pol, @"autolock 5m", @"autolock_5m");
+        assertStepCmd(@"never auto lock", ctx, pol, @"autolock never", @"autolock_never");
+        assertStepCmd(@"transfer music", ctx, pol, @"player transfer", @"player_transfer");
+        assertStepCmd(@"pull music", ctx, pol, @"player pull", @"player_pull");
+        assertStepCmd(@"next watch face", ctx, pol, @"watch face next", @"watch_face_next");
+        assertStepCmd(@"switch watch face to modular", ctx, pol, @"watch face modular", @"watch_face_modular");
+        assertStepCmd(@"turn on keep audio", ctx, pol, @"tweaks keep-audio on", @"tweaks_keep_audio_on");
+        assertStepCmd(@"pause nfc scanner", ctx, pol, @"nfc scanner pause", @"nfc_pause");
+        assertStepCmd(@"pause button triggers for 10 minutes", ctx, pol, @"button triggers pause 10", @"btn_triggers_pause_10");
+        assertStepCmd(@"stop trigger bedtime", ctx, pol, @"stop trigger bedtime_routine", @"stop_trigger_bedtime");
+        assertStepCmd(@"open portrait camera", ctx, pol, @"camera portrait", @"camera_portrait");
+        assertStepCmd(@"haptics silent only", ctx, pol, @"haptics silent-only", @"haptics_silent_only");
+
+        // Ensure blocked commands remain blocked even with new allowlist entries
+        NSString *reject2 = nil;
+        check(!RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_remains_blocked", @"Should keep safari blocked");
+        check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
+        check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }

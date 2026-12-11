@@ -258,28 +258,52 @@ BOOL RCAssistantValidateCommand(NSString *command,
         return NO;
     }
 
+    // Restrict button commands to safe hardware button names or button triggers pause/resume.
+    if ([lower hasPrefix:@"button "]) {
+        NSString *arg = RCTrimmed([lower substringFromIndex:7]);
+        if ([@[@"power", @"lock", @"home", @"volup", @"voldown", @"mute", @"siri"] containsObject:arg]) {
+            return YES;
+        }
+        if ([arg hasPrefix:@"triggers "]) {
+            NSString *sub = RCTrimmed([arg substringFromIndex:9]);
+            if ([sub isEqualToString:@"resume"] || [sub isEqualToString:@"pause"] || [sub hasPrefix:@"pause "]) {
+                return YES;
+            }
+        }
+        if (outRejectReason) *outRejectReason = @"Unsupported button command for assistant";
+        return NO;
+    }
+
     NSArray<NSString *> *exactSafe = @[
         @"lock", @"unlock", @"is-locked", @"lock status",
         @"play", @"pause", @"toggle", @"next", @"prev", @"previous",
         @"vol up", @"vol down", @"home", @"switcher", @"app switcher",
-        @"previous app", @"last app", @"open control center", @"control-center",
-        @"open notification center", @"notification-center", @"screenshot",
+        @"previous app", @"last app",
+        @"open control center", @"control-center", @"close control center", @"close-control-center",
+        @"open notification center", @"notification-center", @"close notification center", @"close-notification-center",
+        @"control center status", @"notification center status", @"orientation status",
+        @"island", @"island status", @"accessibility shortcut",
+        @"carplay status", @"watch status", @"watch charging", @"watch battery",
+        @"tweaks", @"screenshot",
         @"battery", @"battery status", @"clear-notifications",
-        @"kill current", @"siri", @"haptic", @"is-playing", @"player status"
+        @"kill current", @"siri", @"haptic", @"is-playing", @"player status",
+        @"player transfer", @"player pull", @"player handoff"
     ];
     if ([exactSafe containsObject:lower]) return YES;
 
     NSArray<NSString *> *safePrefixes = @[
         @"flashlight", @"dance party",
         @"player info", @"player like", @"player love", @"player queue ", @"player seek ",
+        @"player transfer ", @"player pull ", @"player handoff ",
         @"volume", @"vol ", @"mute", @"ringer",
-        @"brightness", @"timer",
+        @"brightness", @"timer", @"autolock",
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
         @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
-        @"anc", @"audiomix", @"focus", @"airplay",
+        @"anc", @"audiomix", @"audiohandoff", @"haptics", @"focus", @"airplay",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
-        @"watch", @"open ", @"kill ", @"trigger ", @"shortcut:"
+        @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
+        @"open ", @"kill ", @"trigger ", @"shortcut:"
     ];
 
     for (NSString *prefix in safePrefixes) {
@@ -1503,32 +1527,6 @@ static RCAssistantStep * _Nullable RCTryTimer(NSString *clause) {
 }
 
 static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
-    // Battery / Watch
-    if ([clause isEqualToString:@"battery"] || [clause isEqualToString:@"battery status"] ||
-        [clause isEqualToString:@"battery level"] || [clause isEqualToString:@"check battery"] ||
-        [clause isEqualToString:@"how much battery"] || [clause isEqualToString:@"how much juice"] ||
-        [clause isEqualToString:@"what is my battery"]) {
-        return RCQueryStep(@"battery_status", @"battery status", @"Check battery status", 0.98);
-    }
-    if ([clause isEqualToString:@"watch battery"] || [clause isEqualToString:@"apple watch battery"] ||
-        [clause isEqualToString:@"check watch battery"] || [clause isEqualToString:@"how much watch battery"]) {
-        return RCQueryStep(@"watch_battery", @"watch battery", @"Check Apple Watch battery", 0.98);
-    }
-    if ([clause hasPrefix:@"watch "]) {
-        NSArray<NSString *> *watchModes = @[@"theater", @"silent", @"wake", @"water", @"alwayson"];
-        for (NSString *mode in watchModes) {
-            if ([clause containsString:mode]) {
-                NSString *action = @"toggle";
-                if ([clause containsString:@" on"] || [clause containsString:@"enable"]) action = @"on";
-                else if ([clause containsString:@" off"] || [clause containsString:@"disable"]) action = @"off";
-                return RCStep([NSString stringWithFormat:@"watch_%@", mode],
-                              [NSString stringWithFormat:@"watch %@ %@", mode, action],
-                              [NSString stringWithFormat:@"%@ Watch %@ mode", [action isEqualToString:@"on"] ? @"Turn on" : [action isEqualToString:@"off"] ? @"Turn off" : @"Toggle", mode],
-                              0.95);
-            }
-        }
-    }
-
     // Navigation & quick actions
     NSString *noThe = [clause stringByReplacingOccurrencesOfString:@" the " withString:@" "];
     if ([noThe hasPrefix:@"the "]) {
@@ -1537,6 +1535,9 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
     noThe = RCCollapseSpaces(noThe);
 
     NSDictionary<NSString *, NSArray<NSString *> *> *phraseToCmd = @{
+        @"battery status": @[@"battery", @"battery status", @"battery level"],
+        @"watch battery": @[@"watch battery", @"apple watch battery"],
+        @"watch charging": @[@"watch charging", @"apple watch charging"],
         @"home": @[
             @"home", @"homescreen", @"go home", @"home screen", @"press home",
             @"go to home", @"go to home screen", @"go to homescreen",
@@ -1557,17 +1558,28 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
             @"control center", @"open control center", @"show control center", @"pull down control center",
             @"cc", @"open cc", @"show cc", @"pull down cc", @"control centre", @"open control centre"
         ],
+        @"close control center": @[
+            @"close control center", @"hide control center", @"dismiss control center",
+            @"close cc", @"hide cc", @"dismiss cc", @"close control centre"
+        ],
         @"open notification center": @[
             @"notification center", @"open notification center", @"show notification center",
             @"open notifications", @"show notifications", @"nc", @"open nc", @"show nc",
             @"notifications", @"pull down notification center", @"pull down notifications"
+        ],
+        @"close notification center": @[
+            @"close notification center", @"hide notification center", @"dismiss notification center",
+            @"close nc", @"hide nc", @"dismiss nc", @"close notifications", @"hide notifications"
         ],
         @"clear-notifications": @[
             @"clear notifications", @"clear all notifications", @"dismiss notifications",
             @"wipe notifications", @"dismiss all notifications", @"clear nc"
         ],
         @"spotlight open": @[@"spotlight", @"open spotlight", @"show spotlight", @"spotlight search", @"open search"],
+        @"spotlight close": @[@"close spotlight", @"hide spotlight", @"dismiss spotlight"],
         @"spotlight toggle": @[@"toggle spotlight"],
+        @"island": @[@"island", @"dynamic island", @"show dynamic island", @"whats in the dynamic island", @"what is in the dynamic island"],
+        @"accessibility shortcut": @[@"accessibility shortcut", @"run accessibility shortcut", @"trigger accessibility shortcut"],
         @"screenshot": @[@"screenshot", @"screen shot", @"take a screenshot", @"take screenshot", @"capture screen"],
         @"screenrecord start": @[@"start screen recording", @"record screen", @"start recording screen"],
         @"screenrecord stop": @[@"stop screen recording", @"stop recording screen"],
@@ -1575,26 +1587,465 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
         @"screenrecord status": @[@"screen recording status", @"is screen recording"],
         @"camera snap": @[@"take a photo", @"take a picture", @"take photo", @"take picture", @"snap a photo", @"snap a pic", @"camera shutter"],
         @"camera front": @[@"selfie camera", @"front camera", @"open selfie camera", @"take a selfie"],
-        @"camera video": @[@"video camera", @"open video camera"],
         @"camera record-toggle": @[@"record video", @"start recording video", @"stop recording video", @"toggle video recording"],
         @"kill current": @[
             @"close current app", @"kill current app", @"force close current app",
             @"force close this app", @"close this app", @"quit this app",
             @"kill this app", @"close app", @"kill app", @"force close app"
         ],
-        @"siri": @[@"activate siri", @"open siri", @"start siri", @"siri"]
+        @"siri": @[@"activate siri", @"open siri", @"start siri", @"siri"],
+        @"haptic": @[@"haptic", @"play haptic", @"vibrate", @"haptic tap"]
     };
 
     for (NSString *cmd in phraseToCmd) {
         for (NSString *p in phraseToCmd[cmd]) {
             if ([clause isEqualToString:p] || [noThe isEqualToString:p]) {
-                BOOL isQuery = [cmd hasSuffix:@"status"];
+                BOOL isQuery = [cmd hasSuffix:@"status"] || [cmd isEqualToString:@"island"];
                 NSString *intent = [cmd stringByReplacingOccurrencesOfString:@" " withString:@"_"];
                 intent = [intent stringByReplacingOccurrencesOfString:@"-" withString:@"_"];
                 return isQuery
                     ? RCQueryStep(intent, cmd, [NSString stringWithFormat:@"Check %@", p], 0.98)
                     : RCStep(intent, cmd, [p capitalizedString], 0.98);
             }
+        }
+    }
+
+    return nil;
+}
+
+static RCAssistantStep * _Nullable RCTryOrientation(NSString *clause) {
+    NSString *clean = [clause stringByReplacingOccurrencesOfString:@" the " withString:@" "];
+    clean = [clean stringByReplacingOccurrencesOfString:@" my " withString:@" "];
+    clean = RCCollapseSpaces(clean);
+
+    // Rotation quarter-turns
+    if ([@[@"rotate counterclockwise", @"rotate counter clockwise", @"rotate anticlockwise",
+           @"rotate screen counterclockwise", @"rotate screen counter clockwise",
+           @"rotate left", @"rotate screen left", @"turn screen left"] containsObject:clean]) {
+        return RCStep(@"orientation_rotate_ccw", @"orientation rotate counterclockwise", @"Rotate screen counterclockwise", 0.96);
+    }
+    if ([@[@"rotate screen", @"rotate phone", @"rotate iphone", @"rotate ipad", @"rotate display",
+           @"turn screen", @"turn sideways", @"rotate sideways",
+           @"rotate clockwise", @"rotate screen clockwise", @"rotate right", @"rotate screen right", @"turn screen right"] containsObject:clean]) {
+        return RCStep(@"orientation_rotate_cw", @"orientation rotate clockwise", @"Rotate screen clockwise", 0.96);
+    }
+
+    // Explicit orientation modes
+    NSDictionary<NSString *, NSArray<NSString *> *> *modes = @{
+        @"landscape left": @[@"landscape", @"landscape mode", @"landscape left", @"horizontal", @"horizontal mode", @"sideways"],
+        @"landscape right": @[@"landscape right"],
+        @"portrait": @[@"portrait", @"portrait mode", @"vertical", @"vertical mode", @"upright"],
+        @"portrait upside down": @[@"upside down", @"portrait upside down", @"inverted"],
+        @"auto": @[@"auto orientation", @"automatic orientation", @"reset orientation", @"orientation auto"]
+    };
+    for (NSString *mode in modes) {
+        for (NSString *alias in modes[mode]) {
+            if ([clean isEqualToString:alias] ||
+                [clean isEqualToString:[@"orientation " stringByAppendingString:alias]] ||
+                [clean isEqualToString:[@"orientation set " stringByAppendingString:alias]] ||
+                [clean isEqualToString:[@"set orientation to " stringByAppendingString:alias]] ||
+                [clean isEqualToString:[@"set orientation " stringByAppendingString:alias]]) {
+                return RCStep(@"orientation_set",
+                              [NSString stringWithFormat:@"orientation set %@", mode],
+                              [NSString stringWithFormat:@"Set orientation to %@", mode],
+                              0.96);
+            }
+        }
+    }
+    return nil;
+}
+
+static RCAssistantStep * _Nullable RCTryHardwareButton(NSString *clause) {
+    NSString *clean = [clause stringByReplacingOccurrencesOfString:@" the " withString:@" "];
+    clean = RCCollapseSpaces(clean);
+
+    NSString *target = nil;
+    NSArray<NSString *> *verbs = @[@"press ", @"hit ", @"push ", @"click ", @"tap "];
+    for (NSString *v in verbs) {
+        if ([clean hasPrefix:v]) {
+            target = RCTrimmed([clean substringFromIndex:v.length]);
+            break;
+        }
+    }
+    if (!target) {
+        if ([clean hasSuffix:@" button"] || [clean hasSuffix:@" key"]) {
+            target = clean;
+        } else {
+            return nil;
+        }
+    }
+    if ([target hasSuffix:@" button"]) target = RCTrimmed([target substringToIndex:target.length - 7]);
+    else if ([target hasSuffix:@" key"]) target = RCTrimmed([target substringToIndex:target.length - 4]);
+
+    NSDictionary<NSString *, NSString *> *btnMap = @{
+        @"power": @"power", @"side": @"power", @"sleep": @"power", @"sleep wake": @"power",
+        @"lock": @"lock",
+        @"home": @"home",
+        @"volume up": @"volup", @"vol up": @"volup", @"volup": @"volup",
+        @"volume down": @"voldown", @"vol down": @"voldown", @"voldown": @"voldown",
+        @"mute": @"mute", @"ringer": @"mute",
+        @"siri": @"siri"
+    };
+    NSString *btn = btnMap[target];
+    if (!btn) return nil;
+    if ([btn isEqualToString:@"siri"]) return RCStep(@"siri", @"siri", @"Activate Siri", 0.96);
+    return RCStep([NSString stringWithFormat:@"button_%@", btn],
+                  [NSString stringWithFormat:@"button %@", btn],
+                  [NSString stringWithFormat:@"Press %@ button", target],
+                  0.97);
+}
+
+static RCAssistantStep * _Nullable RCTryAutoLock(NSString *clause, RCAssistantVerb verb, NSString *target, NSString * _Nullable value) {
+    BOOL mentions = [clause containsString:@"autolock"] || [clause containsString:@"auto lock"] ||
+                    [clause containsString:@"auto-lock"] || [clause containsString:@"display sleep"] ||
+                    [clause containsString:@"screen timeout"] || [clause containsString:@"sleep timer"];
+    if (!mentions) return nil;
+
+    if (verb == RCAssistantVerbStatus || [clause containsString:@"status"] || [clause containsString:@"what is"]) {
+        return RCQueryStep(@"autolock_status", @"autolock status", @"Check Auto-Lock", 0.95);
+    }
+    if (verb == RCAssistantVerbOff || [clause containsString:@"never"] || [value isEqualToString:@"never"] || [value isEqualToString:@"off"]) {
+        return RCStep(@"autolock_never", @"autolock never", @"Disable Auto-Lock (Never)", 0.96);
+    }
+    if (verb == RCAssistantVerbToggle) {
+        return RCStep(@"autolock_toggle", @"autolock toggle", @"Toggle Auto-Lock", 0.95);
+    }
+    NSString *dur = RCExtractDurationString(value.length ? value : clause, NULL);
+    if (dur.length > 0) {
+        return RCStep(@"autolock_set",
+                      [NSString stringWithFormat:@"autolock %@", dur],
+                      [NSString stringWithFormat:@"Set Auto-Lock to %@", dur],
+                      0.96);
+    }
+    if ([target isEqualToString:@"autolock"] || [target isEqualToString:@"auto lock"] || [target isEqualToString:@"display sleep"]) {
+        return RCQueryStep(@"autolock_status", @"autolock status", @"Check Auto-Lock", 0.90);
+    }
+    return nil;
+}
+
+static RCAssistantStep * _Nullable RCTryUniversalStatusQuery(NSString *clause) {
+    // Never treat imperative action commands as status queries.
+    NSArray<NSString *> *actionStarters = @[
+        @"turn on ", @"turn off ", @"switch on ", @"switch off ", @"enable ", @"disable ",
+        @"toggle ", @"set ", @"make ", @"put ", @"open ", @"close ", @"launch ", @"kill ",
+        @"press ", @"hit ", @"push ", @"click ", @"start ", @"stop ", @"pause ", @"play ",
+        @"connect ", @"disconnect ", @"transfer ", @"pull ", @"show dynamic", @"show control",
+        @"show notification", @"show spotlight", @"show app switcher", @"show recent"
+    ];
+    for (NSString *a in actionStarters) {
+        if ([clause hasPrefix:a]) return nil;
+    }
+
+    BOOL looksLikeQuery = NO;
+    NSArray<NSString *> *queryStarters = @[
+        @"what is ", @"whats ", @"what ", @"check ", @"tell me ", @"how is ", @"how much ", @"is ", @"are ", @"show status "
+    ];
+    for (NSString *q in queryStarters) {
+        if ([clause hasPrefix:q]) {
+            looksLikeQuery = YES;
+            break;
+        }
+    }
+    if (!looksLikeQuery) {
+        for (NSString *suf in @[@" status", @" state", @" level", @" percentage"]) {
+            if ([clause hasSuffix:suf]) {
+                looksLikeQuery = YES;
+                break;
+            }
+        }
+    }
+    if (!looksLikeQuery) return nil;
+
+    // Specific multi-word state checks that would lose meaning if words like "playing" or "charging" are stripped.
+    if ([clause containsString:@"playing"] || [clause containsString:@"playback"]) {
+        return RCQueryStep(@"player_status", @"player status", @"Check playback status", 0.96);
+    }
+    if ([clause containsString:@"watch"] && [clause containsString:@"charging"]) {
+        return RCQueryStep(@"watch_charging", @"watch charging", @"Check Apple Watch charging", 0.97);
+    }
+    if ([clause containsString:@"watch"] && [clause containsString:@"face"]) {
+        return RCQueryStep(@"watch_face_status", @"watch face status", @"Check Apple Watch face", 0.97);
+    }
+
+    NSString *concept = clause;
+    for (NSString *q in @[@"what is ", @"whats ", @"what ", @"check ", @"tell me ", @"how is ", @"how much ", @"show status ", @"is ", @"are "]) {
+        if ([concept hasPrefix:q]) {
+            concept = RCTrimmed([concept substringFromIndex:q.length]);
+            break;
+        }
+    }
+
+    NSArray<NSString *> *stripWords = @[
+        @"the", @"my", @"current", @"phone", @"iphone", @"ipad", @"device",
+        @"status", @"state", @"level", @"percentage", @"set", @"to", @"at", @"in",
+        @"right", @"now", @"left", @"currently", @"on", @"off", @"open", @"closed",
+        @"enabled", @"disabled", @"running", @"connected", @"active", @"apple"
+    ];
+    NSSet<NSString *> *stripSet = [NSSet setWithArray:stripWords];
+    NSMutableArray<NSString *> *kept = [NSMutableArray array];
+    for (NSString *tok in [concept componentsSeparatedByString:@" "]) {
+        if (!tok.length) continue;
+        // Keep "screen" only if nothing else meaningful remains; keep "locked"/"unlocked" handled below.
+        if ([stripSet containsObject:tok]) continue;
+        [kept addObject:tok];
+    }
+    NSString *core = [kept componentsJoinedByString:@" "];
+    if (!core.length) return nil;
+    // Strip trailing "screen" unless core IS "screen" (e.g. "lock screen" -> "lock", "battery" stays "battery").
+    if ([core hasSuffix:@" screen"] && core.length > 7) core = RCTrimmed([core substringToIndex:core.length - 7]);
+    if ([core hasPrefix:@"screen "] && core.length > 7) core = RCTrimmed([core substringFromIndex:7]);
+
+    static NSArray<NSDictionary *> *statusTable = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        statusTable = @[
+            @{@"id": @"battery_status", @"cmd": @"battery status", @"name": @"battery status",
+              @"syns": @[@"battery", @"charge", @"juice", @"battery power"]},
+            @{@"id": @"watch_battery", @"cmd": @"watch battery", @"name": @"Apple Watch battery",
+              @"syns": @[@"watch battery", @"watch charge"]},
+            @{@"id": @"watch_status", @"cmd": @"watch status", @"name": @"Apple Watch connection",
+              @"syns": @[@"watch"]},
+            @{@"id": @"carplay_status", @"cmd": @"carplay status", @"name": @"CarPlay connection",
+              @"syns": @[@"carplay", @"car play"]},
+            @{@"id": @"lock_status", @"cmd": @"is-locked", @"name": @"lock status",
+              @"syns": @[@"lock", @"locked", @"unlocked", @"lock screen"]},
+            @{@"id": @"player_info", @"cmd": @"player info", @"name": @"what is playing",
+              @"syns": @[@"song", @"track", @"now playing", @"music", @"current song"]},
+            @{@"id": @"orientation_status", @"cmd": @"orientation status", @"name": @"screen orientation",
+              @"syns": @[@"orientation", @"landscape", @"portrait"]},
+            @{@"id": @"rotate_status", @"cmd": @"rotate status", @"name": @"rotation lock",
+              @"syns": @[@"rotation lock", @"orientation lock", @"auto rotate"]},
+            @{@"id": @"cc_status", @"cmd": @"control center status", @"name": @"Control Center",
+              @"syns": @[@"control center", @"cc"]},
+            @{@"id": @"nc_status", @"cmd": @"notification center status", @"name": @"Notification Center",
+              @"syns": @[@"notification center", @"nc"]},
+            @{@"id": @"island_status", @"cmd": @"island", @"name": @"Dynamic Island",
+              @"syns": @[@"island", @"dynamic island", @"live activity", @"live activities"]},
+            @{@"id": @"autolock_status", @"cmd": @"autolock status", @"name": @"Auto-Lock",
+              @"syns": @[@"autolock", @"auto lock", @"display sleep", @"screen timeout"]},
+            @{@"id": @"reachability_status", @"cmd": @"reachability status", @"name": @"Reachability",
+              @"syns": @[@"reachability"]},
+            @{@"id": @"appearance_status", @"cmd": @"appearance status", @"name": @"appearance",
+              @"syns": @[@"appearance", @"dark mode", @"light mode", @"theme"]},
+            @{@"id": @"ringer_status", @"cmd": @"ringer status", @"name": @"ringer",
+              @"syns": @[@"ringer", @"silent mode", @"ring mode"]},
+            @{@"id": @"volume_status", @"cmd": @"volume", @"name": @"volume",
+              @"syns": @[@"volume", @"vol", @"sound"]},
+            @{@"id": @"mute_status", @"cmd": @"mute status", @"name": @"mute status",
+              @"syns": @[@"mute", @"muted"]},
+            @{@"id": @"haptics_status", @"cmd": @"haptics status", @"name": @"haptics",
+              @"syns": @[@"haptics", @"vibration"]},
+            @{@"id": @"brightness_status", @"cmd": @"brightness status", @"name": @"screen brightness",
+              @"syns": @[@"brightness", @"backlight"]},
+            @{@"id": @"flashlight_status", @"cmd": @"flashlight status", @"name": @"flashlight",
+              @"syns": @[@"flashlight", @"torch", @"flash"]},
+            @{@"id": @"wifi_status", @"cmd": @"wifi status", @"name": @"Wi-Fi",
+              @"syns": @[@"wifi", @"wireless"]},
+            @{@"id": @"bt_status", @"cmd": @"bluetooth status", @"name": @"Bluetooth",
+              @"syns": @[@"bluetooth", @"bt"]},
+            @{@"id": @"cellular_status", @"cmd": @"cellular status", @"name": @"Cellular Data",
+              @"syns": @[@"cellular", @"cellular data", @"mobile data", @"cell data"]},
+            @{@"id": @"airplane_status", @"cmd": @"airplane status", @"name": @"Airplane Mode",
+              @"syns": @[@"airplane", @"airplane mode", @"flight mode"]},
+            @{@"id": @"location_status", @"cmd": @"location status", @"name": @"Location Services",
+              @"syns": @[@"location", @"gps"]},
+            @{@"id": @"dnd_status", @"cmd": @"dnd status", @"name": @"Do Not Disturb",
+              @"syns": @[@"dnd", @"do not disturb"]},
+            @{@"id": @"lpm_status", @"cmd": @"low power mode status", @"name": @"Low Power Mode",
+              @"syns": @[@"lpm", @"low power", @"low power mode", @"battery saver"]},
+            @{@"id": @"assistive_status", @"cmd": @"assistive touch status", @"name": @"AssistiveTouch",
+              @"syns": @[@"assistive touch", @"assistivetouch"]},
+            @{@"id": @"focus_status", @"cmd": @"focus status", @"name": @"Focus",
+              @"syns": @[@"focus", @"focus mode"]},
+            @{@"id": @"timer_status", @"cmd": @"timer status", @"name": @"timer",
+              @"syns": @[@"timer", @"countdown"]},
+            @{@"id": @"screenrecord_status", @"cmd": @"screenrecord status", @"name": @"screen recording",
+              @"syns": @[@"screen recording", @"screen record", @"recording"]},
+            @{@"id": @"tweaks_status", @"cmd": @"tweaks", @"name": @"Tweaks switches",
+              @"syns": @[@"tweaks"]}
+        ];
+    });
+
+    NSDictionary *best = nil;
+    double bestScore = 0.0;
+    for (NSDictionary *entry in statusTable) {
+        double s = RCBestSynonymScore(core, entry[@"syns"]);
+        if (s > bestScore) {
+            bestScore = s;
+            best = entry;
+        }
+    }
+    if (!best || bestScore < 0.80) return nil;
+    return RCQueryStep(best[@"id"], best[@"cmd"], [NSString stringWithFormat:@"Check %@", best[@"name"]], bestScore);
+}
+
+static RCAssistantPlan * _Nullable RCTryTriggerMatch(NSString *query,
+                                                     double minScore,
+                                                     RCAssistantMemoContext *memo,
+                                                     NSString *norm);
+
+static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clause,
+                                                                   RCAssistantVerb verb,
+                                                                   NSString *target,
+                                                                   RCAssistantMemoContext *memo) {
+    // 1. Media handoff & audio handoff & haptics
+    if ([clause isEqualToString:@"transfer music"] || [clause isEqualToString:@"transfer audio"] ||
+        [clause isEqualToString:@"transfer playback"] || [clause isEqualToString:@"hand off music"] ||
+        [clause isEqualToString:@"handoff music"] || [clause isEqualToString:@"player transfer"]) {
+        return RCStep(@"player_transfer", @"player transfer", @"Transfer playback to other device", 0.96);
+    }
+    if ([clause isEqualToString:@"pull music"] || [clause isEqualToString:@"pull audio"] ||
+        [clause isEqualToString:@"pull playback"] || [clause isEqualToString:@"bring music here"] ||
+        [clause isEqualToString:@"player pull"]) {
+        return RCStep(@"player_pull", @"player pull", @"Pull playback here", 0.96);
+    }
+    if ([clause isEqualToString:@"check handoff"] || [clause isEqualToString:@"player handoff"]) {
+        return RCQueryStep(@"player_handoff", @"player handoff", @"Check player handoff", 0.96);
+    }
+    if ([clause containsString:@"audio handoff"] || [clause containsString:@"audiohandoff"] ||
+        [clause containsString:@"automatic audio switching"] || [clause containsString:@"audio switching"]) {
+        NSString *arg = (verb == RCAssistantVerbOff) ? @"off" : (verb == RCAssistantVerbOn ? @"on" : @"toggle");
+        return RCStep(@"audiohandoff", [@"audiohandoff " stringByAppendingString:arg],
+                      [NSString stringWithFormat:@"Turn %@ audio handoff", arg], 0.95);
+    }
+    if ([clause hasPrefix:@"haptics "] || [target isEqualToString:@"haptics"] || [clause hasPrefix:@"set haptics"]) {
+        NSString *mode = nil;
+        if ([clause containsString:@"always"]) mode = @"always";
+        else if ([clause containsString:@"silent only"] || [clause containsString:@"silent-only"]) mode = @"silent-only";
+        else if ([clause containsString:@"ring only"] || [clause containsString:@"ring-only"]) mode = @"ring-only";
+        else if ([clause containsString:@"never"] || verb == RCAssistantVerbOff) mode = @"never";
+        else if (verb == RCAssistantVerbStatus || [clause containsString:@"status"]) mode = @"status";
+        if (mode) {
+            return [mode isEqualToString:@"status"]
+                ? RCQueryStep(@"haptics_status", @"haptics status", @"Check haptics mode", 0.95)
+                : RCStep(@"haptics_set", [@"haptics " stringByAppendingString:mode],
+                         [NSString stringWithFormat:@"Set haptics to %@", mode], 0.95);
+        }
+    }
+
+    // 2. Reachability
+    if ([target isEqualToString:@"reachability"] || [clause containsString:@"reachability"]) {
+        NSString *arg = @"toggle";
+        if (verb == RCAssistantVerbOn || verb == RCAssistantVerbOpen) arg = @"on";
+        else if (verb == RCAssistantVerbOff || verb == RCAssistantVerbClose) arg = @"off";
+        else if (verb == RCAssistantVerbStatus) arg = @"status";
+        return [arg isEqualToString:@"status"]
+            ? RCQueryStep(@"reachability_status", @"reachability status", @"Check Reachability", 0.96)
+            : RCStep(@"reachability", [@"reachability " stringByAppendingString:arg],
+                     [NSString stringWithFormat:@"%@ Reachability", [arg isEqualToString:@"on"] ? @"Enable" : [arg isEqualToString:@"off"] ? @"Disable" : @"Toggle"], 0.96);
+    }
+
+    // 3. Watch faces & states
+    if ([clause containsString:@"watch face"]) {
+        if ([clause containsString:@"next"]) return RCStep(@"watch_face_next", @"watch face next", @"Next Watch face", 0.97);
+        if ([clause containsString:@"prev"] || [clause containsString:@"last"]) return RCStep(@"watch_face_prev", @"watch face prev", @"Previous Watch face", 0.97);
+        if ([clause containsString:@"list"] || [clause containsString:@"show watch faces"]) return RCQueryStep(@"watch_face_list", @"watch face list", @"List Watch faces", 0.97);
+        if ([clause containsString:@"status"] || [clause containsString:@"what"] || [clause containsString:@"current"]) {
+            return RCQueryStep(@"watch_face_status", @"watch face status", @"Check Watch face", 0.97);
+        }
+        NSRange toRange = [clause rangeOfString:@"watch face to "];
+        if (toRange.location == NSNotFound) toRange = [clause rangeOfString:@"watch face "];
+        if (toRange.location != NSNotFound) {
+            NSString *face = RCStripLeadingArticle([clause substringFromIndex:toRange.location + toRange.length]);
+            if (face.length > 0) {
+                return RCStep(@"watch_face_set",
+                              [@"watch face " stringByAppendingString:face],
+                              [NSString stringWithFormat:@"Switch Watch face to %@", face],
+                              0.94);
+            }
+        }
+    }
+    if ([clause hasPrefix:@"watch "]) {
+        for (NSString *mode in @[@"theater", @"silent", @"wake", @"water", @"alwayson"]) {
+            if ([clause containsString:mode]) {
+                NSString *action = @"toggle";
+                if ([clause containsString:@" on"] || [clause containsString:@"enable"]) action = @"on";
+                else if ([clause containsString:@" off"] || [clause containsString:@"disable"]) action = @"off";
+                return RCStep([NSString stringWithFormat:@"watch_%@", mode],
+                              [NSString stringWithFormat:@"watch %@ %@", mode, action],
+                              [NSString stringWithFormat:@"%@ Watch %@ mode", [action isEqualToString:@"on"] ? @"Turn on" : [action isEqualToString:@"off"] ? @"Turn off" : @"Toggle", mode],
+                              0.95);
+            }
+        }
+    }
+
+    // 4. NFC scanner & button triggers & stop trigger
+    if ([clause containsString:@"nfc scanner"] || [clause isEqualToString:@"pause nfc"] || [clause isEqualToString:@"resume nfc"]) {
+        NSString *arg = @"toggle";
+        if ([clause containsString:@"pause"] || verb == RCAssistantVerbOff) arg = @"pause";
+        else if ([clause containsString:@"resume"] || verb == RCAssistantVerbOn) arg = @"resume";
+        return RCStep(@"nfc_scanner", [@"nfc scanner " stringByAppendingString:arg],
+                      [NSString stringWithFormat:@"%@ NFC scanner", [arg capitalizedString]], 0.95);
+    }
+    if ([clause containsString:@"button triggers"]) {
+        if ([clause containsString:@"resume"] || verb == RCAssistantVerbOn) {
+            return RCStep(@"button_triggers_resume", @"button triggers resume", @"Resume button triggers", 0.96);
+        }
+        if ([clause containsString:@"pause"] || verb == RCAssistantVerbOff) {
+            NSScanner *sc = [NSScanner scannerWithString:clause];
+            NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+            [sc setCharactersToBeSkipped:nonDigits];
+            NSInteger mins = 0;
+            if ([sc scanInteger:&mins] && mins > 0) {
+                return RCStep(@"button_triggers_pause",
+                              [NSString stringWithFormat:@"button triggers pause %ld", (long)mins],
+                              [NSString stringWithFormat:@"Pause button triggers for %ldm", (long)mins],
+                              0.96);
+            }
+            return RCStep(@"button_triggers_pause", @"button triggers pause", @"Pause button triggers", 0.96);
+        }
+    }
+    if ([clause hasPrefix:@"stop trigger "]) {
+        NSString *q = RCTrimmed([clause substringFromIndex:13]);
+        RCAssistantPlan *tp = RCTryTriggerMatch(q, 0.72, memo, clause);
+        if (tp && tp.ok && tp.steps.count == 1) {
+            NSString *tid = [tp.steps[0].command stringByReplacingOccurrencesOfString:@"trigger " withString:@""];
+            return RCStep(@"stop_trigger",
+                          [@"stop trigger " stringByAppendingString:tid],
+                          [NSString stringWithFormat:@"Stop trigger %@", tp.steps[0].matchedTarget ?: tid],
+                          tp.steps[0].confidence);
+        }
+    }
+
+    // 5. Tweaks switches
+    if ([clause isEqualToString:@"tweaks"] || [clause isEqualToString:@"list tweaks"]) {
+        return RCQueryStep(@"tweaks_list", @"tweaks", @"List Tweaks switches", 0.96);
+    }
+    NSDictionary<NSString *, NSArray<NSString *> *> *tweakMap = @{
+        @"wake-on-power": @[@"wake on power", @"wake screen on power"],
+        @"power-haptics": @[@"power haptics", @"charging haptics"],
+        @"unlocked-vibration": @[@"unlocked vibration", @"notification vibration"],
+        @"keep-audio": @[@"keep audio", @"keep audio playing", @"background audio"],
+        @"hide-assistive-touch": @[@"hide assistive touch", @"hide assistive touch button"],
+        @"all": @[@"all tweaks"]
+    };
+    for (NSString *key in tweakMap) {
+        if (RCBestSynonymScore(target, tweakMap[key]) >= 0.84) {
+            NSString *arg = (verb == RCAssistantVerbOn) ? @"on" : (verb == RCAssistantVerbOff ? @"off" : @"toggle");
+            return RCStep(@"tweaks_set",
+                          [NSString stringWithFormat:@"tweaks %@ %@", key, arg],
+                          [NSString stringWithFormat:@"Turn %@ %@", arg, key],
+                          0.94);
+        }
+    }
+
+    // 6. Camera modes (portrait, video, slomo, timelapse, 0.5x/2x, flash)
+    if ([clause containsString:@"camera"] && ![clause isEqualToString:@"open camera"] && ![clause isEqualToString:@"launch camera"]) {
+        NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObject:@"camera"];
+        if ([clause containsString:@"portrait"]) [parts addObject:@"portrait"];
+        else if ([clause containsString:@"slomo"] || [clause containsString:@"slo mo"] || [clause containsString:@"slow motion"]) [parts addObject:@"slomo"];
+        else if ([clause containsString:@"timelapse"] || [clause containsString:@"time lapse"]) [parts addObject:@"timelapse"];
+        else if ([clause containsString:@"video"]) [parts addObject:@"video"];
+        else if ([clause containsString:@"photo"]) [parts addObject:@"photo"];
+
+        if ([clause containsString:@"0.5x"] || [clause containsString:@"ultra wide"] || [clause containsString:@"ultrawide"]) [parts addObject:@"0.5x"];
+        else if ([clause containsString:@"2x"] || [clause containsString:@"telephoto"]) [parts addObject:@"2x"];
+        if ([clause containsString:@"front"] || [clause containsString:@"selfie"]) [parts addObject:@"front"];
+        if ([clause containsString:@"flash"]) [parts addObject:@"flash"];
+
+        if (parts.count > 1) {
+            NSString *cmd = [parts componentsJoinedByString:@" "];
+            return RCStep(@"camera_mode", cmd, [NSString stringWithFormat:@"Open %@", cmd], 0.94);
         }
     }
 
@@ -2134,19 +2585,29 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
                            @"That command is not allowed via the assistant");
     }
 
-    // 4. Quick system, navigation, camera, battery, watch
+    // 4. Quick system, navigation, camera, hardware buttons, orientation, status queries
     RCAssistantStep *quickStep = RCTryQuickSystemActions(clause);
     if (quickStep) return RCPlanFromStep(quickStep, clause, quickStep.summary);
+
+    RCAssistantStep *buttonStep = RCTryHardwareButton(clause);
+    if (buttonStep) return RCPlanFromStep(buttonStep, clause, buttonStep.summary);
+
+    RCAssistantStep *orientStep = RCTryOrientation(clause);
+    if (orientStep) return RCPlanFromStep(orientStep, clause, orientStep.summary);
 
     // 5. Media transport & playback
     RCAssistantStep *mediaStep = RCTryMedia(clause);
     if (mediaStep) return RCPlanFromStep(mediaStep, clause, mediaStep.summary);
 
-    // 6. Timers
+    // 6. Universal question / state query resolver ("what is the battery level", "is control center open", etc.)
+    RCAssistantStep *queryStep = RCTryUniversalStatusQuery(clause);
+    if (queryStep) return RCPlanFromStep(queryStep, clause, queryStep.summary);
+
+    // 7. Timers
     RCAssistantStep *timerStep = RCTryTimer(clause);
     if (timerStep) return RCPlanFromStep(timerStep, clause, timerStep.summary);
 
-    // 7. AirPlay built-in speaker / disconnect shortcuts (never trigger AirPlay scan for these!)
+    // 8. AirPlay built-in speaker / disconnect shortcuts (never trigger AirPlay scan for these!)
     if ([clause isEqualToString:@"airplay iphone"] || [clause isEqualToString:@"airplay to iphone"] ||
         [clause isEqualToString:@"play on iphone"] || [clause isEqualToString:@"play on iphone speaker"] ||
         [clause isEqualToString:@"iphone speaker"] || [clause isEqualToString:@"use iphone speaker"]) {
@@ -2159,17 +2620,54 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         return RCPlanFromStep(step, clause, @"Disconnected AirPlay");
     }
 
-    // 8. Extract universal verb/target/value
+    // 9. Universal mode setter: "make/put/set/switch [the phone/screen] [in/into/to/on] <mode>"
+    NSRegularExpression *modeRe = [NSRegularExpression regularExpressionWithPattern:
+        @"^(?:make|put|set|switch|flip)\\s+(?:(?:the|my)\\s+)?(?:phone|iphone|ipad|device|screen|display)\\s+(?:(?:in|into|to|on)\\s+)?(.+)$"
+        options:NSRegularExpressionCaseInsensitive error:nil];
+    NSTextCheckingResult *modeMatch = [modeRe firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+    if (modeMatch && [modeMatch rangeAtIndex:1].location != NSNotFound) {
+        NSString *modeArg = RCStripLeadingArticle([clause substringWithRange:[modeMatch rangeAtIndex:1]]);
+        // Strip trailing " mode" for orientation words while keeping "silent mode"/"airplane mode"/"dark mode" intact
+        RCAssistantStep *modeOrient = RCTryOrientation(modeArg);
+        if (modeOrient) return RCPlanFromStep(modeOrient, clause, modeOrient.summary);
+
+        if ([modeArg isEqualToString:@"silent"] || [modeArg isEqualToString:@"silent mode"]) {
+            return RCPlanFromStep(RCStep(@"ringer_silent", @"ringer silent", @"Set ringer to silent", 0.96), clause, @"Set ringer to silent");
+        }
+        if ([modeArg isEqualToString:@"ring"] || [modeArg isEqualToString:@"ring mode"]) {
+            return RCPlanFromStep(RCStep(@"ringer_ring", @"ringer ring", @"Set ringer to ring", 0.96), clause, @"Set ringer to ring");
+        }
+        if ([modeArg containsString:@"focus"]) {
+            NSString *fq = RCStripLeadingArticle([modeArg stringByReplacingOccurrencesOfString:@" focus" withString:@""]);
+            if (fq.length > 0) {
+                RCAssistantPlan *fp = RCTryNamedDeviceList(fq, [memo focusModes], policy.minDeviceScore,
+                                                           @"focus_set", @"focus on ", @"Turn on Focus", clause);
+                if (fp) return fp;
+            }
+        }
+        RCAssistantStep *modeToggle = RCTryToggleFeatureRegistry(RCAssistantVerbOn, modeArg);
+        if (modeToggle) return RCPlanFromStep(modeToggle, clause, modeToggle.summary);
+    }
+
+    // 10. Extract universal verb/target/value
     RCAssistantVerb verb = RCAssistantVerbNone;
     NSString *target = nil;
     NSString *value = nil;
     RCExtractVerbAndTarget(clause, &verb, &target, &value);
 
-    // 9. Flashlight
+    // 11. Auto-Lock
+    RCAssistantStep *autoLockStep = RCTryAutoLock(clause, verb, target, value);
+    if (autoLockStep) return RCPlanFromStep(autoLockStep, clause, autoLockStep.summary);
+
+    // 12. Tweaks, Watch, Camera, Reachability, Haptics, NFC, Trigger stop
+    RCAssistantStep *extraStep = RCTryTweaksWatchCameraControls(clause, verb, target, memo);
+    if (extraStep) return RCPlanFromStep(extraStep, clause, extraStep.summary);
+
+    // 13. Flashlight
     RCAssistantStep *flashStep = RCTryFlashlight(clause, verb, target, value);
     if (flashStep) return RCPlanFromStep(flashStep, clause, flashStep.summary);
 
-    // 10. Volume, brightness, mute, ringer
+    // 14. Volume, brightness, mute, ringer
     RCAssistantStep *avStep = RCTryVolumeBrightnessAudio(clause, verb, target, value);
     if (avStep) return RCPlanFromStep(avStep, clause, avStep.summary);
 
