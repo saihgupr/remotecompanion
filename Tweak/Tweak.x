@@ -18087,6 +18087,42 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_sync(dispatch_get_main_queue(), ccBlock);
         }
         return opened ? @"Control Center opened\n" : @"Failed to open Control Center\n";
+    } else if ([cleanCmd isEqualToString:@"close control center"] ||
+               [cleanCmd isEqualToString:@"close-control-center"]) {
+        __block NSString *result = @"Control Center already closed\n";
+        void (^ccCloseBlock)(void) = ^{
+            id controller = rc_control_center_presenter();
+            if (!controller) return;
+            BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
+            if (visible && [controller respondsToSelector:@selector(dismissAnimated:)]) {
+                [controller dismissAnimated:YES];
+                result = @"Control Center closed\n";
+            }
+        };
+        if ([NSThread isMainThread]) ccCloseBlock();
+        else dispatch_sync(dispatch_get_main_queue(), ccCloseBlock);
+        return result;
+    } else if ([cleanCmd isEqualToString:@"close notification center"] ||
+               [cleanCmd isEqualToString:@"close-notification-center"]) {
+        __block NSString *result = @"Notification Center already closed\n";
+        void (^ncCloseBlock)(void) = ^{
+            SBLockScreenManager *lockScreen = [objc_getClass("SBLockScreenManager") sharedInstance];
+            if ([lockScreen respondsToSelector:@selector(isUILocked)] && rc_device_locked(lockScreen)) {
+                result = @"Notification Center not closed: the phone is locked\n";
+                return;
+            }
+            Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
+            id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
+            SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
+            BOOL visible = [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+            if (visible && [coverSheet respondsToSelector:setPresented]) {
+                ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(coverSheet, setPresented, NO, YES, nil);
+                result = @"Notification Center closed\n";
+            }
+        };
+        if ([NSThread isMainThread]) ncCloseBlock();
+        else dispatch_sync(dispatch_get_main_queue(), ncCloseBlock);
+        return result;
     } else if ([cleanCmd isEqualToString:@"open notification center"] ||
                [cleanCmd isEqualToString:@"notification center"] ||
                [cleanCmd isEqualToString:@"open-notification-center"] ||
