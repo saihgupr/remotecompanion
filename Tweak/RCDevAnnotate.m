@@ -1,4 +1,5 @@
 #import "RCDevAnnotate.h"
+#import "RCStrings.h"
 #import "RCDevAnnotateAction.h"
 #import "RCScreen.h"
 #import "RCSpawn.h"
@@ -561,14 +562,14 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
         _micButton.tintColor = [UIColor colorWithRed:1.0 green:59.0/255.0 blue:48.0/255.0 alpha:1.0];
         _micButton.backgroundColor = [UIColor colorWithRed:1.0 green:59.0/255.0 blue:48.0/255.0 alpha:0.22];
         _micPulseView.alpha = 0.35;
-        _placeholderLabel.text = @"Listening… drag to circle";
+        _placeholderLabel.text = RCLocalizedT(@"Listening… drag to circle");
     } else {
         [_micButton setImage:[UIImage systemImageNamed:@"mic.slash.fill" withConfiguration:micCfg] forState:UIControlStateNormal];
         _micButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.6];
         _micButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
         _micPulseView.transform = CGAffineTransformIdentity;
         _micPulseView.alpha = 0.0;
-        _placeholderLabel.text = _dictationErrorHint ?: @"Type a note…";
+        _placeholderLabel.text = _dictationErrorHint ?: RCLocalizedT(@"Type a note…");
     }
     _placeholderLabel.hidden = (_textView.text.length > 0);
 }

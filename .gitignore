@@ -37,6 +37,7 @@ rc_test.sh
 Tweak/layout/Applications/
 Tweak/layout/usr/bin/rc
 Tweak/layout/Library/Application Support/RemoteCompanion/rc_webui.html
+Tweak/layout/Library/Application Support/RemoteCompanion/zh-Hans.lproj/
 Tweak/layout/Library/Application Support/RemoteCompanion/android-chrome-192x192.png
 Tweak/layout/Library/Application Support/RemoteCompanion/android-chrome-512x512.png
 Tweak/layout/Library/Application Support/RemoteCompanion/apple-touch-icon.png

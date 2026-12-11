@@ -1,4 +1,5 @@
 #import "RCMenuPrompt.h"
+#import "RCStrings.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 
@@ -97,7 +98,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
     head.layoutMarginsRelativeArrangement = YES;
     head.layoutMargins = UIEdgeInsetsMake(14, 16, 10, 16);
     UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = title.length ? title : @"Choose";
+    titleLabel.text = title.length ? title : RCLocalizedT(@"Choose");
     titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     titleLabel.textColor = [UIColor labelColor];
     titleLabel.numberOfLines = 2;
@@ -172,7 +173,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
 - (void)tick {
     if (!self.deadline) return;
     double left = MAX(0, self.deadline - CFAbsoluteTimeGetCurrent());
-    self.countdown.text = [NSString stringWithFormat:@"Closes in %.0f s", ceil(left)];
+    self.countdown.text = [NSString stringWithFormat:RCLocalizedT(@"Closes in %.0f s"), ceil(left)];
 }
 
 - (void)rowTapped:(UIButton *)sender {

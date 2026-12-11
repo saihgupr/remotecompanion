@@ -1,5 +1,6 @@
 #include <poll.h>
 #import <Foundation/Foundation.h>
+#import "RCStrings.h"
 #import "RCScreen.h"
 #import "RCDevAnnotate.h"
 #import "RCSpawn.h"
@@ -1588,7 +1589,7 @@ static void toggle_audiomix(BOOL state) {
 
         SRLog(@"AudioMix Enabled toggled to: %@", state ? @"YES" : @"NO");
 
-        if (rc_own_banner_enabled(@"audiomix toggle")) rc_show_hud_toast(@"AudioMix", state ? @"Enabled" : @"Disabled", @"music.note");
+        if (rc_own_banner_enabled(@"audiomix toggle")) rc_show_hud_toast(RCLocalizedT(@"AudioMix"), state ? RCLocalizedT(@"Enabled") : RCLocalizedT(@"Disabled"), @"music.note");
     } @catch (NSException *e) {
         SRLog(@"EXCEPTION in toggle_audiomix: %@", e);
     }
@@ -6007,7 +6008,7 @@ static void rc_maybe_show_action_banner(NSString *action) {
             NSString *prefsPath = [[NSFileManager defaultManager] fileExistsAtPath:rootfulPath] ? rootfulPath : rootlessPath;
             NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:prefsPath];
             BOOL enabled = prefs[@"enabled"] ? [prefs[@"enabled"] boolValue] : YES;
-            rc_show_hud_toast([NSString stringWithFormat:@"Automatic Switching %@", enabled ? @"On" : @"Off"], nil, @"headphones");
+            rc_show_hud_toast([NSString stringWithFormat:RCLocalizedT(@"Automatic Switching %@"), enabled ? RCLocalizedT(@"On") : RCLocalizedT(@"Off")], nil, @"headphones");
         });
         return;
     }
@@ -11299,7 +11300,7 @@ static void rc_taprecord_update_countdown(int secondsLeft) {
         g_tapRecordStatus = @"counting";
         rc_dispatch_sync_main_safe(^{
             if (g_rcTapRecordLabel) {
-                g_rcTapRecordLabel.text = [NSString stringWithFormat:@"Recording tap in %d...", secondsLeft];
+                g_rcTapRecordLabel.text = [NSString stringWithFormat:RCLocalizedT(@"Recording tap in %d..."), secondsLeft];
             }
         });
         
@@ -11321,7 +11322,7 @@ static void rc_taprecord_update_countdown(int secondsLeft) {
                 g_rcTapRecordViewController.view.layer.borderWidth = 4.0;
             }
             if (g_rcTapRecordLabel) {
-                g_rcTapRecordLabel.text = @"TAP SCREEN NOW\nto record coordinates";
+                g_rcTapRecordLabel.text = RCLocalizedT(@"TAP SCREEN NOW\nto record coordinates");
                 g_rcTapRecordLabel.backgroundColor = [UIColor colorWithRed:0.0 green:0.5 blue:0.0 alpha:0.85];
             }
         });
@@ -11365,7 +11366,7 @@ static void rc_taprecord_start(void) {
         g_rcTapRecordLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];
         g_rcTapRecordLabel.layer.cornerRadius = 16.0;
         g_rcTapRecordLabel.layer.masksToBounds = YES;
-        g_rcTapRecordLabel.text = @"Recording tap in 3...";
+        g_rcTapRecordLabel.text = RCLocalizedT(@"Recording tap in 3...");
         
         [g_rcTapRecordViewController.view addSubview:g_rcTapRecordLabel];
         
@@ -12354,7 +12355,7 @@ static NSString *rc_execute_ha_command(NSString *cmdArgs) {
     NSString *path = [NSString stringWithFormat:@"/api/services/%@/%@", domain, service];
     NSDictionary *res = rc_execute_ha_request(path, @"POST", payload, nil, nil);
     if ([res[@"ok"] boolValue]) {
-        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(@"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
+        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(RCLocalizedT(@"Home Assistant"), rc_ha_toast_message(domain, service, payload, res), @"house.fill");
         return [NSString stringWithFormat:@"Home Assistant call succeeded: %@.%@\n", domain, service];
     } else {
         return [NSString stringWithFormat:@"Home Assistant call failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -12618,7 +12619,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
             } else {
                 NSHTTPURLResponse *http = (NSHTTPURLResponse *)resp;
                 if (http.statusCode >= 200 && http.statusCode < 400) {
-                    if (!kmToastsDisabled && rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", @"Triggered URL Macro", @"command");
+                    if (!kmToastsDisabled && rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(RCLocalizedT(@"Keyboard Maestro"), RCLocalizedT(@"Triggered URL Macro"), @"command");
                     respMsg = [NSString stringWithFormat:@"Keyboard Maestro trigger succeeded (HTTP %ld)\n", (long)http.statusCode];
                 } else if (http.statusCode == 401) {
                     respMsg = @"Keyboard Maestro error (HTTP 401: Unauthorized - Check Username/Password)\n";
@@ -12744,7 +12745,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
     
     if ([res[@"ok"] boolValue]) {
         NSString *toastMsg = [NSString stringWithFormat:@"Triggered %@", displayName];
-        if (rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", toastMsg, @"command");
+        if (rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(RCLocalizedT(@"Keyboard Maestro"), toastMsg, @"command");
         return [NSString stringWithFormat:@"Keyboard Maestro macro triggered: %@\n", displayName];
     } else {
         return [NSString stringWithFormat:@"Keyboard Maestro trigger failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -12939,7 +12940,7 @@ static NSString *rc_execute_mqtt_command(NSString *cmdArgs) {
     BOOL success = rc_mqtt_publish(host, port, user, pass, clientId, topic, payload ?: @"", 0, NO, &error);
     if (success) {
         NSString *toastDetail = payload.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", topic, payload] : topic;
-        if (rc_own_banner_enabled(@"__MQTT_PUBLISH__")) rc_show_hud_toast(@"MQTT Published", toastDetail, @"antenna.radiowaves.left.and.right");
+        if (rc_own_banner_enabled(@"__MQTT_PUBLISH__")) rc_show_hud_toast(RCLocalizedT(@"MQTT Published"), toastDetail, @"antenna.radiowaves.left.and.right");
         return [NSString stringWithFormat:@"MQTT message published to '%@'\n", topic];
     } else {
         return [NSString stringWithFormat:@"MQTT publish failed: %@\n", error.localizedDescription ?: @"Connection error"];
@@ -13462,7 +13463,7 @@ static NSString *rc_open_camera_unified(NSInteger mode, NSInteger device, double
     
     // Banners row: Camera Record Toggle when recording starts, else Open (Video) Camera
     NSString *bannerId = (autoShutter && mode == 1) ? @"camera record" : (mode == 1 ? @"__CAMERA_VIDEO_PICKER__" : @"__CAMERA_PICKER__");
-    if (rc_own_banner_enabled(bannerId)) rc_show_hud_toast(@"Camera", modeDesc, icon);
+    if (rc_own_banner_enabled(bannerId)) rc_show_hud_toast(RCLocalizedT(@"Camera"), modeDesc, icon);
     return [NSString stringWithFormat:@"Opened Camera in %@\n", modeDesc];
 }
 
@@ -15579,7 +15580,7 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
     // Zefy's own action shows "Spotify / Album Queued" itself; only banner the ones that don't
     if (!RCAddOnsCommandShowsOwnBanner(mapped) &&
         rc_own_banner_enabled(album ? @"player queue album" : @"player queue artist")) {
-        rc_show_hud_toast(album ? @"Album Queued" : @"Artist Queued", shown,
+        rc_show_hud_toast(album ? RCLocalizedT(@"Album Queued") : RCLocalizedT(@"Artist Queued"), shown,
                           album ? @"music.note.list" : @"music.mic");
     }
     return reply;
@@ -15611,7 +15612,7 @@ static NSString *rc_player_like_run(NSString *addOnId) {
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
     if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(@"player like")) {
-        rc_show_hud_toast(@"Liked", shown, @"heart.fill");
+        rc_show_hud_toast(RCLocalizedT(@"Liked"), shown, @"heart.fill");
     }
     return reply;
 }
@@ -18830,7 +18831,7 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"AudioMix %@\n", !current ? @"Enabled" : @"Disabled"];
         }
     } else if ([cleanCmd isEqualToString:@"toast"]) {
-        rc_show_hud_toast(@"Test Notification Banner", nil, nil);
+        rc_show_hud_toast(RCLocalizedT(@"Test Notification Banner"), nil, nil);
         return @"Notification banner displayed\n";
     } else if ([cleanCmd hasPrefix:@"toast "]) {
         NSString *argsStr = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -18866,7 +18867,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queuealbum");
-        if (rc_own_banner_enabled(@"queue album")) rc_show_hud_toast(@"Album Queued", @"Queuing album of current song", @"music.note.list");
+        if (rc_own_banner_enabled(@"queue album")) rc_show_hud_toast(RCLocalizedT(@"Album Queued"), RCLocalizedT(@"Queuing album of current song"), @"music.note.list");
         return @"Queue album command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"queueartist"] || [cleanCmd isEqualToString:@"queue artist"]) {
         // Signal AudioReceiver app to queue the artist of the currently playing song
@@ -18876,7 +18877,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queueartist");
-        if (rc_own_banner_enabled(@"queue artist")) rc_show_hud_toast(@"Artist Queued", @"Queuing artist of current song", @"music.mic");
+        if (rc_own_banner_enabled(@"queue artist")) rc_show_hud_toast(RCLocalizedT(@"Artist Queued"), RCLocalizedT(@"Queuing artist of current song"), @"music.mic");
         return @"Queue artist command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"shuffleall"] || [cleanCmd isEqualToString:@"shuffle all songs"] || [cleanCmd isEqualToString:@"suffle all songs"]) {
         // Signal AudioReceiver app to shuffle all songs and play
@@ -18886,7 +18887,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.shuffleall");
-        if (rc_own_banner_enabled(@"shuffle all songs")) rc_show_hud_toast(@"Shuffle All Songs", @"Shuffling all songs and playing", @"shuffle");
+        if (rc_own_banner_enabled(@"shuffle all songs")) rc_show_hud_toast(RCLocalizedT(@"Shuffle All Songs"), RCLocalizedT(@"Shuffling all songs and playing"), @"shuffle");
         return @"Shuffle all command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"deletesong"] || [cleanCmd isEqualToString:@"delete song"] || [cleanCmd isEqualToString:@"delete current song"]) {
         // Signal AudioReceiver app to delete currently playing song
@@ -18896,7 +18897,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.deletesong");
-        if (rc_own_banner_enabled(@"delete current song")) rc_show_hud_toast(@"Song Deleted", @"Deleting currently playing song", @"trash");
+        if (rc_own_banner_enabled(@"delete current song")) rc_show_hud_toast(RCLocalizedT(@"Song Deleted"), RCLocalizedT(@"Deleting currently playing song"), @"trash");
         return @"Delete song command sent to AudioReceiver\n";
     } else if ([cleanCmd hasPrefix:@"playlist "] || [cleanCmd hasPrefix:@"play playlist "] || [cleanCmd hasPrefix:@"shuffle playlist "] || [cleanCmd hasPrefix:@"suffle playlist "]) {
         NSString *playlistName = @"";
@@ -18921,7 +18922,7 @@ static NSString *handle_command(NSString *cmd) {
                  [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
             });
             notify_post("com.saihgupr.audiostream.playplaylist");
-            rc_show_hud_toast(@"Playlist Queued", [NSString stringWithFormat:@"Shuffling '%@'", playlistName], @"music.note.list");
+            rc_show_hud_toast(RCLocalizedT(@"Playlist Queued"), [NSString stringWithFormat:RCLocalizedT(@"Shuffling '%@'"), playlistName], @"music.note.list");
             return [NSString stringWithFormat:@"Play playlist '%@' command sent to AudioReceiver\n", playlistName];
         }
     } else if ([cleanCmd hasPrefix:@"focus "] || [cleanCmd isEqualToString:@"focus"]) {
@@ -21004,7 +21005,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.takePhoto");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam photo")) rc_show_hud_toast(@"SneakyCam", @"Photo Triggered", @"camera.fill");
+        if (rc_own_banner_enabled(@"sneakycam photo")) rc_show_hud_toast(RCLocalizedT(@"SneakyCam"), RCLocalizedT(@"Photo Triggered"), @"camera.fill");
         return @"SneakyCam: Photo trigger sent\n";
     } else if ([cleanCmd isEqualToString:@"sneakycam video"] || [cleanCmd isEqualToString:@"sneakycam record"] || [cleanCmd isEqualToString:@"sneakycam startstopvideo"]) {
         SRLog(@"[SneakyCam] Triggering Video Notification...");
@@ -21013,7 +21014,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.startStopVideo");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || notifyutil -p com.spark.SneakyCam.startStopVideo 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam video")) rc_show_hud_toast(@"SneakyCam", @"Video Toggled", @"video.fill");
+        if (rc_own_banner_enabled(@"sneakycam video")) rc_show_hud_toast(RCLocalizedT(@"SneakyCam"), RCLocalizedT(@"Video Toggled"), @"video.fill");
         return @"SneakyCam: Video trigger sent\n";
     } else if ([cleanCmd hasPrefix:@"trigger:"]) {
         NSString *trigKey = [[cleanCmd substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

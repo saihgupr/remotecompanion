@@ -11,6 +11,7 @@
 // Touches with any other sender ID never reach an app.
 
 #import <UIKit/UIKit.h>
+#import "RCStrings.h"
 #import <AudioToolbox/AudioToolbox.h>
 #import <mach/mach_time.h>
 #import <os/lock.h>
@@ -486,7 +487,7 @@ static UIColor *rc_record_red(void) { return [UIColor colorWithRed:1.0 green:0.2
     x.tag = 1;
     [cancel addSubview:x];
     UILabel *cancelLabel = [[UILabel alloc] init];
-    cancelLabel.text = @"Cancel";
+    cancelLabel.text = RCLocalizedT(@"Cancel");
     cancelLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     cancelLabel.textColor = [UIColor colorWithWhite:0.08 alpha:1];
     cancelLabel.tag = 2;
@@ -573,7 +574,7 @@ static UIColor *rc_record_red(void) { return [UIColor colorWithRed:1.0 green:0.2
 
 - (void)showCountdown:(int)secondsLeft {
     UIWindow *window = self.view.window;
-    self.countdownLabel.text = [NSString stringWithFormat:@"Starting in %d", secondsLeft];
+    self.countdownLabel.text = [NSString stringWithFormat:RCLocalizedT(@"Starting in %d"), secondsLeft];
     UILabel *cancelLabel = [self.cancelButton viewWithTag:2];
     UIView *x = [self.cancelButton viewWithTag:1];
     CGFloat height = 40, buttonHeight = 30;
@@ -887,7 +888,7 @@ static void rc_gesture_ask_name(NSData *raw) {
 
     NSUInteger strokes = rc_gesture_stroke_count(frames, count);
     NSString *detail = [NSString stringWithFormat:@"%lu %@, %.1f s", (unsigned long)strokes, strokes == 1 ? @"touch" : @"touches", frames[count - 1].t];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Save Gesture" message:detail preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalizedT(@"Save Gesture") message:detail preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = suggested;
         field.placeholder = suggested;
@@ -898,12 +899,12 @@ static void rc_gesture_ask_name(NSData *raw) {
         g_namePromptWindow.hidden = YES;
         g_namePromptWindow = nil;
     };
-    [alert addAction:[UIAlertAction actionWithTitle:@"Discard" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalizedT(@"Discard") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         g_recResult = @"cancelled";
         SRLog(@"[Gesture] recording discarded");
         close();
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalizedT(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSString *name = [[alert.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"\"" withString:@""]
                           stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         rc_gesture_store(name.length ? name : suggested, raw);

@@ -106,6 +106,7 @@ chmod +x Tweak/layout/usr/bin/rc
 
 # Copy Web UI & favicons
 cp rc_webui.html "Tweak/layout/Library/Application Support/RemoteCompanion/"
+cp -r RemoteCompanion/zh-Hans.lproj "Tweak/layout/Library/Application Support/RemoteCompanion/"
 if [ -d favicons ]; then
     cp favicons/* "Tweak/layout/Library/Application Support/RemoteCompanion/"
 fi

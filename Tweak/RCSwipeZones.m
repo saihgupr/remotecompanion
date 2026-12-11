@@ -7,6 +7,7 @@
 // while a handle is dragged swipe and button triggers are paused.
 
 #import "RCSwipeZones.h"
+#import "RCStrings.h"
 #import <notify.h>
 #import <objc/message.h>
 
@@ -386,7 +387,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     [window addSubview:self.panel];
 
     UILabel *title = [[UILabel alloc] init];
-    title.text = @"Swipe Triggers";
+    title.text = RCLocalizedT(@"Swipe Triggers");
     title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     title.textColor = [UIColor whiteColor];
     title.textAlignment = NSTextAlignmentCenter;
@@ -687,13 +688,13 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     self.minusButton.enabled = self.plusButton.enabled = s != nil && !locked;
     self.minusButton.alpha = self.plusButton.alpha = (s && !locked) ? 1 : 0.35;
     if (locked) {
-        self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@, locked in Settings", s.title, RCZoneValueText(s, [self value:s.key])];
+        self.detailLabel.text = [NSString stringWithFormat:RCLocalizedT(@"%@\n%@, locked in Settings"), s.title, RCZoneValueText(s, [self value:s.key])];
     } else if (s) {
-        self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@ (Default %@)", s.title, RCZoneValueText(s, [self value:s.key]), RCZoneValueText(s, s.defaultValue)];
+        self.detailLabel.text = [NSString stringWithFormat:RCLocalizedT(@"%@\n%@ (Default %@)"), s.title, RCZoneValueText(s, [self value:s.key]), RCZoneValueText(s, s.defaultValue)];
     } else if (self.mode == RCZonesModeZones) {
-        self.detailLabel.text = @"Drag a handle, or tap one and use - and +.";
+        self.detailLabel.text = RCLocalizedT(@"Drag a handle, or tap one and use - and +.");
     } else {
-        self.detailLabel.text = @"Drag an arrow's end, or tap one and use - and +.";
+        self.detailLabel.text = RCLocalizedT(@"Drag an arrow's end, or tap one and use - and +.");
     }
 }
 
