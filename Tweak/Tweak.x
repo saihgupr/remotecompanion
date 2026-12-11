@@ -5268,18 +5268,27 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
             return actual.length > 0 && [rc_normalized_name(actual) isEqualToString:rc_normalized_name(expected)];
         }
     } else if ([key isEqualToString:@"on_lock_screen"] || [key isEqualToString:@"on_home_screen"]) {
-        // Where the phone is: the lock screen, or the home screen with no app in front (SpringBoard
-        // is the front application there). Read on the main thread, with the rest of SpringBoard's
-        // state; a pull-down of Notification Center over an unlocked phone is not a lock, which
-        // rc_device_locked already accounts for.
+        // Where the phone is: the lock screen, or the home screen with no app in front. No app
+        // in front shows up two ways: SpringBoard itself as the front application
+        // (com.apple.springboard), or no front application at all - _accessibilityFrontMostApplication
+        // returns nil (or an empty bundle ID) on the Home Screen on some iOS versions, the same
+        // nil the Kill Current App and `app` commands already read as the Home Screen. Read on
+        // the main thread, with the rest of SpringBoard's state; a pull-down of Notification
+        // Center over an unlocked phone is not a lock, which rc_device_locked already accounts for.
         __block BOOL onLockScreen = NO;
         __block BOOL onHomeScreen = NO;
         rc_dispatch_sync_main_safe(^{
             SBLockScreenManager *lsm = [objc_getClass("SBLockScreenManager") sharedInstance];
             onLockScreen = lsm ? rc_device_locked(lsm) : NO;
             if (!onLockScreen) {
-                SBApplication *front = [(SpringBoard *)[UIApplication sharedApplication] _accessibilityFrontMostApplication];
-                onHomeScreen = [[front bundleIdentifier] isEqualToString:@"com.apple.springboard"];
+                SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+                if ([sb respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
+                    @try {
+                        SBApplication *front = [sb _accessibilityFrontMostApplication];
+                        NSString *frontBundle = [front bundleIdentifier];
+                        onHomeScreen = !frontBundle.length || [frontBundle isEqualToString:@"com.apple.springboard"];
+                    } @catch (__unused NSException *exception) { }
+                }
             }
         });
         BOOL on = [key isEqualToString:@"on_lock_screen"] ? onLockScreen : onHomeScreen;
