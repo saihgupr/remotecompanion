@@ -1530,14 +1530,43 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
     }
 
     // Navigation & quick actions
+    NSString *noThe = [clause stringByReplacingOccurrencesOfString:@" the " withString:@" "];
+    if ([noThe hasPrefix:@"the "]) {
+        noThe = RCTrimmed([noThe substringFromIndex:4]);
+    }
+    noThe = RCCollapseSpaces(noThe);
+
     NSDictionary<NSString *, NSArray<NSString *> *> *phraseToCmd = @{
-        @"home": @[@"home", @"go home", @"home screen", @"press home", @"go to home screen"],
-        @"switcher": @[@"switcher", @"app switcher", @"open app switcher", @"recent apps", @"show recent apps"],
-        @"previous app": @[@"previous app", @"last app", @"switch back", @"go back to previous app"],
-        @"open control center": @[@"control center", @"open control center", @"show control center", @"pull down control center"],
-        @"open notification center": @[@"notification center", @"open notification center", @"show notification center", @"open notifications", @"show notifications"],
-        @"clear-notifications": @[@"clear notifications", @"clear all notifications", @"dismiss notifications", @"wipe notifications"],
-        @"spotlight open": @[@"spotlight", @"open spotlight", @"show spotlight"],
+        @"home": @[
+            @"home", @"homescreen", @"go home", @"home screen", @"press home",
+            @"go to home", @"go to home screen", @"go to homescreen",
+            @"open home screen", @"open homescreen", @"back to home", @"back to home screen",
+            @"press home button", @"hit home", @"hit home button", @"tap home", @"tap home button",
+            @"home button", @"exit app", @"leave app"
+        ],
+        @"switcher": @[
+            @"switcher", @"app switcher", @"open app switcher", @"recent apps",
+            @"show recent apps", @"open switcher", @"show switcher", @"show app switcher",
+            @"open recent apps", @"multitasking", @"open multitasking"
+        ],
+        @"previous app": @[
+            @"previous app", @"last app", @"switch back", @"go back to previous app",
+            @"switch to previous app", @"switch to last app", @"back to last app"
+        ],
+        @"open control center": @[
+            @"control center", @"open control center", @"show control center", @"pull down control center",
+            @"cc", @"open cc", @"show cc", @"pull down cc", @"control centre", @"open control centre"
+        ],
+        @"open notification center": @[
+            @"notification center", @"open notification center", @"show notification center",
+            @"open notifications", @"show notifications", @"nc", @"open nc", @"show nc",
+            @"notifications", @"pull down notification center", @"pull down notifications"
+        ],
+        @"clear-notifications": @[
+            @"clear notifications", @"clear all notifications", @"dismiss notifications",
+            @"wipe notifications", @"dismiss all notifications", @"clear nc"
+        ],
+        @"spotlight open": @[@"spotlight", @"open spotlight", @"show spotlight", @"spotlight search", @"open search"],
         @"spotlight toggle": @[@"toggle spotlight"],
         @"screenshot": @[@"screenshot", @"screen shot", @"take a screenshot", @"take screenshot", @"capture screen"],
         @"screenrecord start": @[@"start screen recording", @"record screen", @"start recording screen"],
@@ -1548,13 +1577,17 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
         @"camera front": @[@"selfie camera", @"front camera", @"open selfie camera", @"take a selfie"],
         @"camera video": @[@"video camera", @"open video camera"],
         @"camera record-toggle": @[@"record video", @"start recording video", @"stop recording video", @"toggle video recording"],
-        @"kill current": @[@"close current app", @"kill current app", @"force close current app", @"force close this app", @"close this app", @"quit this app"],
+        @"kill current": @[
+            @"close current app", @"kill current app", @"force close current app",
+            @"force close this app", @"close this app", @"quit this app",
+            @"kill this app", @"close app", @"kill app", @"force close app"
+        ],
         @"siri": @[@"activate siri", @"open siri", @"start siri", @"siri"]
     };
 
     for (NSString *cmd in phraseToCmd) {
         for (NSString *p in phraseToCmd[cmd]) {
-            if ([clause isEqualToString:p]) {
+            if ([clause isEqualToString:p] || [noThe isEqualToString:p]) {
                 BOOL isQuery = [cmd hasSuffix:@"status"];
                 NSString *intent = [cmd stringByReplacingOccurrencesOfString:@" " withString:@"_"];
                 intent = [intent stringByReplacingOccurrencesOfString:@"-" withString:@"_"];

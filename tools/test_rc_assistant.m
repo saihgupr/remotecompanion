@@ -264,6 +264,16 @@ int main(void) {
         assertStepCmd(@"make the screen darker", ctx, pol, @"brightness down", @"make_screen_darker");
         assertStepCmd(@"make the volume louder", ctx, pol, @"vol up", @"make_volume_louder");
 
+        // 15. Expanded navigation & control/notification center phrases
+        assertStepCmd(@"homescreen", ctx, pol, @"home", @"homescreen");
+        assertStepCmd(@"go to the homescreen", ctx, pol, @"home", @"go_to_the_homescreen");
+        assertStepCmd(@"press home button", ctx, pol, @"home", @"press_home_button");
+        assertStepCmd(@"press the home button", ctx, pol, @"home", @"press_the_home_button");
+        assertStepCmd(@"open cc", ctx, pol, @"open control center", @"open_cc");
+        assertStepCmd(@"cc", ctx, pol, @"open control center", @"bare_cc");
+        assertStepCmd(@"open nc", ctx, pol, @"open notification center", @"open_nc");
+        assertStepCmd(@"open switcher", ctx, pol, @"switcher", @"open_switcher");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }
