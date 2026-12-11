@@ -333,7 +333,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     cell.textLabel.textColor = [UIColor labelColor];
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ • %@", eid, state];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ • %@"), eid, state];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     

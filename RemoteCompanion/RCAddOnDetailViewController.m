@@ -172,7 +172,7 @@ static BOOL rcao_is_text(id value) {
 - (void)showVariable:(NSString *)name {
     NSString *value = self.keptValues[name] ?: @"";
     NSString *shown = value.length > 1500 ? [[value substringToIndex:1500] stringByAppendingString:@"…"] : value;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:name message:shown.length ? shown : @"No value" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:name message:shown.length ? shown : RCLocalized(@"No value") preferredStyle:UIAlertControllerStyleAlert];
     if (value.length) [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = value; }]];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -284,7 +284,7 @@ static BOOL rcao_is_text(id value) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:setting[@"title"] message:message preferredStyle:UIAlertControllerStyleAlert];
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
             id current = self.settingValues[setting[@"id"]];
-            field.text = [current isKindOfClass:[NSNumber class]] ? [NSString stringWithFormat:@"%.10g", [current doubleValue]] : [current description];
+            field.text = [current isKindOfClass:[NSNumber class]] ? [NSString stringWithFormat:RCLocalized(@"%.10g"), [current doubleValue]] : [current description];
             field.keyboardType = UIKeyboardTypeDecimalPad;
             field.clearButtonMode = UITextFieldViewModeWhileEditing;
             field.placeholder = rcao_is_text(setting[@"unit"]) ? setting[@"unit"] : nil;
@@ -484,18 +484,18 @@ static BOOL rcao_is_text(id value) {
     } else if ([kind isEqualToString:@"action"]) {
         cell.textLabel.text = item[@"name"];
         BOOL details = [item[@"options"] count] > 0 || [item[@"input"] isKindOfClass:[NSDictionary class]];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ %@%@", self.addOnId, item[@"command"], details ? @" …" : @""];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ %@%@"), self.addOnId, item[@"command"], details ? @" …" : @""];
         cell.imageView.image = [RCAddOnCatalog imageForOwnIcon:item[@"icon"] inAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog symbolForOwnIcon:item[@"icon"] inAddOn:self.addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"trigger"]) {
         cell.textLabel.text = item[@"name"];
         NSUInteger states = [self stateCountOfTrigger:item event:row[@"event"]];
-        cell.detailTextLabel.text = states ? [NSString stringWithFormat:@"%lu state%@", (unsigned long)states, states == 1 ? @"" : @"s"] : nil;
+        cell.detailTextLabel.text = states ? [NSString stringWithFormat:RCLocalized(@"%lu state%@"), (unsigned long)states, states == 1 ? @"" : @"s"] : nil;
         cell.imageView.image = [RCAddOnCatalog imageForOwnIcon:item[@"icon"] inAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog symbolForOwnIcon:item[@"icon"] inAddOn:self.addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"condition"]) {
         cell.textLabel.text = item[@"name"];
-        cell.detailTextLabel.text = [item[@"type"] isEqual:@"number"] ? @"Number" : @"Choice";
+        cell.detailTextLabel.text = [item[@"type"] isEqual:@"number"] ? @"Number" : RCLocalized(@"Choice");
         cell.imageView.image = [RCAddOnCatalog imageForOwnIcon:item[@"icon"] inAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog symbolForOwnIcon:item[@"icon"] inAddOn:self.addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"banner"]) {
@@ -536,7 +536,7 @@ static BOOL rcao_is_text(id value) {
         NSString *value = self.keptValues[row[@"name"]] ?: @"";
         cell.textLabel.text = row[@"name"];
         cell.textLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
-        cell.detailTextLabel.text = value.length ? value : @"No value";
+        cell.detailTextLabel.text = value.length ? value : RCLocalized(@"No value");
         cell.detailTextLabel.numberOfLines = 2;
         cell.detailTextLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;

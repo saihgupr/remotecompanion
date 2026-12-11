@@ -26,7 +26,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Schedule" : @"New Schedule";
+    self.title = self.triggerKey ? @"Edit Schedule" : RCLocalized(@"New Schedule");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 
@@ -66,7 +66,7 @@
         self.selectedDays = [NSMutableArray arrayWithArray:@[@1, @2, @3, @4, @5, @6, @7]]; // Default to all days
     }
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add" style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
 }
 
 - (void)applyTweaks {

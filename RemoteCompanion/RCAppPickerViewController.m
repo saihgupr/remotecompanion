@@ -39,7 +39,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    if (!self.title.length) self.title = self.allowsMultipleApps ? @"Select Apps" : @"Select App";
+    if (!self.title.length) self.title = self.allowsMultipleApps ? @"Select Apps" : RCLocalized(@"Select App");
     self.chosen = [NSMutableArray arrayWithArray:self.selectedBundleIds ?: @[]];
     if (self.allowsMultipleApps) {
         self.doneItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(donePressed)];

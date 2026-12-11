@@ -454,12 +454,12 @@ static const NSInteger kStepsSection = 0;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Chain" : @"New Chain";
+    self.title = self.triggerKey ? @"Edit Chain" : RCLocalized(@"New Chain");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     self.tableView.backgroundColor = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.tableView.editing = YES; // the steps move and delete in place
     self.tableView.allowsSelectionDuringEditing = YES;
@@ -514,7 +514,7 @@ static const NSInteger kStepsSection = 0;
         UITextField *field = self.nameField ?: [[UITextField alloc] init];
         self.nameField = field;
         field.text = self.name;
-        field.placeholder = [self defaultName] ?: @"Chained Trigger";
+        field.placeholder = [self defaultName] ?: RCLocalized(@"Chained Trigger");
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.returnKeyType = UIReturnKeyDone;
@@ -539,7 +539,7 @@ static const NSInteger kStepsSection = 0;
             return cell;
         }
         NSString *key = self.steps[indexPath.row];
-        cell.textLabel.text = [NSString stringWithFormat:@"%ld. %@", (long)indexPath.row + 1, [[RCConfigManager sharedManager] displayNameForTrigger:key]];
+        cell.textLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld. %@"), (long)indexPath.row + 1, [[RCConfigManager sharedManager] displayNameForTrigger:key]];
         cell.textLabel.numberOfLines = 0;
         cell.imageView.image = [RCTriggersViewController iconImageForTrigger:key size:22];
         cell.imageView.tintColor = [UIColor labelColor];
@@ -555,7 +555,7 @@ static const NSInteger kStepsSection = 0;
         row.textLabel.textColor = [UIColor labelColor];
         row.textLabel.numberOfLines = 0;
         BOOL enabled = [self.alwaysRun[indexPath.row] boolValue];
-        row.detailTextLabel.text = enabled ? @"Existing Trigger: Enabled" : @"Existing Trigger: Disabled";
+        row.detailTextLabel.text = enabled ? @"Existing Trigger: Enabled" : RCLocalized(@"Existing Trigger: Disabled");
         row.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         row.imageView.image = [RCTriggersViewController iconImageForTrigger:key size:22];
         row.imageView.tintColor = [UIColor labelColor];
@@ -585,7 +585,7 @@ static const NSInteger kStepsSection = 0;
     if (index >= (NSInteger)self.alwaysRun.count) return;
     self.alwaysRun[index] = @(toggle.on);
     UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:RCChainSectionExisting]];
-    row.detailTextLabel.text = toggle.on ? @"Existing Trigger: Enabled" : @"Existing Trigger: Disabled";
+    row.detailTextLabel.text = toggle.on ? @"Existing Trigger: Enabled" : RCLocalized(@"Existing Trigger: Disabled");
 }
 
 - (void)nameChanged:(UITextField *)field {
@@ -652,7 +652,7 @@ static const NSInteger kStepsSection = 0;
     [UIView performWithoutAnimation:^{
         [self.tableView reloadSections:sections withRowAnimation:UITableViewRowAnimationNone];
     }];
-    self.nameField.placeholder = [self defaultName] ?: @"Chained Trigger";
+    self.nameField.placeholder = [self defaultName] ?: RCLocalized(@"Chained Trigger");
     [self updateSaveButton];
 }
 

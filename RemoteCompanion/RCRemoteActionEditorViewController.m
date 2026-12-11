@@ -25,7 +25,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.command.length > 0 ? @"Edit Remote Command" : @"New Remote Command";
+    self.title = self.command.length > 0 ? @"Edit Remote Command" : RCLocalized(@"New Remote Command");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -103,7 +103,7 @@
         NSDictionary *client = [[RCConfigManager sharedManager] rcClientForId:self.clientId];
         if (client) {
             cell.textLabel.text = client[@"name"] ?: client[@"host"];
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@:%@",
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@:%@"),
                 client[@"host"] ?: @"", client[@"port"] ?: @8080];
         } else {
             cell.textLabel.text = RCLocalized(@"Choose a Client");

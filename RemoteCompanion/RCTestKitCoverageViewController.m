@@ -85,7 +85,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
 // Every row, or only the ones no suite tests
 - (void)toggleFilter {
     self.onlyUntested = !self.onlyUntested;
-    self.navigationItem.rightBarButtonItem.title = self.onlyUntested ? @"All" : @"Not Tested";
+    self.navigationItem.rightBarButtonItem.title = self.onlyUntested ? @"All" : RCLocalized(@"Not Tested");
     [self rebuild];
 }
 
@@ -196,7 +196,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
     cell.textLabel.numberOfLines = 0;
     if (indexPath.section == 0) {
         cell.textLabel.text = RCLocalized(@"Tested");
-        cell.detailTextLabel.text = self.coverage ? [NSString stringWithFormat:@"%lu of %lu", (unsigned long)self.testedCount, (unsigned long)self.totalCount] : @"…";
+        cell.detailTextLabel.text = self.coverage ? [NSString stringWithFormat:RCLocalized(@"%lu of %lu"), (unsigned long)self.testedCount, (unsigned long)self.totalCount] : RCLocalized(@"…");
         return cell;
     }
     NSDictionary *row = self.sections[indexPath.section - 1][@"rows"][indexPath.row];

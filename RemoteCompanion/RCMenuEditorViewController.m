@@ -76,7 +76,7 @@ static NSString *RCItemType(id item) {
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.isNew ? @"Add" : @"Save" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.isNew ? @"Add" : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     // Options can always be dragged by their handles
     [self.tableView setEditing:YES animated:NO];
     self.tableView.allowsSelectionDuringEditing = YES;
@@ -255,9 +255,9 @@ static NSString *RCItemType(id item) {
             return cell;
         }
         NSDictionary *option = self.options[indexPath.row];
-        cell.textLabel.text = [option[@"option"][@"name"] description].length ? [option[@"option"][@"name"] description] : @"Option";
+        cell.textLabel.text = [option[@"option"][@"name"] description].length ? [option[@"option"][@"name"] description] : RCLocalized(@"Option");
         NSUInteger count = [option[@"actions"] count];
-        cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu action%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"No actions yet";
+        cell.detailTextLabel.text = count ? [NSString stringWithFormat:RCLocalized(@"%lu action%@"), (unsigned long)count, count == 1 ? @"" : @"s"] : RCLocalized(@"No actions yet");
         cell.imageView.image = [UIImage systemImageNamed:[self iconForOptionAt:indexPath.row]];
         cell.imageView.tintColor = [UIColor systemBlueColor];
         cell.showsReorderControl = YES;
@@ -290,7 +290,7 @@ static NSString *RCItemType(id item) {
     // When Time Runs Out: Cancel, or an option
     BOOL cancelRow = indexPath.row == 0;
     NSDictionary *option = cancelRow ? nil : self.options[indexPath.row - 1];
-    cell.textLabel.text = cancelRow ? @"Cancel the Trigger" : [NSString stringWithFormat:@"Pick “%@”", [option[@"option"][@"name"] description] ?: @"Option"];
+    cell.textLabel.text = cancelRow ? @"Cancel the Trigger" : [NSString stringWithFormat:RCLocalized(@"Pick “%@”"), [option[@"option"][@"name"] description] ?: @"Option"];
     BOOL ticked = cancelRow ? self.timeoutOption == nil : self.timeoutOption == option;
     // The table is in editing mode for the options' drag handles, which shows editingAccessoryType
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;

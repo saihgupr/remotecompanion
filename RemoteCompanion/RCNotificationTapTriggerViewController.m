@@ -27,7 +27,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = !self.tapTriggerKey ? @"Notification" : ([self relinkingButton] ? @"Button" : @"Notification");
+    self.title = !self.tapTriggerKey ? @"Notification" : ([self relinkingButton] ? @"Button" : RCLocalized(@"Notification"));
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
@@ -65,7 +65,7 @@
     RCConfigManager *cm = [RCConfigManager sharedManager];
     BOOL isButton = [entry[@"kind"] isEqualToString:@"button"];
     NSString *name = [entry[@"title"] length] ? entry[@"title"] : @"Notification";
-    cell.textLabel.text = isButton ? [NSString stringWithFormat:@"%@ › %@", name, entry[@"buttonTitle"]] : [@"Tap: " stringByAppendingString:name];
+    cell.textLabel.text = isButton ? [NSString stringWithFormat:RCLocalized(@"%@ › %@"), name, entry[@"buttonTitle"]] : [RCLocalized(@"Tap: ") stringByAppendingString:name];
     NSString *detail = [@"In " stringByAppendingString:[cm displayNameForTrigger:entry[@"trigger"]]];
     NSString *key = entry[@"key"];
     BOOL linkedHere = key && [key isEqualToString:self.tapTriggerKey];
@@ -125,7 +125,7 @@
         return;
     }
     BOOL isButton = [self relinkingButton];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isButton ? @"Move Button" : @"Move Notification"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isButton ? @"Move Button" : RCLocalized(@"Move Notification")
                                                                    message:[NSString stringWithFormat:@"%@ runs “%@” now. It will run this trigger instead.", isButton ? @"That button" : @"Tapping it", [cm displayNameForTrigger:current]]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

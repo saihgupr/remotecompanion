@@ -249,14 +249,14 @@ static NSArray<NSDictionary *> *RCSavedPlaces(void) {
         cell.imageView.tintColor = [UIColor systemBlueColor];
     } else if ([kind isEqualToString:@"saved"]) {
         NSDictionary *place = self.savedPlaces[indexPath.row];
-        cell.textLabel.text = [place[@"name"] length] ? place[@"name"] : @"Unnamed Place";
+        cell.textLabel.text = [place[@"name"] length] ? place[@"name"] : RCLocalized(@"Unnamed Place");
         cell.detailTextLabel.text = RCDistanceText([place[@"radius"] doubleValue]);
         cell.imageView.tintColor = [UIColor systemOrangeColor];
     } else {
         MKMapItem *item = self.nearby[indexPath.row];
         MKPlacemark *mark = item.placemark;
         cell.textLabel.text = item.name;
-        cell.detailTextLabel.text = mark.thoroughfare ? [NSString stringWithFormat:@"%@%@", mark.subThoroughfare ? [mark.subThoroughfare stringByAppendingString:@" "] : @"", mark.thoroughfare] : mark.locality;
+        cell.detailTextLabel.text = mark.thoroughfare ? [NSString stringWithFormat:RCLocalized(@"%@%@"), mark.subThoroughfare ? [mark.subThoroughfare stringByAppendingString:@" "] : @"", mark.thoroughfare] : mark.locality;
     }
     return cell;
 }
@@ -318,7 +318,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 @implementation RCLocationTriggerViewController
 
 + (NSString *)nameForArriving:(BOOL)arriving place:(NSString *)place {
-    if (!place.length) return arriving ? @"Arrive at a Place" : @"Leave a Place";
+    if (!place.length) return arriving ? @"Arrive at a Place" : RCLocalized(@"Leave a Place");
     return [NSString stringWithFormat:arriving ? @"Arrive at %@" : @"Leave %@", place];
 }
 
@@ -366,7 +366,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = RCLocalized(@"Location");
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.geocoder = [[CLGeocoder alloc] init];
     self.locationManager = [[CLLocationManager alloc] init];
@@ -451,7 +451,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 
     if (indexPath.section == kRCEventSection) {
         BOOL arriving = indexPath.row == 0;
-        cell.textLabel.text = arriving ? @"Arriving" : @"Leaving";
+        cell.textLabel.text = arriving ? @"Arriving" : RCLocalized(@"Leaving");
         cell.imageView.image = [UIImage systemImageNamed:arriving ? @"location.fill" : @"location.slash.fill"];
         cell.imageView.tintColor = arriving ? [UIColor systemGreenColor] : [UIColor systemOrangeColor];
         cell.accessoryType = arriving == self.arriving ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
@@ -740,7 +740,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 
 // The address shows in the empty Nickname field: what the trigger is called without one
 - (void)showAddressInField {
-    self.nicknameField.placeholder = self.address.length ? self.address : @"Nickname";
+    self.nicknameField.placeholder = self.address.length ? self.address : RCLocalized(@"Nickname");
 }
 
 - (void)nicknameEdited:(UITextField *)field {
@@ -794,7 +794,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
         NSNumberFormatter *number = [[NSNumberFormatter alloc] init];
         number.maximumFractionDigits = 2;
         field.text = [number stringFromNumber:@(self.radius / perUnit)];
-        field.placeholder = miles ? @"Miles" : @"Kilometres";
+        field.placeholder = miles ? @"Miles" : RCLocalized(@"Kilometres");
     }];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak UIAlertController *weakAlert = alert;

@@ -286,7 +286,7 @@
 
     if (indexPath.section == 0) {
         cell.textLabel.text = RCLocalized(@"Back Up Tweaks Now");
-        cell.detailTextLabel.text = self.running ? self.statusText : @"Backs up the installed tweaks and packages";
+        cell.detailTextLabel.text = self.running ? self.statusText : RCLocalized(@"Backs up the installed tweaks and packages");
         cell.textLabel.textColor = self.running ? [UIColor secondaryLabelColor] : [UIColor labelColor];
         if (self.running) {
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
@@ -297,7 +297,7 @@
         NSDictionary *backup = self.backups[indexPath.row];
         cell.textLabel.text = backup[@"name"];
         cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@",
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ · %@"),
             [self sizeText:backup[@"size"]], [self dateText:backup[@"date"]]];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }

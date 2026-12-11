@@ -108,11 +108,11 @@ static NSString *rc_screen_copy_kind(NSString *command) {
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
             field.placeholder = RCLocalized(@"Seconds (default 10)");
             field.keyboardType = UIKeyboardTypeDecimalPad;
-            if (command) field.text = [NSString stringWithFormat:@"%g", oldSeconds];
+            if (command) field.text = [NSString stringWithFormat:RCLocalized(@"%g"), oldSeconds];
         }];
     }
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:command ? @"Save" : @"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:command ? @"Save" : RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *text = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!text.length) return;
         double seconds = wait ? alert.textFields[1].text.doubleValue : 0;

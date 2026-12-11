@@ -227,7 +227,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
 
 + (NSString *)titleForComparison:(NSString *)comparison {
     for (NSDictionary *c in RCVariableComparisons()) if ([c[@"op"] isEqualToString:comparison]) return c[@"phrase"];
-    return @"Is";
+    return RCLocalized(@"Is");
 }
 
 - (instancetype)initWithCondition:(NSDictionary *)condition otherActions:(NSArray *)otherActions {
@@ -331,7 +331,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
     insert.frame = CGRectMake(0, 0, 36, 36);
     insert.showsMenuAsPrimaryAction = YES;
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     self.valueField.rightView = insert;
     self.valueField.rightViewMode = UITextFieldViewModeAlways;
 
@@ -419,7 +419,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     NSMutableArray *runItems = [NSMutableArray array];
     for (NSString *name in runNames) [runItems addObject:pick(name)];
     NSMutableArray *children = [NSMutableArray array];
-    if (runItems.count) [children addObject:[UIMenu menuWithTitle:@"This Run" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
+    if (runItems.count) [children addObject:[UIMenu menuWithTitle:RCLocalized(@"This Run") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return pick(name); }]];
     UIAction *other = [UIAction actionWithTitle:RCLocalized(@"Other Name") image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf startTypingName];
@@ -466,7 +466,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     for (RCVariableChip *chip in self.chips) chip.selected = [chip.op isEqualToString:self.comparison];
     self.compareFooter.label.text = c[@"message"];
     self.valueField.keyboardType = [c[@"number"] boolValue] ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
-    self.valueField.placeholder = [c[@"number"] boolValue] ? @"Number or {variable}" : @"Text, number or {variable}";
+    self.valueField.placeholder = [c[@"number"] boolValue] ? @"Number or {variable}" : RCLocalized(@"Text, number or {variable}");
     [self.valueField reloadInputViews];
 }
 

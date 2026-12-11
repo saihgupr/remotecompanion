@@ -301,7 +301,7 @@ static NSString *const kRCNewSectionTitle = @"New";
     UIButton *cross = [UIButton buttonWithType:UIButtonTypeSystem];
     [cross setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
     cross.tintColor = [UIColor tertiaryLabelColor];
-    cross.accessibilityLabel = @"Dismiss";
+    cross.accessibilityLabel = RCLocalized(@"Dismiss");
     cross.frame = CGRectMake(0, 0, 34, 34);
     __weak typeof(self) weakSelf = self;
     [cross addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { [weakSelf dismissNewItem:item]; }] forControlEvents:UIControlEventTouchUpInside];

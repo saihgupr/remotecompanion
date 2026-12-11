@@ -1,4 +1,5 @@
 #import "RCServerClient.h"
+#import "RCStrings.h"
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -23,7 +24,7 @@
         int sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
         if (sockfd < 0) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Failed to create UNIX socket"}]);
+                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:1 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to create UNIX socket")}]);
             });
             return;
         }
@@ -43,7 +44,7 @@
         if (connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) < 0) {
             close(sockfd);
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:2 userInfo:@{NSLocalizedDescriptionKey: @"Could not connect to RemoteCompanion tweak (UNIX socket)"}]);
+                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:2 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Could not connect to RemoteCompanion tweak (UNIX socket)")}]);
             });
             return;
         }
@@ -53,7 +54,7 @@
         if (write(sockfd, cmd, strlen(cmd)) < 0) {
             close(sockfd);
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:3 userInfo:@{NSLocalizedDescriptionKey: @"Failed to send command"}]);
+                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:3 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to send command")}]);
             });
             return;
         }

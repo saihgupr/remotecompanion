@@ -82,7 +82,7 @@ static NSInteger RCTimeRangeMinutes(NSString *text) {
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.saveTitle ?: @"Save" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.saveTitle ?: RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.startPicker = [self pickerForMinutes:self.startMinutes];
     self.endPicker = [self pickerForMinutes:self.endMinutes];
     self.footer = [[RCSetVariableFooter alloc] initWithReuseIdentifier:nil];
@@ -113,16 +113,16 @@ static NSInteger RCTimeRangeMinutes(NSString *text) {
 
 - (NSString *)footerText {
     if (self.variableRange) return [NSString stringWithFormat:@"Now “%@”, which uses variables. Save replaces it with these times; Cancel keeps it.", self.variableRange];
-    if (self.startMinutes == self.endMinutes) return @"True for that one minute.";
-    if (self.endMinutes < self.startMinutes) return @"True from the start time, past midnight, until the end time.";
-    return @"True from the start time until the end time.";
+    if (self.startMinutes == self.endMinutes) return RCLocalized(@"True for that one minute.");
+    if (self.endMinutes < self.startMinutes) return RCLocalized(@"True from the start time, past midnight, until the end time.");
+    return RCLocalized(@"True from the start time until the end time.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.backgroundColor = [[RCConfigManager sharedManager] tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    cell.textLabel.text = indexPath.row == 0 ? @"Start" : @"End";
+    cell.textLabel.text = indexPath.row == 0 ? @"Start" : RCLocalized(@"End");
     cell.accessoryView = indexPath.row == 0 ? self.startPicker : self.endPicker;
     return cell;
 }

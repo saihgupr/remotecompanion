@@ -367,7 +367,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
         cell.accessoryType = [self.tickedDays containsObject:row[@"code"]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     } else if ([kind isEqualToString:@"done"]) {
         BOOL enabled = self.tickedDays.count > 0;
-        cell.textLabel.text = enabled ? [NSString stringWithFormat:@"Done — %@", [self daysValue][@"title"]] : @"Tick at least one day";
+        cell.textLabel.text = enabled ? [NSString stringWithFormat:RCLocalized(@"Done — %@"), [self daysValue][@"title"]] : RCLocalized(@"Tick at least one day");
         cell.textLabel.textColor = enabled ? [UIColor systemBlueColor] : [UIColor tertiaryLabelColor];
         cell.selectionStyle = enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     } else if ([kind isEqualToString:@"loading"]) {
@@ -378,7 +378,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
         cell.textLabel.text = row[@"title"];
         cell.textLabel.textColor = [UIColor systemBlueColor];
         if (isExistingCondition && self.existingTitle.length) {
-            cell.textLabel.text = [NSString stringWithFormat:@"%@ (now: %@)", row[@"title"], self.existingTitle];
+            cell.textLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ (now: %@)"), row[@"title"], self.existingTitle];
         }
     }
     return cell;

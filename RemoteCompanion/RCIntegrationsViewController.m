@@ -127,30 +127,30 @@
     
     if (indexPath.row == 0) {
         cell.textLabel.text = RCLocalized(@"Home Assistant");
-        cell.detailTextLabel.text = cm.haEnabled ? (cm.haUrl.length ? cm.haUrl : @"Enabled (URL not configured)") : @"Disabled";
+        cell.detailTextLabel.text = cm.haEnabled ? (cm.haUrl.length ? cm.haUrl : RCLocalized(@"Enabled (URL not configured)")) : RCLocalized(@"Disabled");
         cell.imageView.image = [UIImage systemImageNamed:@"house.fill"];
         cell.imageView.tintColor = cm.haEnabled ? [UIColor systemBlueColor] : [UIColor secondaryLabelColor];
     } else if (indexPath.row == 1) {
         cell.textLabel.text = RCLocalized(@"Keyboard Maestro");
-        cell.detailTextLabel.text = cm.kmEnabled ? (cm.kmUrl.length ? cm.kmUrl : @"Enabled (Default URL)") : @"Disabled";
+        cell.detailTextLabel.text = cm.kmEnabled ? (cm.kmUrl.length ? cm.kmUrl : RCLocalized(@"Enabled (Default URL)")) : RCLocalized(@"Disabled");
         cell.imageView.image = [UIImage systemImageNamed:@"keyboard.fill"] ?: [UIImage systemImageNamed:@"keyboard"]; // iOS 15+
         cell.imageView.tintColor = cm.kmEnabled ? [UIColor systemPurpleColor] : [UIColor secondaryLabelColor];
     } else if (indexPath.row == 2) {
         cell.textLabel.text = RCLocalized(@"MQTT");
         NSString *hostStr = cm.mqttHost.length ? [NSString stringWithFormat:@"%@:%ld", cm.mqttHost, (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)] : @"Enabled";
-        cell.detailTextLabel.text = cm.mqttEnabled ? hostStr : @"Disabled";
+        cell.detailTextLabel.text = cm.mqttEnabled ? hostStr : RCLocalized(@"Disabled");
         cell.imageView.image = [UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"];
         cell.imageView.tintColor = cm.mqttEnabled ? [UIColor systemTealColor] : [UIColor secondaryLabelColor];
     } else if (indexPath.row == 3) {
         cell.textLabel.text = RCLocalized(@"SSH Hosts");
         NSUInteger count = cm.sshHosts.count;
-        cell.detailTextLabel.text = count > 0 ? [NSString stringWithFormat:@"%lu Host%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None Configured";
+        cell.detailTextLabel.text = count > 0 ? [NSString stringWithFormat:RCLocalized(@"%lu Host%@"), (unsigned long)count, count == 1 ? @"" : @"s"] : RCLocalized(@"None Configured");
         cell.imageView.image = [UIImage systemImageNamed:@"terminal.fill"];
         cell.imageView.tintColor = count > 0 ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
     } else if (indexPath.row == 4) {
         cell.textLabel.text = RCLocalized(@"Remote RC Clients");
         NSUInteger count = cm.rcClients.count;
-        cell.detailTextLabel.text = count > 0 ? [NSString stringWithFormat:@"%lu Client%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None Configured";
+        cell.detailTextLabel.text = count > 0 ? [NSString stringWithFormat:RCLocalized(@"%lu Client%@"), (unsigned long)count, count == 1 ? @"" : @"s"] : RCLocalized(@"None Configured");
         cell.imageView.image = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"];
         cell.imageView.tintColor = count > 0 ? [UIColor systemGreenColor] : [UIColor secondaryLabelColor];
     } else if (indexPath.row == [self iAmLazyRow]) {

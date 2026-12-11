@@ -104,7 +104,7 @@
             NSRange space = [raw rangeOfString:@" "];
             if (space.location != NSNotFound) current = [[existing[@"expectedValue"] description] substringFromIndex:space.location + 1];
         }
-        RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:conditionTitle label:@"Percent" value:current otherActions:otherActions];
+        RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:conditionTitle label:RCLocalized(@"Percent") value:current otherActions:otherActions];
         editor.choices = @[@"Above", @"Below"];
         editor.selectedChoice = choice;
         editor.placeholder = RCLocalized(@"50");
@@ -163,7 +163,7 @@
     }
 
     NSArray *values = condition[@"values"] ?: @[];
-    UIAlertController *picker = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@ is...", conditionTitle]
+    UIAlertController *picker = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"%@ is..."), conditionTitle]
                                                                      message:nil
                                                               preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *value in values) {

@@ -142,7 +142,7 @@
     NSDictionary *client = clients[indexPath.row];
     cell.textLabel.text = client[@"name"] ?: client[@"host"];
     NSString *tokenState = [client[@"token"] length] > 0 ? @"Token" : @"No Token";
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@:%@ (%@)",
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@:%@ (%@)"),
         client[@"host"] ?: @"", client[@"port"] ?: @8080, tokenState];
     cell.imageView.image = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"];
     cell.imageView.tintColor = [UIColor systemGreenColor];

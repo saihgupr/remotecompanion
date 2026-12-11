@@ -291,7 +291,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
         cell.nameLabel.text = RCLocalized(@"None");
     }
     cell.chosen = [name isEqualToString:self.selected];
-    cell.accessibilityLabel = name.length ? name : @"None";
+    cell.accessibilityLabel = name.length ? name : RCLocalized(@"None");
     return cell;
 }
 

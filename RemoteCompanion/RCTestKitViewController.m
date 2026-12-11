@@ -69,7 +69,7 @@ static const NSInteger kRCClearAllTag = 9001;
         @"addons": @"Add-ons",
         @"handoff": @"Handoff",
     };
-    return names[suite ?: @""] ?: suite ?: @"Test";
+    return names[suite ?: @""] ?: suite ?: RCLocalized(@"Test");
 }
 
 + (void)sendRequest:(NSString *)request completion:(void (^)(NSDictionary *, NSError *))completion {
@@ -80,7 +80,7 @@ static const NSInteger kRCClearAllTag = 9001;
         if (![json isKindOfClass:[NSDictionary class]]) {
             json = nil;
             error = error ?: [NSError errorWithDomain:@"RCTestKit" code:1
-                                             userInfo:@{ NSLocalizedDescriptionKey: @"The tweak didn't answer. Is RemoteCompanion installed and SpringBoard resprung?" }];
+                                             userInfo:@{ NSLocalizedDescriptionKey: RCLocalized(@"The tweak didn't answer. Is RemoteCompanion installed and SpringBoard resprung?") }];
         }
         if (completion) completion(json, error);
     }];
@@ -203,7 +203,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
     NSString *request = [NSString stringWithFormat:@"suite/run name=%@%@", suite, options ?: @""];
     [RCTestKitViewController sendRequest:request completion:^(NSDictionary *json, NSError *error) {
         if (!json || json[@"error"]) {
-            [self showMessage:@"Couldn't Start" text:json[@"error"] ?: error.localizedDescription];
+            [self showMessage:RCLocalized(@"Couldn't Start") text:json[@"error"] ?: error.localizedDescription];
             return;
         }
         [self poll];
@@ -212,7 +212,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 - (void)confirmSuite:(NSString *)suite {
     if (self.currentRun) {
-        [self showMessage:@"A Test Is Running" text:@"Stop it first, or wait for it to finish."];
+        [self showMessage:RCLocalized(@"A Test Is Running") text:@"Stop it first, or wait for it to finish."];
         return;
     }
     NSString *name = [RCTestKitViewController displayNameForSuite:suite];
@@ -299,7 +299,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 }
 
 + (NSString *)keepForTitle:(NSInteger)m {
-    if (m < 0) return @"Forever";
+    if (m < 0) return RCLocalized(@"Forever");
     return m < 60 ? [NSString stringWithFormat:@"%ld Minutes", (long)m] : [NSString stringWithFormat:@"%ld Hour%@", (long)(m / 60), m / 60 == 1 ? @"" : @"s"];
 }
 
@@ -377,7 +377,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         alert.textFields.firstObject.text = @"";
         NSString *encoded = [passcode stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet alphanumericCharacterSet]] ?: @"";
         [RCTestKitViewController sendRequest:[NSString stringWithFormat:@"passcode/set code=%@&minutes=%ld", encoded, (long)[self keepForMinutes]] completion:^(NSDictionary *json, NSError *error) {
-            if (json[@"error"] || !json) [self showMessage:@"Couldn't Set the Passcode" text:json[@"error"] ?: error.localizedDescription];
+            if (json[@"error"] || !json) [self showMessage:RCLocalized(@"Couldn't Set the Passcode") text:json[@"error"] ?: error.localizedDescription];
             [self refreshPasscodeStatus];
         }];
     }]];
@@ -439,7 +439,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         preferredStyle:UIAlertControllerStyleActionSheet];
     [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete All") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [RCTestKitViewController sendRequest:@"reports/clear" completion:^(NSDictionary *json, NSError *error) {
-            if (!json) [self showMessage:@"Couldn't Delete" text:error.localizedDescription];
+            if (!json) [self showMessage:RCLocalized(@"Couldn't Delete") text:error.localizedDescription];
             [self loadReports];
         }];
     }]];
@@ -467,7 +467,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
     if (indexPath.section == RCTestKitSectionRun) {
         if (indexPath.row == 1) {
             UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault];
-            cell.textLabel.text = self.stopping ? @"Stopping..." : @"Stop Test";
+            cell.textLabel.text = self.stopping ? @"Stopping..." : RCLocalized(@"Stop Test");
             cell.textLabel.textColor = self.stopping ? [UIColor secondaryLabelColor] : [UIColor systemRedColor];
             cell.selectionStyle = self.stopping ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
             cell.textLabel.textAlignment = NSTextAlignmentCenter;
@@ -549,7 +549,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         when = [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle];
     }
     NSInteger fail = [summary[@"fail"] integerValue];
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@ passed, %@ failed, %@ skipped", when, summary[@"pass"] ?: @0, summary[@"fail"] ?: @0, summary[@"skip"] ?: @0];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@\n%@ passed, %@ failed, %@ skipped"), when, summary[@"pass"] ?: @0, summary[@"fail"] ?: @0, summary[@"skip"] ?: @0];
     cell.imageView.image = [UIImage systemImageNamed:fail ? @"xmark.circle.fill" : @"checkmark.circle.fill"];
     cell.imageView.tintColor = fail ? [UIColor systemRedColor] : [UIColor systemGreenColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -585,7 +585,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         [RCTestKitViewController sendRequest:[@"report/delete id=" stringByAppendingString:reportId] completion:^(NSDictionary *json, NSError *error) {
             if (json[@"deleted"]) return;
             [self loadReports];
-            [self showMessage:@"Couldn't Delete" text:json[@"error"] ?: error.localizedDescription];
+            [self showMessage:RCLocalized(@"Couldn't Delete") text:json[@"error"] ?: error.localizedDescription];
         }];
     }];
     delete.image = [UIImage systemImageNamed:@"trash"];

@@ -73,7 +73,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
     [super viewDidLoad];
     self.title = RCLocalized(@"Control Center Button");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone
                                                                              target:self
                                                                              action:@selector(save)];

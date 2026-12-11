@@ -26,7 +26,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit MQTT Trigger" : @"New MQTT Trigger";
+    self.title = self.triggerKey ? @"Edit MQTT Trigger" : RCLocalized(@"New MQTT Trigger");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 
@@ -34,7 +34,7 @@
                                                object:nil];
     [self applyTweaks];
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add" 
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add") 
                                                                               style:UIBarButtonItemStyleDone 
                                                                              target:self 
                                                                              action:@selector(saveTrigger)];
@@ -109,7 +109,7 @@
         if (data) {
             tf.text = data[@"topic"] ?: @"";
         } else if (cm.mqttTopicPrefix.length > 0) {
-            tf.text = [NSString stringWithFormat:@"%@/alerts/phone", cm.mqttTopicPrefix];
+            tf.text = [NSString stringWithFormat:RCLocalized(@"%@/alerts/phone"), cm.mqttTopicPrefix];
         } else {
             tf.text = RCLocalized(@"remotecompanion/alerts/phone");
         }

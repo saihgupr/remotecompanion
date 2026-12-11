@@ -119,13 +119,13 @@ static void rc_parse_km_cmd(NSString *cmd, NSString **outMacro, NSString **outPa
 // picked from its categories or typed by name, and is stored verbatim.
 static NSArray<NSDictionary *> *RCToastIconChoices(void) {
     return @[
-        @{ @"name": @"Info", @"symbol": @"info.circle" },
-        @{ @"name": @"Done", @"symbol": @"checkmark.circle.fill" },
-        @{ @"name": @"Warning", @"symbol": @"exclamationmark.triangle.fill" },
-        @{ @"name": @"Bell", @"symbol": @"bell.fill" },
-        @{ @"name": @"Star", @"symbol": @"star.fill" },
-        @{ @"name": @"Heart", @"symbol": @"heart.fill" },
-        @{ @"name": @"Music", @"symbol": @"music.note" }
+        @{ @"name": RCLocalized(@"Info"), @"symbol": @"info.circle" },
+        @{ @"name": RCLocalized(@"Done"), @"symbol": @"checkmark.circle.fill" },
+        @{ @"name": RCLocalized(@"Warning"), @"symbol": @"exclamationmark.triangle.fill" },
+        @{ @"name": RCLocalized(@"Bell"), @"symbol": @"bell.fill" },
+        @{ @"name": RCLocalized(@"Star"), @"symbol": @"star.fill" },
+        @{ @"name": RCLocalized(@"Heart"), @"symbol": @"heart.fill" },
+        @{ @"name": RCLocalized(@"Music"), @"symbol": @"music.note" }
     ];
 }
 
@@ -986,13 +986,13 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification Banner" : @"Edit Notification Banner";
+    self.title = _isNew ? @"New Notification Banner" : RCLocalized(@"Edit Notification Banner");
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
         target:self
         action:@selector(cancelToast)];
-    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : @"Save")
+    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : RCLocalized(@"Save"))
                                                    style:UIBarButtonItemStyleDone
                                                   target:self
                                                   action:@selector(saveToast)];
@@ -1112,7 +1112,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
     insert.frame = CGRectMake(0, 0, 32, 32);
     insert.showsMenuAsPrimaryAction = YES;
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     field.rightView = insert;
     field.rightViewMode = UITextFieldViewModeAlways;
     [cell.contentView addSubview:field];
@@ -1496,7 +1496,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
                [lower isEqualToString:@"kill foreground"] || [lower isEqualToString:@"kill current app"] ||
                [lower isEqualToString:@"kill front app"]) {
         // Runtime-resolved target, not a bundle ID: plain label, no accent
-        return [[NSAttributedString alloc] initWithString:@"Kill Current App" attributes:@{
+        return [[NSAttributedString alloc] initWithString:RCLocalized(@"Kill Current App") attributes:@{
             NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightMedium],
             NSForegroundColorAttributeName: [UIColor labelColor]
         }];
@@ -1773,7 +1773,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     [menuActions addObject:clearAction];
     // The trigger itself, once it's saved (asks first, like Clear All Actions)
     if ([[[RCConfigManager sharedManager] triggerDataForKey:self.triggerKey] isKindOfClass:[NSDictionary class]]) {
-        UIAction *deleteTrigger = [UIAction actionWithTitle:(isRule ? @"Delete Rule" : @"Delete Trigger") image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *deleteTrigger = [UIAction actionWithTitle:(isRule ? @"Delete Rule" : RCLocalized(@"Delete Trigger")) image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf confirmDeleteTrigger];
         }];
         deleteTrigger.attributes = UIMenuElementAttributesDestructive;
@@ -1819,7 +1819,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         }];
         NSString *detail = count ? [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? @"app" : @"apps"] : @"None";
         if (@available(iOS 15.0, *)) excluded.subtitle = detail;
-        else excluded.title = [NSString stringWithFormat:@"Excluded Apps: %@", detail];
+        else excluded.title = [NSString stringWithFormat:RCLocalized(@"Excluded Apps: %@"), detail];
         [items addObject:excluded];
     }
 
@@ -1830,7 +1830,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if (RCMultiFingerParseKey(key, &multiKind, &multiFingers) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
         NSMutableArray<UIMenuElement *> *fingerChoices = [NSMutableArray array];
         for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:RCLocalized(@"%ld Fingers"), (long)n]
                                                    image:nil
                                               identifier:nil
                                                  handler:^(__unused UIAction *a) {
@@ -1839,7 +1839,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
             choice.state = (n == multiFingers) ? UIMenuElementStateOn : UIMenuElementStateOff;
             [fingerChoices addObject:choice];
         }
-        [items addObject:[UIMenu menuWithTitle:@"Fingers"
+        [items addObject:[UIMenu menuWithTitle:RCLocalized(@"Fingers")
                                          image:[UIImage systemImageNamed:@"hand.point.up.left.fill"]
                                     identifier:nil
                                        options:0
@@ -1878,7 +1878,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     RCMultiFingerParseKey(self.triggerKey, &kind, &current);
     NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
     for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:RCLocalized(@"%ld Fingers"), (long)n]
                                                image:nil
                                           identifier:nil
                                              handler:^(__unused UIAction *a) {
@@ -1887,7 +1887,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         choice.state = (n == current) ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
     }
-    return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
+    return [UIMenu menuWithTitle:RCLocalized(@"How Many Fingers?") children:choices];
 }
 
 // Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
@@ -1919,7 +1919,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     self.triggerKey = newKey;
     self.title = [cm displayNameForTrigger:newKey];
     if (self.fingersButton) {
-        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
+        self.fingersButton.title = [NSString stringWithFormat:RCLocalized(@"%ld Fingers"), (long)fingers];
         self.fingersButton.menu = [self fingersMenu];
     }
     [self refreshMoreMenu];
@@ -2073,15 +2073,15 @@ static void RCSetRunWatching(BOOL watching) {
     BOOL isButton = [self.triggerKey hasPrefix:@"notifbtn_"];
     if (entry) {
         NSString *name = [entry[@"title"] length] ? entry[@"title"] : @"Notification";
-        title.text = isButton ? [NSString stringWithFormat:@"%@ › %@", name, entry[@"buttonTitle"]] : name;
-        detail.text = [@"In " stringByAppendingString:[[RCConfigManager sharedManager] displayNameForTrigger:entry[@"trigger"]]];
+        title.text = isButton ? [NSString stringWithFormat:RCLocalized(@"%@ › %@"), name, entry[@"buttonTitle"]] : name;
+        detail.text = [RCLocalized(@"In ") stringByAppendingString:[[RCConfigManager sharedManager] displayNameForTrigger:entry[@"trigger"]]];
     } else {
-        title.text = isButton ? @"No Button" : @"No Notification";
-        detail.text = isButton ? @"Its notification button was deleted. Choose another." : @"Its Notification action was deleted. Choose another.";
+        title.text = isButton ? @"No Button" : RCLocalized(@"No Notification");
+        detail.text = isButton ? @"Its notification button was deleted. Choose another." : RCLocalized(@"Its Notification action was deleted. Choose another.");
     }
     [row addSubview:title];
     [row addSubview:detail];
-    row.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", title.text, detail.text];
+    row.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"%@, %@"), title.text, detail.text];
     row.isAccessibilityElement = YES;
     return row;
 }
@@ -2332,7 +2332,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     stop.tintColor = [UIColor systemRedColor];
     stop.frame = CGRectMake(strip.bounds.size.width - 44, 0, 44, height);
     stop.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    stop.accessibilityLabel = @"Stop";
+    stop.accessibilityLabel = RCLocalized(@"Stop");
     [stop addTarget:self action:@selector(stopAllRuns) forControlEvents:UIControlEventTouchUpInside];
     [strip addSubview:stop];
     [strip addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openRuns)]];
@@ -2511,7 +2511,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     RCMultiFingerKind multiKind;
     NSInteger multiFingers = 0;
     if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
-        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
+        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:RCLocalized(@"%ld Fingers"), (long)multiFingers]
                                                                          menu:[self fingersMenu]];
         self.fingersButton = fingersButton;
         [rightItems insertObject:fingersButton atIndex:0];
@@ -2522,7 +2522,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         // The debugger view: just Stop for the run it follows
         UIBarButtonItem *stop = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"stop.circle.fill"] style:UIBarButtonItemStylePlain target:self action:@selector(stopRun)];
         stop.tintColor = [UIColor systemRedColor];
-        stop.accessibilityLabel = @"Stop";
+        stop.accessibilityLabel = RCLocalized(@"Stop");
         self.navigationItem.rightBarButtonItems = @[stop];
     }
 
@@ -2651,13 +2651,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     box.layer.cornerCurve = kCACornerCurveContinuous;
     UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(14.0, 0, width - 58.0, 46.0)];
     field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    field.placeholder = [NSString stringWithFormat:@"Name (optional): %@", [config defaultNameForTrigger:self.triggerKey]];
+    field.placeholder = [NSString stringWithFormat:RCLocalized(@"Name (optional): %@"), [config defaultNameForTrigger:self.triggerKey]];
     field.font = [UIFont systemFontOfSize:17];
     field.textColor = [UIColor labelColor];
     field.autocapitalizationType = UITextAutocapitalizationTypeWords;
     field.returnKeyType = UIReturnKeyDone;
     field.clearButtonMode = UITextFieldViewModeWhileEditing;
-    field.accessibilityLabel = @"Name";
+    field.accessibilityLabel = RCLocalized(@"Name");
     [field addTarget:self action:@selector(nameFieldDone:) forControlEvents:UIControlEventEditingDidEndOnExit];
     [box addSubview:field];
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -2665,7 +2665,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     close.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
     close.tintColor = [UIColor tertiaryLabelColor];
-    close.accessibilityLabel = @"No Name";
+    close.accessibilityLabel = RCLocalized(@"No Name");
     [close addTarget:self action:@selector(dismissNamePrompt) forControlEvents:UIControlEventTouchUpInside];
     [box addSubview:close];
     return box;
@@ -2939,7 +2939,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     NSString *jsonString = [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding];
     [UIPasteboard generalPasteboard].string = jsonString;
     
-    [self showHUDToast:@"Copied to Clipboard" subtitle:nil icon:@"doc.on.doc"];
+    [self showHUDToast:RCLocalized(@"Copied to Clipboard") subtitle:nil icon:@"doc.on.doc"];
 }
 
 - (void)importActions {
@@ -2999,11 +2999,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             [strongSelf.actions addObjectsFromArray:validCmds];
             [strongSelf saveActions];
             [strongSelf.tableView reloadData];
-            [strongSelf showHUDToast:@"Import Successful"
+            [strongSelf showHUDToast:RCLocalized(@"Import Successful")
                            subtitle:[NSString stringWithFormat:@"Loaded %lu action(s).", (unsigned long)validCmds.count]
                                icon:@"square.and.arrow.down"];
         } else {
-            [strongSelf showHUDToast:@"Import Failed" subtitle:@"No valid actions found." icon:@"exclamationmark.triangle"];
+            [strongSelf showHUDToast:RCLocalized(@"Import Failed") subtitle:RCLocalized(@"No valid actions found.") icon:@"exclamationmark.triangle"];
         }
     }]];
     
@@ -3014,11 +3014,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)confirmDeleteTrigger {
     BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:self.triggerKey];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Delete “%@”?"), name]
                                                                    message:isRule ? @"Its actions and conditions are deleted too." : @"Its actions are deleted too."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:(isRule ? @"Delete Rule" : @"Delete Trigger") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:(isRule ? @"Delete Rule" : RCLocalized(@"Delete Trigger")) style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         // An open value editor saves first, so it can't put the trigger back as the screen closes
@@ -4309,7 +4309,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 if (space.location != NSNotFound) current = [[item[@"expectedValue"] description] substringFromIndex:space.location + 1];
             }
         }
-        RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:condition[@"title"] label:@"Percent" value:current otherActions:self.actions];
+        RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:condition[@"title"] label:RCLocalized(@"Percent") value:current otherActions:self.actions];
         editor.choices = @[@"Above", @"Below"];
         editor.selectedChoice = choice;
         editor.placeholder = RCLocalized(@"50");
@@ -4439,7 +4439,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 // Wait Until's time limit, in seconds: for a new Wait Until (then added) or the one at existingIndex
 - (void)presentWaitLimitForAction:(NSDictionary *)waitAction existingIndex:(NSInteger)existingIndex insertIndex:(NSInteger)insertIndex {
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Time Limit") label:@"Seconds"
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Time Limit") label:RCLocalized(@"Seconds")
                                                                                              value:[waitAction[@"timeout"] description] ?: @"60" otherActions:self.actions];
     editor.placeholder = RCLocalized(@"60");
     editor.minimum = 1;
@@ -4513,7 +4513,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 - (NSString *)remoteClientNameForId:(NSString *)clientId {
     NSDictionary *client = [[RCConfigManager sharedManager] rcClientForId:clientId];
-    return client[@"name"] ?: client[@"host"] ?: @"Missing Client";
+    return client[@"name"] ?: client[@"host"] ?: RCLocalized(@"Missing Client");
 }
 
 // While a Remote RC action is edited, the row holds its inner command so the normal
@@ -5036,7 +5036,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSString *note = [prefix isEqualToString:@"set-vol "] ? @"The media volume to set, from 0 to 100."
                    : [prefix isEqualToString:@"ringer volume "] ? @"The ringer and alerts volume to set, from 0 to 100."
                    : @"The screen brightness to set, from 0 to 100.";
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:@"Percent" value:current otherActions:self.actions];
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:RCLocalized(@"Percent") value:current otherActions:self.actions];
     editor.placeholder = RCLocalized(@"50");
     editor.maximum = 100;
     editor.note = note;
@@ -5053,7 +5053,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Delay: seconds, minutes or hours, or a variable. Edits the delay at index, or adds one at the end.
 - (void)presentDelayForIndex:(NSInteger)index current:(NSString *)current after:(NSTimeInterval)delay {
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Delay") label:@"Duration" value:current otherActions:self.actions];
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Delay") label:RCLocalized(@"Duration") value:current otherActions:self.actions];
     editor.placeholder = RCLocalized(@"1");
     editor.allowsDecimals = YES;
     editor.maximum = 86400;
@@ -5120,7 +5120,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Repeat: how many times. Edits the Repeat at existingIndex, or adds a Repeat block at the end.
 - (void)presentRepeatCountForIndex:(NSInteger)existingIndex {
     BOOL editing = existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count;
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Repeat") label:@"Times"
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Repeat") label:RCLocalized(@"Times")
                                                                                              value:editing ? [self.actions[existingIndex][@"count"] description] : nil otherActions:self.actions];
     editor.placeholder = RCLocalized(@"3");
     editor.minimum = 1;
@@ -5246,7 +5246,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self finishPendingRemoteEdit];
     NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:touchPoint];
     
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:indexPath ? @"Action Options" : @"Actions"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:indexPath ? @"Action Options" : RCLocalized(@"Actions")
                                                                    message:nil 
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
@@ -5445,7 +5445,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if ([self isRepeatActionItem:item] || [self isEndRepeatActionItem:item]) {
             if ([self isRepeatActionItem:item]) {
                 BOOL isWhile = [self isRepeatWhileActionItem:item];
-                [alert addAction:[UIAlertAction actionWithTitle:isWhile ? @"Edit Condition" : @"Edit Count" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:isWhile ? @"Edit Condition" : RCLocalized(@"Edit Count") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     if (isWhile) [self presentIfConditionPickerForIndex:indexPath.row];
                     else [self presentRepeatCountForIndex:indexPath.row];
                 }]];
@@ -5557,7 +5557,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                        style:UIBarButtonItemStylePlain
                                                       target:self
                                                       action:@selector(pasteClipboardToSequence)];
-        _pasteButton.accessibilityLabel = @"Paste Copied Action";
+        _pasteButton.accessibilityLabel = RCLocalized(@"Paste Copied Action");
     }
     return _pasteButton;
 }
@@ -5580,7 +5580,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 - (void)pasteClipboardToSequence {
     NSInteger count = [self insertClipboardActionsAtIndex:self.actions.count];
     if (count == 0) return;
-    [self showHUDToast:[NSString stringWithFormat:@"Pasted %@", RCActionClipboardCountText(count)]
+    [self showHUDToast:[NSString stringWithFormat:RCLocalized(@"Pasted %@"), RCActionClipboardCountText(count)]
               subtitle:nil
                   icon:@"doc.on.clipboard"];
 }
@@ -5621,7 +5621,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                        style:UIBarButtonItemStylePlain
                                                       target:self
                                                       action:@selector(undoActionChange)];
-        _undoButton.accessibilityLabel = @"Undo";
+        _undoButton.accessibilityLabel = RCLocalized(@"Undo");
     }
     return _undoButton;
 }
@@ -5632,7 +5632,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                        style:UIBarButtonItemStylePlain
                                                       target:self
                                                       action:@selector(redoActionChange)];
-        _redoButton.accessibilityLabel = @"Redo";
+        _redoButton.accessibilityLabel = RCLocalized(@"Redo");
     }
     return _redoButton;
 }
@@ -5990,7 +5990,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         NSString *paramVal = @"";
         rc_parse_km_cmd(currentAction, &macroName, &paramVal);
         
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:macroName.length ? macroName : @"Keyboard Maestro"
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:macroName.length ? macroName : RCLocalized(@"Keyboard Maestro")
                                                                        message:paramVal.length ? [NSString stringWithFormat:@"Parameter: %@", paramVal] : @"No parameter configured"
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
         
@@ -6399,7 +6399,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
-        textField.placeholder = hasPasscode ? @"Saved (leave blank to keep)" : @"Passcode";
+        textField.placeholder = hasPasscode ? @"Saved (leave blank to keep)" : RCLocalized(@"Passcode");
         textField.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         textField.secureTextEntry = YES;
     }];
@@ -6568,7 +6568,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSString *paramVal = @"";
     rc_parse_km_cmd(cmdStr, &macroName, &paramVal);
     
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Parameter: %@", macroName]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Parameter: %@"), macroName]
                                                                    message:RCLocalized(@"Enter value passed to KM %TriggerValue% (leave empty for none):")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
@@ -6734,7 +6734,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if ([mode isEqualToString:@"restart"]) return @"If triggered again while running, this sequence will start over.";
     if ([mode isEqualToString:@"single"]) return @"If triggered again while running, the new trigger will be ignored.";
     // Run Alongside, the default: shown only where a run lasts long enough for it to matter
-    if ([self sequenceTakesTime]) return @"If triggered again while running, another run will start alongside.";
+    if ([self sequenceTakesTime]) return RCLocalized(@"If triggered again while running, another run will start alongside.");
     return nil;
 }
 
@@ -7034,7 +7034,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 cell.textLabel.text = [action substringFromIndex:[action hasPrefix:@"lua_eval "] ? 9 : 4];
                 subtitle = @"Lua Script";
             } else if ([action hasPrefix:@"delay "]) {
-                cell.textLabel.text = [NSString stringWithFormat:@"Wait %@", [RCConfigManager durationTextForCommandValue:[action substringFromIndex:6]]];
+                cell.textLabel.text = [NSString stringWithFormat:RCLocalized(@"Wait %@"), [RCConfigManager durationTextForCommandValue:[action substringFromIndex:6]]];
                 subtitle = @"Waits before the next action";
             } else if ([action hasPrefix:@"shortcut:"]) {
                 cell.textLabel.text = cleanName;
@@ -7558,7 +7558,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             // pasteboard reports its real number
             NSInteger count = [strongSelf insertClipboardActionsAtIndex:NSMaxRange(block)];
             if (count > 0) {
-                [strongSelf showHUDToast:[NSString stringWithFormat:@"Pasted %@", RCActionClipboardCountText(count)]
+                [strongSelf showHUDToast:[NSString stringWithFormat:RCLocalized(@"Pasted %@"), RCActionClipboardCountText(count)]
                               subtitle:nil
                                   icon:@"doc.on.clipboard"];
             }
@@ -7585,7 +7585,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [strongSelf adjustInlineEditorForRemovedIndexes:removed];
         [strongSelf saveActions];
         [tableView reloadData];
-        [strongSelf showHUDToast:(isBlock ? @"Cut Block" : [NSString stringWithFormat:@"Cut %@", RCActionClipboardCountText(range.length)])
+        [strongSelf showHUDToast:(isBlock ? @"Cut Block" : [NSString stringWithFormat:RCLocalized(@"Cut %@"), RCActionClipboardCountText(range.length)])
                       subtitle:nil
                           icon:@"scissors"];
         completionHandler(YES);

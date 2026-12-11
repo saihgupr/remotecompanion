@@ -382,7 +382,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     NSArray *macros = group[@"macros"];
     NSDictionary *macro = macros[indexPath.row];
     
-    cell.textLabel.text = macro[@"name"] ?: @"Macro";
+    cell.textLabel.text = macro[@"name"] ?: RCLocalized(@"Macro");
     cell.textLabel.textColor = [UIColor labelColor];
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     
@@ -418,7 +418,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     }]];
     
     [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Trigger with Parameter…") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        UIAlertController *paramAlert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Trigger: %@", macroName]
+        UIAlertController *paramAlert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Trigger: %@"), macroName]
                                                                             message:RCLocalized(@"Enter optional trigger parameter/value passed to KM %TriggerValue%:")
                                                                      preferredStyle:UIAlertControllerStyleAlert];
         [paramAlert addTextFieldWithConfigurationHandler:^(UITextField *tf) {

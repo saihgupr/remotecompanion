@@ -163,7 +163,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
             [spinner startAnimating];
             cell.accessoryView = spinner;
         } else {
-            cell.textLabel.text = self.errorText ?: @"No Gestures";
+            cell.textLabel.text = self.errorText ?: RCLocalized(@"No Gestures");
         }
         return cell;
     }
@@ -189,7 +189,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
         cell.detailTextLabel.text = RCLocalized(@"Not Found");
     } else {
         NSInteger strokes = [g[@"strokes"] integerValue];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld %@, %.1f s", (long)strokes, strokes == 1 ? @"Touch" : @"Touches", [g[@"duration"] doubleValue]];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld %@, %.1f s"), (long)strokes, strokes == 1 ? @"Touch" : RCLocalized(@"Touches"), [g[@"duration"] doubleValue]];
     }
     return cell;
 }
@@ -262,7 +262,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
                 __strong typeof(weakSelf) strongSelf = weakSelf;
                 if (!strongSelf) return;
                 if (error || [output hasPrefix:@"Error"]) {
-                    [strongSelf showMessage:@"Couldn't Delete" detail:error.localizedDescription ?: [output stringByReplacingOccurrencesOfString:@"Error: " withString:@""]];
+                    [strongSelf showMessage:RCLocalized(@"Couldn't Delete") detail:error.localizedDescription ?: [output stringByReplacingOccurrencesOfString:RCLocalized(@"Error: ") withString:@""]];
                     return;
                 }
                 // The gesture this action was going to play is gone: pick another
@@ -340,7 +340,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
             if (error || [output hasPrefix:@"Error"]) {
-                [strongSelf showMessage:@"Couldn't Record" detail:error.localizedDescription ?: [output stringByReplacingOccurrencesOfString:@"Error: " withString:@""]];
+                [strongSelf showMessage:RCLocalized(@"Couldn't Record") detail:error.localizedDescription ?: [output stringByReplacingOccurrencesOfString:RCLocalized(@"Error: ") withString:@""]];
                 return;
             }
             strongSelf.recordingName = name;
@@ -370,9 +370,9 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
                 strongSelf.chosen = [status substringFromIndex:6].length ? [status substringFromIndex:6] : name;
                 [strongSelf updateSaveButton];
             } else if ([status isEqualToString:@"empty"]) {
-                [strongSelf showMessage:@"Nothing Recorded" detail:@"No touches were recorded before Stop."];
+                [strongSelf showMessage:RCLocalized(@"Nothing Recorded") detail:@"No touches were recorded before Stop."];
             } else if ([status isEqualToString:@"failed"]) {
-                [strongSelf showMessage:@"Couldn't Save" detail:@"The recording couldn't be saved."];
+                [strongSelf showMessage:RCLocalized(@"Couldn't Save") detail:@"The recording couldn't be saved."];
             }
             [strongSelf reload];
         });

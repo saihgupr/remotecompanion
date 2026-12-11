@@ -28,7 +28,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 
 + (NSString *)titleForAccess:(NSString *)access {
     for (NSArray *choice in [self choices]) if ([choice[0] isEqualToString:access]) return choice[1];
-    return @"Any Network";
+    return RCLocalized(@"Any Network");
 }
 
 - (instancetype)init {
@@ -248,7 +248,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
             return cell;
         }
         BOOL addCurrent = indexPath.row == (NSInteger)networks.count && [self canAddCurrentWiFi];
-        cell.textLabel.text = addCurrent ? [NSString stringWithFormat:@"Add “%@”", self.currentWiFi] : @"Add Network…";
+        cell.textLabel.text = addCurrent ? [NSString stringWithFormat:RCLocalized(@"Add “%@”"), self.currentWiFi] : RCLocalized(@"Add Network…");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
         cell.imageView.tintColor = [UIColor systemBlueColor];

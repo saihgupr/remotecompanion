@@ -1,4 +1,5 @@
 #import "RCClearNotificationsCommand.h"
+#import "RCStrings.h"
 
 NSString *const kRCRemoteCompanionBundleId = @"com.saihgupr.remotecompanion";
 
@@ -286,7 +287,7 @@ static NSString *RCNormalizeAppToken(NSString *value) {
     if (self.apps.count > 0) {
         return [self appsSummaryWithResolver:resolver];
     }
-    if (self.texts.count == 0) return @"All Apps";
+    if (self.texts.count == 0) return RCLocalized(@"All Apps");
     if (self.texts.count == 1) return [NSString stringWithFormat:@"\"%@\"", self.texts[0]];
     return [NSString stringWithFormat:@"%lu Text Filters", (unsigned long)self.texts.count];
 }

@@ -113,7 +113,7 @@
     self.tableView.estimatedSectionFooterHeight = 30;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.saveTitle ?: @"Save" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.saveTitle ?: RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.navigationItem.rightBarButtonItem = save;
 
     if (self.choices.count) {
@@ -136,7 +136,7 @@
     [self.field addTarget:self action:@selector(updateState) forControlEvents:UIControlEventEditingChanged];
     UIButton *insert = [UIButton buttonWithType:UIButtonTypeSystem];
     [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     insert.showsMenuAsPrimaryAction = YES;
     self.variableButton = insert;
     if (self.stepperStyle) {
@@ -157,7 +157,7 @@
             self.unitControl = [[UISegmentedControl alloc] initWithItems:@[RCLocalized(@"s"), RCLocalized(@"min"), RCLocalized(@"h")]];
             self.unitControl.selectedSegmentIndex = [self indexForUnitSeconds:self.unitSeconds];
             self.unitControl.translatesAutoresizingMaskIntoConstraints = NO;
-            self.unitControl.accessibilityLabel = @"Duration unit";
+            self.unitControl.accessibilityLabel = RCLocalized(@"Duration unit");
             [self.unitControl addTarget:self action:@selector(unitChanged) forControlEvents:UIControlEventValueChanged];
         }
     } else {
@@ -197,7 +197,7 @@
 - (void)rebuildMenu {
     __weak typeof(self) weakSelf = self;
     self.variableButton.menu = RCVariableInsertMenuWithRound(self.runNames, self.savedNames, self.allowsRound, ^(NSString *name) {
-        weakSelf.field.text = [NSString stringWithFormat:@"{%@}", name];
+        weakSelf.field.text = [NSString stringWithFormat:RCLocalized(@"{%@}"), name];
         [weakSelf updateState];
     });
 }
@@ -293,8 +293,8 @@
         self.plusButton.enabled = numeric && seconds < self.maximum;
         self.minusButton.alpha = self.minusButton.enabled ? 1.0 : 0.35;
         self.plusButton.alpha = self.plusButton.enabled ? 1.0 : 0.35;
-        self.minusButton.accessibilityLabel = [NSString stringWithFormat:@"Decrease by one %@", self.unit.text];
-        self.plusButton.accessibilityLabel = [NSString stringWithFormat:@"Increase by one %@", self.unit.text];
+        self.minusButton.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"Decrease by one %@"), self.unit.text];
+        self.plusButton.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"Increase by one %@"), self.unit.text];
         return;
     }
     NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
@@ -355,7 +355,7 @@
     double number = 0;
     if (![scanner scanDouble:&number] || !scanner.isAtEnd) return;
     number = MAX(self.minimum, MIN(self.maximum, number + delta));
-    self.field.text = [NSString stringWithFormat:@"%.10g", number];
+    self.field.text = [NSString stringWithFormat:RCLocalized(@"%.10g"), number];
     [self updateState];
 }
 

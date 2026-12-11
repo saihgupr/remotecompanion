@@ -37,7 +37,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
                                                             style:UIBarButtonItemStylePlain
                                                            target:self
                                                            action:@selector(addRule)];
-    add.accessibilityLabel = @"Add Rule";
+    add.accessibilityLabel = RCLocalized(@"Add Rule");
     self.navigationItem.rightBarButtonItem = add;
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadRules) name:RCConfigChangedNotification object:nil];
@@ -96,7 +96,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
     NSString *ifText = conditions.count ? RCRuleConditionSummary(conditions.firstObject) : @"Always";
     if (conditions.count > 1) ifText = [ifText stringByAppendingFormat:@" +%lu", (unsigned long)conditions.count - 1];
     NSUInteger actionCount = [rule[@"actions"] isKindOfClass:[NSArray class]] ? [rule[@"actions"] count] : 0;
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"When %@ · If %@ · %lu action%@", whenText, ifText, (unsigned long)actionCount, actionCount == 1 ? @"" : @"s"];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"When %@ · If %@ · %lu action%@"), whenText, ifText, (unsigned long)actionCount, actionCount == 1 ? @"" : @"s"];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.numberOfLines = 0;
 
@@ -129,7 +129,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
     if (indexPath.row >= (NSInteger)keys.count) return;
     NSString *key = keys[indexPath.row];
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:key];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Delete “%@”?"), name]
                                                                    message:RCLocalized(@"Its actions and conditions are deleted too. The trigger itself stays.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;

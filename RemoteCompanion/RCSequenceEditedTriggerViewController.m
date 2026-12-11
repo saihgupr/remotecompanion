@@ -34,7 +34,7 @@ static NSString *const kSequenceEditedTriggerKey = @"trigger_sequence_edited";
 }
 
 - (NSString *)labelForDebounce:(NSTimeInterval)seconds {
-    if (seconds <= 0) return @"Off";
+    if (seconds <= 0) return RCLocalized(@"Off");
     if (seconds < 60) return [NSString stringWithFormat:@"%g Seconds", seconds];
     return [NSString stringWithFormat:@"%g Minute%@", seconds / 60, seconds >= 120 ? @"s" : @""];
 }
@@ -43,7 +43,7 @@ static NSString *const kSequenceEditedTriggerKey = @"trigger_sequence_edited";
     [super viewDidLoad];
     self.title = RCLocalized(@"Action Sequence Edited");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone
                                                                              target:self
                                                                              action:@selector(save)];

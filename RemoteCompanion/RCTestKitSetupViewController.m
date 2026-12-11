@@ -318,7 +318,7 @@ static NSString *RCCountText(NSInteger count) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (self.hasMode && indexPath.section == 0) {
         UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault];
-        cell.textLabel.text = indexPath.row == 0 ? @"Automatic" : @"Manual";
+        cell.textLabel.text = indexPath.row == 0 ? @"Automatic" : RCLocalized(@"Manual");
         cell.imageView.image = [UIImage systemImageNamed:indexPath.row == 0 ? @"play.circle" : @"hand.point.up.left"];
         cell.imageView.tintColor = [UIColor systemTealColor];
         cell.accessoryType = (indexPath.row == 0) == self.handsOff ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;

@@ -1,4 +1,5 @@
 #import "RCSectionIndexBar.h"
+#import "RCStrings.h"
 #import <QuartzCore/QuartzCore.h>
 
 // The rail sits just inside the left edge so its letters stay visible beside a
@@ -377,7 +378,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
 
         self.isAccessibilityElement = YES;
         self.accessibilityTraits = UIAccessibilityTraitAdjustable;
-        self.accessibilityLabel = @"Section index";
+        self.accessibilityLabel = RCLocalized(@"Section index");
         [self updateColors];
     }
     return self;
@@ -532,7 +533,7 @@ static NSString *RCSectionIndexLetterForTitle(NSString *title) {
             glyph.imageView.preferredSymbolConfiguration =
                 [UIImageSymbolConfiguration configurationWithPointSize:9.0 weight:UIImageSymbolWeightSemibold];
         } else {
-            glyph.label.text = entry.letter.length > 0 ? entry.letter : @"★";
+            glyph.label.text = entry.letter.length > 0 ? entry.letter : RCLocalized(@"★");
         }
         [glyph setActive:NO];
         [self.stackView addSubview:glyph];

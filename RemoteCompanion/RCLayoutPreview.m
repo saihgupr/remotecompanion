@@ -39,33 +39,33 @@ static NSArray<NSDictionary *> *RCPreviewTriggerSections(void) {
 static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     if ([screen isEqualToString:RCLayoutChainSteps]) {
         return @[ @{ @"title": RCLocalized(@"Volume Buttons"), @"items": @[
-                        @{ @"name": @"Volume Up Hold", @"icon": @"speaker.wave.3.fill" }, @{ @"name": @"Volume Down Hold", @"icon": @"speaker.wave.1.fill" },
-                        @{ @"name": @"Volume Up + Down", @"icon": @"plusminus" } ] },
+                        @{ @"name": RCLocalized(@"Volume Up Hold"), @"icon": @"speaker.wave.3.fill" }, @{ @"name": RCLocalized(@"Volume Down Hold"), @"icon": @"speaker.wave.1.fill" },
+                        @{ @"name": RCLocalized(@"Volume Up + Down"), @"icon": @"plusminus" } ] },
                   @{ @"title": RCLocalized(@"Status Bar"), @"items": @[
-                        @{ @"name": @"Status Bar Double Tap", @"icon": @"hand.tap" }, @{ @"name": @"Status Bar Swipe Left", @"icon": @"arrow.left" },
-                        @{ @"name": @"Status Bar Swipe Right", @"icon": @"arrow.right" }, @{ @"name": @"Status Bar Center Hold", @"icon": @"hand.point.up.left" } ] } ];
+                        @{ @"name": RCLocalized(@"Status Bar Double Tap"), @"icon": @"hand.tap" }, @{ @"name": RCLocalized(@"Status Bar Swipe Left"), @"icon": @"arrow.left" },
+                        @{ @"name": RCLocalized(@"Status Bar Swipe Right"), @"icon": @"arrow.right" }, @{ @"name": RCLocalized(@"Status Bar Center Hold"), @"icon": @"hand.point.up.left" } ] } ];
     }
     if ([screen isEqualToString:RCLayoutConditions]) {
         return @[ @{ @"title": RCLocalized(@"Time"), @"items": @[
-                        @{ @"name": @"Time of Day (Between)", @"icon": @"clock" }, @{ @"name": @"Day of the Week", @"icon": @"calendar" } ] },
+                        @{ @"name": RCLocalized(@"Time of Day (Between)"), @"icon": @"clock" }, @{ @"name": RCLocalized(@"Day of the Week"), @"icon": @"calendar" } ] },
                   @{ @"title": RCLocalized(@"Device"), @"items": @[
-                        @{ @"name": @"Orientation", @"icon": @"rotate.right" }, @{ @"name": @"Rotation Lock", @"icon": @"lock.rotation" },
-                        @{ @"name": @"Front Application", @"icon": @"square.grid.2x2" }, @{ @"name": @"Flashlight", @"icon": @"flashlight.on.fill" } ] } ];
+                        @{ @"name": RCLocalized(@"Orientation"), @"icon": @"rotate.right" }, @{ @"name": RCLocalized(@"Rotation Lock"), @"icon": @"lock.rotation" },
+                        @{ @"name": RCLocalized(@"Front Application"), @"icon": @"square.grid.2x2" }, @{ @"name": RCLocalized(@"Flashlight"), @"icon": @"flashlight.on.fill" } ] } ];
     }
     if ([screen isEqualToString:RCLayoutNewTrigger]) {
         return @[ @{ @"title": RCLocalized(@"Buttons"), @"items": @[
-                        @{ @"name": @"Volume Buttons", @"icon": @"speaker.wave.2.fill" }, @{ @"name": @"Power Button", @"icon": @"power" },
-                        @{ @"name": @"Ringer Switch", @"icon": @"bell.fill" } ] },
+                        @{ @"name": RCLocalized(@"Volume Buttons"), @"icon": @"speaker.wave.2.fill" }, @{ @"name": RCLocalized(@"Power Button"), @"icon": @"power" },
+                        @{ @"name": RCLocalized(@"Ringer Switch"), @"icon": @"bell.fill" } ] },
                   @{ @"title": RCLocalized(@"Screen"), @"items": @[
-                        @{ @"name": @"Status Bar", @"icon": @"menubar.rectangle" }, @{ @"name": @"Edge Gestures", @"icon": @"arrow.left.and.right" },
-                        @{ @"name": @"Bottom Bar", @"icon": @"house.fill" }, @{ @"name": @"Shake", @"icon": @"waveform.path.ecg" } ] } ];
+                        @{ @"name": RCLocalized(@"Status Bar"), @"icon": @"menubar.rectangle" }, @{ @"name": RCLocalized(@"Edge Gestures"), @"icon": @"arrow.left.and.right" },
+                        @{ @"name": RCLocalized(@"Bottom Bar"), @"icon": @"house.fill" }, @{ @"name": RCLocalized(@"Shake"), @"icon": @"waveform.path.ecg" } ] } ];
     }
     return @[ @{ @"title": RCLocalized(@"Media"), @"items": @[
-                    @{ @"name": @"Play/Pause", @"icon": @"playpause.fill" }, @{ @"name": @"Next Track", @"icon": @"forward.fill" },
-                    @{ @"name": @"Previous Track", @"icon": @"backward.fill" } ] },
+                    @{ @"name": RCLocalized(@"Play/Pause"), @"icon": @"playpause.fill" }, @{ @"name": RCLocalized(@"Next Track"), @"icon": @"forward.fill" },
+                    @{ @"name": RCLocalized(@"Previous Track"), @"icon": @"backward.fill" } ] },
               @{ @"title": RCLocalized(@"Device Controls"), @"items": @[
-                    @{ @"name": @"Flashlight", @"icon": @"flashlight.on.fill" }, @{ @"name": @"Do Not Disturb", @"icon": @"moon.fill" },
-                    @{ @"name": @"Low Power Mode", @"icon": @"battery.25" }, @{ @"name": @"Screenshot", @"icon": @"camera.viewfinder" } ] } ];
+                    @{ @"name": RCLocalized(@"Flashlight"), @"icon": @"flashlight.on.fill" }, @{ @"name": RCLocalized(@"Do Not Disturb"), @"icon": @"moon.fill" },
+                    @{ @"name": RCLocalized(@"Low Power Mode"), @"icon": @"battery.25" }, @{ @"name": RCLocalized(@"Screenshot"), @"icon": @"camera.viewfinder" } ] } ];
 }
 
 #pragma mark - Triggers in Compact: the real grid with the samples
@@ -457,7 +457,7 @@ static CGFloat RCPreviewScale(CGFloat width) {
     // Read out as what it shows
     NSString *name = [self screenName];
     NSString *how = RCLayoutIsCompact(self.screen) || icons ? [NSString stringWithFormat:@"%@%ld per row", icons ? @"" : @"Compact, ", (long)RCLayoutPerRow(self.screen)] : @"List";
-    self.screenView.accessibilityLabel = [NSString stringWithFormat:@"Preview of %@: %@", name, how];
+    self.screenView.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"Preview of %@: %@"), name, how];
 }
 
 @end

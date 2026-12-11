@@ -38,7 +38,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
     [super viewDidLoad];
     self.title = RCLocalized(@"Focus");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone
                                                                              target:self
                                                                              action:@selector(save)];
@@ -83,14 +83,14 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     if (indexPath.section == 0) {
         BOOL off = indexPath.row == 1;
-        cell.textLabel.text = off ? @"Turns Off" : @"Turns On";
+        cell.textLabel.text = off ? @"Turns Off" : RCLocalized(@"Turns On");
         cell.imageView.image = [UIImage systemImageNamed:off ? @"moon" : @"moon.fill"];
         cell.imageView.tintColor = [UIColor systemIndigoColor];
         cell.accessoryType = off == self.turnsOff ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         return cell;
     }
     cell.textLabel.text = RCLocalized(@"Focus");
-    cell.detailTextLabel.text = self.focusName.length ? self.focusName : @"Any";
+    cell.detailTextLabel.text = self.focusName.length ? self.focusName : RCLocalized(@"Any");
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }

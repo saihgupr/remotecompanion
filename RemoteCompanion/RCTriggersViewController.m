@@ -137,7 +137,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         _addButton.backgroundColor = [UIColor systemBlueColor];
         _addButton.layer.cornerCurve = kCACornerCurveContinuous;
         [_addButton addTarget:self action:@selector(addTapped) forControlEvents:UIControlEventTouchUpInside];
-        _addButton.accessibilityLabel = @"Add a Trigger";
+        _addButton.accessibilityLabel = RCLocalized(@"Add a Trigger");
         [self addSubview:_addButton];
     }
     return self;
@@ -441,7 +441,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         style:UIBarButtonItemStylePlain
         target:self
         action:@selector(addNewItem)];
-    addItem.accessibilityLabel = @"Add Trigger";
+    addItem.accessibilityLabel = RCLocalized(@"Add Trigger");
     addItem.accessibilityIdentifier = @"RCAddTriggerButton";
 
     self.navigationItem.rightBarButtonItems = @[settingsItem, addItem];
@@ -644,7 +644,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     
     NSDictionary *infoDict = [[NSBundle mainBundle] infoDictionary];
     NSString *version = [infoDict objectForKey:@"CFBundleShortVersionString"];
-    versionLabel.text = [NSString stringWithFormat:@"v%@", version];
+    versionLabel.text = [NSString stringWithFormat:RCLocalized(@"v%@"), version];
     
     [footerView addSubview:appTitleLabel];
     [footerView addSubview:versionLabel];
@@ -1717,20 +1717,20 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey hasPrefix:@"app_menu_"]) {
         NSArray *apps = [config triggerDataForKey:triggerKey][@"apps"];
         if ([apps isKindOfClass:[NSArray class]] && apps.count) {
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", RCAppNamesForBundleIds(apps), cell.detailTextLabel.text ?: @""];
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ · %@"), RCAppNamesForBundleIds(apps), cell.detailTextLabel.text ?: @""];
         }
     }
 
     // A name of the user's own: its default name leads the line under it
     if ([config customNameForTrigger:triggerKey]) {
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ · %@"), [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];
     }
 
     // A trigger whose integration is switched off stays listed and editable, dimmed, so it is
     // clear why it does nothing until the integration comes back
     NSString *offIntegration = [config offIntegrationNameForTrigger:triggerKey];
     if (offIntegration) {
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ off · %@", offIntegration, cell.detailTextLabel.text ?: @""];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ off · %@"), offIntegration, cell.detailTextLabel.text ?: @""];
         cell.detailTextLabel.textColor = [UIColor tertiaryLabelColor];
     }
     cell.contentView.alpha = offIntegration ? 0.5 : 1.0;
@@ -2233,7 +2233,7 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 // Asks first: deleting a trigger takes its actions with it
 - (void)gridDeleteTrigger:(NSString *)key fromView:(UIView *)view {
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:key];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Delete “%@”?"), name]
                                                                    message:RCLocalized(@"Its actions are deleted too.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;

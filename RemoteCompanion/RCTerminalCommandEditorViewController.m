@@ -32,7 +32,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.command.length > 0 ? @"Edit Terminal Command" : @"New Terminal Command";
+    self.title = self.command.length > 0 ? @"Edit Terminal Command" : RCLocalized(@"New Terminal Command");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -162,7 +162,7 @@
     UIBarButtonItem *doneButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self.commandView action:@selector(resignFirstResponder)];
     if (self.variableActions) {
         self.insertItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle"] style:UIBarButtonItemStylePlain target:nil action:nil];
-        self.insertItem.accessibilityLabel = @"Insert Variable";
+        self.insertItem.accessibilityLabel = RCLocalized(@"Insert Variable");
         [self rebuildMenu];
         [toolbar setItems:@[self.insertItem, flexSpace, doneButton]];
     } else {

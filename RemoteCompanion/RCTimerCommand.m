@@ -1,4 +1,5 @@
 #import "RCTimerCommand.h"
+#import "RCStrings.h"
 
 static NSArray<NSString *> *rc_timer_tokenize(NSString *raw) {
     NSMutableArray<NSString *> *tokens = [NSMutableArray array];
@@ -331,12 +332,12 @@ static BOOL rc_timer_parse_nonneg_double(NSString *s, double *outVal) {
 
 - (NSString *)actionTitle {
     switch (self.action) {
-        case RCTimerActionStop: return @"Stop Timer";
-        case RCTimerActionPause: return @"Pause Timer";
-        case RCTimerActionResume: return @"Resume Timer";
-        case RCTimerActionStatus: return @"Timer Status";
+        case RCTimerActionStop: return RCLocalized(@"Stop Timer");
+        case RCTimerActionPause: return RCLocalized(@"Pause Timer");
+        case RCTimerActionResume: return RCLocalized(@"Resume Timer");
+        case RCTimerActionStatus: return RCLocalized(@"Timer Status");
         case RCTimerActionStart:
-        default: return @"Start Timer";
+        default: return RCLocalized(@"Start Timer");
     }
 }
 

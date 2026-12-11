@@ -129,7 +129,7 @@
         choice.state = keep == count.integerValue ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
     }
-    UIMenu *keepMenu = [UIMenu menuWithTitle:@"Keep" image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil options:0 children:choices];
+    UIMenu *keepMenu = [UIMenu menuWithTitle:RCLocalized(@"Keep") image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil options:0 children:choices];
     UIAction *clear = [UIAction actionWithTitle:RCLocalized(@"Clear History") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__unused UIAction *a) {
         NSString *command = weakSelf.triggerKey ? [@"clear run history " stringByAppendingString:weakSelf.triggerKey] : @"clear run history";
         [[RCServerClient sharedClient] executeCommand:command completion:^(NSString *output, NSError *error) {
@@ -311,7 +311,7 @@
     cell.selectedBackgroundView = selBg;
     if (!self.runs.count) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = self.loaded ? @"No runs yet" : @"Loading…";
+        cell.textLabel.text = self.loaded ? @"No runs yet" : RCLocalized(@"Loading…");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }
@@ -330,7 +330,7 @@
         NSString *key = [run[@"key"] isKindOfClass:[NSString class]] ? run[@"key"] : @"";
         cell.textLabel.text = [cm displayNameForTrigger:key];
         cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", when, summary];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ · %@"), when, summary];
         cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
     }
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];

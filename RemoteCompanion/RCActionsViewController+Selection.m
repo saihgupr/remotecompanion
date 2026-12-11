@@ -117,7 +117,7 @@ static NSString *RCActionCountText(NSUInteger count) {
         // script or the Web UI) is offered without reading it, so no banner appears
         NSArray *stored = [RCActionsViewController rc_storedActionClipboard];
         if (stored.count > 0) {
-            [list addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"Paste %@", RCActionCountText(stored.count)]
+            [list addObject:[UIAction actionWithTitle:[NSString stringWithFormat:RCLocalized(@"Paste %@"), RCActionCountText(stored.count)]
                                                 image:[UIImage systemImageNamed:@"doc.on.clipboard"]
                                            identifier:nil
                                               handler:^(__kindof UIAction *a) { [weakSelf rc_pasteActions]; }]];
@@ -158,7 +158,7 @@ static NSString *RCActionCountText(NSUInteger count) {
     if ([self.tableView numberOfSections] > 0 && last.row < [self.tableView numberOfRowsInSection:0]) {
         [self.tableView scrollToRowAtIndexPath:last atScrollPosition:UITableViewScrollPositionBottom animated:YES];
     }
-    [self showHUDToast:[NSString stringWithFormat:@"Pasted %@", RCActionCountText(copied.count)] subtitle:nil icon:@"doc.on.clipboard"];
+    [self showHUDToast:[NSString stringWithFormat:RCLocalized(@"Pasted %@"), RCActionCountText(copied.count)] subtitle:nil icon:@"doc.on.clipboard"];
 }
 
 #pragma mark - Selecting
@@ -259,14 +259,14 @@ static NSString *RCActionCountText(NSUInteger count) {
     if (!self.rc_isSelectingActions) return;
     NSUInteger count = [self rc_selectedIndexes].count;
     BOOL allSelected = self.tableView.indexPathsForSelectedRows.count == self.actions.count && self.actions.count > 0;
-    self.navigationItem.leftBarButtonItem.title = allSelected ? @"Deselect All" : @"Select All";
+    self.navigationItem.leftBarButtonItem.title = allSelected ? @"Deselect All" : RCLocalized(@"Select All");
 
     UIBarButtonItem *copy = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Copy") style:UIBarButtonItemStylePlain target:self action:@selector(rc_copySelected)];
     UIBarButtonItem *delete = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Delete") style:UIBarButtonItemStylePlain target:self action:@selector(rc_deleteSelected)];
     delete.tintColor = [UIColor systemRedColor];
     copy.enabled = delete.enabled = count > 0;
     UILabel *label = [UILabel new];
-    label.text = count ? [NSString stringWithFormat:@"%@ Selected", RCActionCountText(count)] : @"Select Actions";
+    label.text = count ? [NSString stringWithFormat:RCLocalized(@"%@ Selected"), RCActionCountText(count)] : RCLocalized(@"Select Actions");
     label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     label.textColor = [UIColor secondaryLabelColor];
     [label sizeToFit];
@@ -291,7 +291,7 @@ static NSString *RCActionCountText(NSUInteger count) {
 - (void)rc_deleteSelected {
     NSIndexSet *indexes = [self rc_selectedIndexes];
     if (indexes.count == 0) return;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete %@?", RCActionCountText(indexes.count)]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Delete %@?"), RCActionCountText(indexes.count)]
                                                                    message:nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

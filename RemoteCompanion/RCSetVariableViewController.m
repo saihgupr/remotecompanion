@@ -69,11 +69,11 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     NSMutableArray *children = [NSMutableArray array];
     NSMutableArray *runItems = [NSMutableArray array];
     for (NSString *name in runNames) [runItems addObject:item(name)];
-    if (runItems.count) [children addObject:[UIMenu menuWithTitle:@"This Run" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
+    if (runItems.count) [children addObject:[UIMenu menuWithTitle:RCLocalized(@"This Run") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return item(name); }]];
     // {round} isn't a variable that's set: it's the pass a Repeat is on
     if (includesRound) {
-        UIAction *round = [UIAction actionWithTitle:RCLocalized(@"Repeat Round") image:[UIImage systemImageNamed:@"repeat"] identifier:nil handler:^(__unused UIAction *a) { insert(@"round"); }];
+        UIAction *round = [UIAction actionWithTitle:RCLocalized(@"Repeat Round") image:[UIImage systemImageNamed:@"repeat"] identifier:nil handler:^(__unused UIAction *a) { insert(RCLocalized(@"round")); }];
         if (@available(iOS 15.0, *)) round.subtitle = @"The current pass of a Repeat: 1, 2, 3…";
         [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[round]]];
     }
@@ -336,7 +336,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
         [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
         insert.frame = CGRectMake(0, 0, 36, 36);
         insert.showsMenuAsPrimaryAction = YES;
-        insert.accessibilityLabel = @"Insert Variable";
+        insert.accessibilityLabel = RCLocalized(@"Insert Variable");
         field.rightView = insert;
         field.rightViewMode = UITextFieldViewModeAlways;
         [inserts addObject:insert];
@@ -345,7 +345,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     UIButton *list = [UIButton buttonWithType:UIButtonTypeSystem];
     [list setImage:[UIImage systemImageNamed:@"list.bullet.circle"] ?: [UIImage systemImageNamed:@"list.bullet"] forState:UIControlStateNormal]; // iOS 15+
     list.frame = CGRectMake(0, 0, 36, 36);
-    list.accessibilityLabel = @"Choose Command";
+    list.accessibilityLabel = RCLocalized(@"Choose Command");
     [list addTarget:self action:@selector(chooseCommand) forControlEvents:UIControlEventTouchUpInside];
     self.commandAccessory = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 72, 36)];
     [self.commandAccessory addSubview:list];
@@ -432,7 +432,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     }
     for (NSString *name in runNames) [runItems addObject:pick(name, YES)];
     NSMutableArray *children = [NSMutableArray array];
-    if (runItems.count) [children addObject:[UIMenu menuWithTitle:@"This Run" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
+    if (runItems.count) [children addObject:[UIMenu menuWithTitle:RCLocalized(@"This Run") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return pick(name, NO); }]];
     UIAction *newName = [UIAction actionWithTitle:RCLocalized(@"New Name") image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf startNewName];

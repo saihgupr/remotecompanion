@@ -147,7 +147,7 @@
 - (void)tagReaderSession:(NFCTagReaderSession *)session didInvalidateWithError:(NSError *)error {
     if (error.code != NFCReaderSessionInvalidationErrorUserCanceled) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.statusLabel.text = [NSString stringWithFormat:@"Error: %@ (%@ %ld)", error.localizedDescription, error.domain, (long)error.code];
+            self.statusLabel.text = [NSString stringWithFormat:RCLocalized(@"Error: %@ (%@ %ld)"), error.localizedDescription, error.domain, (long)error.code];
         });
     } else {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -179,7 +179,7 @@
 - (void)readerSession:(NFCNDEFReaderSession *)session didInvalidateWithError:(NSError *)error {
     if (error.code != NFCReaderSessionInvalidationErrorUserCanceled) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.statusLabel.text = [NSString stringWithFormat:@"Error (NDEF): %@", error.localizedDescription];
+            self.statusLabel.text = [NSString stringWithFormat:RCLocalized(@"Error (NDEF): %@"), error.localizedDescription];
         });
     }
     // No explicit cancel message needed for NDEF usually, but consistency is good
@@ -202,7 +202,7 @@
 }
 
 - (void)handleTagDetected:(NSString *)triggerKey {
-    self.statusLabel.text = [NSString stringWithFormat:@"Found: %@", triggerKey];
+    self.statusLabel.text = [NSString stringWithFormat:RCLocalized(@"Found: %@"), triggerKey];
     
     RCConfigManager *config = [RCConfigManager sharedManager];
     

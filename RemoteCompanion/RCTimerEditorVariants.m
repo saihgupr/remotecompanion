@@ -1,4 +1,5 @@
 #import "RCTimerEditorVariants.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCSectionCardView.h"
 
@@ -335,7 +336,7 @@ static void RCTimerPin(UIView *view, UIView *host, UIEdgeInsets insets) {
     UIButton *insert = [UIButton buttonWithType:UIButtonTypeCustom];
     insert.frame = CGRectMake(0, 0, 38, height);
     insert.showsMenuAsPrimaryAction = YES;
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     insert.tintColor = self.theme.accent;
     [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
     field.rightView = insert;
@@ -642,7 +643,7 @@ static void RCTimerPin(UIView *view, UIView *host, UIEdgeInsets insets) {
     }];
     self.readoutLabel.attributedText = string;
     NSString *caption = self.readoutCaption.length ? self.readoutCaption : self.defaultReadoutCaption;
-    self.readoutLabel.accessibilityLabel = caption.length ? caption : @"Timer length";
+    self.readoutLabel.accessibilityLabel = caption.length ? caption : RCLocalized(@"Timer length");
     self.readoutLabel.accessibilityValue = text;
 }
 
@@ -661,7 +662,7 @@ static void RCTimerPin(UIView *view, UIView *host, UIEdgeInsets insets) {
         NSKernAttributeName: @(0.4)
     }];
     label.attributedText = string;
-    label.accessibilityLabel = [NSString stringWithFormat:@"%ld %@", (long)row, unit];
+    label.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"%ld %@"), (long)row, unit];
     return label;
 }
 

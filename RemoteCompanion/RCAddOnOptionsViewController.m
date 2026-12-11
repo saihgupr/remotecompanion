@@ -1,4 +1,5 @@
 #import "RCAddOnOptionsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnExpandCell.h"
@@ -26,7 +27,7 @@
         }
         _inputText = split[@"input"] ?: @"";
         self.title = action[@"name"];
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:editing ? @"Save" : @"Add" style:UIBarButtonItemStyleDone target:self action:@selector(done)];
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:editing ? @"Save" : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(done)];
     }
     return self;
 }
@@ -99,7 +100,7 @@
     NSString *word = self.chosen[option[@"id"]] ?: @"";
     NSDictionary *choice = [RCAddOnCatalog choiceForOption:option inWords:word.length ? @[word] : @[]];
     cell.titleLabel.text = option[@"title"] ?: option[@"id"];
-    cell.valueLabel.text = choice ? (choice[@"label"] ?: choice[@"word"]) : @"Keep Current";
+    cell.valueLabel.text = choice ? (choice[@"label"] ?: choice[@"word"]) : RCLocalized(@"Keep Current");
     [cell setChoices:[self choicesFor:option] selectedWord:word];
     [cell setExpanded:[self.expandedId isEqualToString:option[@"id"]]];
 }
@@ -111,7 +112,7 @@
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
         cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = input[@"title"] ?: @"Value";
+        cell.textLabel.text = input[@"title"] ?: RCLocalized(@"Value");
         cell.textLabel.textColor = [UIColor labelColor];
         UITextField *field = [[UITextField alloc] init];
         field.placeholder = input[@"placeholder"];

@@ -215,7 +215,7 @@
     cell.textLabel.text = host[@"name"] ?: host[@"host"];
     
     NSString *authDesc = [host[@"authType"] isEqualToString:@"key"] ? @"Key" : @"Password";
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@@%@:%@ (%@)", host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22, authDesc];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@@%@:%@ (%@)"), host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22, authDesc];
     cell.imageView.image = [UIImage systemImageNamed:@"terminal.fill"];
     cell.imageView.tintColor = [UIColor systemOrangeColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;

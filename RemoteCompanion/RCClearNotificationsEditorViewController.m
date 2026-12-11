@@ -38,7 +38,7 @@
         initWithImage:[UIImage systemImageNamed:@"doc.on.clipboard"]
         style:UIBarButtonItemStylePlain
         target:self action:@selector(pasteTapped)];
-    pasteItem.accessibilityLabel = @"Paste from Clipboard";
+    pasteItem.accessibilityLabel = RCLocalized(@"Paste from Clipboard");
     self.navigationItem.rightBarButtonItems = @[doneItem, pasteItem];
 
     UILabel *hint = [[UILabel alloc] init];
@@ -87,7 +87,7 @@
     if (clip.length == 0) return;
     NSString *existing = self.textView.text ?: @"";
     if (existing.length > 0 && ![existing hasSuffix:@"\n"]) {
-        self.textView.text = [existing stringByAppendingFormat:@"\n%@", clip];
+        self.textView.text = [existing stringByAppendingFormat:RCLocalized(@"\n%@"), clip];
     } else {
         self.textView.text = [existing stringByAppendingString:clip];
     }
@@ -201,7 +201,7 @@
     BOOL isNew = (index == NSNotFound || index < 0 || index >= (NSInteger)self.filterTexts.count);
     NSString *existing = isNew ? @"" : self.filterTexts[index];
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? @"Add Text Filter" : @"Edit Text Filter"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? @"Add Text Filter" : RCLocalized(@"Edit Text Filter")
                                                                    message:RCLocalized(@"Matches title, subtitle, or message.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
@@ -213,7 +213,7 @@
 
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    UIAlertAction *save = [UIAlertAction actionWithTitle:isNew ? @"Add" : @"Save"
+    UIAlertAction *save = [UIAlertAction actionWithTitle:isNew ? @"Add" : RCLocalized(@"Save")
                                                    style:UIAlertActionStyleDefault
                                                  handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -320,7 +320,7 @@
     UITableViewCell *actionCell = [tableView dequeueReusableCellWithIdentifier:@"TextActionCell"];
     if (!actionCell) actionCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"TextActionCell"];
     BOOL isAddRow = (indexPath.row == (NSInteger)self.filterTexts.count);
-    actionCell.textLabel.text = isAddRow ? @"Add Text Filter..." : @"Paste / Edit List...";
+    actionCell.textLabel.text = isAddRow ? @"Add Text Filter..." : RCLocalized(@"Paste / Edit List...");
     actionCell.textLabel.textColor = tableView.tintColor ?: [UIColor systemBlueColor];
     actionCell.imageView.image = [UIImage systemImageNamed:isAddRow ? @"plus.circle" : @"list.bullet"];
     actionCell.imageView.tintColor = actionCell.textLabel.textColor;

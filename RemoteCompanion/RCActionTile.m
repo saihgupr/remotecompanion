@@ -1,4 +1,5 @@
 #import "RCActionTile.h"
+#import "RCStrings.h"
 #import "RCWhatsNew.h"
 #import "RCConfigManager.h"
 #import "RCSectionIndexBar.h"
@@ -166,7 +167,7 @@ static const CGFloat RCTileMinWidth = 80;
         self.countLabel = label;
     }
     // " 12 " keeps a wider number off the edges of its capsule
-    self.countLabel.text = count > 9 ? [NSString stringWithFormat:@" %ld ", (long)count] : [NSString stringWithFormat:@"%ld", (long)count];
+    self.countLabel.text = count > 9 ? [NSString stringWithFormat:RCLocalized(@" %ld "), (long)count] : [NSString stringWithFormat:RCLocalized(@"%ld"), (long)count];
     [self applyLook];
 }
 
@@ -201,7 +202,7 @@ static const CGFloat RCTileMinWidth = 80;
     }
     [self.favoriteButton setImage:[UIImage systemImageNamed:favorite ? @"star.fill" : @"star"] forState:UIControlStateNormal];
     self.favoriteButton.tintColor = favorite ? [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0] : [UIColor secondaryLabelColor];
-    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : @"Favorite";
+    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : RCLocalized(@"Favorite");
     self.favoriteButton.hidden = NO;
     self.deleteButton.hidden = !deletable;
     self.onFavorite = onFavorite;
@@ -587,8 +588,8 @@ NSString *const RCLayoutChangedNotification = @"RCLayoutChangedNotification";
 
 NSArray<NSArray<NSString *> *> *RCLayoutScreens(void) {
     return @[@[@"Triggers", RCLayoutTriggers], @[@"New Trigger", RCLayoutNewTrigger],
-             @[@"Select Action", RCLayoutActionPicker], @[@"Conditions", RCLayoutConditions], @[@"Banners", RCLayoutBanners],
-             @[@"Icons", RCLayoutIcons], @[@"Chain Trigger", RCLayoutChainSteps]];
+             @[RCLocalized(@"Select Action"), RCLayoutActionPicker], @[@"Conditions", RCLayoutConditions], @[@"Banners", RCLayoutBanners],
+             @[RCLocalized(@"Icons"), RCLayoutIcons], @[@"Chain Trigger", RCLayoutChainSteps]];
 }
 
 static BOOL RCLayoutIsTriggers(NSString *screen) { return !screen || [screen isEqualToString:RCLayoutTriggers]; }

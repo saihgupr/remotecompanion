@@ -72,7 +72,7 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = self.kind == RCDevicePickerKindWatchFace ? @"Search Faces" : @"Search Devices";
+    self.searchController.searchBar.placeholder = self.kind == RCDevicePickerKindWatchFace ? @"Search Faces" : RCLocalized(@"Search Devices");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -257,17 +257,17 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
         cell.textLabel.numberOfLines = 0;
         if (self.loading) {
             if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = RCLocalized(@"Loading Watch faces…");
-            else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"Scanning for devices…" : @"Loading paired devices…";
+            else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"Scanning for devices…" : RCLocalized(@"Loading paired devices…");
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             [spinner startAnimating];
             cell.accessoryView = spinner;
         } else if (self.errorText) {
             cell.textLabel.text = self.errorText;
         } else if ([self searchText].length) {
-            cell.textLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"No matching faces" : @"No matching devices";
+            cell.textLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"No matching faces" : RCLocalized(@"No matching devices");
         } else {
             if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = RCLocalized(@"No Watch faces found");
-            else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"No AirPlay devices found" : @"No paired devices found";
+            else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"No AirPlay devices found" : RCLocalized(@"No paired devices found");
         }
         return cell;
     }
@@ -276,7 +276,7 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
     cell.textLabel.text = device[@"name"];
     cell.imageView.image = [UIImage systemImageNamed:RCDeviceIconName(device[@"name"], self.kind)];
     if ([device[@"missing"] boolValue]) cell.detailTextLabel.text = RCLocalized(@"Not Found");
-    else if ([device[@"current"] boolValue]) cell.detailTextLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"Current Face" : @"Current Output";
+    else if ([device[@"current"] boolValue]) cell.detailTextLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"Current Face" : RCLocalized(@"Current Output");
     BOOL ticked = self.currentDevice.length && [device[@"name"] caseInsensitiveCompare:self.currentDevice] == NSOrderedSame;
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
@@ -308,11 +308,11 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
 // A device that isn't paired yet, or one whose name changes: matched by name when the action runs
 - (void)promptForName {
     BOOL isWatchFace = self.kind == RCDevicePickerKindWatchFace;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isWatchFace ? @"Watch Face Name" : @"Device Name"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isWatchFace ? @"Watch Face Name" : RCLocalized(@"Device Name")
                                                                    message:isWatchFace ? @"Matches any face on the paired Apple Watch whose name contains this text." : @"Matches any paired or connected device whose name contains this text."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = isWatchFace ? @"Infograph" : @"My Device";
+        field.placeholder = isWatchFace ? @"Infograph" : RCLocalized(@"My Device");
         field.text = self.currentDevice;
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
     }];

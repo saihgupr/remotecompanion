@@ -52,8 +52,8 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.isWatch ? @"Watch Battery Level" : @"Battery Level";
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.title = self.isWatch ? @"Watch Battery Level" : RCLocalized(@"Battery Level");
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone
                                                                              target:self
                                                                              action:@selector(save)];
@@ -103,7 +103,7 @@
     if (indexPath.section == 0) {
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Event"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"Event"];
         BOOL rises = indexPath.row == 1;
-        cell.textLabel.text = rises ? @"Rises To" : @"Drops To";
+        cell.textLabel.text = rises ? @"Rises To" : RCLocalized(@"Drops To");
         cell.imageView.image = [UIImage systemImageNamed:rises ? @"battery.100" : @"battery.25"];
         cell.imageView.tintColor = rises ? [UIColor systemGreenColor] : [UIColor systemOrangeColor];
         cell.accessoryType = rises == self.rises ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
@@ -159,7 +159,7 @@
 #pragma mark - Level
 
 - (void)showLevel {
-    self.levelLabel.text = [NSString stringWithFormat:@"%ld%%", (long)self.level];
+    self.levelLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld%%"), (long)self.level];
     self.slider.value = self.level;
     self.stepper.value = self.level;
 }
@@ -169,7 +169,7 @@
     if (level == self.level) return;
     self.level = level;
     [[UISelectionFeedbackGenerator new] selectionChanged];
-    self.levelLabel.text = [NSString stringWithFormat:@"%ld%%", (long)level];
+    self.levelLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld%%"), (long)level];
     self.stepper.value = level;
 }
 

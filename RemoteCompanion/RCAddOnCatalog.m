@@ -1,4 +1,5 @@
 #import "RCAddOnCatalog.h"
+#import "RCStrings.h"
 #import "RCAddOnOptionsViewController.h"
 #import <notify.h>
 #import <JavaScriptCore/JavaScriptCore.h>
@@ -580,7 +581,7 @@ static const char *kRCAddOnsChanged = "com.saihgupr.remotecompanion.addons-chang
         [kept[addOn[@"id"]] addObject:item(name)];
     }
     NSMutableArray *out = [NSMutableArray array];
-    if (own.count) [out addObject:[UIMenu menuWithTitle:@"Saved" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:own]];
+    if (own.count) [out addObject:[UIMenu menuWithTitle:RCLocalized(@"Saved") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:own]];
     NSMutableArray *groups = [NSMutableArray array];
     for (NSString *addOnId in [kept.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [addOns[a][@"name"] ?: a localizedCaseInsensitiveCompare:addOns[b][@"name"] ?: b];

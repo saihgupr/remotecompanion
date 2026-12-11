@@ -28,7 +28,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Notification" : @"New Notification";
+    self.title = self.triggerKey ? @"Edit Notification" : RCLocalized(@"New Notification");
 
     self.selectedAppName = @"Any App"; // Default
     self.selectedBundleId = @"";
@@ -64,7 +64,7 @@
     
     [self applyTweaks];
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add" style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
 }
 
 - (void)applyTweaks {

@@ -1,4 +1,5 @@
 #import "RCDevAnnotateAction.h"
+#import "RCStrings.h"
 #import "RCDevEditorPresetsData.h"
 
 static NSString *const kRCDevAnnotateName = @"dev-annotate";
@@ -120,7 +121,7 @@ static NSString *RCDevTrimmed(NSString *text) {
 }
 
 + (NSString *)editorDisplayNameForComponents:(nullable NSDictionary *)components {
-    if (![components isKindOfClass:[NSDictionary class]]) return @"Editor";
+    if (![components isKindOfClass:[NSDictionary class]]) return RCLocalized(@"Editor");
     NSString *editor = RCDevTrimmed(components[@"editor"] ?: @"");
     if (editor.length == 0) editor = @"opencode";
 
@@ -134,7 +135,7 @@ static NSString *RCDevTrimmed(NSString *text) {
 
 + (NSString *)displayTitleForActionString:(nullable NSString *)action {
     NSDictionary *comp = [self componentsFromActionString:action];
-    if (!comp) return @"Annotate & Send to Editor";
+    if (!comp) return RCLocalized(@"Annotate & Send to Editor");
     NSString *editorName = [self editorDisplayNameForComponents:comp];
     return [NSString stringWithFormat:@"Annotate \u2192 %@", editorName];
 }
@@ -142,7 +143,7 @@ static NSString *RCDevTrimmed(NSString *text) {
 + (NSString *)displaySubtitleForActionString:(nullable NSString *)action
                                     hostName:(nullable NSString *)hostName {
     NSDictionary *comp = [self componentsFromActionString:action];
-    if (!comp) return @"Developer Mode";
+    if (!comp) return RCLocalized(@"Developer Mode");
     BOOL autoSend = comp[@"autoSend"] ? [comp[@"autoSend"] boolValue] : YES;
     NSString *mode = autoSend ? @"Auto-send" : @"Paste only";
     NSString *cleanHost = RCDevTrimmed(hostName ?: @"");

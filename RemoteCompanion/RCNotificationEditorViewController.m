@@ -75,9 +75,9 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification" : @"Edit Notification";
+    self.title = _isNew ? @"New Notification" : RCLocalized(@"Edit Notification");
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(close)];
-    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : @"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : RCLocalized(@"Save")) style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.navigationItem.rightBarButtonItem = _saveButton;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 52;
@@ -180,7 +180,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
     insert.frame = CGRectMake(0, 0, 32, 32);
     insert.showsMenuAsPrimaryAction = YES;
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     field.rightView = insert;
     field.rightViewMode = UITextFieldViewModeAlways;
     [cell.contentView addSubview:field];
@@ -248,7 +248,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 - (void)refresh {
     NSString *title = _titleField.text ?: @"";
-    _previewTitle.text = title.length ? title : @"Title";
+    _previewTitle.text = title.length ? title : RCLocalized(@"Title");
     _previewTitle.textColor = title.length ? [UIColor labelColor] : [UIColor tertiaryLabelColor];
     _previewMessage.text = _messageField.text ?: @"";
     UIImage *picture = RCNEPicture(_notify.image, 76);
@@ -329,7 +329,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         NSString *name = [proxy respondsToSelector:nameSel] ? ((id (*)(id, SEL))objc_msgSend)(proxy, nameSel) : nil;
         return name.length ? name : bundle;
     }
-    return @"None";
+    return RCLocalized(@"None");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -485,14 +485,14 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 // Remove After, or Wait for Response's time limit, in minutes
 - (void)chooseMinutes:(BOOL)forWait {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:forWait ? @"Wait for Response" : @"Remove After"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:forWait ? @"Wait for Response" : RCLocalized(@"Remove After")
                                                                    message:forWait ? @"Minutes to wait for an answer before going on. Leave empty to not wait." : @"Minutes until it leaves Notification Center. Leave empty to keep it."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     NSInteger s = forWait ? _notify.wait : _notify.removeAfter;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = RCLocalized(@"Minutes");
         field.keyboardType = UIKeyboardTypeDecimalPad;
-        if (s > 0) field.text = s % 60 == 0 ? [NSString stringWithFormat:@"%ld", (long)(s / 60)] : [NSString stringWithFormat:@"%g", s / 60.0];
+        if (s > 0) field.text = s % 60 == 0 ? [NSString stringWithFormat:RCLocalized(@"%ld"), (long)(s / 60)] : [NSString stringWithFormat:RCLocalized(@"%g"), s / 60.0];
     }];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
@@ -513,7 +513,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 // A new button (index nil) or a new name for one
 - (void)nameButton:(NSNumber *)index {
     NSMutableDictionary *button = index ? _buttons[index.integerValue] : nil;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:index ? @"Rename Button" : @"New Button" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:index ? @"Rename Button" : RCLocalized(@"New Button") message:nil preferredStyle:UIAlertControllerStyleAlert];
     NSArray *runNames = _runNames, *savedNames = _savedNames;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = RCLocalized(@"Name");
@@ -524,7 +524,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         [insert setImage:[UIImage systemImageNamed:@"plus.circle"] forState:UIControlStateNormal];
         insert.frame = CGRectMake(0, 0, 28, 28);
         insert.showsMenuAsPrimaryAction = YES;
-        insert.accessibilityLabel = @"Insert Variable";
+        insert.accessibilityLabel = RCLocalized(@"Insert Variable");
         __weak UITextField *weakField = field;
         insert.menu = RCVariableInsertMenu(runNames, savedNames, ^(NSString *name) {
             UITextField *f = weakField;
@@ -536,7 +536,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     }];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    UIAlertAction *done = [UIAlertAction actionWithTitle:index ? @"Save" : @"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    UIAlertAction *done = [UIAlertAction actionWithTitle:index ? @"Save" : RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -557,11 +557,11 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf nameButton:@(index)];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"red"] boolValue] ? @"Not Red" : @"Red" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"red"] boolValue] ? @"Not Red" : RCLocalized(@"Red") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         button[@"red"] = @(![button[@"red"] boolValue]);
         [weakSelf reloadSection:RCNESectionButtons];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"unlock"] boolValue] ? @"Runs While Locked" : @"Needs Unlock" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"unlock"] boolValue] ? @"Runs While Locked" : RCLocalized(@"Needs Unlock") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         button[@"unlock"] = @(![button[@"unlock"] boolValue]);
         [weakSelf reloadSection:RCNESectionButtons];
     }]];

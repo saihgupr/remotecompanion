@@ -191,7 +191,7 @@ static void rcal_alert(UIViewController *vc, NSString *title, NSString *message)
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = rcal_cell(UITableViewCellStyleDefault);
     if (indexPath.section == 0) {
-        cell.textLabel.text = [NSString stringWithFormat:@"Use \u201C%@\u201D", self.typed];
+        cell.textLabel.text = [NSString stringWithFormat:RCLocalized(@"Use \u201C%@\u201D"), self.typed];
         cell.textLabel.textColor = self.view.tintColor;
         cell.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
         cell.imageView.tintColor = [UIColor systemGreenColor];
@@ -260,14 +260,14 @@ static id rcal_default_for_field(NSDictionary *field) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.adding ? @"New Item" : @"Edit Item";
+    self.title = self.adding ? @"New Item" : RCLocalized(@"Edit Item");
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     self.tableView.delegate = self;
     self.tableView.dataSource = self;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     rcal_style_table(self, self.tableView);
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.adding ? @"Add" : @"Save" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.adding ? @"Add" : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.navigationItem.rightBarButtonItem = save;
     [self updateSaveButton];
 }
@@ -377,7 +377,7 @@ static id rcal_default_for_field(NSDictionary *field) {
     NSDictionary *field = self.fields[(NSUInteger)i];
     self.values[field[@"id"]] = @(stepper.value);
     UITextField *text = [stepper.superview viewWithTag:i + 1000];
-    text.text = [NSString stringWithFormat:@"%.10g", stepper.value];
+    text.text = [NSString stringWithFormat:RCLocalized(@"%.10g"), stepper.value];
 }
 
 - (void)numberTyped:(UITextField *)textField {
@@ -403,7 +403,7 @@ static id rcal_default_for_field(NSDictionary *field) {
 
     UITextField *text = [[UITextField alloc] init];
     id value = self.values[field[@"id"]];
-    text.text = [value isKindOfClass:[NSNumber class]] ? [NSString stringWithFormat:@"%.10g", [value doubleValue]] : [value description];
+    text.text = [value isKindOfClass:[NSNumber class]] ? [NSString stringWithFormat:RCLocalized(@"%.10g"), [value doubleValue]] : [value description];
     text.keyboardType = UIKeyboardTypeDecimalPad;
     text.textAlignment = NSTextAlignmentRight;
     text.font = [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightRegular];
@@ -479,7 +479,7 @@ static id rcal_default_for_field(NSDictionary *field) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if ([RCAddOnSettingText suggestionsForControl:field].count) {
         NSString *now = [value description];
-        cell.detailTextLabel.text = now.length ? now : @"None";
+        cell.detailTextLabel.text = now.length ? now : RCLocalized(@"None");
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else {

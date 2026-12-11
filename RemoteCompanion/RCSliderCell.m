@@ -201,11 +201,11 @@
         if (self.undoValue) {
             [self.resetButton setImage:[UIImage systemImageNamed:@"arrow.uturn.backward" withConfiguration:config] forState:UIControlStateNormal];
             self.resetButton.tintColor = [UIColor systemBlueColor];
-            self.resetButton.accessibilityLabel = [NSString stringWithFormat:@"Undo, back to %@", [self textForValue:self.undoValue.doubleValue]];
+            self.resetButton.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"Undo, back to %@"), [self textForValue:self.undoValue.doubleValue]];
         } else {
             [self.resetButton setImage:[UIImage systemImageNamed:@"arrow.counterclockwise" withConfiguration:config] forState:UIControlStateNormal];
             self.resetButton.tintColor = [UIColor labelColor];
-            self.resetButton.accessibilityLabel = [NSString stringWithFormat:@"Back to the default, %@", [self textForValue:self.defaultValue]];
+            self.resetButton.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"Back to the default, %@"), [self textForValue:self.defaultValue]];
         }
         [self.resetButton layoutIfNeeded];
     }];
@@ -221,7 +221,7 @@
         [self.lockButton layoutIfNeeded];
     }];
     self.lockButton.tintColor = locked ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
-    self.lockButton.accessibilityLabel = locked ? @"Locked" : @"Lock";
+    self.lockButton.accessibilityLabel = locked ? @"Locked" : RCLocalized(@"Lock");
     self.lockButton.accessibilityHint = locked ? @"Lets the value be changed again" : @"Keeps the value from being changed";
 }
 
@@ -421,7 +421,7 @@ static const NSTimeInterval RCHoldTime = 0.6;
     BOOL decimals = self.step < 1;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.keyboardType = decimals ? UIKeyboardTypeDecimalPad : UIKeyboardTypeNumberPad;
-        field.text = [NSString stringWithFormat:decimals ? @"%.2f" : @"%.0f", self.value];
+        field.text = [NSString stringWithFormat:decimals ? @"%.2f" : RCLocalized(@"%.0f"), self.value];
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     UIAlertAction *set = [UIAlertAction actionWithTitle:RCLocalized(@"Set") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {

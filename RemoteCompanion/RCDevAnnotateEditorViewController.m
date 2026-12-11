@@ -48,7 +48,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.editingExisting ? @"Edit Annotate & Send" : @"Annotate & Send to Editor";
+    self.title = self.editingExisting ? @"Edit Annotate & Send" : RCLocalized(@"Annotate & Send to Editor");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -180,7 +180,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
         NSDictionary *host = self.hostId.length > 0 ? [cm sshHostForId:self.hostId] : nil;
         if (host) {
             cell.textLabel.text = host[@"name"] ?: host[@"host"];
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@@%@:%@",
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@@%@:%@"),
                 host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22];
         } else {
             cell.textLabel.text = RCLocalized(@"Choose a Host");
@@ -208,7 +208,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
 
     UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault cm:cm];
     cell.accessoryView = indexPath.row == 0 ? self.autoSendSwitch : self.pauseMusicSwitch;
-    cell.textLabel.text = indexPath.row == 0 ? @"Auto-Send" : @"Pause Music";
+    cell.textLabel.text = indexPath.row == 0 ? @"Auto-Send" : RCLocalized(@"Pause Music");
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     return cell;
 }

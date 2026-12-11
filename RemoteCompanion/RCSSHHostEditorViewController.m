@@ -38,7 +38,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.isEditingHost ? @"Edit SSH Host" : @"New SSH Host";
+    self.title = self.isEditingHost ? @"Edit SSH Host" : RCLocalized(@"New SSH Host");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -308,11 +308,11 @@
         if ([text.lowercaseString hasPrefix:@"error"]) {
             NSString *detail = text;
             if (detail.length > 6) detail = [[detail substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(detail.length ? detail : @"The connection test failed.")];
+            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(detail.length ? detail : RCLocalized(@"The connection test failed."))];
         } else if ([text.lowercaseString containsString:@"connected"]) {
             [self showErrorWithTitle:RCLocalized(@"Connection OK") message:text];
         } else {
-            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(text.length ? text : @"No response from ssh.")];
+            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(text.length ? text : RCLocalized(@"No response from ssh."))];
         }
     }];
 }

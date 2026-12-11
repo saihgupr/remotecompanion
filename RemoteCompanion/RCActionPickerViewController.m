@@ -101,7 +101,7 @@
     
     if (self.groupActions.count > 0) {
         // An integration's own list, opened from its entry in Integrations
-        self.title = self.groupTitle ?: @"Actions";
+        self.title = self.groupTitle ?: RCLocalized(@"Actions");
         self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     } else {
         self.title = RCLocalized(@"Select Action");
@@ -540,7 +540,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     if (cm.developerMode) {
         [titles addObject:@"Developer"];
         [sections addObject:@[
-            @{ @"name": @"Annotate & Send to Editor...",
+            @{ @"name": RCLocalized(@"Annotate & Send to Editor..."),
                @"command": @"__DEV_ANNOTATE__",
                @"icon": @"viewfinder",
                @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity freebuff" }
@@ -915,21 +915,21 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
     // Touch gesture handlers
     if ([command isEqualToString:@"__TAP__"]) {
-        [self handleTouchCoordInputWithTitle:@"Tap" placeholder:@"x y  (e.g. 195 422)" build:^NSString *(NSString *v) {
+        [self handleTouchCoordInputWithTitle:RCLocalized(@"Tap") placeholder:RCLocalized(@"x y  (e.g. 195 422)") build:^NSString *(NSString *v) {
             return [NSString stringWithFormat:@"tap %@", v];
         }];
         return;
     }
     
     if ([command isEqualToString:@"__HOLD__"]) {
-        [self handleTouchCoordInputWithTitle:@"Hold" placeholder:@"x y ms  (e.g. 195 422 800)" build:^NSString *(NSString *v) {
+        [self handleTouchCoordInputWithTitle:RCLocalized(@"Hold") placeholder:RCLocalized(@"x y ms  (e.g. 195 422 800)") build:^NSString *(NSString *v) {
             return [NSString stringWithFormat:@"hold %@", v];
         }];
         return;
     }
     
     if ([command isEqualToString:@"__SWIPE__"]) {
-        [self handleTouchCoordInputWithTitle:@"Custom Swipe" placeholder:@"x1 y1 x2 y2  (e.g. 195 700 195 200)" build:^NSString *(NSString *v) {
+        [self handleTouchCoordInputWithTitle:RCLocalized(@"Custom Swipe") placeholder:RCLocalized(@"x1 y1 x2 y2  (e.g. 195 700 195 200)") build:^NSString *(NSString *v) {
             return [NSString stringWithFormat:@"swipe %@", v];
         }];
         return;
@@ -1270,7 +1270,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
-        textField.placeholder = saved ? @"Saved (leave blank to keep)" : @"Passcode";
+        textField.placeholder = saved ? @"Saved (leave blank to keep)" : RCLocalized(@"Passcode");
         textField.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         textField.secureTextEntry = YES;
     }];
@@ -1336,19 +1336,19 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 }
 
 - (void)handleAirPlayConnect {
-    [self pushDevicePickerWithKind:RCDevicePickerKindAirPlay title:@"Connect AirPlay" commandPrefix:@"airplay connect"];
+    [self pushDevicePickerWithKind:RCDevicePickerKindAirPlay title:RCLocalized(@"Connect AirPlay") commandPrefix:@"airplay connect"];
 }
 
 - (void)handleWatchFace {
-    [self pushDevicePickerWithKind:RCDevicePickerKindWatchFace title:@"Switch Watch Face" commandPrefix:@"watch face"];
+    [self pushDevicePickerWithKind:RCDevicePickerKindWatchFace title:RCLocalized(@"Switch Watch Face") commandPrefix:@"watch face"];
 }
 
 - (void)handleBluetoothConnect {
-    [self pushDevicePickerWithKind:RCDevicePickerKindBluetooth title:@"Connect Bluetooth" commandPrefix:@"bt connect"];
+    [self pushDevicePickerWithKind:RCDevicePickerKindBluetooth title:RCLocalized(@"Connect Bluetooth") commandPrefix:@"bt connect"];
 }
 
 - (void)handleBluetoothDisconnect {
-    [self pushDevicePickerWithKind:RCDevicePickerKindBluetooth title:@"Disconnect Bluetooth" commandPrefix:@"bt disconnect"];
+    [self pushDevicePickerWithKind:RCDevicePickerKindBluetooth title:RCLocalized(@"Disconnect Bluetooth") commandPrefix:@"bt disconnect"];
 }
 
 // Lists the devices; choosing one adds "<prefix> <device>" and closes the picker
@@ -1374,7 +1374,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)
 - (void)handleFocus {
-    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus") fixedRows:@[ @{ @"name": RCLocalized(@"Off"), @"value": @"", @"icon": @"moon.zzz" } ]];
+    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus") fixedRows:@[ @{ @"name": RCLocalized(@"Off"), @"value": @"", @"icon": RCLocalized(@"moon.zzz") } ]];
     picker.buildsCommand = YES;
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSDictionary *row) {

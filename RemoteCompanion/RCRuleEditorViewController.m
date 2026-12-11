@@ -59,7 +59,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 
 - (void)refreshTitle {
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:_ruleKey];
-    self.title = name.length ? name : @"Rule";
+    self.title = name.length ? name : RCLocalized(@"Rule");
 }
 
 #pragma mark - Rule data
@@ -172,16 +172,16 @@ static NSString *RCRuleModeTitle(NSString *mode) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
             cell.textLabel.text = RCRuleEventMatchLabelForKey(when);
             NSString *match = [rule[RCRuleEventMatchKey] description];
-            cell.detailTextLabel.text = match.length ? match : @"Any";
+            cell.detailTextLabel.text = match.length ? match : RCLocalized(@"Any");
             cell.detailTextLabel.textColor = match.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             return cell;
         }
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         BOOL isEvent = RCRuleIsEventKey(when);
-        cell.textLabel.text = isEvent ? @"Event" : @"Trigger";
+        cell.textLabel.text = isEvent ? @"Event" : RCLocalized(@"Trigger");
         NSString *detail = isEvent ? RCRuleEventTitleForKey(when) : (when.length ? [cm displayNameForTrigger:when] : nil);
-        cell.detailTextLabel.text = detail.length ? detail : @"Choose a Trigger";
+        cell.detailTextLabel.text = detail.length ? detail : RCLocalized(@"Choose a Trigger");
         cell.detailTextLabel.textColor = detail.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
@@ -196,7 +196,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         }
         NSDictionary *condition = conditions[indexPath.row];
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-        cell.textLabel.text = [condition[@"conditionTitle"] description] ?: @"Condition";
+        cell.textLabel.text = [condition[@"conditionTitle"] description] ?: RCLocalized(@"Condition");
         cell.detailTextLabel.text = [self conditionDetail:condition];
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -206,7 +206,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         cell.textLabel.text = RCLocalized(@"Actions");
         NSUInteger count = [rule[@"actions"] isKindOfClass:[NSArray class]] ? [rule[@"actions"] count] : 0;
-        cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu action%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None";
+        cell.detailTextLabel.text = count ? [NSString stringWithFormat:RCLocalized(@"%lu action%@"), (unsigned long)count, count == 1 ? @"" : @"s"] : RCLocalized(@"None");
         cell.detailTextLabel.textColor = count ? [UIColor labelColor] : [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
@@ -379,7 +379,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 
 - (void)confirmDelete {
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:_ruleKey];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:RCLocalized(@"Delete “%@”?"), name]
                                                                    message:RCLocalized(@"Its actions and conditions are deleted too. The trigger itself stays.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;

@@ -1,4 +1,5 @@
 #import "RCInlineRowEditor.h"
+#import "RCStrings.h"
 
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
@@ -195,7 +196,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _field.delegate = self;
         _field.hidden = YES;
         _field.translatesAutoresizingMaskIntoConstraints = NO;
-        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" value"] : @"Value";
+        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" value"] : RCLocalized(@"Value");
         [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
 
         UIToolbar *toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
@@ -317,7 +318,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 - (void)refresh {
     if (self.item.variableName.length) {
         self.readout.font = RCInlineRowEditorMonoFontSized(self.compact ? 20 : 22, UIFontTextStyleTitle3, UIFontWeightSemibold);
-        self.readout.text = [NSString stringWithFormat:@"{%@}", self.item.variableName];
+        self.readout.text = [NSString stringWithFormat:RCLocalized(@"{%@}"), self.item.variableName];
         self.unitLabel.hidden = YES;
         self.valueRowCenterXConstraint.constant = -7.0;
         self.minusButton.enabled = NO;
@@ -377,7 +378,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _field.spellCheckingType = UITextSpellCheckingTypeNo;
         _field.clearButtonMode = UITextFieldViewModeWhileEditing;
         _field.translatesAutoresizingMaskIntoConstraints = NO;
-        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" exact value"] : @"Exact value";
+        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" exact value"] : RCLocalized(@"Exact value");
         _field.delegate = self;
         [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
         [_field addTarget:self action:@selector(fieldCommitted) forControlEvents:UIControlEventEditingDidEndOnExit];
@@ -718,7 +719,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 
     UIButton *insert = [UIButton buttonWithType:UIButtonTypeSystem];
     [insert setImage:RCInlineRowEditorSymbol(@"plus.circle", 18, UIImageSymbolWeightMedium) forState:UIControlStateNormal];
-    insert.accessibilityLabel = @"Insert Variable";
+    insert.accessibilityLabel = RCLocalized(@"Insert Variable");
     insert.showsMenuAsPrimaryAction = YES;
     insert.translatesAutoresizingMaskIntoConstraints = NO;
     self.variableButton = insert;
@@ -747,7 +748,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
     UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[@"s", @"min", @"h"]];
     control.selectedSegmentIndex = [self indexForUnitSeconds:self.item.unitSeconds];
     control.translatesAutoresizingMaskIntoConstraints = NO;
-    control.accessibilityLabel = @"Duration unit";
+    control.accessibilityLabel = RCLocalized(@"Duration unit");
     [control addTarget:self action:@selector(unitChanged:) forControlEvents:UIControlEventValueChanged];
     [control.heightAnchor constraintEqualToConstant:32].active = YES;
     self.unitControl = control;

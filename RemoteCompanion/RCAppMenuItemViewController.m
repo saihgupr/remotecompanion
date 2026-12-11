@@ -44,7 +44,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
     [super viewDidLoad];
     self.title = RCLocalized(@"App Menu Item");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone
                                                                              target:self
                                                                              action:@selector(save)];
@@ -89,7 +89,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (indexPath.row == 0) {
         cell.textLabel.text = RCLocalized(@"Name");
-        cell.detailTextLabel.text = self.itemName.length ? self.itemName : @"Menu Item";
+        cell.detailTextLabel.text = self.itemName.length ? self.itemName : RCLocalized(@"Menu Item");
         return cell;
     }
     if (indexPath.row == 1) {
@@ -100,7 +100,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
         return cell;
     }
     cell.textLabel.text = RCLocalized(@"Apps");
-    cell.detailTextLabel.text = self.bundleIds.count ? RCAppNamesForBundleIds(self.bundleIds) : @"None";
+    cell.detailTextLabel.text = self.bundleIds.count ? RCAppNamesForBundleIds(self.bundleIds) : RCLocalized(@"None");
     return cell;
 }
 

@@ -217,7 +217,7 @@ NSString *const RCSettingsSubpageBackup = @"backup";
 
     NSDictionary *infoDict = [[NSBundle mainBundle] infoDictionary];
     NSString *version = [infoDict objectForKey:@"CFBundleShortVersionString"];
-    versionLabel.text = [NSString stringWithFormat:@"v%@", version];
+    versionLabel.text = [NSString stringWithFormat:RCLocalized(@"v%@"), version];
 
     [footerView addSubview:appTitleLabel];
     [footerView addSubview:versionLabel];
@@ -599,16 +599,16 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowExcludedApps]) {
         NSUInteger excludedCount = 0;
         for (NSString *key in [cm allConfiguredTriggerKeys]) excludedCount += [cm excludedAppsForTrigger:key].count;
-        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:@"%lu", (unsigned long)excludedCount] : @"None";
+        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:RCLocalized(@"%lu"), (unsigned long)excludedCount] : RCLocalized(@"None");
         [self setIcon:@"nosign" color:[UIColor systemRedColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowRules]) {
         NSUInteger count = [cm ruleKeys].count;
-        cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu", (unsigned long)count] : @"None";
+        cell.detailTextLabel.text = count ? [NSString stringWithFormat:RCLocalized(@"%lu"), (unsigned long)count] : RCLocalized(@"None");
         [self setIcon:@"wand.and.stars" color:[UIColor systemPurpleColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowTweaks]) {
         [self setIcon:@"slider.horizontal.3" color:[UIColor systemGrayColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowWebUIPage]) {
-        cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : @"Off";
+        cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : RCLocalized(@"Off");
         [self setIcon:@"globe" color:[UIColor systemBlueColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowBackup]) {
         [self setIcon:([UIImage systemImageNamed:@"externaldrive.fill"] ? @"externaldrive.fill" : @"tray.full.fill") color:[UIColor systemTealColor] onCell:cell];
@@ -638,7 +638,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowWebUIAddress]) {
         if (!result) {
             BOOL copied = self.addressCopiedUntil && [self.addressCopiedUntil timeIntervalSinceNow] > 0;
-            cell.detailTextLabel.text = copied ? @"Copied" : [[self webUIUrlString] stringByReplacingOccurrencesOfString:@"http://" withString:@""];
+            cell.detailTextLabel.text = copied ? @"Copied" : [[self webUIUrlString] stringByReplacingOccurrencesOfString:RCLocalized(@"http://") withString:@""];
             UIImageView *copy = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:copied ? @"checkmark" : @"doc.on.doc"]];
             copy.tintColor = copied ? [UIColor systemGreenColor] : [UIColor tertiaryLabelColor];
             copy.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightRegular];
@@ -784,7 +784,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     BOOL secrets = [[NSUserDefaults standardUserDefaults] boolForKey:RCExportIncludesSecretsKey];
     NSData *jsonData = [RCBackup fullBackupJSONDataIncludingSecrets:secrets error:&error];
     if (!jsonData) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Failed") message:error.localizedDescription ?: @"Could not export configuration" preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Failed") message:error.localizedDescription ?: RCLocalized(@"Could not export configuration") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
@@ -798,7 +798,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
     if (!written || writeError) {
         NSLog(@"[RemoteCompanion] Error writing export file: %@", writeError);
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Error") message:[NSString stringWithFormat:@"Failed to write to:\n%@\n\n%@", exportPath, writeError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Error") message:[NSString stringWithFormat:RCLocalized(@"Failed to write to:\n%@\n\n%@"), exportPath, writeError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy Path") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
             [UIPasteboard generalPasteboard].string = exportPath;
         }]];
@@ -864,7 +864,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     }
 
     if (!data) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:[NSString stringWithFormat:@"Could not read file: %@", readError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:[NSString stringWithFormat:RCLocalized(@"Could not read file: %@"), readError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
@@ -889,7 +889,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         [self presentViewController:alert animated:YES completion:nil];
     } else {
         NSLog(@"[RemoteCompanion] Import Parsing Failed: %@", error);
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: @"Invalid configuration file" preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: RCLocalized(@"Invalid configuration file") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     }
@@ -918,7 +918,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
         UIAlertController *result = success
             ? [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:RCLocalized(@"Everything from the file is in place.") preferredStyle:UIAlertControllerStyleAlert]
-            : [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: @"Could not import the file" preferredStyle:UIAlertControllerStyleAlert];
+            : [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: RCLocalized(@"Could not import the file") preferredStyle:UIAlertControllerStyleAlert];
         [result addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:result animated:YES completion:nil];
     }]];

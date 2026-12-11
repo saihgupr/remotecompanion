@@ -138,12 +138,12 @@
         switch (indexPath.row) {
             case 0:
                 cell.textLabel.text = RCLocalized(@"Broker Host");
-                cell.detailTextLabel.text = cm.mqttHost.length ? cm.mqttHost : @"192.168.1.50";
+                cell.detailTextLabel.text = cm.mqttHost.length ? cm.mqttHost : RCLocalized(@"192.168.1.50");
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 1:
                 cell.textLabel.text = RCLocalized(@"Port");
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
+                cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld"), (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 2:
@@ -153,17 +153,17 @@
                 break;
             case 3:
                 cell.textLabel.text = RCLocalized(@"Username");
-                cell.detailTextLabel.text = cm.mqttUser.length ? cm.mqttUser : @"Optional";
+                cell.detailTextLabel.text = cm.mqttUser.length ? cm.mqttUser : RCLocalized(@"Optional");
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 4:
                 cell.textLabel.text = RCLocalized(@"Password");
-                cell.detailTextLabel.text = cm.mqttPassword.length ? @"••••••••" : @"Optional";
+                cell.detailTextLabel.text = cm.mqttPassword.length ? @"••••••••" : RCLocalized(@"Optional");
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 5:
                 cell.textLabel.text = RCLocalized(@"Topic Prefix");
-                cell.detailTextLabel.text = cm.mqttTopicPrefix.length ? cm.mqttTopicPrefix : @"remotecompanion";
+                cell.detailTextLabel.text = cm.mqttTopicPrefix.length ? cm.mqttTopicPrefix : RCLocalized(@"remotecompanion");
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 6:
@@ -222,7 +222,7 @@
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Port") message:RCLocalized(@"Enter the port number of your MQTT broker (default: 1883):") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"1883");
-        tf.text = [NSString stringWithFormat:@"%ld", (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
+        tf.text = [NSString stringWithFormat:RCLocalized(@"%ld"), (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
         tf.keyboardType = UIKeyboardTypeNumberPad;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -328,11 +328,11 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             [loading dismissViewControllerAnimated:YES completion:^{
                 if (success) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:[NSString stringWithFormat:@"Connected to MQTT broker (%@:%ld) successfully!", host, (long)port] preferredStyle:UIAlertControllerStyleAlert];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:[NSString stringWithFormat:RCLocalized(@"Connected to MQTT broker (%@:%ld) successfully!"), host, (long)port] preferredStyle:UIAlertControllerStyleAlert];
                     [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {
-                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Failed") message:err.localizedDescription ?: @"Could not connect to MQTT broker" preferredStyle:UIAlertControllerStyleAlert];
+                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Failed") message:err.localizedDescription ?: RCLocalized(@"Could not connect to MQTT broker") preferredStyle:UIAlertControllerStyleAlert];
                     [fail addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:fail animated:YES completion:nil];
                 }

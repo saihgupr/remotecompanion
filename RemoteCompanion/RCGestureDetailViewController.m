@@ -406,7 +406,7 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
         NSDictionary *file = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
         NSDictionary *entry = [file isKindOfClass:[NSDictionary class]] ? [file[@"gestures"] firstObject] : nil;
         if (![entry isKindOfClass:[NSDictionary class]]) {
-            strongSelf.statusLabel.text = error.localizedDescription ?: @"Couldn't load the gesture";
+            strongSelf.statusLabel.text = error.localizedDescription ?: RCLocalized(@"Couldn't load the gesture");
             return;
         }
         [strongSelf show:entry];
@@ -523,7 +523,7 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
     self.preview.rangeEnd = self.trimBar.end;
     if (!self.link) self.preview.now = -1;
     [self.preview setNeedsDisplay];
-    self.trimLabel.text = [NSString stringWithFormat:@"%.2f s \u2013 %.2f s  \u00B7  %.1f s long", self.trimBar.start, self.trimBar.end, self.trimBar.end - self.trimBar.start];
+    self.trimLabel.text = [NSString stringWithFormat:RCLocalized(@"%.2f s \u2013 %.2f s  \u00B7  %.1f s long"), self.trimBar.start, self.trimBar.end, self.trimBar.end - self.trimBar.start];
 }
 
 - (void)endTrim {
@@ -594,20 +594,20 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         if (indexPath.row == 0) {
             cell.textLabel.text = RCLocalized(@"Length");
-            cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:@"%.1f s", self.preview.duration] : @"–";
+            cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:RCLocalized(@"%.1f s"), self.preview.duration] : RCLocalized(@"–");
         } else if (indexPath.row == 1) {
             cell.textLabel.text = RCLocalized(@"Touches");
-            cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:@"%ld", (long)self.strokeCount] : @"–";
+            cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:RCLocalized(@"%ld"), (long)self.strokeCount] : RCLocalized(@"–");
         } else {
             cell.textLabel.text = RCLocalized(@"Recorded");
-            cell.detailTextLabel.text = self.created ? [NSDateFormatter localizedStringFromDate:self.created dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : @"–";
+            cell.detailTextLabel.text = self.created ? [NSDateFormatter localizedStringFromDate:self.created dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : RCLocalized(@"–");
         }
         return cell;
     }
     if (indexPath.section == RCGestureDetailSectionDelete) {
         // Both lose the current recording
         BOOL replace = indexPath.row == 0;
-        cell.textLabel.text = replace ? @"Replace Recording" : @"Delete Gesture";
+        cell.textLabel.text = replace ? @"Replace Recording" : RCLocalized(@"Delete Gesture");
         cell.textLabel.textColor = [UIColor systemRedColor];
         cell.imageView.image = [UIImage systemImageNamed:replace ? @"record.circle" : @"trash"];
         cell.imageView.tintColor = [UIColor systemRedColor];

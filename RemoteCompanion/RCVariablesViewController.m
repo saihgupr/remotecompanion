@@ -105,7 +105,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
 
 // A new variable (name nil) or a new value for one
 - (void)editVariable:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:name ?: @"New Variable"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:name ?: RCLocalized(@"New Variable")
                                                                    message:name ? nil : @"Letters, digits and _, not starting with a digit."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     if (!name) {
@@ -176,7 +176,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
         NSDictionary *addOn = group[@"addOn"];
         NSInteger count = [group[@"count"] integerValue];
         cell.textLabel.text = addOn[@"name"];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld variable%@", (long)count, count == 1 ? @"" : @"s"];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld variable%@"), (long)count, count == 1 ? @"" : @"s"];
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         cell.imageView.image = [RCAddOnCatalog iconImageForAddOn:addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog iconForAddOn:addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
@@ -184,7 +184,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
         return cell;
     }
     if (!self.names.count) {
-        cell.textLabel.text = self.loaded ? @"No Variables" : @"Loading…";
+        cell.textLabel.text = self.loaded ? @"No Variables" : RCLocalized(@"Loading…");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
@@ -193,7 +193,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
     NSString *value = [self.values[name] description];
     cell.textLabel.text = name;
     cell.textLabel.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightRegular];
-    cell.detailTextLabel.text = value.length ? value : @"No value";
+    cell.detailTextLabel.text = value.length ? value : RCLocalized(@"No value");
     cell.detailTextLabel.textColor = value.length ? [UIColor secondaryLabelColor] : [UIColor tertiaryLabelColor];
     cell.detailTextLabel.numberOfLines = 3;
     return cell;

@@ -1,4 +1,5 @@
 #import "RCMQTTClient.h"
+#import "RCStrings.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -33,7 +34,7 @@ static void appendUTF8String(NSMutableData *data, NSString *str) {
 
 static int createConnectedSocket(NSString *host, NSInteger port, double timeoutSeconds, NSError **error) {
     if (!host.length) {
-        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-1 userInfo:@{NSLocalizedDescriptionKey: @"Host is empty"}];
+        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-1 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Host is empty")}];
         return -1;
     }
     
@@ -50,7 +51,7 @@ static int createConnectedSocket(NSString *host, NSInteger port, double timeoutS
     int gai_err = getaddrinfo([host UTF8String], portStr, &hints, &res);
     if (gai_err != 0 || !res) {
         if (error) {
-            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-2 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Could not resolve host '%@': %s", host, gai_strerror(gai_err)]}];
+            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-2 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:RCLocalized(@"Could not resolve host '%@': %s"), host, gai_strerror(gai_err)]}];
         }
         return -1;
     }
@@ -100,7 +101,7 @@ static int createConnectedSocket(NSString *host, NSInteger port, double timeoutS
     
     if (sockfd == -1) {
         if (error) {
-            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-3 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Could not connect to %@:%ld (timeout or connection refused)", host, (long)port]}];
+            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-3 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:RCLocalized(@"Could not connect to %@:%ld (timeout or connection refused)"), host, (long)port]}];
         }
         return -1;
     }
@@ -164,7 +165,7 @@ static BOOL readConnack(int sockfd, NSError **error) {
     ssize_t n = recv(sockfd, header, 2, 0);
     if (n < 2 || header[0] != 0x20 || header[1] < 2) {
         if (error) {
-            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-4 userInfo:@{NSLocalizedDescriptionKey: @"Invalid CONNACK response from broker"}];
+            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-4 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Invalid CONNACK response from broker")}];
         }
         return NO;
     }
@@ -173,7 +174,7 @@ static BOOL readConnack(int sockfd, NSError **error) {
     n = recv(sockfd, body, 2, 0);
     if (n < 2) {
         if (error) {
-            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-5 userInfo:@{NSLocalizedDescriptionKey: @"Failed to read CONNACK return code"}];
+            *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-5 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to read CONNACK return code")}];
         }
         return NO;
     }
@@ -242,7 +243,7 @@ static NSData *buildPublishPacket(NSString *topic, NSString *payload, NSInteger 
     ssize_t sent = send(sockfd, connPacket.bytes, connPacket.length, 0);
     if (sent < (ssize_t)connPacket.length) {
         close(sockfd);
-        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-6 userInfo:@{NSLocalizedDescriptionKey: @"Failed to send CONNECT packet"}];
+        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-6 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to send CONNECT packet")}];
         return NO;
     }
     
@@ -267,7 +268,7 @@ static NSData *buildPublishPacket(NSString *topic, NSString *payload, NSInteger 
               retain:(BOOL)retain
                error:(NSError **)error {
     if (!topic.length) {
-        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-7 userInfo:@{NSLocalizedDescriptionKey: @"MQTT Topic cannot be empty"}];
+        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-7 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"MQTT Topic cannot be empty")}];
         return NO;
     }
     
@@ -278,7 +279,7 @@ static NSData *buildPublishPacket(NSString *topic, NSString *payload, NSInteger 
     ssize_t sent = send(sockfd, connPacket.bytes, connPacket.length, 0);
     if (sent < (ssize_t)connPacket.length) {
         close(sockfd);
-        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-6 userInfo:@{NSLocalizedDescriptionKey: @"Failed to send CONNECT packet"}];
+        if (error) *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-6 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to send CONNECT packet")}];
         return NO;
     }
     
@@ -292,7 +293,7 @@ static NSData *buildPublishPacket(NSString *topic, NSString *payload, NSInteger 
     
     BOOL pubSuccess = (sent == (ssize_t)pubPacket.length);
     if (!pubSuccess && error) {
-        *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-8 userInfo:@{NSLocalizedDescriptionKey: @"Failed to send PUBLISH packet"}];
+        *error = [NSError errorWithDomain:@"RCMQTTErrorDomain" code:-8 userInfo:@{NSLocalizedDescriptionKey: RCLocalized(@"Failed to send PUBLISH packet")}];
     }
     
     // If QoS 1, read PUBACK

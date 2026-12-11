@@ -25,7 +25,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.command.length > 0 ? @"Edit SSH Command" : @"New SSH Command";
+    self.title = self.command.length > 0 ? @"Edit SSH Command" : RCLocalized(@"New SSH Command");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -103,7 +103,7 @@
         NSDictionary *host = [[RCConfigManager sharedManager] sshHostForId:self.hostId];
         if (host) {
             cell.textLabel.text = host[@"name"] ?: host[@"host"];
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@@%@:%@",
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@@%@:%@"),
                 host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22];
         } else {
             cell.textLabel.text = RCLocalized(@"Choose a Host");

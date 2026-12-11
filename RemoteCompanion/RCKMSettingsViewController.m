@@ -161,15 +161,15 @@
     } else {
         if (indexPath.row == 0) {
             cell.textLabel.text = RCLocalized(@"Web Server URL");
-            cell.detailTextLabel.text = cm.kmUrl.length ? cm.kmUrl : @"http://192.168.1.50:4490";
+            cell.detailTextLabel.text = cm.kmUrl.length ? cm.kmUrl : RCLocalized(@"http://192.168.1.50:4490");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 1) {
             cell.textLabel.text = RCLocalized(@"Username");
-            cell.detailTextLabel.text = cm.kmUser.length ? cm.kmUser : @"Optional";
+            cell.detailTextLabel.text = cm.kmUser.length ? cm.kmUser : RCLocalized(@"Optional");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
             cell.textLabel.text = RCLocalized(@"Password");
-            cell.detailTextLabel.text = cm.kmPassword.length ? @"••••••••" : @"Optional";
+            cell.detailTextLabel.text = cm.kmPassword.length ? @"••••••••" : RCLocalized(@"Optional");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 3) {
             cell.textLabel.text = RCLocalized(@"Test Connection");

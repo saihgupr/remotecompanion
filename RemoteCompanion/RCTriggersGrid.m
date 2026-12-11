@@ -1,4 +1,5 @@
 #import "RCTriggersGrid.h"
+#import "RCStrings.h"
 #import "RCActionTile.h"
 #import "RCConfigManager.h"
 #import "RCTriggerIcons.h"
@@ -227,7 +228,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
         _deleteButton = [self badgeButton:@selector(deleteTapped)];
         [_deleteButton setImage:[UIImage systemImageNamed:@"minus.circle.fill"] forState:UIControlStateNormal];
         _deleteButton.tintColor = [UIColor systemRedColor];
-        _deleteButton.accessibilityLabel = @"Delete";
+        _deleteButton.accessibilityLabel = RCLocalized(@"Delete");
         _editButtons = [[UIStackView alloc] initWithArrangedSubviews:@[_favoriteButton, _deleteButton]];
         _editButtons.spacing = 0;
         _editButtons.translatesAutoresizingMaskIntoConstraints = NO;
@@ -370,7 +371,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     self.detailLabel.text = detail;
     [self showDetail];
     self.iconView.image = image ?: [UIImage systemImageNamed:@"hand.tap"];
-    self.accessibilityLabel = detail.length ? [NSString stringWithFormat:@"%@, %@", name, detail] : name;
+    self.accessibilityLabel = detail.length ? [NSString stringWithFormat:RCLocalized(@"%@, %@"), name, detail] : name;
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
 }
@@ -400,7 +401,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 - (void)showEditFavorite:(BOOL)favorite deletable:(BOOL)deletable onFavorite:(void (^)(void))onFavorite onDelete:(void (^)(void))onDelete {
     [self.favoriteButton setImage:[UIImage systemImageNamed:favorite ? @"star.fill" : @"star"] forState:UIControlStateNormal];
     self.favoriteButton.tintColor = favorite ? [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0] : [UIColor secondaryLabelColor];
-    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : @"Favorite";
+    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : RCLocalized(@"Favorite");
     // A trigger that can't be deleted keeps an empty place for the minus, so the star stays put
     self.deleteButton.alpha = deletable ? 1 : 0;
     self.deleteButton.userInteractionEnabled = deletable;

@@ -238,7 +238,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     cell.textLabel.text = self.filterKey ? when : [cm displayNameForTrigger:key ?: @""];
     cell.textLabel.font = self.filterKey ? [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightMedium] : [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     NSString *summary = [RCRunHistoryViewController summaryForRun:run];
-    cell.detailTextLabel.text = self.filterKey ? summary : [NSString stringWithFormat:@"%@ · %@", when, summary];
+    cell.detailTextLabel.text = self.filterKey ? summary : [NSString stringWithFormat:RCLocalized(@"%@ · %@"), when, summary];
     cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.numberOfLines = 2;
@@ -256,7 +256,7 @@ static const NSInteger kRCRecentRunsShown = 5;
 
     if (self.runs.count == 0) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = !self.loaded ? @"Loading…" : self.filterKey ? @"Not running" : @"No triggers are running";
+        cell.textLabel.text = !self.loaded ? @"Loading…" : self.filterKey ? @"Not running" : RCLocalized(@"No triggers are running");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }
@@ -268,7 +268,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     cell.textLabel.textColor = [UIColor labelColor];
     cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
     cell.imageView.tintColor = [UIColor systemGrayColor];
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@ · %@", [run[@"test"] boolValue] ? @"Test · " : @"", [self elapsedText:[run[@"seconds"] doubleValue]], [self stepTextForRun:run]];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@%@ · %@"), [run[@"test"] boolValue] ? @"Test · " : @"", [self elapsedText:[run[@"seconds"] doubleValue]], [self stepTextForRun:run]];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
     cell.detailTextLabel.numberOfLines = 2;
@@ -277,7 +277,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     [stop setImage:[UIImage systemImageNamed:@"stop.circle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24]] forState:UIControlStateNormal];
     stop.tintColor = [UIColor systemRedColor];
     stop.frame = CGRectMake(0, 0, 36, 36);
-    stop.accessibilityLabel = @"Stop";
+    stop.accessibilityLabel = RCLocalized(@"Stop");
     [stop addAction:[UIAction actionWithHandler:^(__unused UIAction *action) { [self stopRun:run]; }] forControlEvents:UIControlEventTouchUpInside];
     cell.accessoryView = stop;
     return cell;

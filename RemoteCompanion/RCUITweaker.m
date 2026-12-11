@@ -42,7 +42,7 @@ static CGFloat const RCPanelInset = 12.0f;
         valueLabel.textColor = [UIColor whiteColor];
         valueLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
         valueLabel.textAlignment = NSTextAlignmentRight;
-        valueLabel.text = [NSString stringWithFormat:@"%.2f", currentValue];
+        valueLabel.text = [NSString stringWithFormat:RCLocalized(@"%.2f"), currentValue];
         [self addSubview:valueLabel];
         
         _slider = [[RCUITweakSlider alloc] initWithFrame:CGRectZero];
@@ -229,7 +229,7 @@ static CGFloat const RCPanelInset = 12.0f;
     }
     
     CGFloat val = slider.value;
-    slider.valueLabel.text = [NSString stringWithFormat:@"%.2f", val];
+    slider.valueLabel.text = [NSString stringWithFormat:RCLocalized(@"%.2f"), val];
     
     NSDictionary *currentTweaks = [[RCConfigManager sharedManager] colorTweaks];
     NSMutableDictionary *mutTweaks = currentTweaks ? [currentTweaks mutableCopy] : [NSMutableDictionary dictionary];

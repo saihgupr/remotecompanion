@@ -30,7 +30,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.list == RCAddOnsListAll ? @"Add-ons" : self.list == RCAddOnsListProblems ? @"Problems" : @"Not Installed";
+    self.title = self.list == RCAddOnsListAll ? @"Add-ons" : self.list == RCAddOnsListProblems ? @"Problems" : RCLocalized(@"Not Installed");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.list == RCAddOnsListProblems) {
         // Reads the folders again now (the tweak watches them anyway), e.g. after fixing a file
@@ -134,18 +134,18 @@
             NSDictionary *addOn = row[@"addOn"];
             BOOL on = [row[@"on"] boolValue];
             cell.textLabel.text = addOn[@"name"];
-            cell.detailTextLabel.text = on ? [RCAddOnCatalog contentsOfAddOn:addOn] : @"Off";
+            cell.detailTextLabel.text = on ? [RCAddOnCatalog contentsOfAddOn:addOn] : RCLocalized(@"Off");
             cell.imageView.image = [RCAddOnCatalog iconImageForAddOn:addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog iconForAddOn:addOn]];
             cell.imageView.tintColor = on ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
             cell.imageView.alpha = on ? 1.0 : 0.5;
         } else if ([kind isEqualToString:@"absent"]) {
             cell.textLabel.text = RCLocalized(@"Not Installed");
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ add-on%@ for apps or tweaks that aren't installed", row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ add-on%@ for apps or tweaks that aren't installed"), row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
             cell.imageView.image = [UIImage systemImageNamed:[RCAddOnCatalog defaultSymbol]];
             cell.imageView.tintColor = [UIColor secondaryLabelColor];
         } else {
             cell.textLabel.text = RCLocalized(@"Problems");
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ file%@ not loaded", row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
+            cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ file%@ not loaded"), row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
             cell.imageView.image = [UIImage systemImageNamed:@"exclamationmark.triangle"];
             cell.imageView.tintColor = [UIColor systemOrangeColor];
         }

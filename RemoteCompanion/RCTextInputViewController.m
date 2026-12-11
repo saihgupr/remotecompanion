@@ -19,7 +19,7 @@
     [super viewDidLoad];
     
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
-    self.title = _promptTitle ?: @"Editor";
+    self.title = _promptTitle ?: RCLocalized(@"Editor");
     
     // Add cancel and save buttons
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] 
@@ -57,7 +57,7 @@
     UIBarButtonItem *doneButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:_textView action:@selector(resignFirstResponder)];
     if (self.variableActions) {
         self.insertItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle"] style:UIBarButtonItemStylePlain target:nil action:nil];
-        self.insertItem.accessibilityLabel = @"Insert Variable";
+        self.insertItem.accessibilityLabel = RCLocalized(@"Insert Variable");
         [self gatherNames];
         [self rebuildMenu];
         [self loadSavedNames];

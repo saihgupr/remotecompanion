@@ -102,13 +102,13 @@ static NSString *const RCRowTestKit = @"testKit";
 
 + (NSString *)titleForPage:(RCSettingsPage)page {
     switch (page) {
-        case RCSettingsPageLayout: return @"Layout";
-        case RCSettingsPageBanners: return @"Notification Banners";
-        case RCSettingsPageButtons: return @"Buttons";
-        case RCSettingsPageSwipeTriggers: return @"Swipe Triggers";
-        case RCSettingsPageNFC: return @"NFC";
-        case RCSettingsPageDiagnostics: return @"Diagnostics";
-        case RCSettingsPageSecurity: return @"Security";
+        case RCSettingsPageLayout: return RCLocalized(@"Layout");
+        case RCSettingsPageBanners: return RCLocalized(@"Notification Banners");
+        case RCSettingsPageButtons: return RCLocalized(@"Buttons");
+        case RCSettingsPageSwipeTriggers: return RCLocalized(@"Swipe Triggers");
+        case RCSettingsPageNFC: return RCLocalized(@"NFC");
+        case RCSettingsPageDiagnostics: return RCLocalized(@"Diagnostics");
+        case RCSettingsPageSecurity: return RCLocalized(@"Security");
         default: return @"";
     }
 }
@@ -411,7 +411,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     if (!bar) {
         bar = [[RCCategoryBar alloc] initWithWidth:width];
         bar.picker = YES;
-        bar.accessibilityLabel = @"Screen";
+        bar.accessibilityLabel = RCLocalized(@"Screen");
         NSMutableArray *titles = [NSMutableArray array];
         for (NSArray *screen in RCLayoutScreens()) [titles addObject:screen[0]];
         [bar setChipTitles:titles];
@@ -502,7 +502,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.bannersWaitForScreenOn action:@selector(bannersWaitForScreenOnChanged:)];
     } else if ([rowID isEqualToString:RCRowBanners]) {
         NSUInteger count = [RCBannersViewController checkedCount];
-        cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu", (unsigned long)count] : @"Off";
+        cell.detailTextLabel.text = count ? [NSString stringWithFormat:RCLocalized(@"%lu"), (unsigned long)count] : RCLocalized(@"Off");
     } else if ([rowID isEqualToString:RCRowNFCScanning]) {
         toggle = [self switchOn:cm.nfcEnabled action:@selector(nfcToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowNFCExperimental]) {
@@ -523,17 +523,17 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     } else if ([rowID isEqualToString:RCRowTestKit]) {
         cell.imageView.image = RCSettingsIcon([UIImage systemImageNamed:@"checklist"] ? @"checklist" : @"checkmark.seal.fill", [UIColor systemTealColor]);
     } else if ([rowID isEqualToString:RCRowSavedPasscode]) {
-        cell.detailTextLabel.text = [RCConfigManager unlockPasscodeSaved] ? @"Saved" : @"None";
+        cell.detailTextLabel.text = [RCConfigManager unlockPasscodeSaved] ? @"Saved" : RCLocalized(@"None");
     } else if ([rowID isEqualToString:RCRowRootHelper]) {
         toggle = [self switchOn:cm.allowDirectRootHelper action:@selector(directRootToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowDeveloperMode]) {
         toggle = [self switchOn:cm.developerMode action:@selector(developerModeToggleChanged:)];
     } else if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) {
         double (^get)(void) = [self timingRowForRowID:rowID][@"get"];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%.2f s", get()];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%.2f s"), get()];
     } else if ([rowID hasPrefix:@"swipe:"]) {
         NSDictionary *row = [self swipeRowForRowID:rowID];
-        cell.detailTextLabel.text = [NSString stringWithFormat:row[@"format"] ?: @"%.0f pt", [cm swipeSettingForKey:row[@"key"] defaultValue:[row[@"default"] doubleValue]]];
+        cell.detailTextLabel.text = [NSString stringWithFormat:row[@"format"] ?: RCLocalized(@"%.0f pt"), [cm swipeSettingForKey:row[@"key"] defaultValue:[row[@"default"] doubleValue]]];
     }
     if (toggle) {
         cell.accessoryView = toggle;
@@ -770,7 +770,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
             message:RCLocalized(@"The device passcode that Unlock Device and Lock Toggle enter, kept in the Keychain on this iPhone only.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-            field.placeholder = saved ? @"New Passcode" : @"Passcode";
+            field.placeholder = saved ? @"New Passcode" : RCLocalized(@"Passcode");
             field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
             field.secureTextEntry = YES;
         }];
@@ -830,7 +830,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 static const double kRCNFCDefaultWindow = 120.0;
 
 - (NSString *)nfcWindowTitleForSeconds:(double)seconds {
-    if (seconds <= 0) return @"Off";
+    if (seconds <= 0) return RCLocalized(@"Off");
     if (seconds < 60) return [NSString stringWithFormat:@"%.0f s", seconds];
     NSInteger minutes = (NSInteger)lround(seconds / 60.0);
     return minutes == 1 ? @"1 min" : [NSString stringWithFormat:@"%ld min", (long)minutes];
@@ -856,7 +856,7 @@ static const double kRCNFCDefaultWindow = 120.0;
             UIAlertController *warning = [UIAlertController alertControllerWithTitle:RCLocalized(@"Longer Scan Window")
                 message:RCLocalized(@"The NFC reader stays in use while the screen is off. That costs battery (about 3% an hour on an iPhone 8) and warms the phone, and the system may switch the reader off for a few minutes. A longer window only helps when tags are tapped long after the screen goes dark.")
                 preferredStyle:UIAlertControllerStyleAlert];
-            [warning addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Use %@", names[i]] style:UIAlertActionStyleDefault handler:^(UIAlertAction *confirm) {
+            [warning addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:RCLocalized(@"Use %@"), names[i]] style:UIAlertActionStyleDefault handler:^(UIAlertAction *confirm) {
                 cm.nfcScreenOffSeconds = seconds;
                 [self.tableView reloadData];
             }]];

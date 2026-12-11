@@ -154,7 +154,7 @@
             [spinner startAnimating];
             cell.accessoryView = spinner;
         } else {
-            cell.textLabel.text = self.errorText ?: @"No Focus modes found";
+            cell.textLabel.text = self.errorText ?: RCLocalized(@"No Focus modes found");
         }
         return cell;
     }

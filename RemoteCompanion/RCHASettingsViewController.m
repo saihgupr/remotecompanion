@@ -161,11 +161,11 @@
     } else {
         if (indexPath.row == 0) {
             cell.textLabel.text = RCLocalized(@"Server URL");
-            cell.detailTextLabel.text = cm.haUrl.length ? cm.haUrl : @"Not Configured";
+            cell.detailTextLabel.text = cm.haUrl.length ? cm.haUrl : RCLocalized(@"Not Configured");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 1) {
             cell.textLabel.text = RCLocalized(@"Access Token");
-            cell.detailTextLabel.text = cm.haToken.length ? @"••••••••" : @"Not Configured";
+            cell.detailTextLabel.text = cm.haToken.length ? @"••••••••" : RCLocalized(@"Not Configured");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
             cell.textLabel.text = RCLocalized(@"Test Connection");

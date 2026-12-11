@@ -412,7 +412,7 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
     row.alignment = UIStackViewAlignmentCenter;
     row.spacing = 16;
     row.isAccessibilityElement = YES;
-    row.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", feature[@"title"], feature[@"text"]];
+    row.accessibilityLabel = [NSString stringWithFormat:RCLocalized(@"%@. %@"), feature[@"title"], feature[@"text"]];
     return row;
 }
 
@@ -559,7 +559,7 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
     NSString *current = [RCWhatsNew currentRelease];
     for (NSDictionary *version in self.versions) {
         UILabel *heading = [[UILabel alloc] init];
-        heading.text = [@"Version " stringByAppendingString:version[@"version"]];
+        heading.text = [RCLocalized(@"Version ") stringByAppendingString:version[@"version"]];
         heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
         heading.adjustsFontForContentSizeCategory = YES;
         heading.accessibilityTraits = UIAccessibilityTraitHeader;
