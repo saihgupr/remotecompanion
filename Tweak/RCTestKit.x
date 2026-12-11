@@ -577,8 +577,19 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
     };
 
     // key, values, the value the device state says should be TRUE (or null if unreadable)
+    // On Home Screen's truth is read off the probe's front app the way the probe reads it:
+    // SpringBoard there (its fallback for no front app) and not locked means the Home Screen
+    // with no app in front, which is also the case that returns no front app at all on some iOS
+    NSString *frontApp = [p[@"frontApp"] isKindOfClass:[NSString class]] ? p[@"frontApp"] : nil;
+    id onHomeTruth = none;
+    if (p[@"locked"] != nil && p[@"locked"] != [NSNull null] && frontApp.length) {
+        BOOL home = ![p[@"locked"] boolValue] && [frontApp isEqualToString:@"com.apple.springboard"];
+        onHomeTruth = home ? @"YES" : @"NO";
+    }
     NSArray *specs = @[
         @[@"lock", @[@"LOCKED", @"UNLOCKED"], yesNo(p[@"locked"], @"LOCKED", @"UNLOCKED") ?: none],
+        @[@"on_lock_screen", @[@"YES", @"NO"], yesNo(p[@"locked"], @"YES", @"NO") ?: none],
+        @[@"on_home_screen", @[@"YES", @"NO"], onHomeTruth],
         @[@"autolock", @[@"30S", @"1M", @"2M", @"3M", @"4M", @"5M", @"NEVER"], autolock ?: none],
         @[@"player", @[@"PLAYING", @"PAUSED", @"STOPPED"], p[@"player"] ?: none],
         @[@"wifi", @[@"ON", @"OFF"], RCTKOnOff(p[@"wifiEnabled"]) ?: none],

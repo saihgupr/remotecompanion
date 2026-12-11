@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 - **Disable Wake Screen on Power and Disable Charging Haptics**: like Disable Vibration When Unlocked, the two Power switches were named for the stock behavior they kept (Wake Screen on Power, Charging Haptics), so a new install showed them on and their off position turned the tweak on, unlike every other switch. They are now named for the tweak: on keeps the screen dark when power connects or disconnects while the display is off or dimmed, or stops the charging vibration and chime, and off leaves iOS alone. Both start off, the saved settings are the same, the Web UI has the same labels and wiring, and `rc tweaks` lists them under the new names.
 
 ### Fixed
+- **On Home Screen condition on the Home Screen**: the condition only recognised SpringBoard itself as the front app, but on some iOS versions no app in front _is_ the Home Screen and the front app reads back as nothing at all, so "On Home Screen: Yes" was false while sitting on the Home Screen and the actions under it never ran. No front app (or an empty bundle ID) now counts as the Home Screen too, the same way Kill Current App already read it.
 - **Favorites stay in their category**: a favorited trigger shows under Favorites and in its own section, so picking a category like Apple Watch no longer leaves it missing from that list, in the app and the Web UI; the single-grid compact layout still lists each trigger once.
 
 ## [4.9.0] - 2026-12-02
