@@ -1,6 +1,7 @@
 #import "RCSettingsViewController.h"
 #import "RCWhatsNew.h"
 #import "RCConfigManager.h"
+#import "RCStrings.h"
 #import "RCUITweaker.h"
 #import "RCIntegrationsViewController.h"
 #import "RCSettingsPageViewController.h"
@@ -49,7 +50,7 @@ NSString *const RCSettingsSubpageBackup = @"backup";
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = self.subpage ? [self titleForRowID:[self rowForSubpage:self.subpage]] : @"Settings";
+    self.title = self.subpage ? [self titleForRowID:[self rowForSubpage:self.subpage]] : RCLocalized(@"Settings");
     
     // Enable Large Titles
     self.navigationController.navigationBar.prefersLargeTitles = YES;
@@ -381,40 +382,40 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if ([subpage isEqualToString:RCSettingsSubpageWebUI]) {
         NSMutableArray *sections = [NSMutableArray arrayWithObject:
-            @{ @"title": @"Web UI", @"rows": @[RCMainRowWebUI],
-               @"footer": @"The built-in Web UI configures RemoteCompanion from a browser on any device that can reach this iPhone." }];
+            @{ @"title": RCLocalized(@"Web UI"), @"rows": @[RCMainRowWebUI],
+               @"footer": RCLocalized(@"The built-in Web UI configures RemoteCompanion from a browser on any device that can reach this iPhone.") }];
         if (cm.webUIEnabled) {
-            [sections addObject:@{ @"title": @"Access", @"rows": @[RCMainRowAccess],
-                                   @"footer": @"Which networks can open the Web UI, and the password it asks for." }];
-            [sections addObject:@{ @"title": @"Open", @"rows": @[RCMainRowOpenWebUI, RCMainRowWebUIAddress],
-                                   @"footer": @"Open the address in a browser on a computer, or tap it to copy it." }];
+            [sections addObject:@{ @"title": RCLocalized(@"Access"), @"rows": @[RCMainRowAccess],
+                                   @"footer": RCLocalized(@"Which networks can open the Web UI, and the password it asks for.") }];
+            [sections addObject:@{ @"title": RCLocalized(@"Open"), @"rows": @[RCMainRowOpenWebUI, RCMainRowWebUIAddress],
+                                   @"footer": RCLocalized(@"Open the address in a browser on a computer, or tap it to copy it.") }];
         }
         return sections;
     }
     if ([subpage isEqualToString:RCSettingsSubpageBackup]) {
         BOOL secrets = [[NSUserDefaults standardUserDefaults] boolForKey:RCExportIncludesSecretsKey];
-        return @[ @{ @"title": @"Backup", @"rows": @[RCMainRowExport, RCMainRowImport],
-                     @"footer": @"Export saves everything on this device: settings, integrations, triggers, add-ons, gestures and variables. Import puts it back on any device." },
-                  @{ @"title": @"Passwords and Tokens", @"rows": @[RCMainRowExportSecrets],
+        return @[ @{ @"title": RCLocalized(@"Backup"), @"rows": @[RCMainRowExport, RCMainRowImport],
+                     @"footer": RCLocalized(@"Export saves everything on this device: settings, integrations, triggers, add-ons, gestures and variables. Import puts it back on any device.") },
+                  @{ @"title": RCLocalized(@"Passwords and Tokens"), @"rows": @[RCMainRowExportSecrets],
                      @"footer": secrets
-                        ? @"The file holds the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, and passcodes typed into Unlock actions, so keep it private."
-                        : @"Left out of the file: the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, passcodes typed into Unlock actions, and saved variables. Importing it here keeps the ones this device has; on another device, enter them again. Text inside actions, such as a command or a web request, stays as written." } ];
+                        ? RCLocalized(@"The file holds the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, and passcodes typed into Unlock actions, so keep it private.")
+                        : RCLocalized(@"Left out of the file: the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, passcodes typed into Unlock actions, and saved variables. Importing it here keeps the ones this device has; on another device, enter them again. Text inside actions, such as a command or a web request, stays as written.") } ];
     }
     NSMutableArray *connections = [NSMutableArray arrayWithObjects:RCMainRowWebUIPage, RCMainRowIntegrations, nil];
     if ([RCAddOnCatalog catalogAvailable]) [connections addObject:RCMainRowAddOns]; // once the tweak has written its catalog
     return @[
         @{ @"title": @"", @"rows": @[RCMainRowHoliday, RCMainRowEnableAll] },
-        @{ @"title": @"Triggers", @"symbol": @"bolt.fill",
+        @{ @"title": RCLocalized(@"Triggers"), @"symbol": @"bolt.fill",
            @"rows": @[RCPageRow(RCSettingsPageButtons), RCPageRow(RCSettingsPageSwipeTriggers), RCPageRow(RCSettingsPageNFC), RCMainRowExcludedApps] },
-        @{ @"title": @"Rules", @"symbol": @"wand.and.stars",
+        @{ @"title": RCLocalized(@"Rules"), @"symbol": @"wand.and.stars",
            @"rows": @[RCMainRowRules],
-           @"footer": @"Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them." },
-        @{ @"title": @"Appearance", @"symbol": @"paintbrush.fill", @"rows": @[RCPageRow(RCSettingsPageLayout), RCPageRow(RCSettingsPageBanners)] },
+           @"footer": RCLocalized(@"Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them.") },
+        @{ @"title": RCLocalized(@"Appearance"), @"symbol": @"paintbrush.fill", @"rows": @[RCPageRow(RCSettingsPageLayout), RCPageRow(RCSettingsPageBanners)] },
         // Web UI, and what connects RemoteCompanion to other services and tweaks
-        @{ @"title": @"Connections", @"symbol": @"network", @"rows": connections },
+        @{ @"title": RCLocalized(@"Connections"), @"symbol": @"network", @"rows": connections },
         // What's been made and saved here: recorded gestures, variables, and the backup of it all
-        @{ @"title": @"Data", @"symbol": @"tray.full.fill", @"rows": @[RCMainRowGestures, RCMainRowVariables, RCMainRowBackup] },
-        @{ @"title": @"System", @"symbol": @"gearshape.fill", @"rows": @[RCMainRowTweaks, RCPageRow(RCSettingsPageSecurity), RCPageRow(RCSettingsPageDiagnostics)] },
+        @{ @"title": RCLocalized(@"Data"), @"symbol": @"tray.full.fill", @"rows": @[RCMainRowGestures, RCMainRowVariables, RCMainRowBackup] },
+        @{ @"title": RCLocalized(@"System"), @"symbol": @"gearshape.fill", @"rows": @[RCMainRowTweaks, RCPageRow(RCSettingsPageSecurity), RCPageRow(RCSettingsPageDiagnostics)] },
     ];
 }
 
@@ -424,19 +425,19 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 // What the table shows: search results, or every section
 - (NSArray<NSDictionary *> *)sections {
-    if ([self searching]) return @[ @{ @"title": @"Results", @"rows": self.searchResults ?: @[] } ];
+    if ([self searching]) return @[ @{ @"title": RCLocalized(@"Results"), @"rows": self.searchResults ?: @[] } ];
     return [self allSections];
 }
 
 - (NSString *)titleForRowID:(NSString *)rowID {
     if ([rowID hasPrefix:@"page:"]) return [RCSettingsPageViewController titleForPage:[[rowID substringFromIndex:5] integerValue]];
-    NSDictionary *titles = @{ RCMainRowHoliday: @"Holiday Mode", RCMainRowEnableAll: @"Enable All Triggers", RCMainRowExcludedApps: @"Excluded Apps", RCMainRowRules: @"Rules",
-                              RCMainRowTweaks: @"iOS Tweaks",
-                              RCMainRowGestures: @"Gestures", RCMainRowWebUI: @"Web UI", RCMainRowAccess: @"Access",
-                              RCMainRowOpenWebUI: @"Open in Safari", RCMainRowWebUIAddress: @"Address", RCMainRowIntegrations: @"Integrations", RCMainRowAddOns: @"Add-ons",
-                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowBackup: @"Backup",
-                              RCMainRowExport: @"Export Configuration", RCMainRowImport: @"Import Configuration",
-                              RCMainRowExportSecrets: @"Include Passwords and Tokens" };
+    NSDictionary *titles = @{ RCMainRowHoliday: RCLocalized(@"Holiday Mode"), RCMainRowEnableAll: RCLocalized(@"Enable All Triggers"), RCMainRowExcludedApps: RCLocalized(@"Excluded Apps"), RCMainRowRules: RCLocalized(@"Rules"),
+                              RCMainRowTweaks: RCLocalized(@"iOS Tweaks"),
+                              RCMainRowGestures: RCLocalized(@"Gestures"), RCMainRowWebUI: RCLocalized(@"Web UI"), RCMainRowAccess: RCLocalized(@"Access"),
+                              RCMainRowOpenWebUI: RCLocalized(@"Open in Safari"), RCMainRowWebUIAddress: RCLocalized(@"Address"), RCMainRowIntegrations: RCLocalized(@"Integrations"), RCMainRowAddOns: RCLocalized(@"Add-ons"),
+                              RCMainRowVariables: RCLocalized(@"Variables"), RCMainRowWebUIPage: RCLocalized(@"Web UI"), RCMainRowBackup: RCLocalized(@"Backup"),
+                              RCMainRowExport: RCLocalized(@"Export Configuration"), RCMainRowImport: RCLocalized(@"Import Configuration"),
+                              RCMainRowExportSecrets: RCLocalized(@"Include Passwords and Tokens") };
     return titles[rowID] ?: rowID;
 }
 
@@ -447,7 +448,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     NSMutableArray *index = [NSMutableArray array];
     for (NSDictionary *section in [self allSections]) {
         for (NSString *rowID in section[@"rows"]) {
-            [index addObject:@{ @"title": [self titleForRowID:rowID], @"where": [section[@"title"] length] ? section[@"title"] : @"Settings", @"rowID": rowID }];
+            [index addObject:@{ @"title": [self titleForRowID:rowID], @"where": [section[@"title"] length] ? section[@"title"] : RCLocalized(@"Settings"), @"rowID": rowID }];
         }
     }
     for (RCSettingsPage page = 0; page < RCSettingsPageCount; page++) {
