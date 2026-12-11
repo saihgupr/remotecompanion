@@ -202,7 +202,7 @@
 
 - (void)editHost {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Broker Host") message:@"Enter IP address or hostname of your MQTT broker:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Broker Host") message:RCLocalized(@"Enter IP address or hostname of your MQTT broker:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"192.168.1.50 or broker.local");
         tf.text = cm.mqttHost;
@@ -219,7 +219,7 @@
 
 - (void)editPort {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Port") message:@"Enter the port number of your MQTT broker (default: 1883):" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Port") message:RCLocalized(@"Enter the port number of your MQTT broker (default: 1883):") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"1883");
         tf.text = [NSString stringWithFormat:@"%ld", (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
@@ -236,7 +236,7 @@
 
 - (void)editClientId {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Client ID") message:@"Enter unique client identifier for this device:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Client ID") message:RCLocalized(@"Enter unique client identifier for this device:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"RemoteCompanion";
         tf.text = cm.mqttClientId;
@@ -253,7 +253,7 @@
 
 - (void)editUser {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Username") message:@"Enter optional broker username:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Username") message:RCLocalized(@"Enter optional broker username:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.mqttUser;
@@ -270,7 +270,7 @@
 
 - (void)editPassword {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Password") message:@"Enter optional broker password:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Password") message:RCLocalized(@"Enter optional broker password:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.mqttPassword;
@@ -288,7 +288,7 @@
 
 - (void)editTopicPrefix {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Default Topic Prefix") message:@"Enter default topic prefix for published events:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Default Topic Prefix") message:RCLocalized(@"Enter default topic prefix for published events:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"remotecompanion");
         tf.text = cm.mqttTopicPrefix;
@@ -306,13 +306,13 @@
 - (void)testConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.mqttHost.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Broker Host first." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:RCLocalized(@"Please configure Broker Host first.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to MQTT Broker..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:RCLocalized(@"Connecting to MQTT Broker...") preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *host = cm.mqttHost;

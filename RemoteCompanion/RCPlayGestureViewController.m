@@ -299,7 +299,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
 
 - (void)askNameAndRecord {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"New Gesture")
-        message:@"The app steps aside and counts down. Do the gesture, then tap Stop." preferredStyle:UIAlertControllerStyleAlert];
+        message:RCLocalized(@"The app steps aside and counts down. Do the gesture, then tap Stop.") preferredStyle:UIAlertControllerStyleAlert];
     NSString *suggested = [self suggestedName];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = suggested;

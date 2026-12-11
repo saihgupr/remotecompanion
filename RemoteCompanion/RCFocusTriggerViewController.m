@@ -105,7 +105,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
         return;
     }
     RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Focus")
-                                                                                  fixedRows:@[ @{ @"name": @"Any", @"value": @"", @"icon": @"moon.circle" } ]];
+                                                                                  fixedRows:@[ @{ @"name": RCLocalized(@"Any"), @"value": @"", @"icon": @"moon.circle" } ]];
     picker.currentValue = self.focusName;
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSDictionary *row) {

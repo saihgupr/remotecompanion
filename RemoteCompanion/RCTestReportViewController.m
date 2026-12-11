@@ -225,7 +225,7 @@ static NSString *RCShareText(NSDictionary *report) {
             return;
         }
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Share Report")
-                                                                       message:@"Wi-Fi and Bluetooth names and the IDs of apps you've installed are hidden unless you include them."
+                                                                       message:RCLocalized(@"Wi-Fi and Bluetooth names and the IDs of apps you've installed are hidden unless you include them.")
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
         [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Share") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self shareReport:redacted];

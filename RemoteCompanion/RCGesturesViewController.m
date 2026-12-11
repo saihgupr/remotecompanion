@@ -672,7 +672,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)chooseIdleStopFromView:(UIView *)source {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Show Stop After") message:@"Time without a touch before the Stop button comes out by itself."
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Show Stop After") message:RCLocalized(@"Time without a touch before the Stop button comes out by itself.")
         preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSNumber *choice in @[@0, @3, @5, @10, @30]) {
@@ -706,7 +706,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)chooseTabSizeFromView:(UIView *)source {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Tab Size") message:@"Size of the red tab shown while recording."
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Tab Size") message:RCLocalized(@"Size of the red tab shown while recording.")
         preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSString *size in [self tabSizes]) {
@@ -927,7 +927,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 // Recording again throws the old recording away, so it's asked first
 - (void)confirmReplaceRecording:(NSString *)name {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Replace Recording?")
-        message:@"The current recording is lost. Actions that play this gesture play the new one." preferredStyle:UIAlertControllerStyleAlert];
+        message:RCLocalized(@"The current recording is lost. Actions that play this gesture play the new one.") preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Replace") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
@@ -938,7 +938,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 
 - (void)confirmDelete:(NSString *)name {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete Gesture?")
-        message:@"Actions that play it stop working." preferredStyle:UIAlertControllerStyleAlert];
+        message:RCLocalized(@"Actions that play it stop working.") preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {

@@ -136,7 +136,7 @@
 - (void)saveTrigger {
     NSString *finalSSID = [self.ssidField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (finalSSID.length == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name Required") message:@"Please enter a WiFi network name." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name Required") message:RCLocalized(@"Please enter a WiFi network name.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;

@@ -277,14 +277,14 @@ static NSArray<NSString *> *RCHTTPMethods(void) {
     BOOL hasScheme = [url.lowercaseString hasPrefix:@"http://"] || [url.lowercaseString hasPrefix:@"https://"];
     BOOL hasVariable = [url rangeOfString:@"{"].location != NSNotFound && [url rangeOfString:@"}"].location != NSNotFound;
     if (url.length == 0 || !(hasScheme || hasVariable)) {
-        [self showErrorWithTitle:@"Invalid URL" message:@"Enter a full http:// or https:// URL."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid URL") message:RCLocalized(@"Enter a full http:// or https:// URL.")];
         return;
     }
 
     NSString *invalidLine = nil;
     NSDictionary *headers = [RCHTTPAction headersFromLines:self.headersView.text invalidLine:&invalidLine];
     if (!headers) {
-        [self showErrorWithTitle:@"Invalid Header"
+        [self showErrorWithTitle:RCLocalized(@"Invalid Header")
                          message:[NSString stringWithFormat:@"This line needs a name and a colon:\n%@", invalidLine ?: @""]];
         return;
     }

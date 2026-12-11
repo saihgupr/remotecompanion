@@ -1669,7 +1669,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 
 - (void)presentWhenTriggeredAgainPicker {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"When Triggered Again")
-        message:@"Choose what happens if this trigger fires while its actions are still running."
+        message:RCLocalized(@"Choose what happens if this trigger fires while its actions are still running.")
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSString *current = [self runMode];
     NSArray *choices = @[
@@ -2846,7 +2846,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)editLetterTag {
     RCConfigManager *config = [RCConfigManager sharedManager];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Letter Tag")
-                                                                   message:@"One letter or digit, shown on the trigger's icon. Leave empty for none."
+                                                                   message:RCLocalized(@"One letter or digit, shown on the trigger's icon. Leave empty for none.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = RCLocalized(@"A");
@@ -2922,7 +2922,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)exportActions {
     if (_actions.count == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Actions")
-                                                                       message:@"There are no actions in this sequence to export."
+                                                                       message:RCLocalized(@"There are no actions in this sequence to export.")
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -3035,7 +3035,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     if (self.actions.count == 0) return;
     
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear All Actions")
-                                                                   message:@"Are you sure you want to clear all actions from this trigger?"
+                                                                   message:RCLocalized(@"Are you sure you want to clear all actions from this trigger?")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Clear All Actions") style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
@@ -3168,7 +3168,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         } else if ([action isEqualToString:@"__CUSTOM_ROOT__"]) {
             // Re-use terminal command but fixed as root
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Root Command") 
-                message:@"Enter terminal command (runs as root)" 
+                message:RCLocalized(@"Enter terminal command (runs as root)") 
                 preferredStyle:UIAlertControllerStyleAlert];
                 
             [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
@@ -3208,7 +3208,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             }
 
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:title 
-                message:@"Enter exact device name" 
+                message:RCLocalized(@"Enter exact device name") 
                 preferredStyle:UIAlertControllerStyleAlert];
                 
             [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
@@ -5778,7 +5778,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else if (toggleInfo) {
         if (!remoteParts && [self toggleInlineEditorForCommand:currentAction index:indexPath.row]) return;
         UIAlertController *picker = [UIAlertController alertControllerWithTitle:toggleInfo[@"name"]
-                                                                         message:@"Select desired state"
+                                                                         message:RCLocalized(@"Select desired state")
                                                                   preferredStyle:UIAlertControllerStyleActionSheet];
         
         NSArray *suffixes = toggleInfo[@"suffixes"];
@@ -5960,7 +5960,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @[ @"All Time", @"all-time" ]
         ];
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear Safari History")
-                                                                       message:@"Choose how far back to clear browsing history and website data."
+                                                                       message:RCLocalized(@"Choose how far back to clear browsing history and website data.")
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
         __weak typeof(self) weakSelf = self;
         NSInteger row = indexPath.row;
@@ -6300,7 +6300,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSDictionary *client = [[RCConfigManager sharedManager] rcClientForId:parts[@"clientId"]];
     if (!client) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote RC Client Not Found")
-            message:@"The device this action targets is no longer configured. Use Remote Client... to pick another one."
+            message:RCLocalized(@"The device this action targets is no longer configured. Use Remote Client... to pick another one.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -6395,7 +6395,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     BOOL hasPasscode = plainPin.length > 0 || saved;
     
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
-                                                                   message:@"Unlocks automatically with the device passcode, kept in the Keychain on this iPhone only."
+                                                                   message:RCLocalized(@"Unlocks automatically with the device passcode, kept in the Keychain on this iPhone only.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
@@ -6569,7 +6569,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     rc_parse_km_cmd(cmdStr, &macroName, &paramVal);
     
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Parameter: %@", macroName]
-                                                                   message:@"Enter value passed to KM %TriggerValue% (leave empty for none):"
+                                                                   message:RCLocalized(@"Enter value passed to KM %TriggerValue% (leave empty for none):")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.text = paramVal;
@@ -6613,7 +6613,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSString *current = [action hasPrefix:@"focus on "] ? [action substringFromIndex:9] : toggle ? [action substringFromIndex:13] : @"";
 
     RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus")
-                                                                                  fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];
+                                                                                  fixedRows:@[ @{ @"name": RCLocalized(@"Off"), @"value": @"", @"icon": @"moon.zzz" } ]];
     picker.currentValue = current;
     picker.buildsCommand = YES;
     __weak typeof(self) weakSelf = self;

@@ -130,7 +130,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
     NSString *key = keys[indexPath.row];
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:key];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
-                                                                   message:@"Its actions and conditions are deleted too. The trigger itself stays."
+                                                                   message:RCLocalized(@"Its actions and conditions are deleted too. The trigger itself stays.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Rule") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {

@@ -913,7 +913,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     if (!self.hasCenter) return;
     if ([self authorization] != kCLAuthorizationStatusAuthorizedAlways) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Location Access")
-            message:@"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always."
+            message:RCLocalized(@"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Open Settings") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];

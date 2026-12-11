@@ -214,7 +214,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 - (void)rebuildSections {
     // A group's list: only its actions, under its name
     if (self.groupActions.count > 0) {
-        _sectionTitles = @[self.groupTitle ?: @"Actions"];
+        _sectionTitles = @[self.groupTitle ?: RCLocalized(@"Actions")];
         _sections = @[self.groupActions];
         _browseSections = _sections;
         return;
@@ -222,17 +222,17 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     
     RCConfigManager *cm = [RCConfigManager sharedManager];
     
-    _sectionTitles = @[@"Media", @"Sound", @"Capture", @"Apps & Navigation", @"Device Controls", @"Apple Watch", @"Connectivity", @"System", @"Integrations", @"Scripting & Logic"];
+    _sectionTitles = @[RCLocalized(@"Media"), RCLocalized(@"Sound"), RCLocalized(@"Capture"), RCLocalized(@"Apps & Navigation"), RCLocalized(@"Device Controls"), RCLocalized(@"Apple Watch"), RCLocalized(@"Connectivity"), RCLocalized(@"System"), RCLocalized(@"Integrations"), RCLocalized(@"Scripting & Logic")];
     
     _sections = @[
         // Media
         ({
             NSMutableArray *media = [NSMutableArray arrayWithArray:@[
-                @{ @"name": @"Play", @"command": @"play", @"icon": @"play.fill" },
-                @{ @"name": @"Pause", @"command": @"pause", @"icon": @"pause.fill" },
-                @{ @"name": @"Play/Pause", @"command": @"playpause", @"icon": @"playpause.fill" },
-                @{ @"name": @"Next Track", @"command": @"next", @"icon": @"forward.fill" },
-                @{ @"name": @"Previous Track", @"command": @"prev", @"icon": @"backward.fill" }
+                @{ @"name": RCLocalized(@"Play"), @"command": @"play", @"icon": @"play.fill" },
+                @{ @"name": RCLocalized(@"Pause"), @"command": @"pause", @"icon": @"pause.fill" },
+                @{ @"name": RCLocalized(@"Play/Pause"), @"command": @"playpause", @"icon": @"playpause.fill" },
+                @{ @"name": RCLocalized(@"Next Track"), @"command": @"next", @"icon": @"forward.fill" },
+                @{ @"name": RCLocalized(@"Previous Track"), @"command": @"prev", @"icon": @"backward.fill" }
             ]];
             NSArray *audioStreamPaths = @[
                 @"/Applications/AudioReceiver.app",
@@ -259,134 +259,134 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 }
             }
             if (audioStreamInstalled) {
-                [media addObject:@{ @"name": @"Queue Current Album", @"command": @"queue album", @"icon": @"music.note.list" }];
-                [media addObject:@{ @"name": @"Queue Artist", @"command": @"queue artist", @"icon": @"music.mic" }];
-                [media addObject:@{ @"name": @"Shuffle All Songs", @"command": @"shuffle all songs", @"icon": @"shuffle" }];
-                [media addObject:@{ @"name": @"Delete Currently Playing Song", @"command": @"delete current song", @"icon": @"trash" }];
+                [media addObject:@{ @"name": RCLocalized(@"Queue Current Album"), @"command": @"queue album", @"icon": @"music.note.list" }];
+                [media addObject:@{ @"name": RCLocalized(@"Queue Artist"), @"command": @"queue artist", @"icon": @"music.mic" }];
+                [media addObject:@{ @"name": RCLocalized(@"Shuffle All Songs"), @"command": @"shuffle all songs", @"icon": @"shuffle" }];
+                [media addObject:@{ @"name": RCLocalized(@"Delete Currently Playing Song"), @"command": @"delete current song", @"icon": @"trash" }];
             }
             // Not tied to AudioStream: these queue on Music and Spotify too, through their add-ons
-            [media addObject:@{ @"name": @"Queue Album (Playing App)", @"command": @"player queue album", @"icon": @"music.note.list" }];
-            [media addObject:@{ @"name": @"Queue Artist (Playing App)", @"command": @"player queue artist", @"icon": @"music.mic" }];
-            [media addObject:@{ @"name": @"Like Song (Playing App)", @"command": @"player like", @"icon": @"heart.fill" }];
-            [media addObject:@{ @"name": @"Transfer Playback (Playing App)", @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
-            [media addObject:@{ @"name": @"Pull Playback (Playing App)", @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": RCLocalized(@"Queue Album (Playing App)"), @"command": @"player queue album", @"icon": @"music.note.list" }];
+            [media addObject:@{ @"name": RCLocalized(@"Queue Artist (Playing App)"), @"command": @"player queue artist", @"icon": @"music.mic" }];
+            [media addObject:@{ @"name": RCLocalized(@"Like Song (Playing App)"), @"command": @"player like", @"icon": @"heart.fill" }];
+            [media addObject:@{ @"name": RCLocalized(@"Transfer Playback (Playing App)"), @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": RCLocalized(@"Pull Playback (Playing App)"), @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
             media;
         }),
         // Sound
         @[
-            @{ @"name": @"Volume Up", @"command": @"volume up", @"icon": @"speaker.wave.3.fill" },
-            @{ @"name": @"Volume Down", @"command": @"volume down", @"icon": @"speaker.wave.1.fill" },
-            @{ @"name": @"Set Volume", @"command": @"__SET_VOLUME__", @"icon": @"slider.horizontal.3" },
-            @{ @"name": @"Set Ringer Volume", @"command": @"__SET_RINGER_VOLUME__", @"icon": @"bell.fill" },
-            @{ @"name": @"Mute", @"command": @"mute toggle", @"icon": @"speaker.slash.fill" },
-            @{ @"name": @"Noise Control", @"command": @"anc on", @"icon": @"ear" },
-            @{ @"name": @"Silent Mode", @"command": @"ringer toggle", @"icon": @"bell.slash.fill" },
-            @{ @"name": @"Silent Vibration", @"command": @"vibration silent-toggle", @"icon": @"bell.slash" },
-            @{ @"name": @"Ring Vibration", @"command": @"vibration ring-toggle", @"icon": @"bell" }
+            @{ @"name": RCLocalized(@"Volume Up"), @"command": @"volume up", @"icon": @"speaker.wave.3.fill" },
+            @{ @"name": RCLocalized(@"Volume Down"), @"command": @"volume down", @"icon": @"speaker.wave.1.fill" },
+            @{ @"name": RCLocalized(@"Set Volume"), @"command": @"__SET_VOLUME__", @"icon": @"slider.horizontal.3" },
+            @{ @"name": RCLocalized(@"Set Ringer Volume"), @"command": @"__SET_RINGER_VOLUME__", @"icon": @"bell.fill" },
+            @{ @"name": RCLocalized(@"Mute"), @"command": @"mute toggle", @"icon": @"speaker.slash.fill" },
+            @{ @"name": RCLocalized(@"Noise Control"), @"command": @"anc on", @"icon": @"ear" },
+            @{ @"name": RCLocalized(@"Silent Mode"), @"command": @"ringer toggle", @"icon": @"bell.slash.fill" },
+            @{ @"name": RCLocalized(@"Silent Vibration"), @"command": @"vibration silent-toggle", @"icon": @"bell.slash" },
+            @{ @"name": RCLocalized(@"Ring Vibration"), @"command": @"vibration ring-toggle", @"icon": @"bell" }
         ],
         // Capture
         @[
-            @{ @"name": @"Screenshot", @"command": @"screenshot", @"icon": @"camera.viewfinder" },
-            @{ @"name": @"Screen Recording", @"command": @"screenrecord toggle", @"icon": @"record.circle.fill" },
-            @{ @"name": @"Open Camera", @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
-            @{ @"name": @"Open Video Camera", @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
-            @{ @"name": @"Camera Shutter / Snap", @"command": @"camera shutter", @"icon": @"camera.circle.fill" },
-            @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" }
+            @{ @"name": RCLocalized(@"Screenshot"), @"command": @"screenshot", @"icon": @"camera.viewfinder" },
+            @{ @"name": RCLocalized(@"Screen Recording"), @"command": @"screenrecord toggle", @"icon": @"record.circle.fill" },
+            @{ @"name": RCLocalized(@"Open Camera"), @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
+            @{ @"name": RCLocalized(@"Open Video Camera"), @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
+            @{ @"name": RCLocalized(@"Camera Shutter / Snap"), @"command": @"camera shutter", @"icon": @"camera.circle.fill" },
+            @{ @"name": RCLocalized(@"Camera Record Toggle"), @"command": @"camera record", @"icon": @"video.circle.fill" }
         ],
         // Apps & Navigation
         @[
-            @{ @"name": @"Open App...", @"command": @"__OPEN_APP__", @"icon": @"square.grid.2x2.fill" },
-            @{ @"name": @"App Quick Action", @"command": @"__APP_QUICK_SHORTCUT__", @"icon": @"bolt.fill" },
-            @{ @"name": @"Kill App...", @"command": @"__KILL_APP__", @"icon": @"xmark.square.fill" },
-            @{ @"name": @"Kill Current App", @"command": @"kill current", @"icon": @"xmark.square.fill" },
-            @{ @"name": @"Home Button", @"command": @"home", @"icon": @"house.fill" },
-            @{ @"name": @"App Switcher", @"command": @"switcher", @"icon": @"square.stack.3d.up.fill" },
-            @{ @"name": @"Previous App", @"command": @"previous app", @"icon": @"arrow.uturn.backward" },
-            @{ @"name": @"Control Center", @"command": @"open control center", @"icon": @"switch.2" },
-            @{ @"name": @"Spotlight", @"command": @"spotlight", @"icon": @"magnifyingglass" },
-            @{ @"name": @"Reachability", @"command": @"reachability", @"icon": @"arrow.down.to.line" },
-            @{ @"name": @"Notification Center", @"command": @"open notification center", @"icon": @"bell.badge" },
-            @{ @"name": @"Activate Siri", @"command": @"siri", @"icon": @"mic.circle.fill" },
-            @{ @"name": @"Play Gesture...", @"command": @"__PLAY_GESTURE__", @"icon": @"hand.draw.fill" },
-            @{ @"name": @"Record Gesture", @"command": @"__RECORD_GESTURE__", @"icon": @"record.circle" },
-            @{ @"name": @"Tap Text on Screen...", @"command": @"__SCREEN_TAP__", @"icon": [RCScreenActions iconForVerb:@"tap"] },
-            @{ @"name": @"Wait for Text...", @"command": @"__SCREEN_WAIT__", @"icon": [RCScreenActions iconForVerb:@"wait"] },
-            @{ @"name": @"Copy Text on Screen", @"command": @"screen copy rect", @"icon": [RCScreenActions iconForVerb:@"copy_rect"], @"keywords": @"ocr vision clipboard select text copy rect" },
-            @{ @"name": @"Copy All Text on Screen", @"command": @"screen copy", @"icon": [RCScreenActions iconForVerb:@"copy"], @"keywords": @"ocr vision clipboard all text copy" },
-            @{ @"name": @"Safari: Close All Tabs", @"command": @"safari close-tabs", @"icon": @"safari.fill", @"keywords": @"safari close all tabs browser" },
-            @{ @"name": @"Safari: Clear History...", @"command": @"__SAFARI_CLEAR_HISTORY__", @"icon": @"clock.arrow.circlepath", @"keywords": @"safari clear history browsing data last hour today yesterday all time" },
-            @{ @"name": @"Accessibility Shortcut", @"command": @"accessibility shortcut", @"icon": ([UIImage systemImageNamed:@"accessibility"] ? @"accessibility" : @"figure.stand") }
+            @{ @"name": RCLocalized(@"Open App..."), @"command": @"__OPEN_APP__", @"icon": @"square.grid.2x2.fill" },
+            @{ @"name": RCLocalized(@"App Quick Action"), @"command": @"__APP_QUICK_SHORTCUT__", @"icon": @"bolt.fill" },
+            @{ @"name": RCLocalized(@"Kill App..."), @"command": @"__KILL_APP__", @"icon": @"xmark.square.fill" },
+            @{ @"name": RCLocalized(@"Kill Current App"), @"command": @"kill current", @"icon": @"xmark.square.fill" },
+            @{ @"name": RCLocalized(@"Home Button"), @"command": @"home", @"icon": @"house.fill" },
+            @{ @"name": RCLocalized(@"App Switcher"), @"command": @"switcher", @"icon": @"square.stack.3d.up.fill" },
+            @{ @"name": RCLocalized(@"Previous App"), @"command": @"previous app", @"icon": @"arrow.uturn.backward" },
+            @{ @"name": RCLocalized(@"Control Center"), @"command": @"open control center", @"icon": @"switch.2" },
+            @{ @"name": RCLocalized(@"Spotlight"), @"command": @"spotlight", @"icon": @"magnifyingglass" },
+            @{ @"name": RCLocalized(@"Reachability"), @"command": @"reachability", @"icon": @"arrow.down.to.line" },
+            @{ @"name": RCLocalized(@"Notification Center"), @"command": @"open notification center", @"icon": @"bell.badge" },
+            @{ @"name": RCLocalized(@"Activate Siri"), @"command": @"siri", @"icon": @"mic.circle.fill" },
+            @{ @"name": RCLocalized(@"Play Gesture..."), @"command": @"__PLAY_GESTURE__", @"icon": @"hand.draw.fill" },
+            @{ @"name": RCLocalized(@"Record Gesture"), @"command": @"__RECORD_GESTURE__", @"icon": @"record.circle" },
+            @{ @"name": RCLocalized(@"Tap Text on Screen..."), @"command": @"__SCREEN_TAP__", @"icon": [RCScreenActions iconForVerb:@"tap"] },
+            @{ @"name": RCLocalized(@"Wait for Text..."), @"command": @"__SCREEN_WAIT__", @"icon": [RCScreenActions iconForVerb:@"wait"] },
+            @{ @"name": RCLocalized(@"Copy Text on Screen"), @"command": @"screen copy rect", @"icon": [RCScreenActions iconForVerb:@"copy_rect"], @"keywords": @"ocr vision clipboard select text copy rect" },
+            @{ @"name": RCLocalized(@"Copy All Text on Screen"), @"command": @"screen copy", @"icon": [RCScreenActions iconForVerb:@"copy"], @"keywords": @"ocr vision clipboard all text copy" },
+            @{ @"name": RCLocalized(@"Safari: Close All Tabs"), @"command": @"safari close-tabs", @"icon": @"safari.fill", @"keywords": @"safari close all tabs browser" },
+            @{ @"name": RCLocalized(@"Safari: Clear History..."), @"command": @"__SAFARI_CLEAR_HISTORY__", @"icon": @"clock.arrow.circlepath", @"keywords": @"safari clear history browsing data last hour today yesterday all time" },
+            @{ @"name": RCLocalized(@"Accessibility Shortcut"), @"command": @"accessibility shortcut", @"icon": ([UIImage systemImageNamed:@"accessibility"] ? @"accessibility" : @"figure.stand") }
         ],
         // Device Controls
         @[
-            @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
-            @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
-            @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
-            @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
-            @{ @"name": @"Flashlight", @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
-            @{ @"name": @"Dance Party", @"command": @"dance party toggle", @"icon": @"flashlight.on.fill", @"keywords": @"flashlight torch party music light dance" },
-            @{ @"name": @"Rotation Lock", @"command": @"rotate toggle", @"icon": @"lock.rotation" },
-            @{ @"name": @"Set Orientation...", @"command": @"__SET_ORIENTATION__", @"icon": @"rotate.right", @"keywords": @"rotate rotation landscape portrait orientation screen sideways" },
-            @{ @"name": @"Rotate Screen Clockwise", @"command": @"orientation rotate clockwise", @"icon": @"rotate.right", @"keywords": @"rotate turn orientation screen quarter 90 degrees cw right landscape portrait" },
-            @{ @"name": @"Rotate Screen Counterclockwise", @"command": @"orientation rotate counterclockwise", @"icon": ([UIImage systemImageNamed:@"rotate.left"] ? @"rotate.left" : @"rotate.right"), @"keywords": @"rotate turn orientation screen quarter 90 degrees ccw anticlockwise left landscape portrait" },
-            @{ @"name": @"Lock Device", @"command": @"lock", @"icon": @"lock.fill" },
-            @{ @"name": @"Unlock Device...", @"command": @"__UNLOCK_DEVICE__", @"icon": @"lock.open.fill" },
-            @{ @"name": @"Lock Toggle...", @"command": @"__LOCK_TOGGLE__", @"icon": @"lock.circle" },
-            @{ @"name": @"Forget Saved Passcode", @"command": @"unlock-passcode forget", @"icon": @"lock.slash", @"keywords": @"forget delete clear keychain saved unlock" },
-            @{ @"name": @"Do Not Disturb", @"command": @"dnd toggle", @"icon": @"moon.circle.fill" },
-            @{ @"name": @"Set Focus...", @"command": @"__FOCUS__", @"icon": @"moon.circle" },
-            @{ @"name": @"Low Power Mode", @"command": @"low power toggle", @"icon": @"battery.25" },
-            @{ @"name": @"Auto-Lock (Display Sleep)", @"command": @"autolock toggle", @"icon": @"timer", @"keywords": @"display sleep timeout time off screen autolock" },
-            @{ @"name": @"Timer...", @"command": @"__TIMER__", @"icon": @"timer", @"keywords": @"timer countdown clock alarm watch nap reminder start stop pause resume" },
-            @{ @"name": @"NFC Scanner", @"command": @"nfc scanner toggle", @"icon": @"wave.3.right" },
-            @{ @"name": @"Button Triggers", @"command": @"button triggers pause 15", @"icon": @"pause.circle" }
+            @{ @"name": RCLocalized(@"Appearance"), @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": RCLocalized(@"Brightness Up"), @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
+            @{ @"name": RCLocalized(@"Brightness Down"), @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
+            @{ @"name": RCLocalized(@"Set Brightness"), @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
+            @{ @"name": RCLocalized(@"Flashlight"), @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
+            @{ @"name": RCLocalized(@"Dance Party"), @"command": @"dance party toggle", @"icon": @"flashlight.on.fill", @"keywords": @"flashlight torch party music light dance" },
+            @{ @"name": RCLocalized(@"Rotation Lock"), @"command": @"rotate toggle", @"icon": @"lock.rotation" },
+            @{ @"name": RCLocalized(@"Set Orientation..."), @"command": @"__SET_ORIENTATION__", @"icon": @"rotate.right", @"keywords": @"rotate rotation landscape portrait orientation screen sideways" },
+            @{ @"name": RCLocalized(@"Rotate Screen Clockwise"), @"command": @"orientation rotate clockwise", @"icon": @"rotate.right", @"keywords": @"rotate turn orientation screen quarter 90 degrees cw right landscape portrait" },
+            @{ @"name": RCLocalized(@"Rotate Screen Counterclockwise"), @"command": @"orientation rotate counterclockwise", @"icon": ([UIImage systemImageNamed:@"rotate.left"] ? @"rotate.left" : @"rotate.right"), @"keywords": @"rotate turn orientation screen quarter 90 degrees ccw anticlockwise left landscape portrait" },
+            @{ @"name": RCLocalized(@"Lock Device"), @"command": @"lock", @"icon": @"lock.fill" },
+            @{ @"name": RCLocalized(@"Unlock Device..."), @"command": @"__UNLOCK_DEVICE__", @"icon": @"lock.open.fill" },
+            @{ @"name": RCLocalized(@"Lock Toggle..."), @"command": @"__LOCK_TOGGLE__", @"icon": @"lock.circle" },
+            @{ @"name": RCLocalized(@"Forget Saved Passcode"), @"command": @"unlock-passcode forget", @"icon": @"lock.slash", @"keywords": @"forget delete clear keychain saved unlock" },
+            @{ @"name": RCLocalized(@"Do Not Disturb"), @"command": @"dnd toggle", @"icon": @"moon.circle.fill" },
+            @{ @"name": RCLocalized(@"Set Focus..."), @"command": @"__FOCUS__", @"icon": @"moon.circle" },
+            @{ @"name": RCLocalized(@"Low Power Mode"), @"command": @"low power toggle", @"icon": @"battery.25" },
+            @{ @"name": RCLocalized(@"Auto-Lock (Display Sleep)"), @"command": @"autolock toggle", @"icon": @"timer", @"keywords": @"display sleep timeout time off screen autolock" },
+            @{ @"name": RCLocalized(@"Timer..."), @"command": @"__TIMER__", @"icon": @"timer", @"keywords": @"timer countdown clock alarm watch nap reminder start stop pause resume" },
+            @{ @"name": RCLocalized(@"NFC Scanner"), @"command": @"nfc scanner toggle", @"icon": @"wave.3.right" },
+            @{ @"name": RCLocalized(@"Button Triggers"), @"command": @"button triggers pause 15", @"icon": @"pause.circle" }
         ],
         // Apple Watch
         @[
-            @{ @"name": @"Theater Mode", @"command": @"watch theater toggle", @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"), @"keywords": @"watch theater theatre cinema mode silent display toggle" },
-            @{ @"name": @"Silent Mode", @"command": @"watch silent toggle", @"icon": @"bell.slash.fill", @"keywords": @"watch silent mute sound vibrate toggle" },
-            @{ @"name": @"Wake on Wrist Raise", @"command": @"watch wake toggle", @"icon": @"hand.raised.fill", @"keywords": @"watch wake wrist raise screen display toggle" },
-            @{ @"name": @"Water Lock", @"command": @"watch water toggle", @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"), @"keywords": @"watch water lock swim eject toggle" },
-            @{ @"name": @"Always On Display", @"command": @"watch alwayson toggle", @"icon": @"sun.max.fill", @"keywords": @"watch always on display screen toggle" },
-            @{ @"name": @"Switch Watch Face...", @"command": @"__WATCH_FACE__", @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"keywords": @"watch face switch change cycle next prev" }
+            @{ @"name": RCLocalized(@"Theater Mode"), @"command": @"watch theater toggle", @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"), @"keywords": @"watch theater theatre cinema mode silent display toggle" },
+            @{ @"name": RCLocalized(@"Silent Mode"), @"command": @"watch silent toggle", @"icon": @"bell.slash.fill", @"keywords": @"watch silent mute sound vibrate toggle" },
+            @{ @"name": RCLocalized(@"Wake on Wrist Raise"), @"command": @"watch wake toggle", @"icon": @"hand.raised.fill", @"keywords": @"watch wake wrist raise screen display toggle" },
+            @{ @"name": RCLocalized(@"Water Lock"), @"command": @"watch water toggle", @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"), @"keywords": @"watch water lock swim eject toggle" },
+            @{ @"name": RCLocalized(@"Always On Display"), @"command": @"watch alwayson toggle", @"icon": @"sun.max.fill", @"keywords": @"watch always on display screen toggle" },
+            @{ @"name": RCLocalized(@"Switch Watch Face..."), @"command": @"__WATCH_FACE__", @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"keywords": @"watch face switch change cycle next prev" }
         ],
         // Connectivity
         @[
-            @{ @"name": @"Wi-Fi", @"command": @"wifi toggle", @"icon": @"wifi" },
-            @{ @"name": @"Cellular Data", @"command": @"cellular toggle", @"icon": @"antenna.radiowaves.left.and.right" },
-            @{ @"name": @"Bluetooth", @"command": @"bluetooth toggle", @"icon": @"bolt.horizontal.fill" },
-            @{ @"name": @"Location Services", @"command": @"location toggle", @"icon": @"location.fill" },
-            @{ @"name": @"Airplane Mode", @"command": @"airplane toggle", @"icon": @"airplane" },
-            @{ @"name": @"Connect Bluetooth...", @"command": @"__BT_CONNECT__", @"icon": @"link" },
-            @{ @"name": @"Disconnect Bluetooth...", @"command": @"__BT_DISCONNECT__", @"icon": @"xmark.circle" },
-            @{ @"name": @"Connect AirPlay...", @"command": @"__AIRPLAY_CONNECT__", @"icon": @"airplayaudio" },
+            @{ @"name": RCLocalized(@"Wi-Fi"), @"command": @"wifi toggle", @"icon": @"wifi" },
+            @{ @"name": RCLocalized(@"Cellular Data"), @"command": @"cellular toggle", @"icon": @"antenna.radiowaves.left.and.right" },
+            @{ @"name": RCLocalized(@"Bluetooth"), @"command": @"bluetooth toggle", @"icon": @"bolt.horizontal.fill" },
+            @{ @"name": RCLocalized(@"Location Services"), @"command": @"location toggle", @"icon": @"location.fill" },
+            @{ @"name": RCLocalized(@"Airplane Mode"), @"command": @"airplane toggle", @"icon": @"airplane" },
+            @{ @"name": RCLocalized(@"Connect Bluetooth..."), @"command": @"__BT_CONNECT__", @"icon": @"link" },
+            @{ @"name": RCLocalized(@"Disconnect Bluetooth..."), @"command": @"__BT_DISCONNECT__", @"icon": @"xmark.circle" },
+            @{ @"name": RCLocalized(@"Connect AirPlay..."), @"command": @"__AIRPLAY_CONNECT__", @"icon": @"airplayaudio" },
             @{ @"name": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"), @"command": @"airplay iphone", @"icon": @"iphone", @"keywords": @"audio output speaker airplay disconnect local phone play ipad" },
-            @{ @"name": @"Disconnect AirPlay", @"command": @"airplay disconnect", @"icon": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio") }
+            @{ @"name": RCLocalized(@"Disconnect AirPlay"), @"command": @"airplay disconnect", @"icon": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio") }
         ],
         // System
         @[
-            @{ @"name": @"Respring Device", @"command": @"respring", @"icon": @"memories" },
-            @{ @"name": @"Safe Mode", @"command": @"safemode", @"icon": @"shield.slash.fill" },
-            @{ @"name": @"Soft Reboot (ldrestart)", @"command": @"ldrestart", @"icon": @"arrow.clockwise" },
-            @{ @"name": @"Userspace Reboot", @"command": @"userspace-reboot", @"icon": @"arrow.clockwise.circle" },
-            @{ @"name": @"Refresh Icon Cache (uicache)", @"command": @"uicache", @"icon": @"square.grid.2x2" }
+            @{ @"name": RCLocalized(@"Respring Device"), @"command": @"respring", @"icon": @"memories" },
+            @{ @"name": RCLocalized(@"Safe Mode"), @"command": @"safemode", @"icon": @"shield.slash.fill" },
+            @{ @"name": RCLocalized(@"Soft Reboot (ldrestart)"), @"command": @"ldrestart", @"icon": @"arrow.clockwise" },
+            @{ @"name": RCLocalized(@"Userspace Reboot"), @"command": @"userspace-reboot", @"icon": @"arrow.clockwise.circle" },
+            @{ @"name": RCLocalized(@"Refresh Icon Cache (uicache)"), @"command": @"uicache", @"icon": @"square.grid.2x2" }
         ],
         // Integrations
         ({
             NSMutableArray *integrations = [NSMutableArray array];
             if (cm.haEnabled) {
-                [integrations addObject:@{ @"name": @"Home Assistant: Control Entity...", @"command": @"__HA_PICKER__", @"icon": @"house.fill" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Home Assistant: Control Entity..."), @"command": @"__HA_PICKER__", @"icon": @"house.fill" }];
             }
             if (cm.kmEnabled) {
-                [integrations addObject:@{ @"name": @"Keyboard Maestro: Trigger Macro...", @"command": @"__KM_TRIGGER__", @"icon": @"command" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Keyboard Maestro: Trigger Macro..."), @"command": @"__KM_TRIGGER__", @"icon": @"command" }];
             }
             if (cm.mqttEnabled) {
-                [integrations addObject:@{ @"name": @"MQTT: Publish Topic...", @"command": @"__MQTT_PUBLISH__", @"icon": @"dot.radiowaves.left.and.right" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"MQTT: Publish Topic..."), @"command": @"__MQTT_PUBLISH__", @"icon": @"dot.radiowaves.left.and.right" }];
             }
-            [integrations addObject:@{ @"name": @"REST API Call...", @"command": @"__HTTP_REQUEST__", @"icon": @"network", @"keywords": @"http rest api request url webhook curl" }];
-            [integrations addObject:@{ @"name": @"SSH: Run Remote Command...", @"command": @"__SSH_COMMAND__", @"icon": @"terminal.fill" }];
-            [integrations addObject:@{ @"name": @"Remote RC: Run Command...", @"command": @"__REMOTE_RC_COMMAND__", @"icon": @"iphone.radiowaves.left.and.right" }];
-            [integrations addObject:@{ @"name": @"Shortcuts: Run Shortcut...", @"command": @"__SHORTCUT_PICKER__", @"icon": @"wand.and.stars" }];
+            [integrations addObject:@{ @"name": RCLocalized(@"REST API Call..."), @"command": @"__HTTP_REQUEST__", @"icon": @"network", @"keywords": @"http rest api request url webhook curl" }];
+            [integrations addObject:@{ @"name": RCLocalized(@"SSH: Run Remote Command..."), @"command": @"__SSH_COMMAND__", @"icon": @"terminal.fill" }];
+            [integrations addObject:@{ @"name": RCLocalized(@"Remote RC: Run Command..."), @"command": @"__REMOTE_RC_COMMAND__", @"icon": @"iphone.radiowaves.left.and.right" }];
+            [integrations addObject:@{ @"name": RCLocalized(@"Shortcuts: Run Shortcut..."), @"command": @"__SHORTCUT_PICKER__", @"icon": @"wand.and.stars" }];
             NSArray *sneakyPaths = @[
                 @"/Library/MobileSubstrate/DynamicLibraries/SneakyCam.dylib",
                 @"/Library/MobileSubstrate/DynamicLibraries/sneakycam.dylib",
@@ -409,8 +409,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 if ([fm fileExistsAtPath:p]) { sneakyInstalled = YES; break; }
             }
             if (sneakyInstalled) {
-                [integrations addObject:@{ @"name": @"SneakyCam: Take Photo", @"command": @"sneakycam photo", @"icon": @"camera.aperture", @"group": @"SneakyCam", @"groupIcon": @"camera.aperture" }];
-                [integrations addObject:@{ @"name": @"SneakyCam: Toggle Video", @"command": @"sneakycam video", @"icon": @"eye.slash.fill", @"group": @"SneakyCam", @"groupIcon": @"camera.aperture" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"SneakyCam: Take Photo"), @"command": @"sneakycam photo", @"icon": @"camera.aperture", @"group": @"SneakyCam", @"groupIcon": @"camera.aperture" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"SneakyCam: Toggle Video"), @"command": @"sneakycam video", @"icon": @"eye.slash.fill", @"group": @"SneakyCam", @"groupIcon": @"camera.aperture" }];
             }
             NSArray *snapperPaths = @[
                 @"/Library/MobileSubstrate/DynamicLibraries/Snapper3.dylib",
@@ -447,10 +447,10 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 if ([fm fileExistsAtPath:p]) { snapperInstalled = YES; break; }
             }
             if (snapperInstalled) {
-                [integrations addObject:@{ @"name": @"Snapper: Open Area", @"command": @"snapper open", @"icon": @"crop", @"group": @"Snapper", @"groupIcon": @"crop" }];
-                [integrations addObject:@{ @"name": @"Snapper: Freeze Screen", @"command": @"snapper freeze", @"icon": ([UIImage systemImageNamed:@"snowflake"] ? @"snowflake" : @"thermometer.snowflake"), @"group": @"Snapper", @"groupIcon": @"crop" }];
-                [integrations addObject:@{ @"name": @"Snapper: Instant Snap", @"command": @"snapper instant", @"icon": @"bolt.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
-                [integrations addObject:@{ @"name": @"Snapper: Close All", @"command": @"snapper close", @"icon": @"xmark.rectangle.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Snapper: Open Area"), @"command": @"snapper open", @"icon": @"crop", @"group": @"Snapper", @"groupIcon": @"crop" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Snapper: Freeze Screen"), @"command": @"snapper freeze", @"icon": ([UIImage systemImageNamed:@"snowflake"] ? @"snowflake" : @"thermometer.snowflake"), @"group": @"Snapper", @"groupIcon": @"crop" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Snapper: Instant Snap"), @"command": @"snapper instant", @"icon": @"bolt.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"Snapper: Close All"), @"command": @"snapper close", @"icon": @"xmark.rectangle.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
             }
             NSArray *audioHandoffPaths = @[
                 @"/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.dylib",
@@ -465,31 +465,31 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 if ([fm fileExistsAtPath:p]) { audioHandoffInstalled = YES; break; }
             }
             if (audioHandoffInstalled) {
-                [integrations addObject:@{ @"name": @"AudioHandoff: Automatic Switching", @"command": @"audiohandoff enabled toggle", @"icon": @"headphones" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"AudioHandoff: Automatic Switching"), @"command": @"audiohandoff enabled toggle", @"icon": @"headphones" }];
             }
-            [integrations addObject:@{ @"name": @"AudioMix: Toggle", @"command": @"audiomix toggle", @"icon": @"music.note" }];
+            [integrations addObject:@{ @"name": RCLocalized(@"AudioMix: Toggle"), @"command": @"audiomix toggle", @"icon": @"music.note" }];
             if ([fm fileExistsAtPath:@"/var/jb/usr/local/bin/ial"] || [fm fileExistsAtPath:@"/usr/local/bin/ial"]) {
-                [integrations addObject:@{ @"name": @"IAmLazy: Back Up Tweaks", @"command": @"ialazy backup", @"icon": @"archivebox.fill", @"keywords": @"iamlazy backup tweaks packages" }];
+                [integrations addObject:@{ @"name": RCLocalized(@"IAmLazy: Back Up Tweaks"), @"command": @"ialazy backup", @"icon": @"archivebox.fill", @"keywords": @"iamlazy backup tweaks packages" }];
             }
             integrations;
         }),
         // Scripting & Logic
         @[
-            @{ @"name": @"Custom Lua Script", @"command": @"__LUA_SCRIPT__", @"icon": @"scroll.fill" },
-            @{ @"name": @"If Condition...", @"command": @"__IF_CONDITION__", @"icon": @"arrow.triangle.branch" },
-            @{ @"name": @"Repeat...", @"command": @"__REPEAT__", @"icon": @"repeat" },
-            @{ @"name": @"Repeat While...", @"command": @"__REPEAT_WHILE__", @"icon": @"repeat" },
-            @{ @"name": @"Choose from Menu...", @"command": @"__CHOOSE_MENU__", @"icon": @"list.bullet.rectangle", @"keywords": @"menu pick choose options list prompt ask" },
-            @{ @"name": @"Exit Repeat", @"command": @"__EXIT_REPEAT__", @"icon": @"arrow.right.to.line" },
-            @{ @"name": @"Wait Until...", @"command": @"__WAIT_UNTIL__", @"icon": @"hourglass" },
-            @{ @"name": @"Set Variable...", @"command": @"__SET_VARIABLE__", @"icon": @"x.squareroot" },
-            @{ @"name": @"Delay", @"command": @"__DELAY__", @"icon": @"hourglass" },
-            @{ @"name": @"Stop Trigger...", @"command": @"__STOP_TRIGGER__", @"icon": @"stop.circle" },
-            @{ @"name": @"Terminal Command", @"command": @"__CUSTOM__", @"icon": @"terminal.fill" },
-            @{ @"name": @"Notification Banner...", @"command": @"__TOAST__", @"icon": @"text.bubble.fill", @"keywords": @"toast hud banner" },
-            @{ @"name": @"Notification...", @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill", @"keywords": @"notify alert banner apple watch only" },
-            @{ @"name": @"Clear Notifications...", @"command": @"__CLEAR_NOTIFICATIONS__", @"icon": @"bell.slash.fill" },
-            @{ @"name": @"Haptic Feedback", @"command": @"haptic", @"icon": @"hand.tap.fill" }
+            @{ @"name": RCLocalized(@"Custom Lua Script"), @"command": @"__LUA_SCRIPT__", @"icon": @"scroll.fill" },
+            @{ @"name": RCLocalized(@"If Condition..."), @"command": @"__IF_CONDITION__", @"icon": @"arrow.triangle.branch" },
+            @{ @"name": RCLocalized(@"Repeat..."), @"command": @"__REPEAT__", @"icon": @"repeat" },
+            @{ @"name": RCLocalized(@"Repeat While..."), @"command": @"__REPEAT_WHILE__", @"icon": @"repeat" },
+            @{ @"name": RCLocalized(@"Choose from Menu..."), @"command": @"__CHOOSE_MENU__", @"icon": @"list.bullet.rectangle", @"keywords": @"menu pick choose options list prompt ask" },
+            @{ @"name": RCLocalized(@"Exit Repeat"), @"command": @"__EXIT_REPEAT__", @"icon": @"arrow.right.to.line" },
+            @{ @"name": RCLocalized(@"Wait Until..."), @"command": @"__WAIT_UNTIL__", @"icon": @"hourglass" },
+            @{ @"name": RCLocalized(@"Set Variable..."), @"command": @"__SET_VARIABLE__", @"icon": @"x.squareroot" },
+            @{ @"name": RCLocalized(@"Delay"), @"command": @"__DELAY__", @"icon": @"hourglass" },
+            @{ @"name": RCLocalized(@"Stop Trigger..."), @"command": @"__STOP_TRIGGER__", @"icon": @"stop.circle" },
+            @{ @"name": RCLocalized(@"Terminal Command"), @"command": @"__CUSTOM__", @"icon": @"terminal.fill" },
+            @{ @"name": RCLocalized(@"Notification Banner..."), @"command": @"__TOAST__", @"icon": @"text.bubble.fill", @"keywords": @"toast hud banner" },
+            @{ @"name": RCLocalized(@"Notification..."), @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill", @"keywords": @"notify alert banner apple watch only" },
+            @{ @"name": RCLocalized(@"Clear Notifications..."), @"command": @"__CLEAR_NOTIFICATIONS__", @"icon": @"bell.slash.fill" },
+            @{ @"name": RCLocalized(@"Haptic Feedback"), @"command": @"haptic", @"icon": @"hand.tap.fill" }
         ]
     ];
 
@@ -519,7 +519,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             BOOL silent = [command isEqualToString:@"vibration silent-toggle"], ring = [command isEqualToString:@"vibration ring-toggle"];
             if (!silent && !ring) { [items addObject:item]; continue; }
             if ([RCConfigManager usesHapticsMenu]) {
-                if (silent) [items addObject:@{ @"name": @"Haptics", @"command": @"haptics always", @"icon": @"iphone.radiowaves.left.and.right" }];
+                if (silent) [items addObject:@{ @"name": RCLocalized(@"Haptics"), @"command": @"haptics always", @"icon": @"iphone.radiowaves.left.and.right" }];
                 continue;
             }
             NSMutableDictionary *renamed = [item mutableCopy];
@@ -574,8 +574,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 [items addObject:item];
             }
             if ([_sectionTitles[i] isEqualToString:@"Scripting & Logic"]) {
-                [items insertObject:@{ @"name": @"Run Shortcut...", @"command": @"__REMOTE_SHORTCUT__", @"icon": @"wand.and.stars" } atIndex:0];
-                [items insertObject:@{ @"name": @"Type Remote Command...", @"command": @"__REMOTE_COMMAND_TEXT__", @"icon": @"keyboard" } atIndex:1];
+                [items insertObject:@{ @"name": RCLocalized(@"Run Shortcut..."), @"command": @"__REMOTE_SHORTCUT__", @"icon": @"wand.and.stars" } atIndex:0];
+                [items insertObject:@{ @"name": RCLocalized(@"Type Remote Command..."), @"command": @"__REMOTE_COMMAND_TEXT__", @"icon": @"keyboard" } atIndex:1];
             }
             if (items.count > 0) {
                 [remoteSections addObject:items];
@@ -1059,7 +1059,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     if (!toggleInfo) return;
     
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:toggleInfo[@"name"]
-                                                                   message:@"Select desired mode/lens"
+                                                                   message:RCLocalized(@"Select desired mode/lens")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
     NSArray *suffixes = toggleInfo[@"suffixes"];
@@ -1208,7 +1208,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     NSString *title = inputs[commandPlaceholder][0] ?: @"Set Flashlight";
     NSString *prefix = inputs[commandPlaceholder][1] ?: @"flashlight";
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title                                                                   message:@"Enter a value (0-100)" 
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title                                                                   message:RCLocalized(@"Enter a value (0-100)") 
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
@@ -1266,7 +1266,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 - (void)presentPasscodeActionAlertWithTitle:(NSString *)title base:(NSString *)base noPasscodeTitle:(NSString *)noPasscodeTitle passcodeSaved:(BOOL)saved {
     NSString *savedCommand = [base stringByAppendingString:@" saved"];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
-                                                                   message:@"Unlocks automatically with the device passcode, kept in the Keychain on this iPhone only."
+                                                                   message:RCLocalized(@"Unlocks automatically with the device passcode, kept in the Keychain on this iPhone only.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
@@ -1374,7 +1374,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)
 - (void)handleFocus {
-    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus") fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];
+    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus") fixedRows:@[ @{ @"name": RCLocalized(@"Off"), @"value": @"", @"icon": @"moon.zzz" } ]];
     picker.buildsCommand = YES;
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSDictionary *row) {
@@ -1397,7 +1397,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 // The screen turns to the mode picked and holds while Rotation Lock is on; otherwise the phone takes over
 - (void)handleSetOrientation {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Set Orientation")
-                                                                   message:@"Turns the whole screen once and holds it while Rotation Lock is on; otherwise the phone takes over."
+                                                                   message:RCLocalized(@"Turns the whole screen once and holds it while Rotation Lock is on; otherwise the phone takes over.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSArray<NSString *> *> *choices = @[
         @[ @"Portrait", @"portrait" ],
@@ -1424,7 +1424,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 - (void)handleSafariClearHistory {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear Safari History")
-                                                                   message:@"Choose how far back to clear browsing history and website data."
+                                                                   message:RCLocalized(@"Choose how far back to clear browsing history and website data.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSArray<NSString *> *> *choices = @[
         @[ @"Last Hour", @"last-hour" ],
@@ -1523,7 +1523,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     NSString *defaultTopic = cm.mqttTopicPrefix.length ? [NSString stringWithFormat:@"%@/action", cm.mqttTopicPrefix] : @"remotecompanion/action";
     
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT: Publish Topic")
-                                                                   message:@"Enter the MQTT topic and payload to publish:"
+                                                                   message:RCLocalized(@"Enter the MQTT topic and payload to publish:")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
@@ -1587,7 +1587,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     }
     
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Select SSH Host")
-                                                                   message:@"Choose a target host for this remote command"
+                                                                   message:RCLocalized(@"Choose a target host for this remote command")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSDictionary *host in hosts) {
@@ -1694,7 +1694,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     }
 
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote RC Client")
-                                                                   message:@"Choose the device this command runs on"
+                                                                   message:RCLocalized(@"Choose the device this command runs on")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSDictionary *client in clients) {
@@ -1800,7 +1800,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 - (void)handleRemoteShortcut {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Run Shortcut")
-                                                                   message:@"Enter the shortcut name on the other device."
+                                                                   message:RCLocalized(@"Enter the shortcut name on the other device.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Shortcut Name");
@@ -1817,7 +1817,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 - (void)handleRemoteCustomCommand {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote Command")
-                                                                   message:@"Enter any RC command to run on the other device."
+                                                                   message:RCLocalized(@"Enter any RC command to run on the other device.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"e.g. play, lock, volume 50");

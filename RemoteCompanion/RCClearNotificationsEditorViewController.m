@@ -202,7 +202,7 @@
     NSString *existing = isNew ? @"" : self.filterTexts[index];
 
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? @"Add Text Filter" : @"Edit Text Filter"
-                                                                   message:@"Matches title, subtitle, or message."
+                                                                   message:RCLocalized(@"Matches title, subtitle, or message.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = RCLocalized(@"e.g. Motion Detected");

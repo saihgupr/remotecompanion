@@ -183,7 +183,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     if (!cm.kmUrl.length) {
         [self.tableView.refreshControl endRefreshing];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Not Configured")
-                                                                       message:@"Set up your Keyboard Maestro web server's URL to pick a macro, or enter one by hand."
+                                                                       message:RCLocalized(@"Set up your Keyboard Maestro web server's URL to pick a macro, or enter one by hand.")
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         // Set Up opens its settings here; back from them, the list loads
         UIAlertAction *setUp = [UIAlertAction actionWithTitle:RCLocalized(@"Set Up") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
@@ -272,7 +272,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
 
 - (void)promptManualEntry {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Macro")
-                                                                   message:@"Enter Macro Name or UUID (and optional trigger value):"
+                                                                   message:RCLocalized(@"Enter Macro Name or UUID (and optional trigger value):")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Macro Name or UUID (e.g. Sleep Display)");
@@ -419,7 +419,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     
     [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Trigger with Parameter…") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         UIAlertController *paramAlert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Trigger: %@", macroName]
-                                                                            message:@"Enter optional trigger parameter/value passed to KM %TriggerValue%:"
+                                                                            message:RCLocalized(@"Enter optional trigger parameter/value passed to KM %TriggerValue%:")
                                                                      preferredStyle:UIAlertControllerStyleAlert];
         [paramAlert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
             tf.placeholder = RCLocalized(@"Parameter / Value (optional)");

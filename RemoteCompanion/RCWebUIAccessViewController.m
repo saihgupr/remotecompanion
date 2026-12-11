@@ -79,7 +79,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 }
 
 - (void)promptForNetwork {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Add Network") message:@"Enter the Wi-Fi network name exactly as it appears in Settings." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Add Network") message:RCLocalized(@"Enter the Wi-Fi network name exactly as it appears in Settings.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = RCLocalized(@"Network Name");
         field.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -150,7 +150,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 }
 
 - (void)presentTransientCopiedAlert {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Copied") message:@"API token copied to clipboard." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Copied") message:RCLocalized(@"API token copied to clipboard.") preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:alert animated:YES completion:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [alert dismissViewControllerAnimated:YES completion:nil];
@@ -351,7 +351,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
             [UIPasteboard generalPasteboard].string = newToken;
             UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
             [gen impactOccurred];
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Token Generated") message:@"A new API token has been generated and copied to your clipboard." preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Token Generated") message:RCLocalized(@"A new API token has been generated and copied to your clipboard.") preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
         }

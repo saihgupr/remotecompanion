@@ -206,7 +206,7 @@
 
 - (void)editKMUrl {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Server URL") message:@"Enter the Web Server URL from Keyboard Maestro Preferences (e.g. http://192.168.1.50:4490 or https://192.168.1.30:4491):" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Server URL") message:RCLocalized(@"Enter the Web Server URL from Keyboard Maestro Preferences (e.g. http://192.168.1.50:4490 or https://192.168.1.30:4491):") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"http://192.168.1.50:4490");
         tf.text = cm.kmUrl;
@@ -224,7 +224,7 @@
 
 - (void)editKMUser {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Username") message:@"Enter the optional username configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Username") message:RCLocalized(@"Enter the optional username configured in Keyboard Maestro Web Server preferences:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.kmUser;
@@ -241,7 +241,7 @@
 
 - (void)editKMPassword {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Password") message:@"Enter the optional password configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Password") message:RCLocalized(@"Enter the optional password configured in Keyboard Maestro Web Server preferences:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.kmPassword;
@@ -260,13 +260,13 @@
 - (void)testKMConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.kmUrl.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Keyboard Maestro Web Server URL first." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:RCLocalized(@"Please configure Keyboard Maestro Web Server URL first.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to Keyboard Maestro Web Server..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:RCLocalized(@"Connecting to Keyboard Maestro Web Server...") preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *base = cm.kmUrl;
@@ -298,7 +298,7 @@
             [loading dismissViewControllerAnimated:YES completion:^{
                 NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
                 if (!err && ((httpRes.statusCode >= 200 && httpRes.statusCode < 400) || httpRes.statusCode == 404)) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:@"Connected to Keyboard Maestro Web Server successfully!" preferredStyle:UIAlertControllerStyleAlert];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:RCLocalized(@"Connected to Keyboard Maestro Web Server successfully!") preferredStyle:UIAlertControllerStyleAlert];
                     [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {

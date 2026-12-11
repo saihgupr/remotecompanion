@@ -735,7 +735,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     if (sender.on) [defaults setBool:YES forKey:@"RCExperimentalNFCExplained"];
     if (changedScreenOff || firstTime) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Experimental NFC")
-            message:@"Enabling Experimental NFC gives control of the NFC sensor back to iOS. This is so that express cards, tags, and passes still work as intended. iOS has an internal NFC cooldown of about 3 seconds. For cards and keys to work while the phone is locked, keep NFC With Screen Off set to Off."
+            message:RCLocalized(@"Enabling Experimental NFC gives control of the NFC sensor back to iOS. This is so that express cards, tags, and passes still work as intended. iOS has an internal NFC cooldown of about 3 seconds. For cards and keys to work while the phone is locked, keep NFC With Screen Off set to Off.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -767,7 +767,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (void)chooseSavedPasscode {
     [RCConfigManager checkUnlockPasscodeSaved:^(BOOL saved) { dispatch_async(dispatch_get_main_queue(), ^{
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Saved Passcode")
-            message:@"The device passcode that Unlock Device and Lock Toggle enter, kept in the Keychain on this iPhone only."
+            message:RCLocalized(@"The device passcode that Unlock Device and Lock Toggle enter, kept in the Keychain on this iPhone only.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
             field.placeholder = saved ? @"New Passcode" : @"Passcode";
@@ -809,7 +809,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 
 - (void)chooseLogLevelFromView:(UIView *)sourceView {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Logging")
-        message:@"Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem."
+        message:RCLocalized(@"Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem.")
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSString *current = [RCConfigManager sharedManager].logLevel;
     for (NSString *level in @[@"off", @"minimal", @"full"]) {
@@ -839,7 +839,7 @@ static const double kRCNFCDefaultWindow = 120.0;
 - (void)chooseNFCWindowFromView:(UIView *)sourceView {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"NFC With Screen Off")
-        message:@"How long a tag can still be tapped after the screen turns off. Off reads tags only while the screen is on."
+        message:RCLocalized(@"How long a tag can still be tapped after the screen turns off. Off reads tags only while the screen is on.")
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSNumber *> *choices = @[@0, @30, @60, @120, @300, @600, @1800];
     NSArray<NSString *> *names = @[@"Off", @"30 Seconds", @"1 Minute", @"2 Minutes", @"5 Minutes", @"10 Minutes", @"30 Minutes"];
@@ -854,7 +854,7 @@ static const double kRCNFCDefaultWindow = 120.0;
                 return;
             }
             UIAlertController *warning = [UIAlertController alertControllerWithTitle:RCLocalized(@"Longer Scan Window")
-                message:@"The NFC reader stays in use while the screen is off. That costs battery (about 3% an hour on an iPhone 8) and warms the phone, and the system may switch the reader off for a few minutes. A longer window only helps when tags are tapped long after the screen goes dark."
+                message:RCLocalized(@"The NFC reader stays in use while the screen is off. That costs battery (about 3% an hour on an iPhone 8) and warms the phone, and the system may switch the reader off for a few minutes. A longer window only helps when tags are tapped long after the screen goes dark.")
                 preferredStyle:UIAlertControllerStyleAlert];
             [warning addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Use %@", names[i]] style:UIAlertActionStyleDefault handler:^(UIAlertAction *confirm) {
                 cm.nfcScreenOffSeconds = seconds;

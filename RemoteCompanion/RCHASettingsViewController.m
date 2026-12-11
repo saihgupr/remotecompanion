@@ -200,7 +200,7 @@
 
 - (void)editHAUrl {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant URL") message:@"Enter the full base URL of your Home Assistant instance:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant URL") message:RCLocalized(@"Enter the full base URL of your Home Assistant instance:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"http://192.168.1.100:8123");
         tf.text = cm.haUrl;
@@ -218,7 +218,7 @@
 
 - (void)editHAToken {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Long-Lived Access Token") message:@"Paste the access token generated from your Home Assistant profile:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Long-Lived Access Token") message:RCLocalized(@"Paste the access token generated from your Home Assistant profile:") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"eyJhbGciOiJIUzI1Ni...");
         tf.text = cm.haToken;
@@ -236,13 +236,13 @@
 - (void)testHAConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.haUrl.length || !cm.haToken.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Server URL and Access Token first." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:RCLocalized(@"Please configure Server URL and Access Token first.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to Home Assistant..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:RCLocalized(@"Connecting to Home Assistant...") preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *base = cm.haUrl;
@@ -261,7 +261,7 @@
             [loading dismissViewControllerAnimated:YES completion:^{
                 NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
                 if (!err && httpRes.statusCode == 200) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:@"Connected to Home Assistant successfully!" preferredStyle:UIAlertControllerStyleAlert];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:RCLocalized(@"Connected to Home Assistant successfully!") preferredStyle:UIAlertControllerStyleAlert];
                     [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {

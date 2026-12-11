@@ -175,11 +175,11 @@
     }
 
     if (address.length == 0) {
-        [self showErrorWithTitle:@"Address Required" message:@"Enter the IP address or hostname of the other device."];
+        [self showErrorWithTitle:RCLocalized(@"Address Required") message:RCLocalized(@"Enter the IP address or hostname of the other device.")];
         return;
     }
     if ([address hasPrefix:@"-"] || [address rangeOfString:@" "].location != NSNotFound) {
-        [self showErrorWithTitle:@"Invalid Address" message:@"The address may not start with - or contain spaces."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid Address") message:RCLocalized(@"The address may not start with - or contain spaces.")];
         return;
     }
 
@@ -232,7 +232,7 @@
 
     NSString *address = [self.addressField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (address.length == 0) {
-        [self showErrorWithTitle:@"Address Required" message:@"Enter the IP address or hostname first."];
+        [self showErrorWithTitle:RCLocalized(@"Address Required") message:RCLocalized(@"Enter the IP address or hostname first.")];
         return;
     }
     if (![address.lowercaseString hasPrefix:@"http://"] && ![address.lowercaseString hasPrefix:@"https://"]) {
@@ -241,7 +241,7 @@
 
     NSURLComponents *components = [NSURLComponents componentsWithString:address];
     if (!components || components.host.length == 0) {
-        [self showErrorWithTitle:@"Invalid Address" message:@"That address could not be parsed."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid Address") message:RCLocalized(@"That address could not be parsed.")];
         return;
     }
     NSInteger port = [self.portField.text integerValue];
@@ -253,7 +253,7 @@
 
     NSURL *url = components.URL;
     if (!url) {
-        [self showErrorWithTitle:@"Invalid Address" message:@"That address could not be parsed."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid Address") message:RCLocalized(@"That address could not be parsed.")];
         return;
     }
 
@@ -290,7 +290,7 @@
             strongSelf.tableView.userInteractionEnabled = YES;
 
             if (error) {
-                [strongSelf showErrorWithTitle:@"Connection Failed"
+                [strongSelf showErrorWithTitle:RCLocalized(@"Connection Failed")
                                         message:error.localizedDescription ?: @"Could not reach that device."];
                 return;
             }
@@ -313,7 +313,7 @@
                 [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Done") style:UIAlertActionStyleDefault handler:nil]];
                 [strongSelf presentViewController:alert animated:YES completion:nil];
             } else {
-                [strongSelf showErrorWithTitle:@"Web UI Replied"
+                [strongSelf showErrorWithTitle:RCLocalized(@"Web UI Replied")
                                         message:[NSString stringWithFormat:@"The device answered with HTTP %ld. Check that the Web UI is on and the port is right.", (long)status]];
             }
         });

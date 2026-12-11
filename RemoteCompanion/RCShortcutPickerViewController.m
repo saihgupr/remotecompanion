@@ -205,7 +205,7 @@
                 
                 if (![[NSFileManager defaultManager] fileExistsAtPath:binPath]) {
                     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"SpringCuts Missing") 
-                                                                                   message:@"Please install SpringCuts from Havoc to enable shortcuts support." 
+                                                                                   message:RCLocalized(@"Please install SpringCuts from Havoc to enable shortcuts support.") 
                                                                             preferredStyle:UIAlertControllerStyleAlert];
                     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
                         [self dismissViewControllerAnimated:YES completion:nil];

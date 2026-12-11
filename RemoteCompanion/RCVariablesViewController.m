@@ -129,7 +129,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
         NSString *value = [alert.textFields.lastObject.text stringByReplacingOccurrencesOfString:@"\n" withString:@" "] ?: @"";
         if (!RCVariableNameAllowed(variable)) {
             UIAlertController *refused = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name Not Allowed")
-                                                                             message:@"Use letters, digits and _, without spaces, not starting with a digit. \"round\" is reserved."
+                                                                             message:RCLocalized(@"Use letters, digits and _, without spaces, not starting with a digit. \"round\" is reserved.")
                                                                       preferredStyle:UIAlertControllerStyleAlert];
             [refused addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [weakSelf presentViewController:refused animated:YES completion:nil];

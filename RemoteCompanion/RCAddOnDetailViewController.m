@@ -293,7 +293,7 @@ static BOOL rcao_is_text(id value) {
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             NSString *number = [RCAddOnSettingText numberForTyped:alert.textFields.firstObject.text];
             if (!number) {
-                UIAlertController *bad = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change") message:@"That isn't a number." preferredStyle:UIAlertControllerStyleAlert];
+                UIAlertController *bad = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change") message:RCLocalized(@"That isn't a number.") preferredStyle:UIAlertControllerStyleAlert];
                 [bad addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:bad animated:YES completion:nil];
                 return;

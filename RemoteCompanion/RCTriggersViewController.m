@@ -1389,7 +1389,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 - (void)chooseFingersForKind:(RCMultiFingerKind)kind replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
     RCConfigManager *config = [RCConfigManager sharedManager];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCMultiFingerLabel(kind)
-                                                                 message:@"How many fingers?"
+                                                                 message:RCLocalized(@"How many fingers?")
                                                           preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
         NSString *key = RCMultiFingerKey(kind, fingers);
@@ -1526,7 +1526,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     
     if (actions.count == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Actions")
-            message:@"No actions configured for this trigger. Tap to add actions first."
+            message:RCLocalized(@"No actions configured for this trigger. Tap to add actions first.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -2234,7 +2234,7 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 - (void)gridDeleteTrigger:(NSString *)key fromView:(UIView *)view {
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:key];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
-                                                                   message:@"Its actions are deleted too."
+                                                                   message:RCLocalized(@"Its actions are deleted too.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Trigger") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {

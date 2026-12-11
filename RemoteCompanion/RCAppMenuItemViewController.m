@@ -161,7 +161,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
 
 - (void)save {
     if (!self.bundleIds.count) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Apps") message:@"Pick at least one app to show this item in." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Apps") message:RCLocalized(@"Pick at least one app to show this item in.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;

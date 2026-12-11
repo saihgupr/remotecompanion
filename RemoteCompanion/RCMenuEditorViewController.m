@@ -139,7 +139,7 @@ static NSString *RCItemType(id item) {
 
 - (void)renameOptionAt:(NSUInteger)i {
     NSMutableDictionary *option = self.options[i][@"option"];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Option Name") message:@"Shown on the menu. {menu} holds it after it's picked." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Option Name") message:RCLocalized(@"Shown on the menu. {menu} holds it after it's picked.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = [option[@"name"] description];
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;

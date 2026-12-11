@@ -884,7 +884,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     [self.tableView reloadData];
 
     if (success) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:@"Settings and triggers are in place. Return to Triggers to see the changes." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:RCLocalized(@"Settings and triggers are in place. Return to Triggers to see the changes.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     } else {
@@ -897,7 +897,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 - (void)confirmConfigImport:(NSData *)data {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Configuration?")
-                                                                   message:@"Settings and triggers in the file are applied. Everything else on this device stays as it is, and an existing trigger is updated, not duplicated."
+                                                                   message:RCLocalized(@"Settings and triggers in the file are applied. Everything else on this device stays as it is, and an existing trigger is updated, not duplicated.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Import") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -908,7 +908,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 - (void)confirmFullBackupRestore:(NSData *)data {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Configuration?")
-                                                                   message:@"This replaces all settings, triggers, integrations and add-ons on this device with the ones in the file."
+                                                                   message:RCLocalized(@"This replaces all settings, triggers, integrations and add-ons on this device with the ones in the file.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Import") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
@@ -917,7 +917,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         [self.tableView reloadData];
 
         UIAlertController *result = success
-            ? [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:@"Everything from the file is in place." preferredStyle:UIAlertControllerStyleAlert]
+            ? [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:RCLocalized(@"Everything from the file is in place.") preferredStyle:UIAlertControllerStyleAlert]
             : [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: @"Could not import the file" preferredStyle:UIAlertControllerStyleAlert];
         [result addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:result animated:YES completion:nil];

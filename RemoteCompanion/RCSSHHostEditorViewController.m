@@ -230,19 +230,19 @@
     NSString *keyInput = [self.keyPathField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
     if (host.length == 0) {
-        [self showErrorWithTitle:@"Host Required" message:@"Enter a hostname or IP address."];
+        [self showErrorWithTitle:RCLocalized(@"Host Required") message:RCLocalized(@"Enter a hostname or IP address.")];
         return nil;
     }
     if ([host hasPrefix:@"-"] || [host rangeOfString:@" "].location != NSNotFound) {
-        [self showErrorWithTitle:@"Invalid Host" message:@"Hostname may not start with - or contain spaces."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid Host") message:RCLocalized(@"Hostname may not start with - or contain spaces.")];
         return nil;
     }
     if ([user hasPrefix:@"-"] || [user rangeOfString:@" "].location != NSNotFound) {
-        [self showErrorWithTitle:@"Invalid Username" message:@"Username may not start with - or contain spaces."];
+        [self showErrorWithTitle:RCLocalized(@"Invalid Username") message:RCLocalized(@"Username may not start with - or contain spaces.")];
         return nil;
     }
     if (self.useKeyAuth && keyInput.length == 0) {
-        [self showErrorWithTitle:@"Key Path Required" message:@"Enter the path to the private key, e.g. ~/.ssh/id_rsa."];
+        [self showErrorWithTitle:RCLocalized(@"Key Path Required") message:RCLocalized(@"Enter the path to the private key, e.g. ~/.ssh/id_rsa.")];
         return nil;
     }
 
@@ -301,18 +301,18 @@
         if (!self) return;
         [self setTesting:NO];
         if (error) {
-            [self showErrorWithTitle:@"Connection Failed" message:error.localizedDescription];
+            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:error.localizedDescription];
             return;
         }
         NSString *text = [output stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if ([text.lowercaseString hasPrefix:@"error"]) {
             NSString *detail = text;
             if (detail.length > 6) detail = [[detail substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            [self showErrorWithTitle:@"Connection Failed" message:(detail.length ? detail : @"The connection test failed.")];
+            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(detail.length ? detail : @"The connection test failed.")];
         } else if ([text.lowercaseString containsString:@"connected"]) {
-            [self showErrorWithTitle:@"Connection OK" message:text];
+            [self showErrorWithTitle:RCLocalized(@"Connection OK") message:text];
         } else {
-            [self showErrorWithTitle:@"Connection Failed" message:(text.length ? text : @"No response from ssh.")];
+            [self showErrorWithTitle:RCLocalized(@"Connection Failed") message:(text.length ? text : @"No response from ssh.")];
         }
     }];
 }

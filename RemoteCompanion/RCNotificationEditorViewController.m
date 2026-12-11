@@ -460,7 +460,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 - (void)chooseWatchMode:(UITableViewCell *)cell {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Apple Watch Delivery")
-                                                                   message:@"Force this notification to alert a paired Apple Watch even while your iPhone is unlocked."
+                                                                   message:RCLocalized(@"Force this notification to alert a paired Apple Watch even while your iPhone is unlocked.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     NSArray<NSArray *> *choices = @[

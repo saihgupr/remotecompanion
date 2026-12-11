@@ -63,15 +63,15 @@
 + (BOOL)ensureSSHInstalledInViewController:(UIViewController *)viewController requireSSHPass:(BOOL)requireSSHPass {
     if (![self isSSHInstalled]) {
         [self presentMissingPackageAlertInViewController:viewController
-                                                   title:@"OpenSSH Required"
-                                                 message:@"SSH features require the openssh-client package. Install openssh-client from Sileo or Zebra to use SSH."
+                                                   title:RCLocalized(@"OpenSSH Required")
+                                                 message:RCLocalized(@"SSH features require the openssh-client package. Install openssh-client from Sileo or Zebra to use SSH.")
                                              packageName:@"openssh-client"];
         return NO;
     }
     if (requireSSHPass && ![self isSSHPassInstalled]) {
         [self presentMissingPackageAlertInViewController:viewController
-                                                   title:@"sshpass Required"
-                                                 message:@"Password-based SSH authentication requires the sshpass package. Install sshpass from Sileo or Zebra, or switch to Key authentication."
+                                                   title:RCLocalized(@"sshpass Required")
+                                                 message:RCLocalized(@"Password-based SSH authentication requires the sshpass package. Install sshpass from Sileo or Zebra, or switch to Key authentication.")
                                              packageName:@"sshpass"];
         return NO;
     }

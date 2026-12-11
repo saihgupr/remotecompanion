@@ -158,7 +158,7 @@
 
 - (void)saveTrigger {
     if (self.selectedDays.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Day Required") message:@"Please select at least one day." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Day Required") message:RCLocalized(@"Please select at least one day.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;

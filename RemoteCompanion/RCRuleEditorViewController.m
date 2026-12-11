@@ -358,7 +358,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 - (void)chooseMode:(NSIndexPath *)indexPath {
     NSString *current = [self mode];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"When It Matches")
-                                                                    message:@"Choose what happens to the trigger's own actions when this rule's conditions are true."
+                                                                    message:RCLocalized(@"Choose what happens to the trigger's own actions when this rule's conditions are true.")
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray *choices = @[@[RCRuleModeInstead, @"Run Instead"], @[RCRuleModeAdd, @"Run As Well"]];
     __weak typeof(self) weakSelf = self;
@@ -380,7 +380,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 - (void)confirmDelete {
     NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:_ruleKey];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
-                                                                   message:@"Its actions and conditions are deleted too. The trigger itself stays."
+                                                                   message:RCLocalized(@"Its actions and conditions are deleted too. The trigger itself stays.")
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Rule") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {

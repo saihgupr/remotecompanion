@@ -71,7 +71,7 @@
     } else {
         self.statusLabel.text = RCLocalized(@"NFC Not Supported");
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"NFC Error")
-            message:@"This device does not support NFC reading."
+            message:RCLocalized(@"This device does not support NFC reading.")
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];

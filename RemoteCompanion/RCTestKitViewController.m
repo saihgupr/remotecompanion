@@ -219,7 +219,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
     UIAlertController *alert;
     if ([suite isEqualToString:@"toggles"]) {
         alert = [UIAlertController alertControllerWithTitle:name
-                                                    message:@"Each toggle is switched and put back afterwards. Toggles that drop connections for a moment are left out unless you include them."
+                                                    message:RCLocalized(@"Each toggle is switched and put back afterwards. Toggles that drop connections for a moment are left out unless you include them.")
                                              preferredStyle:UIAlertControllerStyleActionSheet];
         [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Run") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self startSuite:suite options:nil];
@@ -363,7 +363,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 // (see RCTestKit.x); the app doesn't keep it either
 - (void)askForPasscode {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode for Tests")
-        message:@"Lets test runs unlock the phone between steps. It stays on this phone only, in its Keychain, never in a backup. With Keep For set to Forever it stays until you forget it or pick another choice: it survives a respring and a restart, and is available once the phone has been unlocked after a reboot (the Keychain can't be read before that first unlock). Until removed, it can unlock the phone, so the shorter choices are safer for one-off tests. A passcode that doesn't unlock the phone is forgotten after one try."
+        message:RCLocalized(@"Lets test runs unlock the phone between steps. It stays on this phone only, in its Keychain, never in a backup. With Keep For set to Forever it stays until you forget it or pick another choice: it survives a respring and a restart, and is available once the phone has been unlocked after a reboot (the Keychain can't be read before that first unlock). Until removed, it can unlock the phone, so the shorter choices are safer for one-off tests. A passcode that doesn't unlock the phone is forgotten after one try.")
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.secureTextEntry = YES;

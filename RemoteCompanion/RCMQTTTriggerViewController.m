@@ -139,7 +139,7 @@
     
     if (!topic.length) {
         UIAlertController *err = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Topic") 
-                                                                     message:@"Please enter an MQTT topic to subscribe to." 
+                                                                     message:RCLocalized(@"Please enter an MQTT topic to subscribe to.") 
                                                               preferredStyle:UIAlertControllerStyleAlert];
         [err addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:err animated:YES completion:nil];

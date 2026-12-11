@@ -159,7 +159,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     if (!cm.haUrl.length || !cm.haToken.length) {
         [self.tableView.refreshControl endRefreshing];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant Not Configured")
-                                                                       message:@"Set up your Home Assistant server's URL and access token to pick an entity, or enter one by hand."
+                                                                       message:RCLocalized(@"Set up your Home Assistant server's URL and access token to pick an entity, or enter one by hand.")
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         // Set Up opens its settings here; back from them, the list loads
         UIAlertAction *setUp = [UIAlertAction actionWithTitle:RCLocalized(@"Set Up") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
@@ -262,7 +262,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
 
 - (void)promptManualEntry {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant Command")
-                                                                   message:@"Enter Home Assistant command or entity ID (e.g. toggle light.bedroom or call light.turn_on light.bedroom):"
+                                                                   message:RCLocalized(@"Enter Home Assistant command or entity ID (e.g. toggle light.bedroom or call light.turn_on light.bedroom):")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = RCLocalized(@"toggle light.bedroom");
