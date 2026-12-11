@@ -59,10 +59,11 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
     };
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         if ([addOnId isEqualToString:@"zefy"]) {
-            return [@[@"name", @"liked songs", @"random", @"radio"] containsObject:command];
+            return [@[@"name", @"liked songs", @"random", @"radio",
+                      @"status", @"sleep", @"shuffle", @"repeat", @"like", @"album", @"artist"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"music"]) {
-            return [command isEqualToString:@"name"];
+            return [@[@"name", @"queue", @"append", @"love"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"mixer"]) {
             return [@[@"volume", @"playback"] containsObject:command];
@@ -511,6 +512,73 @@ int main(void) {
         assertStepCmd(@"queue the artist", ctx, pol, @"player queue artist", @"queue_the_artist");
         assertStepCmd(@"skip this song", ctx, pol, @"next", @"skip_this_song");
         assertStepCmd(@"lower volume on spotify", ctx, pol, @"mixer volume down -- com.spotify.client", @"nonreg_lower_vol_on_spotify");
+
+        // Spotify & Music extra voice commands
+        assertStepCmd(@"spotify radio", ctx, pol, @"zefy radio", @"spotify_radio_bare");
+        assertStepCmd(@"start spotify radio", ctx, pol, @"zefy radio", @"spotify_radio_start");
+        assertStepCmd(@"play radio on spotify", ctx, pol, @"zefy radio", @"spotify_radio_on");
+
+        assertStepCmd(@"set spotify sleep timer to 30 minutes", ctx, pol, @"zefy sleep 30", @"spotify_sleep_30");
+        assertStepCmd(@"set spotify sleep timer to 1 hour", ctx, pol, @"zefy sleep 60", @"spotify_sleep_1h");
+        assertStepCmd(@"set spotify sleep timer to 1 hour and 30 minutes", ctx, pol, @"zefy sleep 90", @"spotify_sleep_1h30m");
+        assertStepCmd(@"turn off spotify sleep timer", ctx, pol, @"zefy sleep off", @"spotify_sleep_off");
+        assertStepCmd(@"spotify sleep timer status", ctx, pol, @"zefy sleep status", @"spotify_sleep_status");
+        assertCode(@"set spotify sleep timer to 22 minutes", ctx, pol, @"invalid_argument", @"spotify_sleep_invalid_22");
+
+        assertStepCmd(@"what's playing on spotify", ctx, pol, @"zefy status", @"spotify_whats_playing");
+        assertStepCmd(@"spotify status", ctx, pol, @"zefy status", @"spotify_status");
+        assertStepCmd(@"check spotify", ctx, pol, @"zefy status", @"spotify_check");
+
+        assertStepCmd(@"spotify shuffle", ctx, pol, @"zefy shuffle toggle", @"spotify_shuffle_toggle");
+        assertStepCmd(@"turn on spotify shuffle", ctx, pol, @"zefy shuffle on", @"spotify_shuffle_on");
+        assertStepCmd(@"turn off spotify shuffle", ctx, pol, @"zefy shuffle off", @"spotify_shuffle_off");
+
+        assertStepCmd(@"spotify repeat track", ctx, pol, @"zefy repeat track", @"spotify_repeat_track");
+        assertStepCmd(@"spotify repeat playlist", ctx, pol, @"zefy repeat playlist", @"spotify_repeat_playlist");
+        assertStepCmd(@"turn off spotify repeat", ctx, pol, @"zefy repeat off", @"spotify_repeat_off");
+
+        assertStepCmd(@"like this song on spotify", ctx, pol, @"zefy like like", @"spotify_like_song");
+        assertStepCmd(@"unlike the track on spotify", ctx, pol, @"zefy like unlike", @"spotify_unlike_track");
+        assertStepCmd(@"open album on spotify", ctx, pol, @"zefy album open", @"spotify_open_album");
+        assertStepCmd(@"queue this artist on spotify", ctx, pol, @"zefy artist queue", @"spotify_queue_artist");
+        assertStepCmd(@"play artist next on spotify", ctx, pol, @"zefy artist queue", @"spotify_play_artist_next");
+
+        assertTwoStepCmds(@"play random album on spotify", ctx, pol, @"open com.spotify.client", @"zefy random album", @"spotify_play_random_album");
+        assertTwoStepCmds(@"play a random album on spotify", ctx, pol, @"open com.spotify.client", @"zefy random album", @"spotify_play_a_random_album");
+        assertTwoStepCmds(@"spotify random playlist", ctx, pol, @"open com.spotify.client", @"zefy random library", @"spotify_random_playlist");
+        assertTwoStepCmds(@"random on spotify", ctx, pol, @"open com.spotify.client", @"zefy random recent", @"spotify_random_bare");
+
+        assertStepCmd(@"queue album on music", ctx, pol, @"music queue album", @"music_queue_album");
+        assertStepCmd(@"play artist next on apple music", ctx, pol, @"music queue artist", @"music_play_artist_next");
+        assertStepCmd(@"append artist to queue on apple music", ctx, pol, @"music append artist", @"music_append_artist");
+        assertStepCmd(@"love this song on music", ctx, pol, @"music love", @"music_love_song");
+
+        // runsOffMainThread & addon_missing & allowlist validation
+        RCAssistantPlan *radioPlan = RCAssistantParse(@"start spotify radio", ctx, pol);
+        check(radioPlan.ok && radioPlan.steps.count == 1 && radioPlan.steps[0].runsOffMainThread,
+              @"spotify_radio_off_main", @"Expected zefy radio to set runsOffMainThread == YES");
+        RCAssistantPlan *musicQueuePlan = RCAssistantParse(@"queue album on music", ctx, pol);
+        check(musicQueuePlan.ok && musicQueuePlan.steps.count == 1 && musicQueuePlan.steps[0].runsOffMainThread,
+              @"music_queue_off_main", @"Expected music queue album to set runsOffMainThread == YES");
+        assertCode(@"start spotify radio", noAddOnsCtx, pol, @"addon_missing", @"missing_zefy_radio");
+        assertCode(@"queue album on music", noAddOnsCtx, pol, @"addon_missing", @"missing_music_queue");
+
+        check(RCAssistantValidateCommand(@"zefy status", NULL, NULL, NULL), @"allow_zefy_status", @"Allow zefy status");
+        check(RCAssistantValidateCommand(@"zefy sleep 30", NULL, NULL, NULL), @"allow_zefy_sleep", @"Allow zefy sleep 30");
+        check(RCAssistantValidateCommand(@"zefy shuffle on", NULL, NULL, NULL), @"allow_zefy_shuffle", @"Allow zefy shuffle on");
+        check(RCAssistantValidateCommand(@"zefy repeat track", NULL, NULL, NULL), @"allow_zefy_repeat", @"Allow zefy repeat track");
+        check(RCAssistantValidateCommand(@"zefy like like", NULL, NULL, NULL), @"allow_zefy_like", @"Allow zefy like like");
+        check(RCAssistantValidateCommand(@"zefy album open", NULL, NULL, NULL), @"allow_zefy_album", @"Allow zefy album open");
+        check(RCAssistantValidateCommand(@"zefy artist queue", NULL, NULL, NULL), @"allow_zefy_artist", @"Allow zefy artist queue");
+        check(RCAssistantValidateCommand(@"music queue album", NULL, NULL, NULL), @"allow_music_queue", @"Allow music queue album");
+        check(RCAssistantValidateCommand(@"music append artist", NULL, NULL, NULL), @"allow_music_append", @"Allow music append artist");
+        check(RCAssistantValidateCommand(@"music love", NULL, NULL, NULL), @"allow_music_love", @"Allow music love");
+
+        // Non-regressions
+        assertStepCmd(@"set a timer for 30 minutes", ctx, pol, @"timer 30m", @"nonreg_timer_30m");
+        assertStepCmd(@"set auto lock to 5 minutes", ctx, pol, @"autolock 5m", @"nonreg_autolock_5m");
+        assertStepCmd(@"what's playing", ctx, pol, @"player info", @"nonreg_whats_playing");
+        assertStepCmd(@"like this song", ctx, pol, @"player like", @"nonreg_like_this_song");
 
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;

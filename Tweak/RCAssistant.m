@@ -334,7 +334,9 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
         @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
-        @"music name ",
+        @"zefy status", @"zefy sleep", @"zefy shuffle", @"zefy repeat", @"zefy like",
+        @"zefy album ", @"zefy artist ",
+        @"music name ", @"music queue ", @"music append ", @"music love",
         @"mixer volume ", @"mixer playback ",
         @"open ", @"kill ", @"trigger ", @"shortcut:"
     ];
@@ -2704,13 +2706,14 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
             RCAssistantStep *step = RCAddOnStep(@"zefy_liked_songs", @"zefy liked songs", @"Play Liked Songs on Spotify", 0.98);
             return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing Liked Songs on Spotify");
         }
+        NSString *randomBody = [body hasPrefix:@"a "] ? RCTrimmed([body substringFromIndex:2]) : body;
         NSString *randomSource = nil;
-        if ([body isEqualToString:@"random"] || [body isEqualToString:@"something random"] ||
-            [body isEqualToString:@"random recent"] || [body isEqualToString:@"recently played"]) {
+        if ([randomBody isEqualToString:@"random"] || [randomBody isEqualToString:@"something random"] ||
+            [randomBody isEqualToString:@"random recent"] || [randomBody isEqualToString:@"recently played"]) {
             randomSource = @"recent";
-        } else if ([body isEqualToString:@"random playlist"] || [body isEqualToString:@"random library"]) {
+        } else if ([randomBody isEqualToString:@"random playlist"] || [randomBody isEqualToString:@"random library"]) {
             randomSource = @"library";
-        } else if ([body isEqualToString:@"random album"]) {
+        } else if ([randomBody isEqualToString:@"random album"]) {
             randomSource = @"album";
         }
         if (randomSource) {
@@ -2813,6 +2816,265 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
     }
 }
 
+static BOOL RCClauseMatchesRegex(NSString *clause, NSString *pattern, NSArray<NSString *> * _Nullable *outGroups) {
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
+    NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+    if (!m) return NO;
+    if (outGroups) {
+        NSMutableArray<NSString *> *groups = [NSMutableArray array];
+        for (NSUInteger i = 1; i < m.numberOfRanges; i++) {
+            NSRange r = [m rangeAtIndex:i];
+            [groups addObject:(r.location != NSNotFound) ? [clause substringWithRange:r] : @""];
+        }
+        *outGroups = groups;
+    }
+    return YES;
+}
+
+static RCAssistantPlan *RCZefyMissingPlan(NSString *clause, NSString *desc) {
+    return RCPlanError(@"addon_missing", YES, clause,
+                       [NSString stringWithFormat:@"Install or update the Zefy Reborn add-on to %@", desc],
+                       @"Zefy Reborn add-on does not support that action");
+}
+
+static RCAssistantPlan *RCMusicMissingPlan(NSString *clause, NSString *desc) {
+    return RCPlanError(@"addon_missing", YES, clause,
+                       [NSString stringWithFormat:@"Install or update the MusicRemote add-on to %@", desc],
+                       @"MusicRemote add-on does not support that action");
+}
+
+static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCAssistantMemoContext *memo) {
+    // 1. Spotify radio
+    static NSSet<NSString *> *radioPhrases = nil;
+    static dispatch_once_t radioOnce;
+    dispatch_once(&radioOnce, ^{
+        radioPhrases = [NSSet setWithObjects:
+            @"spotify radio", @"start spotify radio", @"play spotify radio", @"turn on spotify radio",
+            @"stop spotify radio", @"cancel spotify radio", @"start radio on spotify", @"play radio on spotify",
+            @"radio on spotify", @"start a spotify radio", @"start song radio on spotify",
+            @"start track radio on spotify", nil];
+    });
+    if ([radioPhrases containsObject:clause]) {
+        if (![memo hasAddOn:@"zefy" action:@"radio"]) {
+            return RCZefyMissingPlan(clause, @"use Spotify Radio");
+        }
+        BOOL isStop = [clause hasPrefix:@"stop "] || [clause hasPrefix:@"cancel "];
+        NSString *summary = isStop ? @"Toggle Spotify Radio" : @"Start Spotify Radio";
+        NSString *spoken = isStop ? @"Toggling Spotify Radio" : @"Starting Spotify Radio";
+        return RCPlanFromStep(RCAddOnStep(@"zefy_radio", @"zefy radio", summary, 0.97), clause, spoken);
+    }
+
+    // 2. Spotify sleep timer (must run before generic timer & autolock)
+    if ([clause containsString:@"spotify"] &&
+        ([clause containsString:@"sleep timer"] || [clause hasPrefix:@"spotify sleep"] ||
+         [clause containsString:@"sleep on spotify"] || [clause containsString:@"sleep in spotify"])) {
+        if (![memo hasAddOn:@"zefy" action:@"sleep"]) {
+            return RCZefyMissingPlan(clause, @"control the Spotify sleep timer");
+        }
+        if ([clause containsString:@"off"] || [clause containsString:@"cancel"] ||
+            [clause containsString:@"stop"] || [clause containsString:@"clear"] ||
+            [clause containsString:@"disable"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_off", @"zefy sleep off", @"Turn off Spotify sleep timer", 0.97),
+                                  clause, @"Turned off Spotify sleep timer");
+        }
+        if ([clause isEqualToString:@"spotify sleep"] || [clause isEqualToString:@"spotify sleep timer"] ||
+            [clause containsString:@"status"] || [clause containsString:@"how much"] ||
+            [clause containsString:@"left"] || [clause containsString:@"remaining"] ||
+            [clause containsString:@"check"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_status", @"zefy sleep status", @"Check Spotify sleep timer", 0.97),
+                                  clause, @"Checking Spotify sleep timer");
+        }
+
+        NSInteger minutes = -1;
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, @"\\b(?:1\\s*(?:hours?|hrs?|h)\\s*(?:and\\s*)?30\\s*(?:minutes?|mins?|m)?|1\\.5\\s*(?:hours?|hrs?)|an\\s+hour\\s+and\\s+(?:a\\s+)?half|90\\s*(?:minutes?|mins?|m))\\b", nil)) {
+            minutes = 90;
+        } else if (RCClauseMatchesRegex(clause, @"\\b(?:(?:1|an)\\s*(?:hours?|hrs?|h)|60\\s*(?:minutes?|mins?|m))\\b", nil)) {
+            minutes = 60;
+        } else if (RCClauseMatchesRegex(clause, @"\\b(\\d+)\\s*(?:minutes?|mins?|min|m)\\b", &grp)) {
+            minutes = [grp[0] integerValue];
+        } else if (RCClauseMatchesRegex(clause, @"(?:to|for|sleep|timer)\\s+(\\d+)\\b", &grp)) {
+            minutes = [grp[0] integerValue];
+        }
+
+        if (minutes == 15 || minutes == 30 || minutes == 45 || minutes == 60 || minutes == 90) {
+            NSString *cmd = [NSString stringWithFormat:@"zefy sleep %ld", (long)minutes];
+            NSString *summary = [NSString stringWithFormat:@"Set Spotify sleep timer to %ld minutes", (long)minutes];
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_set", cmd, summary, 0.97), clause, summary);
+        }
+        return RCPlanError(@"invalid_argument", YES, clause,
+                           @"Spotify sleep timer supports 15, 30, 45, 60, or 90 minutes, off, or status",
+                           @"Spotify sleep timer supports 15, 30, 45, 60, or 90 minutes");
+    }
+
+    // 3. Spotify status / now playing
+    static NSSet<NSString *> *statusPhrases = nil;
+    static dispatch_once_t statusOnce;
+    dispatch_once(&statusOnce, ^{
+        statusPhrases = [NSSet setWithObjects:
+            @"what is playing on spotify", @"whats playing on spotify",
+            @"what song is playing on spotify", @"what track is playing on spotify",
+            @"what is on spotify", @"spotify status", @"spotify now playing",
+            @"now playing on spotify", @"check spotify", @"check spotify status", nil];
+    });
+    if ([statusPhrases containsObject:clause]) {
+        if (![memo hasAddOn:@"zefy" action:@"status"]) {
+            return RCZefyMissingPlan(clause, @"check Spotify status");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_status", @"zefy status", @"Check Spotify status", 0.97),
+                              clause, @"Checking Spotify status");
+    }
+
+    // 4. Spotify shuffle
+    if ([clause containsString:@"spotify"] && [clause containsString:@"shuffle"]) {
+        if (![memo hasAddOn:@"zefy" action:@"shuffle"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle"] || [clause isEqualToString:@"toggle spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify"] || [clause isEqualToString:@"shuffle on spotify"] ||
+            [clause isEqualToString:@"spotify shuffle toggle"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_toggle", @"zefy shuffle toggle", @"Toggle Spotify shuffle", 0.97),
+                                  clause, @"Toggled Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle on"] || [clause isEqualToString:@"turn on spotify shuffle"] ||
+            [clause isEqualToString:@"turn spotify shuffle on"] || [clause isEqualToString:@"enable spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify on"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_on", @"zefy shuffle on", @"Turn on Spotify shuffle", 0.97),
+                                  clause, @"Turned on Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle off"] || [clause isEqualToString:@"turn off spotify shuffle"] ||
+            [clause isEqualToString:@"turn spotify shuffle off"] || [clause isEqualToString:@"disable spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify off"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_off", @"zefy shuffle off", @"Turn off Spotify shuffle", 0.97),
+                                  clause, @"Turned off Spotify shuffle");
+        }
+    } else if ([clause isEqualToString:@"shuffle spotify"] || [clause isEqualToString:@"shuffle on spotify"]) {
+        if (![memo hasAddOn:@"zefy" action:@"shuffle"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify shuffle");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_toggle", @"zefy shuffle toggle", @"Toggle Spotify shuffle", 0.97),
+                              clause, @"Toggled Spotify shuffle");
+    }
+
+    // 5. Spotify repeat
+    if ([clause containsString:@"spotify"] && [clause containsString:@"repeat"]) {
+        if (![memo hasAddOn:@"zefy" action:@"repeat"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify repeat");
+        }
+        NSString *mode = nil;
+        NSString *summary = nil;
+        if ([clause containsString:@"off"] || [clause containsString:@"disable"]) {
+            mode = @"off";
+            summary = @"Turn off Spotify repeat";
+        } else if ([clause containsString:@"track"] || [clause containsString:@"song"] || [clause containsString:@"one"]) {
+            mode = @"track";
+            summary = @"Set Spotify repeat to track";
+        } else if ([clause containsString:@"playlist"] || [clause containsString:@"album"] ||
+                   [clause containsString:@"all"] || [clause containsString:@"context"] ||
+                   [clause containsString:@" on"] || [clause containsString:@"enable"]) {
+            mode = @"playlist";
+            summary = @"Set Spotify repeat to playlist";
+        }
+        if (mode) {
+            NSString *cmd = [NSString stringWithFormat:@"zefy repeat %@", mode];
+            NSString *intent = [NSString stringWithFormat:@"zefy_repeat_%@", mode];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+
+    // 6. Spotify like / unlike
+    if (RCClauseMatchesRegex(clause, @"^(?:like|love|heart|favorite)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
+        RCClauseMatchesRegex(clause, @"^spotify\\s+(?:like|love)(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"zefy" action:@"like"]) {
+            return RCZefyMissingPlan(clause, @"like songs on Spotify");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_like", @"zefy like like", @"Like current song on Spotify", 0.97),
+                              clause, @"Liked current song on Spotify");
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:unlike|unlove|remove)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
+        RCClauseMatchesRegex(clause, @"^spotify\\s+unlike(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"zefy" action:@"like"]) {
+            return RCZefyMissingPlan(clause, @"unlike songs on Spotify");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_unlike", @"zefy like unlike", @"Unlike current song on Spotify", 0.97),
+                              clause, @"Unliked current song on Spotify");
+    }
+
+    // 7. Spotify album / artist open & queue
+    NSArray<NSArray<NSString *> *> *spotifyOpenQueuePatterns = @[
+        @[@"open",   @"^open\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
+        @[@"open",   @"^spotify\\s+open\\s+(album|artist)$"],
+        @[@"queue",  @"^(?:queue|play\\s+next)\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+spotify$"],
+        @[@"queue",  @"^spotify\\s+queue\\s+(album|artist)$"],
+    ];
+    for (NSArray<NSString *> *entry in spotifyOpenQueuePatterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
+            NSString *verb = entry[0];
+            NSString *kind = [grp[0] lowercaseString];
+            if (![memo hasAddOn:@"zefy" action:kind]) {
+                return RCZefyMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", verb, kind]);
+            }
+            NSString *cmd = [NSString stringWithFormat:@"zefy %@ %@", kind, verb];
+            NSString *intent = [NSString stringWithFormat:@"zefy_%@_%@", kind, verb];
+            NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Spotify", [verb capitalizedString], kind];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+
+    // 8. Spotify random shorthand without "play"
+    NSString *randomSource = nil;
+    if ([clause isEqualToString:@"spotify random"] || [clause isEqualToString:@"spotify random recent"] ||
+        [clause isEqualToString:@"random on spotify"]) {
+        randomSource = @"recent";
+    } else if ([clause isEqualToString:@"spotify random album"] || [clause isEqualToString:@"random album on spotify"]) {
+        randomSource = @"album";
+    } else if ([clause isEqualToString:@"spotify random playlist"] || [clause isEqualToString:@"spotify random library"] ||
+               [clause isEqualToString:@"random playlist on spotify"]) {
+        randomSource = @"library";
+    }
+    if (randomSource) {
+        if (![memo hasAddOn:@"zefy" action:@"random"]) {
+            return RCZefyMissingPlan(clause, @"play random music on Spotify");
+        }
+        NSString *cmd = [NSString stringWithFormat:@"zefy random %@", randomSource];
+        RCAssistantStep *step = RCAddOnStep(@"zefy_random", cmd, @"Play random pick on Spotify", 0.96);
+        return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing a random pick on Spotify");
+    }
+
+    // 9. Apple Music extras (queue, append, love)
+    NSArray<NSArray<NSString *> *> *musicExtraPatterns = @[
+        @[@"queue",  @"^queue\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+        @[@"append", @"^(?:append|add)\\s+(?:(?:this|the|current)\\s+)?(album|artist)(?:\\s+to\\s+(?:the\\s+)?queue)?\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+    ];
+    for (NSArray<NSString *> *entry in musicExtraPatterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
+            NSString *action = entry[0];
+            NSString *kind = [grp[0] lowercaseString];
+            if (![memo hasAddOn:@"music" action:action]) {
+                return RCMusicMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", action, kind]);
+            }
+            NSString *cmd = [NSString stringWithFormat:@"music %@ %@", action, kind];
+            NSString *intent = [NSString stringWithFormat:@"music_%@_%@", action, kind];
+            NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Music", [action capitalizedString], kind];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:love|like|heart|favorite)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+(?:apple\\s+)?music$", nil) ||
+        RCClauseMatchesRegex(clause, @"^(?:apple\\s+)?music\\s+love(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"music" action:@"love"]) {
+            return RCMusicMissingPlan(clause, @"love songs on Music");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"music_love", @"music love", @"Love current song on Music", 0.97),
+                              clause, @"Loved current song on Music");
+    }
+
+    return nil;
+}
+
 static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
     NSString *service = nil; // @"spotify" or @"music"
     NSString *body = nil;
@@ -2865,6 +3127,7 @@ static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssi
                 @"what", @"whats", @"is", @"are", @"check", @"status", @"tell", @"how",
                 @"like", @"love", @"unlike", @"unlove", @"favorite", @"heart",
                 @"queue", @"seek", @"stop", @"cancel", @"hide", @"unhide", @"show",
+                @"start", @"shuffle", @"repeat", @"append", @"add",
                 @"volume", @"vol", @"sound", @"audio", @"sleep", @"timer",
                 @"transfer", @"pull", @"handoff", @"connect", @"disconnect", @"airplay",
                 nil];
@@ -3468,9 +3731,12 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantStep *orientStep = RCTryOrientation(clause);
     if (orientStep) return RCPlanFromStep(orientStep, clause, orientStep.summary);
 
-    // 5. Default music player setting, media play-by-name (explicit), media transport, then bare "play <name>"
+    // 5. Default music player setting, Spotify/Music extras, media play-by-name (explicit), media transport, then bare "play <name>"
     RCAssistantPlan *musicPlayerPlan = RCTryDefaultMusicPlayerSetting(clause);
     if (musicPlayerPlan) return musicPlayerPlan;
+
+    RCAssistantPlan *spotifyMusicExtras = RCTrySpotifyMusicExtras(clause, memo);
+    if (spotifyMusicExtras) return spotifyMusicExtras;
 
     RCAssistantPlan *mediaNamePlan = RCTryMediaPlayByName(clause, memo);
     if (mediaNamePlan) return mediaNamePlan;
