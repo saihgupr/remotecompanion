@@ -16,6 +16,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, assign) BOOL requiresUnlockOptIn;
 @property (nonatomic, assign) BOOL requiresToken;
 @property (nonatomic, assign) BOOL isQuery;
+@property (nonatomic, assign) BOOL runsOffMainThread;
 @property (nonatomic, copy, nullable) NSString *matchedTarget;
 - (NSDictionary<NSString *, id> *)toDictionary;
 @end
@@ -43,6 +44,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^bluetoothProvider)(void);
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^airplayProvider)(void);
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^focusProvider)(void);
+@property (nonatomic, copy, nullable) BOOL (^hasAddOnActionProvider)(NSString *addOnId, NSString * _Nullable command);
 @end
 
 @interface RCAssistantPolicy : NSObject

@@ -57,6 +57,18 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
         if (focusCalls) (*focusCalls)++;
         return @[@"Work", @"Sleep", @"Personal", @"Fitness"];
     };
+    ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+        if ([addOnId isEqualToString:@"zefy"]) {
+            return [@[@"name", @"liked songs", @"random", @"radio"] containsObject:command];
+        }
+        if ([addOnId isEqualToString:@"music"]) {
+            return [command isEqualToString:@"name"];
+        }
+        if ([addOnId isEqualToString:@"mixer"]) {
+            return [@[@"volume", @"playback"] containsObject:command];
+        }
+        return NO;
+    };
     return ctx;
 }
 
@@ -323,6 +335,67 @@ int main(void) {
         check(!RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_remains_blocked", @"Should keep safari blocked");
         check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
+
+        // Add-on play-by-name (Zefy / MusicRemote) & per-app volume (Mixer)
+        assertStepCmd(@"play jazz on spotify", ctx, pol, @"zefy name any -- jazz", @"zefy_play_jazz");
+        assertStepCmd(@"play some jazz on spotify", ctx, pol, @"zefy name any -- jazz", @"zefy_play_some_jazz");
+        assertStepCmd(@"play playlist chill vibes on spotify", ctx, pol, @"zefy name playlist -- chill vibes", @"zefy_play_playlist");
+        assertStepCmd(@"play album kind of blue on spotify", ctx, pol, @"zefy name album -- kind of blue", @"zefy_play_album");
+        assertStepCmd(@"play artist miles davis on spotify", ctx, pol, @"zefy name artist -- miles davis", @"zefy_play_artist");
+        assertStepCmd(@"play liked songs on spotify", ctx, pol, @"zefy liked songs", @"zefy_liked_songs");
+
+        assertStepCmd(@"play mile davis on music", ctx, pol, @"music name any -- mile davis", @"music_play_any");
+        assertStepCmd(@"play artist miles davis on apple music", ctx, pol, @"music name artist -- miles davis", @"music_play_artist");
+        assertStepCmd(@"play album kind of blue on music", ctx, pol, @"music name album -- kind of blue", @"music_play_album");
+        assertStepCmd(@"play song so what on music", ctx, pol, @"music name song -- so what", @"music_play_song");
+
+        RCAssistantPlan *addonPlan = RCAssistantParse(@"play jazz on spotify", ctx, pol);
+        check(addonPlan.ok && addonPlan.steps.count == 1 && addonPlan.steps[0].runsOffMainThread,
+              @"addon_runs_off_main_thread", @"Expected runsOffMainThread == YES");
+
+        assertStepCmd(@"lower volume of youtube", ctx, pol, @"mixer volume down -- com.google.ios.youtube", @"mixer_lower_of_yt");
+        assertStepCmd(@"lower the volume of yt", ctx, pol, @"mixer volume down -- com.google.ios.youtube", @"mixer_lower_the_of_yt");
+        assertStepCmd(@"turn down spotify volume", ctx, pol, @"mixer volume down -- com.spotify.client", @"mixer_turn_down_spotify");
+        assertStepCmd(@"raise youtube volume", ctx, pol, @"mixer volume up -- com.google.ios.youtube", @"mixer_raise_yt");
+        assertStepCmd(@"turn up youtube", ctx, pol, @"mixer volume up -- com.google.ios.youtube", @"mixer_turn_up_yt");
+        assertStepCmd(@"set volume of youtube to 50%", ctx, pol, @"mixer volume -- com.google.ios.youtube 50", @"mixer_set_yt_50");
+        assertStepCmd(@"set spotify volume to 150%", ctx, pol, @"mixer volume -- com.spotify.client 150", @"mixer_set_spotify_150");
+        assertStepCmd(@"mute youtube", ctx, pol, @"mixer volume mute -- com.google.ios.youtube", @"mixer_mute_yt");
+        assertStepCmd(@"unmute youtube", ctx, pol, @"mixer volume unmute -- com.google.ios.youtube", @"mixer_unmute_yt");
+        assertStepCmd(@"lower volume of web audio", ctx, pol, @"mixer volume down -- web", @"mixer_lower_web");
+
+        // Non-regressions for AirPlay, playback, and system volume
+        assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"nonreg_airplay_speaker");
+        assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"nonreg_airplay_iphone");
+        assertStepCmd(@"play", ctx, pol, @"play", @"nonreg_play");
+        assertStepCmd(@"play music", ctx, pol, @"play", @"nonreg_play_music");
+        assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"nonreg_vol_down");
+        assertStepCmd(@"mute phone", ctx, pol, @"mute on", @"nonreg_mute_phone");
+        assertStepCmd(@"set volume to 50%", ctx, pol, @"volume 50", @"nonreg_vol_50");
+
+        // Missing add-ons should report addon_missing with matched = YES
+        RCAssistantContext *noAddOnsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        noAddOnsCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+            (void)addOnId; (void)command;
+            return NO;
+        };
+        RCAssistantPlan *missZefy = RCAssistantParse(@"play jazz on spotify", noAddOnsCtx, pol);
+        check(!missZefy.ok && missZefy.matched && [missZefy.code isEqualToString:@"addon_missing"],
+              @"missing_zefy_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missZefy.code, missZefy.matched]);
+        RCAssistantPlan *missMusic = RCAssistantParse(@"play mile davis on music", noAddOnsCtx, pol);
+        check(!missMusic.ok && missMusic.matched && [missMusic.code isEqualToString:@"addon_missing"],
+              @"missing_music_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missMusic.code, missMusic.matched]);
+        RCAssistantPlan *missMixer = RCAssistantParse(@"lower volume of youtube", noAddOnsCtx, pol);
+        check(!missMixer.ok && missMixer.matched && [missMixer.code isEqualToString:@"addon_missing"],
+              @"missing_mixer_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missMixer.code, missMixer.matched]);
+
+        // Allowlist validation for new add-on commands
+        check(RCAssistantValidateCommand(@"zefy name any -- jazz", NULL, NULL, NULL), @"allow_zefy_name", @"Should allow zefy name");
+        check(RCAssistantValidateCommand(@"music name any -- mile davis", NULL, NULL, NULL), @"allow_music_name", @"Should allow music name");
+        check(RCAssistantValidateCommand(@"mixer volume down -- com.google.ios.youtube", NULL, NULL, NULL), @"allow_mixer_volume", @"Should allow mixer volume");
+        check(!RCAssistantValidateCommand(@"addons enable zefy", NULL, NULL, &reject2), @"block_addons_enable", @"Should block addons enable");
+        check(!RCAssistantValidateCommand(@"addons root mixer on", NULL, NULL, &reject2), @"block_addons_root", @"Should block addons root");
+        check(!RCAssistantValidateCommand(@"zefy name any -- foo\nrespring", NULL, NULL, &reject2), @"block_multiline_addon", @"Should block multiline addon command");
 
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;

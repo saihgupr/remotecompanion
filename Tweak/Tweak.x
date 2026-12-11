@@ -17199,6 +17199,9 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
         }
         return names;
     };
+    ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+        return RCAddOnsHasAction(addOnId, command);
+    };
     return ctx;
 }
 
@@ -17222,7 +17225,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
     // If an app lookup missed and our cached app list is >5s old, refresh once in case an app was just installed.
     if (!plan.matched && [plan.code isEqualToString:@"no_match"] && appCacheAge > 5.0) {
         NSString *norm = plan.normalizedText ?: @"";
-        if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "]) {
+        if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "] ||
+            [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"]) {
             RCAssistantContext *freshCtx = rc_build_assistant_context(YES, NULL);
             plan = RCAssistantParse(utterance ?: @"", freshCtx, policy);
         }
@@ -17268,6 +17272,24 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                 if (trimmedOut.length > 0) {
                     stepDict[@"output"] = trimmedOut;
                     [queryReplies addObject:trimmedOut];
+                }
+            } else if (step.runsOffMainThread) {
+                NSString *cmdCopy = [step.command copy];
+                if ([NSThread isMainThread]) {
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                        rc_note_command_ran(cmdCopy);
+                        handle_command(cmdCopy);
+                    });
+                } else {
+                    rc_note_command_ran(cmdCopy);
+                    NSString *rawOut = handle_command(cmdCopy);
+                    NSString *trimmedOut = [rawOut isKindOfClass:[NSString class]]
+                        ? [rawOut stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                        : @"";
+                    if (trimmedOut.length > 0) {
+                        stepDict[@"output"] = trimmedOut;
+                        [queryReplies addObject:trimmedOut];
+                    }
                 }
             } else {
                 NSString *cmdCopy = [step.command copy];
