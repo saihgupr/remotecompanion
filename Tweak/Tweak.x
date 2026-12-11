@@ -17272,7 +17272,7 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
             } else {
                 NSString *cmdCopy = [step.command copy];
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    rc_note_external_command(cmdCopy);
+                    rc_note_command_ran(cmdCopy);
                     handle_command(cmdCopy);
                 });
             }
