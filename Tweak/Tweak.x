@@ -14042,7 +14042,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"testkit ...", @"Automated UI test runs"],
         ]},
         @{@"title": @"Assistant", @"rows": @[
-            @[@"ask [--dry-run] [--json] <phrase>", @"Run or preview a natural-language command"],
+            @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
+            @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
             @[@"assistant status", @"Show unlock opt-in, passcode, and alias count"],
             @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
             @[@"assistant alias list", @"List custom assistant phrase aliases"],
