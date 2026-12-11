@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Minutes and hours in Wait**: the Wait (Delay) action now takes minutes and hours as well as seconds. Its editor has s, min and h buttons and steps by the chosen unit, and a hand-written sequence can say `delay 5m`, `delay 2h` or `delay 1h30m`. Rows, run history and the Web UI show the time as `5 min` or `1 h 30 min` instead of a count of seconds. The value is still saved in seconds, so existing sequences, backups and `delay 300` keep working.
+- **Wait Until can stop the sequence on time limit**: the Wait Until time limit screen now has a Continue / Stop choice. Continue, the default, runs the next actions when the time runs out, as before. Stop ends the run there instead, and Run History shows the wait hit its time limit. The choice is saved on the action (`timeoutAction`), so sequences and backups from before keep carrying on, and a Stop row reads "then stop". The Web UI has the same choice and row text.
+- **Wait Until edits in place**: a Wait Until row now carries its time limit on its pill, like Delay, and pressing the row opens the time limit and Continue / Stop choice right in the row instead of opening the condition picker. A new Wait Until starts expanded so its time limit can be set straight away. The condition still edits from the row's long-press menu, and Edit Time Limit there now uses the delay editor's stepper.
 
 ### Fixed
 - **Wait keeps its unit**: the Wait action's editor folded back to seconds, so a delay set as 5 min or 2 h reopened in seconds. It now keeps the s, min or h that was chosen and writes it into the action (`delay 5m`), which the tweak, the Web UI and plain `delay 300` values all read the same way.

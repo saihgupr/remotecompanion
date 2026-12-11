@@ -142,6 +142,11 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
     return [prefix stringByAppendingString:text];
 }
 
+- (id)actionObject {
+    if (self.actionBuilder) return self.actionBuilder(self);
+    return [self command];
+}
+
 @end
 
 void RCInlineRowNotifyValueChanged(RCInlineRowItem *item) {
