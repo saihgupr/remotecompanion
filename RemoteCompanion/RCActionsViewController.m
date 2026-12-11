@@ -4192,18 +4192,41 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ifAction = kept;
         }
     }
-    // Wait Until: one row, no End; a new one asks for its time limit, an edited one keeps it
+    // Wait Until: one row, no End. A new one goes in with the defaults and opens in place,
+    // like a delay added from the picker; an edited one keeps its time limit and choice.
     if ([[ifAction[@"type"] description].lowercaseString isEqualToString:@"wait_until"]) {
         BOOL editing = existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count;
         if (editing) {
             NSMutableDictionary *item = [ifAction mutableCopy];
             id old = self.actions[existingIndex];
             item[@"timeout"] = ([old isKindOfClass:[NSDictionary class]] && old[@"timeout"]) ? old[@"timeout"] : @60;
+            if ([old isKindOfClass:[NSDictionary class]] && old[@"timeoutAction"]) item[@"timeoutAction"] = old[@"timeoutAction"];
             self.actions[existingIndex] = item;
             [self saveActions];
             [self.tableView reloadData];
         } else {
-            [self presentWaitLimitForAction:ifAction existingIndex:NSNotFound insertIndex:insertIndex];
+            NSMutableDictionary *item = [ifAction mutableCopy];
+            item[@"timeout"] = ifAction[@"timeout"] ?: @60;
+            item[@"timeoutAction"] = ifAction[@"timeoutAction"] ?: @"continue";
+            NSInteger at = (insertIndex != NSNotFound && insertIndex >= 0 && insertIndex <= (NSInteger)self.actions.count) ? insertIndex : (NSInteger)self.actions.count;
+            [self.actions insertObject:item atIndex:at];
+            [self saveActions];
+            [self.tableView reloadData];
+            // Open it once the picker that chose the condition has finished going back
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf || at < 0 || at >= (NSInteger)strongSelf.actions.count) return;
+                if (![[strongSelf actionTypeForItem:strongSelf.actions[at]] isEqualToString:@"wait_until"]) return;
+                [strongSelf.tableView layoutIfNeeded];
+                if (![strongSelf toggleInlineEditorForWaitUntil:strongSelf.actions[at] index:at]) {
+                    // No inline item for it: take it back out and ask on the time limit sheet
+                    [strongSelf.actions removeObjectAtIndex:at];
+                    [strongSelf saveActions];
+                    [strongSelf.tableView reloadData];
+                    [strongSelf presentWaitLimitForAction:ifAction existingIndex:NSNotFound insertIndex:insertIndex];
+                }
+            });
         }
         return;
     }
@@ -4420,15 +4443,19 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     editor.placeholder = @"60";
     editor.minimum = 1;
     editor.maximum = 86400;
-    editor.note = @"The longest to wait, up to a day. Then the actions go on anyway.";
+    editor.choices = @[@"Continue", @"Stop"];
+    editor.selectedChoice = [[[waitAction[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? 1 : 0;
+    editor.stepperStyle = YES; // the delay editor's big readout and step buttons
+    editor.note = @"The longest to wait, up to a day. If the time runs out, Continue runs the next actions anyway; Stop ends this run.";
     editor.allowsRound = [self roundAvailableAtIndex:existingIndex != NSNotFound ? existingIndex : insertIndex];
     editor.saveTitle = existingIndex == NSNotFound ? @"Add" : @"Save";
     __weak typeof(self) weakSelf = self;
-    editor.onSave = ^(id seconds, __unused NSInteger choice) {
+    editor.onSave = ^(id seconds, NSInteger choice) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         NSMutableDictionary *item = [waitAction mutableCopy];
         item[@"timeout"] = seconds;
+        item[@"timeoutAction"] = choice == 1 ? @"stop" : @"continue";
         if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)strongSelf.actions.count) {
             strongSelf.actions[existingIndex] = item;
         } else if (insertIndex != NSNotFound && insertIndex >= 0 && insertIndex <= (NSInteger)strongSelf.actions.count) {
@@ -4584,6 +4611,74 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     return YES;
 }
 
+// A Wait Until row's time limit and Continue / Stop choice, opened in place like a delay or a
+// toggle. The value is a dictionary action, so the item builds the whole action back and the
+// open editor is tracked by the action's own description, as a command row tracks its command.
+- (RCInlineRowItem *)inlineWaitUntilItemForAction:(NSDictionary *)dict index:(NSInteger)index {
+    if (![dict isKindOfClass:[NSDictionary class]] || ![[self actionTypeForItem:dict] isEqualToString:@"wait_until"]) return nil;
+    RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
+    item.kind = RCInlineRowKindNumber;
+    item.name = @"Wait Until";
+    item.caption = @"Time Limit";
+    item.unit = @"s";
+    item.unitNeedsSpace = YES;
+    item.minimumValue = 1;
+    item.maximumValue = 86400;
+    item.step = 1;
+    item.decimals = 0;
+    item.allowsDecimals = NO;
+    item.allowsRound = [self roundAvailableAtIndex:index];
+    id timeout = dict[@"timeout"];
+    if ([timeout isKindOfClass:[NSString class]] && [(NSString *)timeout hasPrefix:@"{"]) {
+        NSString *name = [(NSString *)timeout stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"{}"]];
+        if (!name.length) return nil;
+        item.variableName = name;
+    } else {
+        double value = [timeout doubleValue];
+        item.numberValue = value >= 1 ? value : 60; // a missing or unreadable limit waits the tweak's 60 s default
+    }
+    item.options = @[@"Continue", @"Stop"];
+    item.optionValues = @[@"continue", @"stop"];
+    item.choiceIndex = [[[dict[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? 1 : 0;
+    item.choiceCaption = @"If Time Runs Out";
+    NSDictionary *original = [dict copy];
+    item.actionBuilder = ^id(RCInlineRowItem *row) {
+        NSMutableDictionary *built = [original mutableCopy];
+        if (row.variableName.length) {
+            if ([row.variableName isEqualToString:@"round"] && !row.allowsRound) return nil;
+            if (!RCSetVariableNameValid(row.variableName)) return nil;
+            built[@"timeout"] = [NSString stringWithFormat:@"{%@}", row.variableName];
+        } else {
+            if (row.numberValue < row.minimumValue || row.numberValue > row.maximumValue || floor(row.numberValue) != row.numberValue) return nil;
+            built[@"timeout"] = @(llround(row.numberValue));
+        }
+        built[@"timeoutAction"] = row.choiceIndex == 1 ? @"stop" : @"continue";
+        return built;
+    };
+    return item;
+}
+
+// The pill on a Wait Until row: its time limit, with Stop called out because the title's tail
+// ("then stop") is the part the pill pushes off the row
+- (NSString *)inlineWaitUntilChipText:(RCInlineRowItem *)item {
+    NSString *text = [item displayValue];
+    if (item.choiceIndex == 1) text = [text stringByAppendingString:@" · Stop"];
+    return text;
+}
+
+- (BOOL)toggleInlineEditorForWaitUntil:(NSDictionary *)dict index:(NSInteger)index {
+    RCInlineRowItem *item = [self inlineWaitUntilItemForAction:dict index:index];
+    if (!item) return NO;
+    UISelectionFeedbackGenerator *tick = [[UISelectionFeedbackGenerator alloc] init];
+    [tick selectionChanged];
+    if (self.inlineEditorIndex == index && self.inlineRowEditor) {
+        [self commitInlineRowEditor];
+        return YES;
+    }
+    [self expandInlineRowEditorForItem:item command:[dict description] index:index];
+    return YES;
+}
+
 - (RCInlineRowEditor *)prepareInlineRowEditorForItem:(RCInlineRowItem *)item command:(NSString *)command index:(NSInteger)index {
     if (item.kind == RCInlineRowKindNumber) item.allowsRound = [self roundAvailableAtIndex:index];
     RCInlineRowEditor *panel = [[RCInlineRowEditor alloc] initWithItem:item style:RCInlineRowEditorStyleCompact otherActions:self.actions];
@@ -4699,7 +4794,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else {
         NSIndexPath *path = [NSIndexPath indexPathForRow:self.inlineEditorIndex inSection:0];
         RCActionCell *cell = (RCActionCell *)[self.tableView cellForRowAtIndexPath:path];
-        [cell rc_showValueChipText:[item displayValue]];
+        [cell rc_showValueChipText:item.actionBuilder ? [self inlineWaitUntilChipText:item] : [item displayValue]];
     }
 }
 
@@ -4711,7 +4806,20 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSInteger index = self.inlineEditorIndex;
     [self.inlineRowEditor endEditing];
     [self.view endEditing:YES];
-    NSString *command = [self.inlineRowItem command];
+    id editedAction = [self.inlineRowItem actionObject]; // a command string, or a dictionary action (Wait Until)
+    void (^storeEdited)(void) = ^{
+        if (index < 0 || index >= (NSInteger)self.actions.count) {
+            [self.tableView reloadData];
+        } else if ([editedAction isKindOfClass:[NSDictionary class]]) {
+            self.actions[index] = editedAction;
+            [self saveActions];
+            [self.tableView reloadData];
+        } else if ([editedAction isKindOfClass:[NSString class]] && [(NSString *)editedAction length]) {
+            [self storeCommand:editedAction atIndex:index];
+        } else {
+            [self.tableView reloadData];
+        }
+    };
     RCActionCell *openCell = (index >= 0 && index < (NSInteger)self.actions.count)
         ? (RCActionCell *)[self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]]
         : nil;
@@ -4721,11 +4829,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     self.inlineRowEditor = nil;
     if (!openCell || UIAccessibilityIsReduceMotionEnabled()) {
         // No card in view to fold, or no movement wanted: keep what it shows and settle at once
-        if (command.length && index >= 0 && index < (NSInteger)self.actions.count) {
-            [self storeCommand:command atIndex:index];
-        } else {
-            [self.tableView reloadData];
-        }
+        storeEdited();
         self.inlineRowCommitting = NO;
         [self updateInlineEditorDimming];
         return;
@@ -4743,11 +4847,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [openCell rc_showInlinePanel:nil rowContentHeight:70.0];
         [openCell rc_setValueChipAccented:NO];
         [self applySectionCardStyleToCell:openCell atIndexPath:path];
-        if (command.length && index >= 0 && index < (NSInteger)self.actions.count) {
-            [self storeCommand:command atIndex:index];
-        } else {
-            [self.tableView reloadData];
-        }
+        storeEdited();
         self.inlineRowCommitting = NO;
         [self updateInlineEditorDimming];
     }];
@@ -4895,7 +4995,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (row < 0 || row >= (NSInteger)self.actions.count) return NO;
     id item = self.actions[row];
     NSString *command = [item isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)item)[@"command"] : item;
-    return [command isKindOfClass:[NSString class]] && [self.inlineEditorCommand isEqualToString:command];
+    if ([command isKindOfClass:[NSString class]]) return [self.inlineEditorCommand isEqualToString:command];
+    // A dictionary action opened in place (Wait Until) is tracked by its description instead
+    return [item isKindOfClass:[NSDictionary class]] && [[self actionTypeForItem:item] isEqualToString:@"wait_until"]
+        && self.inlineEditorCommand.length && [self.inlineEditorCommand isEqualToString:[item description]];
 }
 
 // The rows around an open editor step back a little, and the hairlines that used to touch the open
@@ -5331,7 +5434,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self presentIfConditionPickerForIndex:indexPath.row];
             }]];
             [alert addAction:[UIAlertAction actionWithTitle:@"Edit Time Limit" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-                [self presentWaitLimitForAction:self.actions[indexPath.row] existingIndex:indexPath.row insertIndex:NSNotFound];
+                if (![self toggleInlineEditorForWaitUntil:self.actions[indexPath.row] index:indexPath.row]) {
+                    [self presentWaitLimitForAction:self.actions[indexPath.row] existingIndex:indexPath.row insertIndex:NSNotFound];
+                }
             }]];
         }
 
@@ -5618,7 +5723,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if (dict[@"command"] && [dict[@"command"] isKindOfClass:[NSString class]]) {
             actionData = dict[@"command"];
         } else {
-            if ([self isIfActionItem:actionData] || [self isElseIfActionItem:actionData] || [self isRepeatWhileActionItem:actionData] || [[self actionTypeForItem:actionData] isEqualToString:@"wait_until"]) {
+            if ([[self actionTypeForItem:actionData] isEqualToString:@"wait_until"] && [self toggleInlineEditorForWaitUntil:actionData index:indexPath.row]) {
+                // Its time limit and Continue / Stop open in place, like a delay or a toggle;
+                // the condition still edits from the row's long-press menu
+            } else if ([self isIfActionItem:actionData] || [self isElseIfActionItem:actionData] || [self isRepeatWhileActionItem:actionData] || [[self actionTypeForItem:actionData] isEqualToString:@"wait_until"]) {
                 [self presentIfConditionPickerForIndex:indexPath.row];
             } else if ([self isRepeatActionItem:actionData]) {
                 [self presentRepeatCountForIndex:indexPath.row];
@@ -6819,6 +6927,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     // title. Any other row, and one holding a variable, keeps the value in the title as before.
     NSDictionary *inlineParts = remoteParts ? nil : [self inlineValuePartsForCommand:action];
     [cell rc_showValueChipText:inlineParts[@"chip"]];
+    // A Wait Until keeps its condition in the title and its time limit on the pill, like a delay
+    RCInlineRowItem *waitItem = nil;
+    if (!inlineParts && !remoteParts && [actionItem isKindOfClass:[NSDictionary class]]) {
+        waitItem = [self inlineWaitUntilItemForAction:actionItem index:indexPath.row];
+        if (waitItem) [cell rc_showValueChipText:[self inlineWaitUntilChipText:waitItem]];
+    }
 
     // Logic to separate "Type" from "Value"
     if (inlineParts) {
@@ -7000,7 +7114,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
 
     // Custom reorder handle (since editing = NO), with a chevron on a row that opens its value in place
-    BOOL expandsInline = !remoteParts && [self inlineRowItemForCommand:action] != nil;
+    BOOL expandsInline = !remoteParts && ([self inlineRowItemForCommand:action] != nil || waitItem != nil);
     BOOL inlineExpanded = expandsInline && [self inlineEditorIsOpenAtRow:indexPath.row];
     cell.accessoryView = [self grabberAccessory];
     if (inlineParts) [cell rc_setValueChipAccented:NO];
@@ -7010,7 +7124,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     cell.contentView.alpha = isDisabled ? 0.38f : 1.0f;
     cell.accessoryView.alpha = isDisabled ? 0.38f : 1.0f;
     UIView *openPanel = self.inlineRowEditor;
-    if (inlineExpanded && openPanel && [action isKindOfClass:[NSString class]] && [self.inlineEditorCommand isEqualToString:action]) {
+    if (inlineExpanded && openPanel && [self inlineEditorIsOpenAtRow:indexPath.row]) {
         [cell rc_showInlinePanel:openPanel rowContentHeight:self.inlineEditorRowHeight];
     } else {
         [cell rc_showInlinePanel:nil rowContentHeight:70.0];

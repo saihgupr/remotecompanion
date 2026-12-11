@@ -661,6 +661,14 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
                     : [NSString stringWithFormat:@"Steps by %g%@. Tap the number or type an exact value, or use + for a variable.", item.step, RCInlineRowEditorUnitSuffix(item)];
                 [stack addArrangedSubview:RCInlineRowEditorNote(note)];
             }
+
+            // A number with a choice under it (Wait Until's time limit, then Continue / Stop)
+            if (item.options.count && item.choiceCaption.length) {
+                UILabel *choiceCaption = RCInlineRowEditorLabel(item.choiceCaption, RCInlineRowEditorFont(UIFontTextStyleSubheadline, UIFontWeightSemibold), [UIColor secondaryLabelColor]);
+                choiceCaption.numberOfLines = 0;
+                [stack addArrangedSubview:choiceCaption];
+                [stack addArrangedSubview:[self choiceEditor]];
+            }
         } else if (item.kind == RCInlineRowKindChoice) {
             [stack addArrangedSubview:[self choiceEditor]];
             if (![self isCompact]) [stack addArrangedSubview:RCInlineRowEditorNote(@"Tap an option. The row shows the chosen one.")];
