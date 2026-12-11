@@ -801,6 +801,7 @@ if [[ "$1" == "assistant" ]]; then
     print_assistant_help() {
         echo "Usage:"
         echo "  rc assistant status"
+        echo "  rc assistant music-player [spotify|music|auto]"
         echo "  rc assistant allow-unlock <on|off>"
         echo "  rc assistant alias list"
         echo "  rc assistant alias set \"<phrase>\" \"<command>\""
@@ -812,6 +813,13 @@ if [[ "$1" == "assistant" ]]; then
     elif [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
         print_assistant_help
         exit 0
+    elif [[ "$1" == "music-player" ]]; then
+        shift 1
+        if [ "$#" -eq 0 ]; then
+            RESPONSE="$(rc_send_command "assistant music-player")"
+        else
+            RESPONSE="$(rc_send_command "assistant music-player $*")"
+        fi
     elif [[ "$1" == "allow-unlock" ]]; then
         if [ -z "${2:-}" ]; then
             print_assistant_help

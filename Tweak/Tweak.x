@@ -14109,7 +14109,8 @@ static NSArray *RCCommandHelpSections(void) {
         @{@"title": @"Assistant", @"rows": @[
             @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
             @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
-            @[@"assistant status", @"Show unlock opt-in, passcode, and alias count"],
+            @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and alias count"],
+            @[@"assistant music-player [spotify|music|auto]", @"Show or set the default music player for 'play <name>'"],
             @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
             @[@"assistant alias list", @"List custom assistant phrase aliases"],
             @[@"assistant alias set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
@@ -17155,6 +17156,10 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
     if ([aliases isKindOfClass:[NSDictionary class]]) {
         ctx.aliases = aliases;
     }
+    NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]]
+        ? g_triggerConfig[@"assistantDefaultMusicPlayer"]
+        : nil;
+    ctx.defaultMusicPlayer = defaultPlayer;
     ctx.hasSavedPasscode = (rc_saved_unlock_passcode() != nil);
     NSString *model = [[UIDevice currentDevice] model] ?: @"iPhone";
     ctx.deviceKind = [model rangeOfString:@"iPad" options:NSCaseInsensitiveSearch].location != NSNotFound ? @"iPad" : @"iPhone";
@@ -17395,10 +17400,46 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
         BOOL hasPasscode = (rc_saved_unlock_passcode() != nil);
         NSDictionary *aliases = [g_triggerConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantAliases"] : @{};
-        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  aliases: %lu\n",
+        NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? g_triggerConfig[@"assistantDefaultMusicPlayer"] : @"auto";
+        if (!defaultPlayer.length) defaultPlayer = @"auto";
+        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  aliases: %lu\n",
                 allowUnlock ? @"on" : @"off",
                 hasPasscode ? @"set" : @"not set",
+                defaultPlayer,
                 (unsigned long)aliases.count];
+    }
+
+    if ([sub isEqualToString:@"music-player"] || [sub hasPrefix:@"music-player "]) {
+        NSString *arg = [sub isEqualToString:@"music-player"] ? @"" : [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+        if (arg.length == 0 || [arg isEqualToString:@"status"]) {
+            NSString *cur = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? [g_triggerConfig[@"assistantDefaultMusicPlayer"] lowercaseString] : @"";
+            NSString *label = [cur isEqualToString:@"spotify"] ? @"Spotify" : ([cur isEqualToString:@"music"] ? @"Music" : @"Auto");
+            return [NSString stringWithFormat:@"Default music player: %@\n", label];
+        }
+        if ([arg isEqualToString:@"spotify"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"spotify";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Spotify\n";
+        }
+        if ([arg isEqualToString:@"music"] || [arg isEqualToString:@"apple music"] ||
+            [arg isEqualToString:@"apple-music"] || [arg isEqualToString:@"music app"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"music";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Music\n";
+        }
+        if ([arg isEqualToString:@"auto"] || [arg isEqualToString:@"none"] ||
+            [arg isEqualToString:@"clear"] || [arg isEqualToString:@"off"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            [mConfig removeObjectForKey:@"assistantDefaultMusicPlayer"];
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Auto\n";
+        }
+        return @"Usage: rc assistant music-player [spotify|music|auto]\n";
     }
 
     if ([sub hasPrefix:@"allow-unlock"]) {
@@ -17483,7 +17524,7 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Removed alias: \"%@\"\n", phrase];
     }
 
-    return @"Usage: rc assistant <status|allow-unlock <on|off>|alias <list|set|remove>>\n";
+    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|alias <list|set|remove>>\n";
 }
 
 static NSString *handle_command(NSString *cmd) {

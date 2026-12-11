@@ -397,6 +397,67 @@ int main(void) {
         check(!RCAssistantValidateCommand(@"addons root mixer on", NULL, NULL, &reject2), @"block_addons_root", @"Should block addons root");
         check(!RCAssistantValidateCommand(@"zefy name any -- foo\nrespring", NULL, NULL, &reject2), @"block_multiline_addon", @"Should block multiline addon command");
 
+        // Default music player setting & bare "play <name>"
+        assertStepCmd(@"set default music player to spotify", ctx, pol, @"assistant music-player spotify", @"set_default_spotify");
+        assertStepCmd(@"set default music player to apple music", ctx, pol, @"assistant music-player music", @"set_default_music");
+        assertStepCmd(@"use spotify as default music player", ctx, pol, @"assistant music-player spotify", @"use_spotify_default");
+        assertStepCmd(@"what is the default music player", ctx, pol, @"assistant music-player", @"query_default_player");
+
+        check(RCAssistantValidateCommand(@"assistant music-player spotify", NULL, NULL, NULL), @"allow_music_player_set", @"Should allow assistant music-player spotify");
+        check(RCAssistantValidateCommand(@"assistant music-player", NULL, NULL, NULL), @"allow_music_player_query", @"Should allow assistant music-player");
+        check(!RCAssistantValidateCommand(@"assistant allow-unlock on", NULL, NULL, &reject2), @"block_assistant_unlock", @"Should keep assistant allow-unlock blocked");
+        check(!RCAssistantValidateCommand(@"assistant status", NULL, NULL, &reject2), @"block_assistant_status", @"Should keep assistant status blocked");
+
+        // Auto mode with both zefy & music installed -> default_player_unset
+        RCAssistantPlan *autoBothPlan = RCAssistantParse(@"play jazz", ctx, pol);
+        check(!autoBothPlan.ok && autoBothPlan.matched && [autoBothPlan.code isEqualToString:@"default_player_unset"],
+              @"auto_both_unset", [NSString stringWithFormat:@"code=%@ matched=%d", autoBothPlan.code, autoBothPlan.matched]);
+
+        // Auto mode with only zefy installed -> routes to spotify
+        RCAssistantContext *onlyZefyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        onlyZefyCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+            return [addOnId isEqualToString:@"zefy"] && [@[@"name", @"liked songs", @"random"] containsObject:command];
+        };
+        assertStepCmd(@"play jazz", onlyZefyCtx, pol, @"zefy name any -- jazz", @"auto_only_zefy");
+
+        // Auto mode with only music installed -> routes to music
+        RCAssistantContext *onlyMusicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        onlyMusicCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+            return [addOnId isEqualToString:@"music"] && [command isEqualToString:@"name"];
+        };
+        assertStepCmd(@"play jazz", onlyMusicCtx, pol, @"music name any -- jazz", @"auto_only_music");
+
+        // Auto mode with neither installed -> addon_missing
+        RCAssistantPlan *autoNonePlan = RCAssistantParse(@"play jazz", noAddOnsCtx, pol);
+        check(!autoNonePlan.ok && autoNonePlan.matched && [autoNonePlan.code isEqualToString:@"addon_missing"],
+              @"auto_none_missing", [NSString stringWithFormat:@"code=%@ matched=%d", autoNonePlan.code, autoNonePlan.matched]);
+
+        // defaultMusicPlayer = spotify
+        RCAssistantContext *spotifyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        spotifyCtx.defaultMusicPlayer = @"spotify";
+        assertStepCmd(@"play jazz", spotifyCtx, pol, @"zefy name any -- jazz", @"default_spotify_jazz");
+        assertStepCmd(@"play some jazz", spotifyCtx, pol, @"zefy name any -- jazz", @"default_spotify_some_jazz");
+        assertStepCmd(@"play song so what", spotifyCtx, pol, @"zefy name any -- so what", @"default_spotify_song");
+        assertStepCmd(@"play liked songs", spotifyCtx, pol, @"zefy liked songs", @"default_spotify_liked");
+        assertStepCmd(@"play life on mars", spotifyCtx, pol, @"zefy name any -- life on mars", @"default_spotify_life_on_mars");
+        // Explicit override still wins over default
+        assertStepCmd(@"play mile davis on music", spotifyCtx, pol, @"music name any -- mile davis", @"default_spotify_explicit_music");
+        // Non-regressions with default set
+        assertStepCmd(@"play", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play");
+        assertStepCmd(@"play music", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play_music");
+        assertStepCmd(@"play pause", spotifyCtx, pol, @"toggle", @"default_spotify_nonreg_playpause");
+        assertStepCmd(@"play haptic", spotifyCtx, pol, @"haptic", @"default_spotify_nonreg_haptic");
+        assertStepCmd(@"play on iphone", spotifyCtx, pol, @"airplay iphone", @"default_spotify_nonreg_airplay_iphone");
+        assertStepCmd(@"play on bedroom speaker", spotifyCtx, pol, @"airplay connect Bedroom Speaker", @"default_spotify_nonreg_airplay_speaker");
+
+        // defaultMusicPlayer = music
+        RCAssistantContext *musicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        musicCtx.defaultMusicPlayer = @"music";
+        assertStepCmd(@"play jazz", musicCtx, pol, @"music name any -- jazz", @"default_music_jazz");
+        assertStepCmd(@"play mile davis", musicCtx, pol, @"music name any -- mile davis", @"default_music_mile_davis");
+        assertStepCmd(@"play album kind of blue", musicCtx, pol, @"music name album -- kind of blue", @"default_music_album");
+        assertStepCmd(@"play playlist chill", musicCtx, pol, @"music name any -- chill", @"default_music_playlist");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }

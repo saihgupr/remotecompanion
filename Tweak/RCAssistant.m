@@ -190,8 +190,19 @@ static BOOL RCHasPrefixToken(NSString *lowerCmd, NSString *prefix) {
     return [lowerCmd hasPrefix:[prefix stringByAppendingString:@" "]];
 }
 
+static BOOL RCIsAllowedAssistantMusicPlayerCmd(NSString *lower) {
+    return [lower isEqualToString:@"assistant music-player"] ||
+           [lower isEqualToString:@"assistant music-player spotify"] ||
+           [lower isEqualToString:@"assistant music-player music"] ||
+           [lower isEqualToString:@"assistant music-player auto"];
+}
+
 static BOOL RCIsHardBlockedCommand(NSString *trimmed, NSString * _Nullable * _Nullable outReason) {
     NSString *lower = [trimmed lowercaseString];
+
+    if (RCIsAllowedAssistantMusicPlayerCmd(lower)) {
+        return NO;
+    }
 
     // Hardcoded unlock/lock-toggle PINs are never permitted; only "unlock saved" or bare "unlock" is allowed.
     if ([lower hasPrefix:@"unlock "]) {
@@ -260,6 +271,10 @@ BOOL RCAssistantValidateCommand(NSString *command,
     if ([lower isEqualToString:@"unlock saved"]) {
         if (outRequiresUnlockOptIn) *outRequiresUnlockOptIn = YES;
         if (outRequiresToken) *outRequiresToken = YES;
+        return YES;
+    }
+
+    if (RCIsAllowedAssistantMusicPlayerCmd(lower)) {
         return YES;
     }
 
@@ -2591,48 +2606,60 @@ static BOOL RCParseMixerVolumeValue(NSString *raw, NSInteger *outPct, NSString *
     return NO;
 }
 
-static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
-    NSString *service = nil; // @"spotify" or @"music"
-    NSString *body = nil;
+static RCAssistantPlan * _Nullable RCTryDefaultMusicPlayerSetting(NSString *clause) {
+    if ([clause isEqualToString:@"default music player"] ||
+        [clause isEqualToString:@"default music player status"] ||
+        [clause isEqualToString:@"what is default music player"] ||
+        [clause isEqualToString:@"what is the default music player"] ||
+        [clause isEqualToString:@"check default music player"] ||
+        [clause isEqualToString:@"which music player is default"]) {
+        RCAssistantStep *step = RCQueryStep(@"assistant_music_player_status",
+                                            @"assistant music-player",
+                                            @"Check default music player",
+                                            0.96);
+        return RCPlanFromStep(step, clause, @"Checking default music player");
+    }
 
-    NSArray<NSDictionary *> *suffixForms = @[
-        @{@"suffix": @" on spotify", @"service": @"spotify"},
-        @{@"suffix": @" in spotify", @"service": @"spotify"},
-        @{@"suffix": @" on apple music", @"service": @"music"},
-        @{@"suffix": @" in apple music", @"service": @"music"},
-        @{@"suffix": @" on music", @"service": @"music"},
-        @{@"suffix": @" in music", @"service": @"music"},
+    NSArray<NSString *> *patterns = @[
+        @"^(?:set|change|make|switch|use)\\s+(?:(?:the|my)\\s+)?default\\s+music\\s+(?:player|app)\\s+(?:to\\s+)?(spotify|apple music|music|auto|none)$",
+        @"^(?:use|set)\\s+(spotify|apple music|music)\\s+(?:as|for)\\s+(?:(?:the|my)\\s+)?default\\s+music(?:\\s+(?:player|app))?$",
+        @"^default\\s+music\\s+(?:player|app)\\s+(spotify|apple music|music|auto|none)$"
     ];
-    if ([clause hasPrefix:@"play "]) {
-        NSString *rest = RCTrimmed([clause substringFromIndex:5]);
-        for (NSDictionary *form in suffixForms) {
-            NSString *suf = form[@"suffix"];
-            if ([rest hasSuffix:suf] && rest.length > suf.length) {
-                body = RCTrimmed([rest substringToIndex:rest.length - suf.length]);
-                service = form[@"service"];
-                break;
-            }
+    NSString *rawChoice = nil;
+    for (NSString *pat in patterns) {
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pat options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m && [m rangeAtIndex:1].location != NSNotFound) {
+            rawChoice = [[clause substringWithRange:[m rangeAtIndex:1]] lowercaseString];
+            break;
         }
     }
+    if (!rawChoice.length) return nil;
 
-    if (!service) {
-        NSArray<NSDictionary *> *prefixForms = @[
-            @{@"prefix": @"spotify play ", @"service": @"spotify"},
-            @{@"prefix": @"apple music play ", @"service": @"music"},
-            @{@"prefix": @"music play ", @"service": @"music"},
-        ];
-        for (NSDictionary *form in prefixForms) {
-            NSString *pre = form[@"prefix"];
-            if ([clause hasPrefix:pre] && clause.length > pre.length) {
-                body = RCTrimmed([clause substringFromIndex:pre.length]);
-                service = form[@"service"];
-                break;
-            }
-        }
+    NSString *canonical = nil;
+    NSString *label = nil;
+    if ([rawChoice isEqualToString:@"spotify"]) {
+        canonical = @"spotify";
+        label = @"Spotify";
+    } else if ([rawChoice isEqualToString:@"music"] || [rawChoice isEqualToString:@"apple music"]) {
+        canonical = @"music";
+        label = @"Music";
+    } else {
+        canonical = @"auto";
+        label = @"Auto";
     }
 
-    if (!service || !body.length) return nil;
+    NSString *cmd = [NSString stringWithFormat:@"assistant music-player %@", canonical];
+    NSString *summary = [NSString stringWithFormat:@"Set default music player to %@", label];
+    RCAssistantStep *step = RCQueryStep(@"assistant_music_player_set", cmd, summary, 0.97);
+    return RCPlanFromStep(step, clause, summary);
+}
 
+static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
+                                                   NSString *service,
+                                                   NSString *rawBody,
+                                                   RCAssistantMemoContext *memo) {
+    NSString *body = RCTrimmed(rawBody);
     if ([body hasPrefix:@"some "] && body.length > 5) {
         body = RCTrimmed([body substringFromIndex:5]);
     }
@@ -2696,6 +2723,10 @@ static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssi
         } else if ([body hasPrefix:@"artist "] && body.length > 7) {
             kind = @"artist";
             query = RCTrimmed([body substringFromIndex:7]);
+        } else if ([body hasPrefix:@"song "] && body.length > 5) {
+            query = RCTrimmed([body substringFromIndex:5]);
+        } else if ([body hasPrefix:@"track "] && body.length > 6) {
+            query = RCTrimmed([body substringFromIndex:6]);
         }
     } else {
         if ([body hasPrefix:@"artist "] && body.length > 7) {
@@ -2710,6 +2741,8 @@ static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssi
         } else if ([body hasPrefix:@"track "] && body.length > 6) {
             kind = @"song";
             query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
+            query = RCTrimmed([body substringFromIndex:9]);
         }
     }
 
@@ -2742,6 +2775,84 @@ static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssi
         step.matchedTarget = query;
         return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Playing %@ on Music", query]);
     }
+}
+
+static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
+    NSString *service = nil; // @"spotify" or @"music"
+    NSString *body = nil;
+
+    NSArray<NSDictionary *> *suffixForms = @[
+        @{@"suffix": @" on spotify", @"service": @"spotify"},
+        @{@"suffix": @" in spotify", @"service": @"spotify"},
+        @{@"suffix": @" on apple music", @"service": @"music"},
+        @{@"suffix": @" in apple music", @"service": @"music"},
+        @{@"suffix": @" on music", @"service": @"music"},
+        @{@"suffix": @" in music", @"service": @"music"},
+    ];
+    if ([clause hasPrefix:@"play "]) {
+        NSString *rest = RCTrimmed([clause substringFromIndex:5]);
+        for (NSDictionary *form in suffixForms) {
+            NSString *suf = form[@"suffix"];
+            if ([rest hasSuffix:suf] && rest.length > suf.length) {
+                body = RCTrimmed([rest substringToIndex:rest.length - suf.length]);
+                service = form[@"service"];
+                break;
+            }
+        }
+    }
+
+    if (!service) {
+        NSArray<NSDictionary *> *prefixForms = @[
+            @{@"prefix": @"spotify play ", @"service": @"spotify"},
+            @{@"prefix": @"apple music play ", @"service": @"music"},
+            @{@"prefix": @"music play ", @"service": @"music"},
+        ];
+        for (NSDictionary *form in prefixForms) {
+            NSString *pre = form[@"prefix"];
+            if ([clause hasPrefix:pre] && clause.length > pre.length) {
+                body = RCTrimmed([clause substringFromIndex:pre.length]);
+                service = form[@"service"];
+                break;
+            }
+        }
+    }
+
+    if (!service || !body.length) return nil;
+    return RCBuildMediaPlayByNamePlan(clause, service, body, memo);
+}
+
+static RCAssistantPlan * _Nullable RCTryDefaultMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
+    if (![clause hasPrefix:@"play "] || clause.length <= 5) return nil;
+    if ([clause hasPrefix:@"play on "] || [clause hasPrefix:@"play to "]) return nil;
+
+    NSString *body = RCTrimmed([clause substringFromIndex:5]);
+    if (!body.length) return nil;
+
+    NSString *pref = RCTrimmed([memo.inner.defaultMusicPlayer lowercaseString]);
+    NSString *service = nil;
+    if ([pref isEqualToString:@"spotify"]) {
+        service = @"spotify";
+    } else if ([pref isEqualToString:@"music"] || [pref isEqualToString:@"apple music"] || [pref isEqualToString:@"apple-music"]) {
+        service = @"music";
+    } else {
+        BOOL hasZefy = [memo hasAddOn:@"zefy" action:@"name"];
+        BOOL hasMusic = [memo hasAddOn:@"music" action:@"name"];
+        if (hasZefy && !hasMusic) {
+            service = @"spotify";
+        } else if (hasMusic && !hasZefy) {
+            service = @"music";
+        } else if (hasZefy && hasMusic) {
+            return RCPlanError(@"default_player_unset", YES, clause,
+                               @"No default music player is set. Say \"play <name> on spotify\" or \"play <name> on music\", or run 'rc assistant music-player spotify|music'.",
+                               @"No default music player is set. Choose Spotify or Music first.");
+        } else {
+            return RCPlanError(@"addon_missing", YES, clause,
+                               @"Install the Zefy Reborn or MusicRemote add-on to play music by name",
+                               @"No music add-on is installed");
+        }
+    }
+
+    return RCBuildMediaPlayByNamePlan(clause, service, body, memo);
 }
 
 static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
@@ -3089,12 +3200,18 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantStep *orientStep = RCTryOrientation(clause);
     if (orientStep) return RCPlanFromStep(orientStep, clause, orientStep.summary);
 
-    // 5. Media play-by-name (Zefy / MusicRemote add-ons) and media transport
+    // 5. Default music player setting, media play-by-name (explicit), media transport, then bare "play <name>"
+    RCAssistantPlan *musicPlayerPlan = RCTryDefaultMusicPlayerSetting(clause);
+    if (musicPlayerPlan) return musicPlayerPlan;
+
     RCAssistantPlan *mediaNamePlan = RCTryMediaPlayByName(clause, memo);
     if (mediaNamePlan) return mediaNamePlan;
 
     RCAssistantStep *mediaStep = RCTryMedia(clause);
     if (mediaStep) return RCPlanFromStep(mediaStep, clause, mediaStep.summary);
+
+    RCAssistantPlan *defaultMediaPlan = RCTryDefaultMediaPlayByName(clause, memo);
+    if (defaultMediaPlan) return defaultMediaPlan;
 
     // 6. Universal question / state query resolver ("what is the battery level", "is control center open", etc.)
     RCAssistantStep *queryStep = RCTryUniversalStatusQuery(clause);

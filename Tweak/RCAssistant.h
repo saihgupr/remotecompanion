@@ -45,6 +45,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^airplayProvider)(void);
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^focusProvider)(void);
 @property (nonatomic, copy, nullable) BOOL (^hasAddOnActionProvider)(NSString *addOnId, NSString * _Nullable command);
+@property (nonatomic, copy, nullable) NSString *defaultMusicPlayer;
 @end
 
 @interface RCAssistantPolicy : NSObject
