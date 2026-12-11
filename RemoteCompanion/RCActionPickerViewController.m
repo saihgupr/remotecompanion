@@ -258,17 +258,17 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 }
             }
             if (audioStreamInstalled) {
-                [media addObject:@{ @"name": @"Queue Current Album", @"command": @"queue album", @"icon": @"music.note.list" }];
-                [media addObject:@{ @"name": @"Queue Artist", @"command": @"queue artist", @"icon": @"music.mic" }];
+                [media addObject:@{ @"name": @"Queue Album AudioStream", @"command": @"queue album", @"icon": @"music.note.list" }];
+                [media addObject:@{ @"name": @"Queue Artist AudioStream", @"command": @"queue artist", @"icon": @"music.mic" }];
                 [media addObject:@{ @"name": @"Shuffle All Songs", @"command": @"shuffle all songs", @"icon": @"shuffle" }];
                 [media addObject:@{ @"name": @"Delete Currently Playing Song", @"command": @"delete current song", @"icon": @"trash" }];
             }
             // Not tied to AudioStream: these queue on Music and Spotify too, through their add-ons
-            [media addObject:@{ @"name": @"Queue Album (Playing App)", @"command": @"player queue album", @"icon": @"music.note.list" }];
-            [media addObject:@{ @"name": @"Queue Artist (Playing App)", @"command": @"player queue artist", @"icon": @"music.mic" }];
-            [media addObject:@{ @"name": @"Like Song (Playing App)", @"command": @"player like", @"icon": @"heart.fill" }];
-            [media addObject:@{ @"name": @"Transfer Playback (Playing App)", @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
-            [media addObject:@{ @"name": @"Pull Playback (Playing App)", @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": @"Queue Album", @"command": @"player queue album", @"icon": @"music.note.list" }];
+            [media addObject:@{ @"name": @"Queue Artist", @"command": @"player queue artist", @"icon": @"music.mic" }];
+            [media addObject:@{ @"name": @"Like Song", @"command": @"player like", @"icon": @"heart.fill" }];
+            [media addObject:@{ @"name": @"Transfer Playback", @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": @"Pull Playback", @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
             media;
         }),
         // Sound
