@@ -154,6 +154,8 @@
     }
     .nav-btn i.f7-icons { font-size: 22px; }
     .nav-btn.text-btn { font-size: 17px; }
+    .nav-btn.active { color: var(--rc-blue); }
+    #nav-assistant-btn.active { background: rgba(var(--rc-blue-rgb), 0.14); border-radius: 10px; }
 
     /* ── Page content ── */
     .page-content {
@@ -2140,6 +2142,295 @@
       user-select: none; -webkit-user-select: none;
     }
 
+    /* ── Smart Assistant Drawer / Panel ── */
+    #assistant-backdrop {
+      position: fixed; inset: 0; z-index: 540;
+      background: var(--rc-backdrop);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    #assistant-panel {
+      z-index: 550;
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      background: var(--rc-panel-bg);
+    }
+    @media (min-width: 640px) {
+      #assistant-backdrop.active { opacity: 1; pointer-events: auto; }
+      #assistant-panel {
+        left: auto;
+        width: 420px;
+        max-width: calc(100vw - 24px);
+        border-left: 0.5px solid var(--rc-border-strong);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.32);
+      }
+    }
+
+    .assistant-header {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px 16px;
+      background: var(--rc-nav-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid var(--rc-border-strong);
+    }
+    .assistant-title-wrap {
+      display: flex; align-items: center; gap: 8px; min-width: 0;
+    }
+    .assistant-title-icon {
+      width: 28px; height: 28px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(var(--rc-blue-rgb), 0.14);
+      color: var(--rc-blue);
+      flex-shrink: 0;
+    }
+    .assistant-title-icon i { font-size: 16px; }
+    .assistant-title {
+      font-size: 16px; font-weight: 600; color: var(--rc-label);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .assistant-header-actions {
+      display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .assistant-dryrun-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 30px; padding: 0 10px; border-radius: 999px;
+      background: var(--rc-fill); border: 0.5px solid var(--rc-border-strong);
+      color: var(--rc-label-2); font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .assistant-dryrun-pill:hover { background: var(--rc-fill-raised); }
+    .assistant-dryrun-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: currentColor; opacity: 0.55;
+    }
+    .assistant-dryrun-pill.active {
+      background: rgba(var(--rc-orange-rgb), 0.16);
+      border-color: rgba(var(--rc-orange-rgb), 0.45);
+      color: var(--rc-orange);
+    }
+    .assistant-dryrun-pill.active .assistant-dryrun-dot { opacity: 1; }
+    .assistant-icon-btn {
+      width: 32px; height: 32px; border-radius: 8px;
+      border: 0.5px solid transparent; background: var(--rc-fill-tint);
+      color: var(--rc-label-5); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.15s, opacity 0.15s, transform 0.1s;
+    }
+    .assistant-icon-btn:hover:not(:disabled) { background: var(--rc-fill); }
+    .assistant-icon-btn:active:not(:disabled) { transform: scale(0.92); opacity: 0.7; }
+    .assistant-icon-btn:disabled { opacity: 0.35; cursor: default; }
+    .assistant-icon-btn i { font-size: 16px; }
+
+    #assistant-messages {
+      flex: 1; min-height: 0; overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .assistant-empty {
+      margin: auto 0; padding: 24px 8px;
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+    }
+    .assistant-empty-badge {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: rgba(var(--rc-blue-rgb), 0.14);
+      border: 0.5px solid rgba(var(--rc-blue-rgb), 0.3);
+      color: var(--rc-blue);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .assistant-empty-badge i { font-size: 24px; }
+    .assistant-empty-title {
+      font-size: 18px; font-weight: 600; color: var(--rc-label);
+    }
+    .assistant-empty-sub {
+      font-size: 13px; line-height: 1.45; color: var(--rc-label-2); max-width: 290px;
+    }
+    .assistant-examples {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      margin-top: 6px;
+    }
+    .assistant-example-chip {
+      background: var(--rc-surface); border: 0.5px solid var(--rc-border-strong);
+      color: var(--rc-label-5); border-radius: 999px;
+      padding: 7px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .assistant-example-chip:hover {
+      background: var(--rc-surface-hover);
+      border-color: rgba(var(--rc-blue-rgb), 0.45);
+      color: var(--rc-label);
+    }
+    .assistant-example-chip:active { transform: scale(0.96); }
+
+    .assistant-msg.user {
+      align-self: flex-end; max-width: 85%;
+      background: var(--rc-blue); color: #fff;
+      border-radius: 18px 18px 4px 18px;
+      padding: 10px 14px; font-size: 15px; line-height: 1.4;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .assistant-msg.assistant {
+      align-self: flex-start; max-width: 92%;
+      background: var(--rc-surface); border: 0.5px solid var(--rc-border);
+      border-radius: 18px 18px 18px 4px;
+      padding: 10px 14px; color: var(--rc-label);
+      font-size: 15px; line-height: 1.45;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .assistant-msg.assistant.is-error {
+      border-color: rgba(var(--rc-red-rgb), 0.4);
+    }
+    .assistant-reply-text {
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .assistant-dryrun-badge {
+      align-self: flex-start;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
+      background: rgba(var(--rc-orange-rgb), 0.16);
+      border: 0.5px solid rgba(var(--rc-orange-rgb), 0.4);
+      color: var(--rc-orange);
+    }
+
+    .assistant-steps {
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .assistant-step-card {
+      background: var(--rc-sunken-tint);
+      border: 0.5px solid var(--rc-border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .assistant-step-summary {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 13px; font-weight: 500; color: var(--rc-label-6);
+    }
+    .assistant-step-summary i {
+      font-size: 14px; color: var(--rc-green); flex-shrink: 0;
+    }
+    .assistant-step-card.is-dryrun .assistant-step-summary i {
+      color: var(--rc-orange);
+    }
+    .assistant-step-cmd {
+      display: inline-block; align-self: flex-start; max-width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; color: var(--rc-label-5);
+      background: var(--rc-fill-tint);
+      border: 0.5px solid var(--rc-border-faint);
+      border-radius: 6px; padding: 3px 7px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .assistant-step-output {
+      font-size: 13px; line-height: 1.4; color: var(--rc-label-6);
+      background: var(--rc-log-details-bg);
+      border-left: 2px solid var(--rc-blue);
+      border-radius: 4px; padding: 6px 8px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    .assistant-alternatives {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .assistant-alt-chip {
+      background: var(--rc-fill); border: 0.5px solid var(--rc-border-strong);
+      color: var(--rc-label); border-radius: 999px;
+      padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
+    }
+    .assistant-alt-chip:hover { background: var(--rc-fill-raised); border-color: var(--rc-border-heavy); }
+    .assistant-alt-chip:active { transform: scale(0.96); }
+    .assistant-alt-chip.chosen {
+      background: rgba(var(--rc-blue-rgb), 0.16);
+      border-color: rgba(var(--rc-blue-rgb), 0.45);
+      color: var(--rc-blue);
+    }
+
+    .assistant-token-btn {
+      align-self: flex-start;
+      background: rgba(var(--rc-blue-rgb), 0.15);
+      border: 0.5px solid rgba(var(--rc-blue-rgb), 0.4);
+      color: var(--rc-blue); border-radius: 8px;
+      padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s, transform 0.1s;
+    }
+    .assistant-token-btn:hover { background: rgba(var(--rc-blue-rgb), 0.22); }
+    .assistant-token-btn:active { transform: scale(0.97); }
+
+    .assistant-dots {
+      display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 2px;
+    }
+    .assistant-dots span {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--rc-label-2);
+      animation: assistantDotPulse 1.2s infinite ease-in-out;
+    }
+    .assistant-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .assistant-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes assistantDotPulse {
+      0%, 80%, 100% { opacity: 0.3; transform: scale(0.82); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+
+    .assistant-composer {
+      flex-shrink: 0;
+      border-top: 0.5px solid var(--rc-border-strong);
+      background: var(--rc-nav-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    }
+    .assistant-composer-box {
+      display: flex; align-items: flex-end; gap: 6px;
+      background: var(--rc-input-bg);
+      border: 0.5px solid var(--rc-border-strong);
+      border-radius: 20px;
+      padding: 6px 6px 6px 14px;
+    }
+    .assistant-composer-box:focus-within {
+      border-color: rgba(var(--rc-blue-rgb), 0.65);
+    }
+    #assistant-input {
+      flex: 1; min-width: 0;
+      border: none; outline: none; background: transparent;
+      color: var(--rc-label); font-family: inherit;
+      font-size: 16px; line-height: 1.35;
+      max-height: 120px; resize: none;
+      padding: 4px 0; margin: 0;
+      overflow-y: auto;
+    }
+    #assistant-input::placeholder { color: var(--rc-placeholder); }
+    .assistant-mic-btn {
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: var(--rc-fill); color: var(--rc-label-5);
+      display: none; align-items: center; justify-content: center;
+      cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.1s;
+    }
+    .assistant-mic-btn:hover { background: var(--rc-fill-raised); }
+    .assistant-mic-btn:active { transform: scale(0.92); }
+    .assistant-mic-btn.listening {
+      background: var(--rc-red); color: #fff;
+      animation: assistantMicPulse 1.3s infinite ease-in-out;
+    }
+    .assistant-mic-btn i { font-size: 16px; }
+    @keyframes assistantMicPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(var(--rc-red-rgb), 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(var(--rc-red-rgb), 0); }
+    }
+    .assistant-send-btn {
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: var(--rc-blue); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+    }
+    .assistant-send-btn:active:not(:disabled) { transform: scale(0.92); }
+    .assistant-send-btn:disabled { opacity: 0.35; cursor: default; }
+    .assistant-send-btn i { font-size: 17px; font-weight: 700; }
+
     /* ── Light appearance ──────────────────────────────────────────────
        The UI follows the system appearance. These overrides keep the same
        hierarchy as the dark theme, mapped onto iOS light-mode colours. */
@@ -2232,6 +2523,12 @@
       .log-msg-text .hl-target { color: #0071a4; }
       .log-msg-text .hl-success { color: #248a3d; }
       .log-msg-text .hl-error { color: #d70015; }
+
+      .assistant-dryrun-pill.active,
+      .assistant-dryrun-badge { color: #b25000; }
+      @media (min-width: 640px) {
+        #assistant-panel { box-shadow: -12px 0 36px rgba(0, 0, 0, 0.12); }
+      }
     }
   </style>
 </head>
@@ -2245,6 +2542,9 @@
     </div>
     <div class="rc-navbar-center" id="navbar-small-title">RemoteCompanion</div>
     <div class="rc-navbar-right">
+      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="Smart Assistant" aria-label="Smart Assistant" aria-pressed="false">
+        <i class="f7-icons">sparkles</i>
+      </button>
       <button class="nav-btn" id="nav-logs-btn" onclick="toggleLogPanel()" title="Live System Logs">
         <i class="f7-icons">list_dash</i>
       </button>
@@ -4040,6 +4340,43 @@
       </div>
     </div>
 
+  </div>
+</div>
+
+<!-- ══ SMART ASSISTANT DRAWER / PANEL ══════════════════════════════════════ -->
+<div id="assistant-backdrop" onclick="closeAssistantPanel()" aria-hidden="true"></div>
+<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="Smart Assistant" aria-modal="true">
+  <div class="assistant-header">
+    <div class="assistant-title-wrap">
+      <span class="assistant-title-icon"><i class="f7-icons" aria-hidden="true">sparkles</i></span>
+      <span class="assistant-title">Smart Assistant</span>
+    </div>
+    <div class="assistant-header-actions">
+      <button type="button" class="assistant-dryrun-pill" id="assistant-dryrun-btn" role="switch" aria-checked="false" onclick="toggleAssistantDryRun()" title="Preview parsed commands without executing">
+        <span class="assistant-dryrun-dot"></span>
+        <span>Dry-Run</span>
+      </button>
+      <button type="button" class="assistant-icon-btn" id="assistant-clear-btn" onclick="clearAssistantChat()" title="Clear conversation" aria-label="Clear conversation" disabled>
+        <i class="f7-icons" aria-hidden="true">trash</i>
+      </button>
+      <button type="button" class="assistant-icon-btn" id="assistant-close-btn" onclick="closeAssistantPanel()" title="Close Smart Assistant" aria-label="Close Smart Assistant">
+        <i class="f7-icons" aria-hidden="true">xmark</i>
+      </button>
+    </div>
+  </div>
+
+  <div id="assistant-messages" role="log" aria-live="polite"></div>
+
+  <div class="assistant-composer">
+    <div class="assistant-composer-box">
+      <textarea id="assistant-input" rows="1" placeholder="Ask Smart Assistant…" enterkeyhint="send" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true"></textarea>
+      <button type="button" class="assistant-mic-btn" id="assistant-mic-btn" onclick="toggleAssistantDictation()" title="Voice Dictation" aria-label="Voice Dictation" aria-pressed="false" style="display:none;">
+        <i class="f7-icons" aria-hidden="true">mic_fill</i>
+      </button>
+      <button type="button" class="assistant-send-btn" id="assistant-send-btn" onclick="sendAssistantFromComposer()" title="Send" aria-label="Send" disabled>
+        <i class="f7-icons" aria-hidden="true">arrow_up</i>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -15676,6 +16013,568 @@ function setupDialogAutocomplete(title, input, autoEl) {
   }
 }
 
+// ── Smart Assistant ──────────────────────────────────────────────────────────
+let assistantDryRun = false;
+let assistantPending = false;
+let assistantSessionGen = 0;
+let assistantHasMessages = false;
+let assistantRecognition = null;
+let assistantListening = false;
+let assistantSpeechBase = '';
+
+const ASSISTANT_EXAMPLES = [
+  'How much battery',
+  'Turn on flashlight',
+  'Set brightness to 50%',
+  "What's playing",
+  'Turn on DND and dim screen'
+];
+
+function toggleAssistantPanel() {
+  const panel = document.getElementById('assistant-panel');
+  if (!panel) return;
+  if (panel.classList.contains('active')) closeAssistantPanel();
+  else openAssistantPanel();
+}
+
+function openAssistantPanel() {
+  const panel = document.getElementById('assistant-panel');
+  const backdrop = document.getElementById('assistant-backdrop');
+  const navBtn = document.getElementById('nav-assistant-btn');
+  if (!panel) return;
+  if (!assistantHasMessages && !document.querySelector('#assistant-messages .assistant-empty')) {
+    renderAssistantEmptyState();
+  }
+  panel.classList.add('active');
+  if (backdrop) backdrop.classList.add('active');
+  if (navBtn) {
+    navBtn.classList.add('active');
+    navBtn.setAttribute('aria-pressed', 'true');
+  }
+  if (window.innerWidth >= 640) {
+    requestAnimationFrame(() => document.getElementById('assistant-input')?.focus());
+  }
+}
+
+function closeAssistantPanel() {
+  const panel = document.getElementById('assistant-panel');
+  const backdrop = document.getElementById('assistant-backdrop');
+  const navBtn = document.getElementById('nav-assistant-btn');
+  if (panel) panel.classList.remove('active');
+  if (backdrop) backdrop.classList.remove('active');
+  if (navBtn) {
+    navBtn.classList.remove('active');
+    navBtn.setAttribute('aria-pressed', 'false');
+  }
+  stopAssistantDictation();
+}
+
+function setAssistantHasMessages(flag) {
+  assistantHasMessages = !!flag;
+  const clearBtn = document.getElementById('assistant-clear-btn');
+  if (clearBtn) clearBtn.disabled = !assistantHasMessages;
+}
+
+function scrollAssistantToBottom() {
+  const box = document.getElementById('assistant-messages');
+  if (!box) return;
+  requestAnimationFrame(() => {
+    box.scrollTop = box.scrollHeight;
+  });
+}
+
+function renderAssistantEmptyState() {
+  const box = document.getElementById('assistant-messages');
+  if (!box) return;
+  box.innerHTML = '';
+  setAssistantHasMessages(false);
+
+  const empty = document.createElement('div');
+  empty.className = 'assistant-empty';
+
+  const badge = document.createElement('div');
+  badge.className = 'assistant-empty-badge';
+  badge.innerHTML = '<i class="f7-icons" aria-hidden="true">sparkles</i>';
+
+  const title = document.createElement('div');
+  title.className = 'assistant-empty-title';
+  title.textContent = 'Smart Assistant';
+
+  const sub = document.createElement('div');
+  sub.className = 'assistant-empty-sub';
+  sub.textContent = 'Control your iPhone in plain English, check device status, or chain steps with "and" / "then".';
+
+  const examples = document.createElement('div');
+  examples.className = 'assistant-examples';
+  ASSISTANT_EXAMPLES.forEach(phrase => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'assistant-example-chip';
+    chip.textContent = phrase;
+    chip.addEventListener('click', () => submitAssistantPrompt(phrase));
+    examples.appendChild(chip);
+  });
+
+  empty.appendChild(badge);
+  empty.appendChild(title);
+  empty.appendChild(sub);
+  empty.appendChild(examples);
+  box.appendChild(empty);
+}
+
+function appendAssistantUserBubble(text) {
+  const box = document.getElementById('assistant-messages');
+  if (!box) return;
+  const empty = box.querySelector('.assistant-empty');
+  if (empty) empty.remove();
+  setAssistantHasMessages(true);
+
+  const msg = document.createElement('div');
+  msg.className = 'assistant-msg user';
+  msg.textContent = text;
+  box.appendChild(msg);
+  scrollAssistantToBottom();
+}
+
+function appendAssistantThinking() {
+  const box = document.getElementById('assistant-messages');
+  if (!box) return null;
+  const empty = box.querySelector('.assistant-empty');
+  if (empty) empty.remove();
+
+  const msg = document.createElement('div');
+  msg.className = 'assistant-msg assistant';
+  msg.setAttribute('aria-label', 'Thinking');
+
+  const dots = document.createElement('div');
+  dots.className = 'assistant-dots';
+  for (let i = 0; i < 3; i++) {
+    dots.appendChild(document.createElement('span'));
+  }
+  msg.appendChild(dots);
+  box.appendChild(msg);
+  scrollAssistantToBottom();
+  return msg;
+}
+
+function createAssistantStepCard(step, isDryRun) {
+  const card = document.createElement('div');
+  card.className = 'assistant-step-card' + (isDryRun ? ' is-dryrun' : '');
+
+  const summary = document.createElement('div');
+  summary.className = 'assistant-step-summary';
+  const icon = document.createElement('i');
+  icon.className = 'f7-icons';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = isDryRun ? 'eye_fill' : 'checkmark_circle_fill';
+  const summaryText = document.createElement('span');
+  summaryText.textContent = (step && (step.summary || step.intent)) || 'Step';
+  summary.appendChild(icon);
+  summary.appendChild(summaryText);
+  card.appendChild(summary);
+
+  if (step && step.command) {
+    const cmd = document.createElement('code');
+    cmd.className = 'assistant-step-cmd';
+    cmd.textContent = step.command;
+    card.appendChild(cmd);
+  }
+
+  if (step && step.output != null && String(step.output).trim() !== '') {
+    const out = document.createElement('div');
+    out.className = 'assistant-step-output';
+    out.textContent = String(step.output);
+    card.appendChild(out);
+  }
+
+  return card;
+}
+
+function appendAssistantReplyBubble(resp, retryFn) {
+  const box = document.getElementById('assistant-messages');
+  if (!box) return;
+  const empty = box.querySelector('.assistant-empty');
+  if (empty) empty.remove();
+  setAssistantHasMessages(true);
+
+  const data = resp || {};
+  const hasAlts = Array.isArray(data.alternatives) && data.alternatives.length > 0;
+  const isError = !data.ok && !hasAlts;
+
+  const msg = document.createElement('div');
+  msg.className = 'assistant-msg assistant' + (isError ? ' is-error' : '');
+
+  if (data.dryRun) {
+    const badge = document.createElement('span');
+    badge.className = 'assistant-dryrun-badge';
+    badge.textContent = 'Dry-Run';
+    msg.appendChild(badge);
+  }
+
+  const replyText = document.createElement('div');
+  replyText.className = 'assistant-reply-text';
+  replyText.textContent = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
+  msg.appendChild(replyText);
+
+  if (Array.isArray(data.steps) && data.steps.length > 0) {
+    const stepsWrap = document.createElement('div');
+    stepsWrap.className = 'assistant-steps';
+    data.steps.forEach(step => {
+      stepsWrap.appendChild(createAssistantStepCard(step, !!data.dryRun));
+    });
+    msg.appendChild(stepsWrap);
+  }
+
+  if (hasAlts) {
+    const altsWrap = document.createElement('div');
+    altsWrap.className = 'assistant-alternatives';
+    data.alternatives.forEach(alt => {
+      if (!alt || !alt.command) return;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'assistant-alt-chip';
+      chip.textContent = alt.name || alt.command;
+      chip.title = alt.command;
+      chip.addEventListener('click', () => handleAssistantAlternative(alt, chip));
+      altsWrap.appendChild(chip);
+    });
+    if (altsWrap.childElementCount > 0) {
+      msg.appendChild(altsWrap);
+    }
+  }
+
+  if (data.code === 'token_required' && typeof retryFn === 'function') {
+    const tokenBtn = document.createElement('button');
+    tokenBtn.type = 'button';
+    tokenBtn.className = 'assistant-token-btn';
+    tokenBtn.textContent = 'Set API Token';
+    tokenBtn.addEventListener('click', () => {
+      promptApiTokenModal(retryFn, 'This Smart Assistant command requires your Web UI API token:');
+    });
+    msg.appendChild(tokenBtn);
+  }
+
+  box.appendChild(msg);
+  scrollAssistantToBottom();
+}
+
+async function sendAssistantMessage(text, { dryRun = false } = {}) {
+  const token = localStorage.getItem('rc_api_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  try {
+    const res = await fetch('/api/assistant', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text, dryRun: !!dryRun, source: 'webui' })
+    });
+    const raw = await res.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch (_) { data = null; }
+
+    if (res.status === 403 && !data && /web ui is disabled/i.test(raw)) {
+      return {
+        ok: false,
+        code: 'webui_disabled',
+        error: 'Web UI is disabled on the device.',
+        spokenReply: 'Web UI is disabled on the device. Enable it in Settings > Web UI.'
+      };
+    }
+    if (data && typeof data === 'object') {
+      return data;
+    }
+    return {
+      ok: false,
+      code: 'http_error',
+      error: raw || `HTTP ${res.status}`,
+      spokenReply: `Request failed (HTTP ${res.status}).`
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      code: 'network_error',
+      error: 'Could not reach the device.',
+      spokenReply: 'Could not reach the device. Check connection and make sure Web UI is enabled.'
+    };
+  }
+}
+
+async function runAssistantCommand(command) {
+  const token = localStorage.getItem('rc_api_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  try {
+    const res = await fetch('/api/command', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ command })
+    });
+    const raw = await res.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch (_) { data = null; }
+
+    if (res.status === 403 && !data && /web ui is disabled/i.test(raw)) {
+      return {
+        ok: false,
+        code: 'webui_disabled',
+        error: 'Web UI is disabled on the device.',
+        spokenReply: 'Web UI is disabled on the device. Enable it in Settings > Web UI.'
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        code: 'token_required',
+        error: (data && data.error) || 'Privileged command requires valid token',
+        spokenReply: 'An API token is required to run that command remotely.'
+      };
+    }
+    if (!res.ok || (data && data.ok === false)) {
+      const msg = (data && data.error) || raw || `HTTP ${res.status}`;
+      return {
+        ok: false,
+        code: 'command_error',
+        error: msg,
+        spokenReply: msg
+      };
+    }
+    return {
+      ok: true,
+      command: (data && data.command) || command,
+      status: (data && data.status) || 'Acknowledged'
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      code: 'network_error',
+      error: 'Could not reach the device.',
+      spokenReply: 'Could not reach the device. Check connection and make sure Web UI is enabled.'
+    };
+  }
+}
+
+async function executeAssistantAlternative(alt, skipUserBubble = false) {
+  if (assistantPending || !alt || !alt.command) return;
+  const label = alt.name || alt.command;
+  if (!skipUserBubble) appendAssistantUserBubble(label);
+
+  if (assistantDryRun) {
+    appendAssistantReplyBubble({
+      ok: true,
+      dryRun: true,
+      spokenReply: `Dry-run preview: ${label}`,
+      steps: [{ summary: label, command: alt.command }]
+    });
+    return;
+  }
+
+  const gen = assistantSessionGen;
+  assistantPending = true;
+  updateAssistantComposerState();
+  const thinkingEl = appendAssistantThinking();
+
+  const res = await runAssistantCommand(alt.command);
+  if (gen !== assistantSessionGen) return;
+
+  if (thinkingEl) thinkingEl.remove();
+  assistantPending = false;
+  updateAssistantComposerState();
+
+  if (res.ok) {
+    appendAssistantReplyBubble({
+      ok: true,
+      dryRun: false,
+      spokenReply: `Ran ${label}`,
+      steps: [{ summary: label, command: res.command || alt.command }]
+    });
+  } else {
+    appendAssistantReplyBubble({
+      ok: false,
+      dryRun: false,
+      code: res.code,
+      error: res.error,
+      spokenReply: res.spokenReply || res.error
+    }, () => executeAssistantAlternative(alt, true));
+  }
+}
+
+function handleAssistantAlternative(alt, chipEl) {
+  if (assistantPending || !alt || !alt.command) return;
+  if (chipEl) chipEl.classList.add('chosen');
+  executeAssistantAlternative(alt, false);
+}
+
+async function submitAssistantPrompt(text, { dryRun = assistantDryRun, skipUserBubble = false } = {}) {
+  const trimmed = (text || '').trim();
+  if (!trimmed || assistantPending) return;
+
+  stopAssistantDictation();
+  if (!skipUserBubble) appendAssistantUserBubble(trimmed);
+
+  const gen = assistantSessionGen;
+  assistantPending = true;
+  updateAssistantComposerState();
+  const thinkingEl = appendAssistantThinking();
+
+  const resp = await sendAssistantMessage(trimmed, { dryRun });
+  if (gen !== assistantSessionGen) return;
+
+  if (thinkingEl) thinkingEl.remove();
+  assistantPending = false;
+  updateAssistantComposerState();
+
+  appendAssistantReplyBubble(resp, () => submitAssistantPrompt(trimmed, { dryRun, skipUserBubble: true }));
+}
+
+function sendAssistantFromComposer() {
+  const input = document.getElementById('assistant-input');
+  if (!input || assistantPending) return;
+  const val = input.value.trim();
+  if (!val) return;
+  input.value = '';
+  updateAssistantComposerState();
+  submitAssistantPrompt(val);
+}
+
+function toggleAssistantDryRun() {
+  assistantDryRun = !assistantDryRun;
+  const btn = document.getElementById('assistant-dryrun-btn');
+  const input = document.getElementById('assistant-input');
+  if (btn) {
+    btn.classList.toggle('active', assistantDryRun);
+    btn.setAttribute('aria-checked', assistantDryRun ? 'true' : 'false');
+  }
+  if (input) {
+    input.placeholder = assistantDryRun ? 'Ask Smart Assistant (Dry-Run)…' : 'Ask Smart Assistant…';
+  }
+}
+
+function clearAssistantChat() {
+  stopAssistantDictation();
+  assistantSessionGen++;
+  assistantPending = false;
+  renderAssistantEmptyState();
+  updateAssistantComposerState();
+}
+
+function updateAssistantComposerState() {
+  const input = document.getElementById('assistant-input');
+  const sendBtn = document.getElementById('assistant-send-btn');
+  if (!input) return;
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+  if (sendBtn) {
+    sendBtn.disabled = assistantPending || !input.value.trim();
+  }
+}
+
+function setAssistantListeningUI(listening) {
+  assistantListening = !!listening;
+  const micBtn = document.getElementById('assistant-mic-btn');
+  if (micBtn) {
+    micBtn.classList.toggle('listening', assistantListening);
+    micBtn.setAttribute('aria-pressed', assistantListening ? 'true' : 'false');
+  }
+}
+
+function stopAssistantDictation() {
+  if (assistantRecognition) {
+    try { assistantRecognition.stop(); } catch (_) {}
+  }
+  setAssistantListeningUI(false);
+}
+
+function toggleAssistantDictation() {
+  if (assistantListening) {
+    stopAssistantDictation();
+    return;
+  }
+  const SpeechRec = window.isSecureContext ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+  if (!SpeechRec) return;
+
+  const input = document.getElementById('assistant-input');
+  assistantSpeechBase = input ? input.value.trim() : '';
+
+  const rec = new SpeechRec();
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.lang = navigator.language || 'en-US';
+  assistantRecognition = rec;
+  setAssistantListeningUI(true);
+
+  rec.onresult = (event) => {
+    if (assistantRecognition !== rec) return;
+    let finalText = '';
+    let interimText = '';
+    for (let i = 0; i < event.results.length; i++) {
+      const res = event.results[i];
+      const part = res[0] ? res[0].transcript : '';
+      if (res.isFinal) finalText += part;
+      else interimText += part;
+    }
+    const dictated = `${finalText}${interimText}`.trim();
+    if (input) {
+      input.value = assistantSpeechBase ? (dictated ? `${assistantSpeechBase} ${dictated}` : assistantSpeechBase) : dictated;
+      updateAssistantComposerState();
+    }
+  };
+
+  rec.onerror = (event) => {
+    if (assistantRecognition === rec) {
+      assistantRecognition = null;
+      setAssistantListeningUI(false);
+    }
+    if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
+      showToast('Microphone permission denied');
+    }
+  };
+
+  rec.onend = () => {
+    if (assistantRecognition === rec) {
+      assistantRecognition = null;
+      setAssistantListeningUI(false);
+    }
+  };
+
+  try {
+    rec.start();
+  } catch (_) {
+    assistantRecognition = null;
+    setAssistantListeningUI(false);
+  }
+}
+
+function initAssistantUI() {
+  const input = document.getElementById('assistant-input');
+  const micBtn = document.getElementById('assistant-mic-btn');
+  if (input) {
+    input.addEventListener('input', updateAssistantComposerState);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendAssistantFromComposer();
+      }
+    });
+  }
+  const SpeechRec = window.isSecureContext ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+  if (micBtn && SpeechRec) {
+    micBtn.style.display = 'inline-flex';
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const panel = document.getElementById('assistant-panel');
+    const dialogBackdrop = document.getElementById('dialog-backdrop');
+    if (panel && panel.classList.contains('active') && !(dialogBackdrop && dialogBackdrop.classList.contains('visible'))) {
+      e.preventDefault();
+      closeAssistantPanel();
+    }
+  });
+  renderAssistantEmptyState();
+  updateAssistantComposerState();
+}
+
 // ── Toast System ─────────────────────────────────────────────────────────────
 let toastTimer = null;
 function showToast(msg) {
@@ -15700,6 +16599,7 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch(e) {}
   applyWrapLongNames();
   applyHolidayMode();
+  initAssistantUI();
   loadData();
 });
 </script>
