@@ -81,7 +81,7 @@ extern NSString *const RCRuleEventCLICommandKey; // "event_cli_command"
 extern NSString *const RCRuleEventLogEntryKey;  // "event_log_entry"
 NSArray<NSString *> *RCRuleEventKeys(void);
 BOOL RCRuleIsEventKey(NSString *key);
-NSString *RCRuleEventTitleForKey(NSString *key);      // "CLI Command" or "Log Entry"
+NSString *RCRuleEventTitleForKey(NSString *key);      // "Command" or "Log Entry"
 NSString *RCRuleEventMatchLabelForKey(NSString *key); // "Command Contains" or "Log Text Contains"
 NSString *RCRuleEventDetailForKey(NSString *key);     // the picker's subtitle
 BOOL RCTriggerIsRuleKey(NSString *key);
