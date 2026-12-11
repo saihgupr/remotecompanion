@@ -580,6 +580,40 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (NSString *)assistantDefaultMusicPlayer {
+    NSString *raw = _config[@"assistantDefaultMusicPlayer"];
+    if (![raw isKindOfClass:[NSString class]]) return @"auto";
+    NSString *low = [[raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) return low;
+    return @"auto";
+}
+
+- (void)setAssistantDefaultMusicPlayer:(NSString *)player {
+    NSString *low = [player isKindOfClass:[NSString class]]
+        ? [[player stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString]
+        : @"auto";
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) {
+        _config[@"assistantDefaultMusicPlayer"] = low;
+    } else {
+        [_config removeObjectForKey:@"assistantDefaultMusicPlayer"];
+    }
+    [self saveConfig];
+}
+
+- (BOOL)assistantAllowUnlock {
+    return [_config[@"assistantAllowUnlock"] boolValue];
+}
+
+- (void)setAssistantAllowUnlock:(BOOL)assistantAllowUnlock {
+    _config[@"assistantAllowUnlock"] = @(assistantAllowUnlock);
+    [self saveConfig];
+}
+
+- (NSDictionary<NSString *, NSString *> *)assistantAliases {
+    NSDictionary *aliases = _config[@"assistantAliases"];
+    return [aliases isKindOfClass:[NSDictionary class]] ? [aliases copy] : @{};
+}
+
 - (NSString *)generateRandomApiToken {
     uint8_t randomBytes[16];
     arc4random_buf(randomBytes, sizeof(randomBytes));
