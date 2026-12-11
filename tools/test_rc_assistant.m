@@ -499,6 +499,19 @@ int main(void) {
         assertStepCmd(@"pause nfc scanner", ctx, pol, @"nfc scanner pause", @"nonreg_pb_pause_nfc");
         assertStepCmd(@"next watch face", ctx, pol, @"watch face next", @"nonreg_pb_next_watch_face");
 
+        // Bare "<query> on spotify|music" & expanded like/queue/skip phrasing
+        assertTwoStepCmds(@"discover weekly on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- discover weekly", @"bare_discover_weekly_spotify");
+        assertTwoStepCmds(@"miles davis on music", ctx, pol, @"open com.apple.Music", @"music name any -- miles davis", @"bare_miles_davis_music");
+        assertStepCmd(@"like the song", ctx, pol, @"player like", @"like_the_song");
+        assertStepCmd(@"love the track", ctx, pol, @"player like", @"love_the_track");
+        RCAssistantPlan *likePlan = RCAssistantParse(@"like the song", ctx, pol);
+        check(likePlan.ok && likePlan.steps.count == 1 && likePlan.steps[0].runsOffMainThread,
+              @"like_runs_off_main", @"Expected player like to set runsOffMainThread == YES");
+        assertStepCmd(@"queue the album", ctx, pol, @"player queue album", @"queue_the_album");
+        assertStepCmd(@"queue the artist", ctx, pol, @"player queue artist", @"queue_the_artist");
+        assertStepCmd(@"skip this song", ctx, pol, @"next", @"skip_this_song");
+        assertStepCmd(@"lower volume on spotify", ctx, pol, @"mixer volume down -- com.spotify.client", @"nonreg_lower_vol_on_spotify");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }

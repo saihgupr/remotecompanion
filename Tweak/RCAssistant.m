@@ -1343,6 +1343,8 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
     }
     if ([clause isEqualToString:@"next"] || [clause isEqualToString:@"skip"] ||
         [clause isEqualToString:@"skip song"] || [clause isEqualToString:@"skip track"] ||
+        [clause isEqualToString:@"skip the song"] || [clause isEqualToString:@"skip the track"] ||
+        [clause isEqualToString:@"skip this song"] || [clause isEqualToString:@"skip this track"] ||
         [clause isEqualToString:@"next song"] || [clause isEqualToString:@"next track"]) {
         return RCStep(@"media_next", @"next", @"Skip to next track", 0.98);
     }
@@ -1356,15 +1358,20 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
         [clause isEqualToString:@"whats playing"]) {
         return RCQueryStep(@"media_info", @"player info", @"Check what is playing", 0.98);
     }
-    if ([clause isEqualToString:@"like song"] || [clause isEqualToString:@"like this song"] ||
-        [clause isEqualToString:@"love song"] || [clause isEqualToString:@"love this song"]) {
-        return RCStep(@"media_like", @"player like", @"Like the current song", 0.96);
+    if ([@[
+        @"like", @"like song", @"like this song", @"like the song", @"like current song",
+        @"like track", @"like this track", @"like the track",
+        @"love", @"love song", @"love this song", @"love the song", @"love current song",
+        @"love track", @"love this track", @"love the track",
+        @"favorite this song", @"favorite the song", @"heart this song", @"heart the song"
+    ] containsObject:clause]) {
+        return RCAddOnStep(@"media_like", @"player like", @"Like the current song", 0.96);
     }
-    if ([clause isEqualToString:@"queue album"] || [clause isEqualToString:@"queue this album"]) {
-        return RCStep(@"media_queue_album", @"player queue album", @"Queue the current album", 0.96);
+    if ([@[@"queue album", @"queue this album", @"queue the album", @"queue current album"] containsObject:clause]) {
+        return RCAddOnStep(@"media_queue_album", @"player queue album", @"Queue the current album", 0.96);
     }
-    if ([clause isEqualToString:@"queue artist"] || [clause isEqualToString:@"queue this artist"]) {
-        return RCStep(@"media_queue_artist", @"player queue artist", @"Queue the current artist", 0.96);
+    if ([@[@"queue artist", @"queue this artist", @"queue the artist", @"queue current artist"] containsObject:clause]) {
+        return RCAddOnStep(@"media_queue_artist", @"player queue artist", @"Queue the current artist", 0.96);
     }
     if ([clause hasPrefix:@"seek to "] || [clause hasPrefix:@"seek "]) {
         NSString *pos = RCTrimmed([clause hasPrefix:@"seek to "] ? [clause substringFromIndex:8] : [clause substringFromIndex:5]);
@@ -2841,6 +2848,36 @@ static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssi
             if ([clause hasPrefix:pre] && clause.length > pre.length) {
                 body = RCTrimmed([clause substringFromIndex:pre.length]);
                 service = form[@"service"];
+                break;
+            }
+        }
+    }
+
+    if (!service) {
+        static NSSet<NSString *> *nonPlayFirstWords = nil;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            nonPlayFirstWords = [NSSet setWithObjects:
+                @"open", @"close", @"kill", @"launch", @"quit",
+                @"pause", @"resume", @"unpause", @"toggle", @"next", @"skip", @"previous", @"prev", @"go",
+                @"mute", @"unmute", @"lower", @"raise", @"increase", @"decrease", @"boost", @"dim",
+                @"turn", @"switch", @"flip", @"set", @"change", @"make", @"put", @"adjust",
+                @"what", @"whats", @"is", @"are", @"check", @"status", @"tell", @"how",
+                @"like", @"love", @"unlike", @"unlove", @"favorite", @"heart",
+                @"queue", @"seek", @"stop", @"cancel", @"hide", @"unhide", @"show",
+                @"volume", @"vol", @"sound", @"audio", @"sleep", @"timer",
+                @"transfer", @"pull", @"handoff", @"connect", @"disconnect", @"airplay",
+                nil];
+        });
+        for (NSDictionary *form in suffixForms) {
+            NSString *suf = form[@"suffix"];
+            if ([clause hasSuffix:suf] && clause.length > suf.length) {
+                NSString *candBody = RCTrimmed([clause substringToIndex:clause.length - suf.length]);
+                NSString *firstWord = [[candBody componentsSeparatedByString:@" "] firstObject] ?: @"";
+                if (candBody.length > 0 && ![nonPlayFirstWords containsObject:firstWord]) {
+                    body = candBody;
+                    service = form[@"service"];
+                }
                 break;
             }
         }
