@@ -2,12 +2,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Settings > Smart Assistant: default music player, unlock permission, and custom voice aliases.
+// Settings > Smart Assistant: default music player, unlock permission, and custom voice routines.
 @interface RCAssistantSettingsViewController : UIViewController <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, copy, nullable) NSString *highlightRowID;
 
-+ (NSString *)titleForMusicPlayer:(NSString *)player;
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)searchEntries;
 
 @end

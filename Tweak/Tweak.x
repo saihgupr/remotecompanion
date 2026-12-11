@@ -6422,7 +6422,7 @@ static NSArray *rc_protected_config_keys(void) {
     return @[@"webUIApiToken", @"webUIAccess", @"webUINetworks", @"webUIEnabled",
              @"allowDirectRootHelper", @"rootEnabled", @"haToken", @"mqttPassword",
              @"kmPassword", @"sshHosts", @"rcClients",
-             @"assistantAllowUnlock", @"assistantAliases"];
+             @"assistantAllowUnlock", @"assistantRoutines"];
 }
 
 static BOOL rc_config_changes_protected_settings(NSDictionary *incoming, NSDictionary *current) {
@@ -14109,12 +14109,12 @@ static NSArray *RCCommandHelpSections(void) {
         @{@"title": @"Assistant", @"rows": @[
             @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
             @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
-            @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and alias count"],
+            @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and routine count"],
             @[@"assistant music-player [spotify|music|auto]", @"Show or set the default music player for 'play <name>'"],
             @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
-            @[@"assistant alias list", @"List custom assistant phrase aliases"],
-            @[@"assistant alias set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
-            @[@"assistant alias remove \"phrase\"", @"Remove a custom assistant phrase alias (phone only)"],
+            @[@"assistant routine list", @"List custom assistant routines"],
+            @[@"assistant routine set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
+            @[@"assistant routine remove \"phrase\"", @"Remove a custom assistant routine (phone only)"],
         ]},
     ];
 }
@@ -17152,9 +17152,9 @@ static BOOL rc_assistant_trigger_action_blocked(id value, int depth) {
 static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAbsoluteTime *outAppCacheAge) {
     load_trigger_config();
     RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
-    NSDictionary *aliases = g_triggerConfig[@"assistantAliases"];
-    if ([aliases isKindOfClass:[NSDictionary class]]) {
-        ctx.aliases = aliases;
+    NSDictionary *routines = g_triggerConfig[@"assistantRoutines"];
+    if ([routines isKindOfClass:[NSDictionary class]]) {
+        ctx.routines = routines;
     }
     NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]]
         ? g_triggerConfig[@"assistantDefaultMusicPlayer"]
@@ -17400,14 +17400,14 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
     if ([sub isEqualToString:@"status"] || sub.length == 0) {
         BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
         BOOL hasPasscode = (rc_saved_unlock_passcode() != nil);
-        NSDictionary *aliases = [g_triggerConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantAliases"] : @{};
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
         NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? g_triggerConfig[@"assistantDefaultMusicPlayer"] : @"auto";
         if (!defaultPlayer.length) defaultPlayer = @"auto";
-        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  aliases: %lu\n",
+        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  routines: %lu\n",
                 allowUnlock ? @"on" : @"off",
                 hasPasscode ? @"set" : @"not set",
                 defaultPlayer,
-                (unsigned long)aliases.count];
+                (unsigned long)routines.count];
     }
 
     if ([sub isEqualToString:@"music-player"] || [sub hasPrefix:@"music-player "]) {
@@ -17464,68 +17464,68 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         return @"Usage: rc assistant allow-unlock <on|off>\n";
     }
 
-    if ([sub isEqualToString:@"alias"] || [sub isEqualToString:@"alias list"]) {
-        NSDictionary *aliases = [g_triggerConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantAliases"] : @{};
-        if (aliases.count == 0) return @"No assistant aliases configured\n";
+    if ([sub isEqualToString:@"routine"] || [sub isEqualToString:@"routine list"]) {
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
+        if (routines.count == 0) return @"No assistant routines configured\n";
         NSMutableString *out = [NSMutableString string];
-        for (NSString *k in [[aliases allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
-            [out appendFormat:@"  %@ -> %@\n", k, aliases[k]];
+        for (NSString *k in [[routines allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
+            [out appendFormat:@"  %@ -> %@\n", k, routines[k]];
         }
         return out;
     }
 
-    if ([sub hasPrefix:@"alias-set "]) {
+    if ([sub hasPrefix:@"routine-set "]) {
         if (!RCCommandFromLocalSocket()) {
-            return @"Error: assistant aliases can only be changed on the phone, not over the network\n";
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
         }
-        NSString *jsonStr = [[sub substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *jsonStr = [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![payload isKindOfClass:[NSDictionary class]]) {
-            return @"Error: Invalid alias payload\n";
+            return @"Error: Invalid routine payload\n";
         }
         NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
         NSString *command = [payload[@"command"] isKindOfClass:[NSString class]] ? [payload[@"command"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
-        if (!phrase.length) return @"Error: Alias phrase cannot be empty\n";
+        if (!phrase.length) return @"Error: Routine phrase cannot be empty\n";
         NSString *reason = nil;
-        if (!RCAssistantValidateAliasTarget(command, NULL, &reason)) {
-            return [NSString stringWithFormat:@"Error: %@\n", reason ?: @"Command is not allowed in assistant aliases"];
+        if (!RCAssistantValidateRoutineTarget(command, NULL, &reason)) {
+            return [NSString stringWithFormat:@"Error: %@\n", reason ?: @"Command is not allowed in assistant routines"];
         }
         NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
-        NSMutableDictionary *aliases = [mConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]]
-            ? [mConfig[@"assistantAliases"] mutableCopy]
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
             : [NSMutableDictionary dictionary];
-        aliases[phrase] = command;
-        mConfig[@"assistantAliases"] = [aliases copy];
+        routines[phrase] = command;
+        mConfig[@"assistantRoutines"] = [routines copy];
         rc_set_trigger_config([mConfig copy]);
         save_trigger_config();
-        return [NSString stringWithFormat:@"Saved alias: \"%@\" -> %@\n", phrase, command];
+        return [NSString stringWithFormat:@"Saved routine: \"%@\" -> %@\n", phrase, command];
     }
 
-    if ([sub hasPrefix:@"alias-remove "]) {
+    if ([sub hasPrefix:@"routine-remove "]) {
         if (!RCCommandFromLocalSocket()) {
-            return @"Error: assistant aliases can only be changed on the phone, not over the network\n";
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
         }
-        NSString *jsonStr = [[sub substringFromIndex:13] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *jsonStr = [[sub substringFromIndex:15] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![payload isKindOfClass:[NSDictionary class]]) {
-            return @"Error: Invalid alias payload\n";
+            return @"Error: Invalid routine payload\n";
         }
         NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
         NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
-        NSMutableDictionary *aliases = [mConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]]
-            ? [mConfig[@"assistantAliases"] mutableCopy]
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
             : [NSMutableDictionary dictionary];
-        if (!aliases[phrase]) {
-            return [NSString stringWithFormat:@"Alias \"%@\" not found\n", phrase];
+        if (!routines[phrase]) {
+            return [NSString stringWithFormat:@"Routine \"%@\" not found\n", phrase];
         }
-        [aliases removeObjectForKey:phrase];
-        mConfig[@"assistantAliases"] = [aliases copy];
+        [routines removeObjectForKey:phrase];
+        mConfig[@"assistantRoutines"] = [routines copy];
         rc_set_trigger_config([mConfig copy]);
         save_trigger_config();
-        return [NSString stringWithFormat:@"Removed alias: \"%@\"\n", phrase];
+        return [NSString stringWithFormat:@"Removed routine: \"%@\"\n", phrase];
     }
 
-    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|alias <list|set|remove>>\n";
+    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
 static NSString *handle_command(NSString *cmd) {

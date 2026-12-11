@@ -19,8 +19,8 @@
 @property (nonatomic, copy) NSString *assistantDefaultMusicPlayer;
 // Allow Smart Assistant commands to unlock the device using the saved passcode
 @property (nonatomic, assign) BOOL assistantAllowUnlock;
-// Smart Assistant custom phrase -> command aliases
-@property (nonatomic, copy, readonly) NSDictionary<NSString *, NSString *> *assistantAliases;
+// Smart Assistant custom phrase -> command routines
+@property (nonatomic, copy, readonly) NSDictionary<NSString *, NSString *> *assistantRoutines;
 // Hold lists (and row swipe actions) still while a status bar, bottom bar,
 // or edge swipe gesture is being executed. Off by default.
 @property (nonatomic, assign) BOOL freezeListsDuringGestures;

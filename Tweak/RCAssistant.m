@@ -357,15 +357,15 @@ BOOL RCAssistantValidateCommand(NSString *command,
     return NO;
 }
 
-BOOL RCAssistantValidateAliasTarget(NSString *target,
-                                      NSArray<NSString *> * _Nullable * _Nullable outCommands,
-                                      NSString * _Nullable * _Nullable outRejectReason) {
+BOOL RCAssistantValidateRoutineTarget(NSString *target,
+                                        NSArray<NSString *> * _Nullable * _Nullable outCommands,
+                                        NSString * _Nullable * _Nullable outRejectReason) {
     if (outCommands) *outCommands = nil;
     if (outRejectReason) *outRejectReason = nil;
 
     NSString *trimmed = RCTrimmed(target);
     if (trimmed.length == 0) {
-        if (outRejectReason) *outRejectReason = @"Alias target cannot be empty";
+        if (outRejectReason) *outRejectReason = @"Routine target cannot be empty";
         return NO;
     }
 
@@ -376,18 +376,18 @@ BOOL RCAssistantValidateAliasTarget(NSString *target,
         if (cmd.length == 0) continue;
         NSString *reason = nil;
         if (!RCAssistantValidateCommand(cmd, NULL, NULL, &reason)) {
-            if (outRejectReason) *outRejectReason = reason ?: @"Unsafe alias command";
+            if (outRejectReason) *outRejectReason = reason ?: @"Unsafe routine command";
             return NO;
         }
         [commands addObject:cmd];
     }
 
     if (commands.count == 0) {
-        if (outRejectReason) *outRejectReason = @"Alias target cannot be empty";
+        if (outRejectReason) *outRejectReason = @"Routine target cannot be empty";
         return NO;
     }
     if (commands.count > 3) {
-        if (outRejectReason) *outRejectReason = @"Alias chains are limited to 3 commands";
+        if (outRejectReason) *outRejectReason = @"Routine chains are limited to 3 commands";
         return NO;
     }
 
@@ -3701,18 +3701,18 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
 
 #pragma mark - Single-Clause Parser
 
-static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
-                                                      RCAssistantContext *context,
-                                                      RCAssistantPolicy *policy,
-                                                      NSString *norm) {
-    if (!context.aliases.count) return nil;
+static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
+                                                        RCAssistantContext *context,
+                                                        RCAssistantPolicy *policy,
+                                                        NSString *norm) {
+    if (!context.routines.count) return nil;
     NSString *matchedTarget = nil;
     NSString *matchedPhrase = nil;
 
-    for (NSString *rawKey in context.aliases) {
+    for (NSString *rawKey in context.routines) {
         NSString *keyNorm = RCAssistantNormalizeUtterance(rawKey);
         if (keyNorm.length > 0 && [keyNorm isEqualToString:clause]) {
-            matchedTarget = context.aliases[rawKey];
+            matchedTarget = context.routines[rawKey];
             matchedPhrase = keyNorm;
             break;
         }
@@ -3721,8 +3721,8 @@ static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
 
     NSArray<NSString *> *cmds = nil;
     NSString *rejectReason = nil;
-    if (!RCAssistantValidateAliasTarget(matchedTarget, &cmds, &rejectReason)) {
-        return RCPlanError(@"blocked", YES, norm, rejectReason ?: @"Alias target is blocked", @"That alias is blocked by assistant safety rules");
+    if (!RCAssistantValidateRoutineTarget(matchedTarget, &cmds, &rejectReason)) {
+        return RCPlanError(@"blocked", YES, norm, rejectReason ?: @"Routine target is blocked", @"That routine is blocked by assistant safety rules");
     }
 
     NSMutableArray<RCAssistantStep *> *steps = [NSMutableArray arrayWithCapacity:cmds.count];
@@ -3742,7 +3742,7 @@ static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
                                    @"No saved unlock passcode is set");
             }
         }
-        RCAssistantStep *step = RCStep(@"alias", cmd, [NSString stringWithFormat:@"Run alias \"%@\"", matchedPhrase], 1.0);
+        RCAssistantStep *step = RCStep(@"routine", cmd, [NSString stringWithFormat:@"Run routine \"%@\"", matchedPhrase], 1.0);
         step.requiresUnlockOptIn = reqUnlock;
         step.requiresToken = reqToken;
         [steps addObject:step];
@@ -3764,9 +3764,9 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantContext *ctx = memo.inner;
     NSString *deviceName = ctx.deviceKind.length ? ctx.deviceKind : @"iPhone";
 
-    // 1. Custom aliases
-    RCAssistantPlan *aliasPlan = RCTryCustomAliases(clause, ctx, policy, clause);
-    if (aliasPlan) return aliasPlan;
+    // 1. Custom routines
+    RCAssistantPlan *routinePlan = RCTryCustomRoutines(clause, ctx, policy, clause);
+    if (routinePlan) return routinePlan;
 
     // 2. Unlock / Wake / Lock (MUST run before hard-block "unlock <PIN>" and generic "open <app>"!)
     NSSet<NSString *> *unlockPhrases = [NSSet setWithObjects:
@@ -4101,9 +4101,9 @@ RCAssistantPlan *RCAssistantParse(NSString *utterance,
     RCAssistantMemoContext *memo = [[RCAssistantMemoContext alloc] init];
     memo.inner = ctx;
 
-    // 1. Always check if the whole utterance matches a custom alias first.
-    RCAssistantPlan *fullAlias = RCTryCustomAliases(norm, ctx, pol, norm);
-    if (fullAlias) return fullAlias;
+    // 1. Always check if the whole utterance matches a custom routine first.
+    RCAssistantPlan *fullRoutine = RCTryCustomRoutines(norm, ctx, pol, norm);
+    if (fullRoutine) return fullRoutine;
 
     // 2. Explicit delimiters (";", "and then", "then")
     NSArray<NSString *> *explicitClauses = RCSplitExplicitClauses(norm);

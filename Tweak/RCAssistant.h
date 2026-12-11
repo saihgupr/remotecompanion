@@ -34,7 +34,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @end
 
 @interface RCAssistantContext : NSObject
-@property (nonatomic, copy, nullable) NSDictionary<NSString *, NSString *> *aliases;
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, NSString *> *routines;
 @property (nonatomic, assign) BOOL hasSavedPasscode;
 @property (nonatomic, copy) NSString *deviceKind;
 
@@ -65,10 +65,10 @@ BOOL RCAssistantValidateCommand(NSString *command,
                                   BOOL * _Nullable outRequiresToken,
                                   NSString * _Nullable * _Nullable outRejectReason);
 
-/// Validates an alias target (single safe command or semicolon-separated chain up to 3 commands).
-BOOL RCAssistantValidateAliasTarget(NSString *target,
-                                      NSArray<NSString *> * _Nullable * _Nullable outCommands,
-                                      NSString * _Nullable * _Nullable outRejectReason);
+/// Validates a routine target (single safe command or semicolon-separated chain up to 3 commands).
+BOOL RCAssistantValidateRoutineTarget(NSString *target,
+                                        NSArray<NSString *> * _Nullable * _Nullable outCommands,
+                                        NSString * _Nullable * _Nullable outRejectReason);
 
 /// Normalizes a raw user/ASR utterance (lowercases, strips wake/politeness prefixes & spoken numbers).
 NSString *RCAssistantNormalizeUtterance(NSString *raw);

@@ -6,13 +6,13 @@
 typedef NS_ENUM(NSInteger, RCAssistantSettingsSection) {
     RCAssistantSettingsSectionMusicPlayer = 0,
     RCAssistantSettingsSectionSecurity,
-    RCAssistantSettingsSectionAliases,
+    RCAssistantSettingsSectionRoutines,
     RCAssistantSettingsSectionCount,
 };
 
 static NSString *const RCAssistantRowMusicPlayer = @"musicPlayer";
 static NSString *const RCAssistantRowAllowUnlock = @"allowUnlock";
-static NSString *const RCAssistantRowAliases = @"aliases";
+static NSString *const RCAssistantRowRoutines = @"routines";
 
 @interface RCAssistantSettingsViewController ()
 @property (nonatomic, strong) UITableView *tableView;
@@ -28,19 +28,11 @@ static NSString *const RCAssistantRowAliases = @"aliases";
     ];
 }
 
-+ (NSString *)titleForMusicPlayer:(NSString *)player {
-    NSString *low = [player isKindOfClass:[NSString class]] ? [player lowercaseString] : @"";
-    for (NSArray *choice in [self musicPlayerChoices]) {
-        if ([choice[0] isEqualToString:low]) return choice[1];
-    }
-    return @"Auto";
-}
-
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)searchEntries {
     return @[
         @{ @"title": @"Default Music Player", @"rowID": RCAssistantRowMusicPlayer },
         @{ @"title": @"Allow Unlock",         @"rowID": RCAssistantRowAllowUnlock },
-        @{ @"title": @"Aliases",              @"rowID": RCAssistantRowAliases },
+        @{ @"title": @"Routines",             @"rowID": RCAssistantRowRoutines },
     ];
 }
 
@@ -99,8 +91,8 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         indexPath = [NSIndexPath indexPathForRow:0 inSection:RCAssistantSettingsSectionMusicPlayer];
     } else if ([rowID isEqualToString:RCAssistantRowAllowUnlock]) {
         indexPath = [NSIndexPath indexPathForRow:0 inSection:RCAssistantSettingsSectionSecurity];
-    } else if ([rowID isEqualToString:RCAssistantRowAliases]) {
-        indexPath = [NSIndexPath indexPathForRow:0 inSection:RCAssistantSettingsSectionAliases];
+    } else if ([rowID isEqualToString:RCAssistantRowRoutines]) {
+        indexPath = [NSIndexPath indexPathForRow:0 inSection:RCAssistantSettingsSectionRoutines];
     }
     if (!indexPath) return;
 
@@ -148,9 +140,9 @@ static NSString *const RCAssistantRowAliases = @"aliases";
 
 #pragma mark - Helpers
 
-- (NSArray<NSString *> *)sortedAliasPhrases {
-    NSDictionary<NSString *, NSString *> *aliases = [RCConfigManager sharedManager].assistantAliases;
-    return [aliases.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+- (NSArray<NSString *> *)sortedRoutinePhrases {
+    NSDictionary<NSString *, NSString *> *routines = [RCConfigManager sharedManager].assistantRoutines;
+    return [routines.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
 }
 
 - (NSString *)jsonCommand:(NSString *)subcommand payload:(NSDictionary *)payload {
@@ -169,8 +161,8 @@ static NSString *const RCAssistantRowAliases = @"aliases";
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (NSString *)savedPhraseFromAliasSetOutput:(NSString *)output fallback:(NSString *)fallback {
-    NSString *prefix = @"Saved alias: \"";
+- (NSString *)savedPhraseFromRoutineSetOutput:(NSString *)output fallback:(NSString *)fallback {
+    NSString *prefix = @"Saved routine: \"";
     NSRange start = [output rangeOfString:prefix];
     if (start.location != NSNotFound) {
         NSUInteger from = NSMaxRange(start);
@@ -182,9 +174,9 @@ static NSString *const RCAssistantRowAliases = @"aliases";
     return [[fallback stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
 }
 
-- (void)promptAliasEditingPhrase:(nullable NSString *)existingPhrase existingCommand:(nullable NSString *)existingCommand {
+- (void)promptRoutineEditingPhrase:(nullable NSString *)existingPhrase existingCommand:(nullable NSString *)existingCommand {
     BOOL isEdit = (existingPhrase.length > 0);
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(isEdit ? @"Edit Alias" : @"Add Alias")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(isEdit ? @"Edit Routine" : @"Add Routine")
                                                                    message:@"Enter a phrase to recognize and the RemoteCompanion command it should run."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
@@ -210,13 +202,13 @@ static NSString *const RCAssistantRowAliases = @"aliases";
             [weakSelf showErrorAlertWithTitle:@"Missing Fields" message:@"Enter both a phrase and a command."];
             return;
         }
-        [weakSelf saveAliasPhrase:phrase command:command replacingPhrase:existingPhrase];
+        [weakSelf saveRoutinePhrase:phrase command:command replacingPhrase:existingPhrase];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)saveAliasPhrase:(NSString *)phrase command:(NSString *)command replacingPhrase:(nullable NSString *)oldPhrase {
-    NSString *cmd = [self jsonCommand:@"assistant alias-set" payload:@{@"phrase": phrase, @"command": command}];
+- (void)saveRoutinePhrase:(NSString *)phrase command:(NSString *)command replacingPhrase:(nullable NSString *)oldPhrase {
+    NSString *cmd = [self jsonCommand:@"assistant routine-set" payload:@{@"phrase": phrase, @"command": command}];
     if (!cmd) return;
 
     __weak typeof(self) weakSelf = self;
@@ -224,15 +216,15 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         dispatch_async(dispatch_get_main_queue(), ^{
             NSString *trimmed = [output stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
             if (error || [trimmed hasPrefix:@"Error:"] || !trimmed.length) {
-                NSString *msg = trimmed.length ? trimmed : (error.localizedDescription ?: @"Could not save alias.");
+                NSString *msg = trimmed.length ? trimmed : (error.localizedDescription ?: @"Could not save routine.");
                 if ([msg hasPrefix:@"Error: "]) msg = [msg substringFromIndex:7];
-                [weakSelf showErrorAlertWithTitle:@"Invalid Alias" message:msg];
+                [weakSelf showErrorAlertWithTitle:@"Invalid Routine" message:msg];
                 return;
             }
 
-            NSString *savedPhrase = [weakSelf savedPhraseFromAliasSetOutput:trimmed fallback:phrase];
+            NSString *savedPhrase = [weakSelf savedPhraseFromRoutineSetOutput:trimmed fallback:phrase];
             if (oldPhrase.length > 0 && ![oldPhrase isEqualToString:savedPhrase]) {
-                NSString *rmCmd = [weakSelf jsonCommand:@"assistant alias-remove" payload:@{@"phrase": oldPhrase}];
+                NSString *rmCmd = [weakSelf jsonCommand:@"assistant routine-remove" payload:@{@"phrase": oldPhrase}];
                 if (rmCmd) {
                     [[RCServerClient sharedClient] executeCommand:rmCmd completion:^(__unused NSString *out2, __unused NSError *err2) {
                         dispatch_async(dispatch_get_main_queue(), ^{
@@ -250,8 +242,8 @@ static NSString *const RCAssistantRowAliases = @"aliases";
     }];
 }
 
-- (void)removeAliasPhrase:(NSString *)phrase {
-    NSString *cmd = [self jsonCommand:@"assistant alias-remove" payload:@{@"phrase": phrase}];
+- (void)removeRoutinePhrase:(NSString *)phrase {
+    NSString *cmd = [self jsonCommand:@"assistant routine-remove" payload:@{@"phrase": phrase}];
     if (!cmd) return;
 
     __weak typeof(self) weakSelf = self;
@@ -259,7 +251,7 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         dispatch_async(dispatch_get_main_queue(), ^{
             NSString *trimmed = [output stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
             if (error || [trimmed hasPrefix:@"Error:"]) {
-                NSString *msg = trimmed.length ? trimmed : (error.localizedDescription ?: @"Could not remove alias.");
+                NSString *msg = trimmed.length ? trimmed : (error.localizedDescription ?: @"Could not remove routine.");
                 if ([msg hasPrefix:@"Error: "]) msg = [msg substringFromIndex:7];
                 [weakSelf showErrorAlertWithTitle:@"Error" message:msg];
                 return;
@@ -279,7 +271,7 @@ static NSString *const RCAssistantRowAliases = @"aliases";
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == RCAssistantSettingsSectionMusicPlayer) return [[self class] musicPlayerChoices].count;
     if (section == RCAssistantSettingsSectionSecurity) return 1;
-    return [self sortedAliasPhrases].count + 1;
+    return [self sortedRoutinePhrases].count + 1;
 }
 
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
@@ -292,7 +284,7 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         title = @"SECURITY";
         symbol = @"lock.shield.fill";
     } else {
-        title = @"ALIASES";
+        title = @"ROUTINES";
         symbol = [UIImage systemImageNamed:@"text.quote"] ? @"text.quote" : @"list.bullet";
     }
 
@@ -326,12 +318,12 @@ static NSString *const RCAssistantRowAliases = @"aliases";
     if (section == RCAssistantSettingsSectionSecurity) {
         return @"Allows Smart Assistant commands to unlock the device using your saved passcode.";
     }
-    return @"Map custom phrases to allowed RemoteCompanion commands (for example, \"goodnight\" -> \"dnd on; brightness 15; lock\"). Swipe left to remove an alias.";
+    return @"Map custom phrases to allowed RemoteCompanion commands (for example, \"goodnight\" -> \"dnd on; brightness 15; lock\"). Swipe left to remove a routine.";
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == RCAssistantSettingsSectionAliases) {
-        NSArray<NSString *> *phrases = [self sortedAliasPhrases];
+    if (indexPath.section == RCAssistantSettingsSectionRoutines) {
+        NSArray<NSString *> *phrases = [self sortedRoutinePhrases];
         if (indexPath.row < (NSInteger)phrases.count) return UITableViewAutomaticDimension;
     }
     return RCSettingsRowHeight(tableView, [self tableView:tableView cellForRowAtIndexPath:indexPath]);
@@ -382,13 +374,13 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         return cell;
     }
 
-    NSArray<NSString *> *phrases = [self sortedAliasPhrases];
+    NSArray<NSString *> *phrases = [self sortedRoutinePhrases];
     if (indexPath.row < (NSInteger)phrases.count) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         [self applyCardStyleToCell:cell];
 
         NSString *phrase = phrases[indexPath.row];
-        NSString *command = cm.assistantAliases[phrase] ?: @"";
+        NSString *command = cm.assistantRoutines[phrase] ?: @"";
         cell.textLabel.text = phrase;
         cell.textLabel.textColor = [UIColor labelColor];
         cell.textLabel.numberOfLines = 0;
@@ -404,7 +396,7 @@ static NSString *const RCAssistantRowAliases = @"aliases";
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     [self applyCardStyleToCell:cell];
-    cell.textLabel.text = @"Add Alias";
+    cell.textLabel.text = @"Add Routine";
     cell.textLabel.textColor = [UIColor systemBlueColor];
     cell.textLabel.numberOfLines = 0;
     cell.imageView.image = RCSettingsIcon(@"plus", [UIColor systemBlueColor]);
@@ -424,29 +416,29 @@ static NSString *const RCAssistantRowAliases = @"aliases";
         return;
     }
 
-    if (indexPath.section == RCAssistantSettingsSectionAliases) {
-        NSArray<NSString *> *phrases = [self sortedAliasPhrases];
+    if (indexPath.section == RCAssistantSettingsSectionRoutines) {
+        NSArray<NSString *> *phrases = [self sortedRoutinePhrases];
         if (indexPath.row < (NSInteger)phrases.count) {
             NSString *phrase = phrases[indexPath.row];
-            [self promptAliasEditingPhrase:phrase existingCommand:cm.assistantAliases[phrase]];
+            [self promptRoutineEditingPhrase:phrase existingCommand:cm.assistantRoutines[phrase]];
         } else {
-            [self promptAliasEditingPhrase:nil existingCommand:nil];
+            [self promptRoutineEditingPhrase:nil existingCommand:nil];
         }
     }
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section != RCAssistantSettingsSectionAliases) {
+    if (indexPath.section != RCAssistantSettingsSectionRoutines) {
         return [UISwipeActionsConfiguration configurationWithActions:@[]];
     }
-    NSArray<NSString *> *phrases = [self sortedAliasPhrases];
+    NSArray<NSString *> *phrases = [self sortedRoutinePhrases];
     if (indexPath.row >= (NSInteger)phrases.count) {
         return [UISwipeActionsConfiguration configurationWithActions:@[]];
     }
     NSString *phrase = phrases[indexPath.row];
     __weak typeof(self) weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Remove" handler:^(__unused UIContextualAction *action, __unused UIView *view, void (^done)(BOOL)) {
-        [weakSelf removeAliasPhrase:phrase];
+        [weakSelf removeRoutinePhrase:phrase];
         done(YES);
     }];
     return [UISwipeActionsConfiguration configurationWithActions:@[remove]];

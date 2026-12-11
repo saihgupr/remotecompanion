@@ -34,7 +34,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 ## Features
 - **Hardware Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), or the Ringer Switch.
-- **Smart Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom aliases, and a dedicated **Settings > Smart Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
+- **Smart Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom routines, and a dedicated **Settings > Smart Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
 - **Only Unlock Out of Pocket**: an off-by-default option in Settings > Security that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
 - **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
 - **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
@@ -93,7 +93,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ## Smart Assistant
 
-Speak or type natural-language commands with `rc ask`, `rc chat`, or `POST /api/assistant`. Smart Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom aliases, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
+Speak or type natural-language commands with `rc ask`, `rc chat`, or `POST /api/assistant`. Smart Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 
 ```bash
 rc ask "turn on flashlight"
@@ -113,19 +113,19 @@ rc chat
 </details>
 
 <details>
-<summary><b>Settings, Aliases & HTTP API</b></summary>
+<summary><b>Settings, Routines & HTTP API</b></summary>
 
-- **In the App**: Open **Settings > Smart Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Aliases**.
+- **In the App**: Open **Settings > Smart Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Routines**.
 - **CLI Configuration**:
   ```bash
   rc assistant status
   rc assistant music-player spotify
   rc assistant allow-unlock on
-  rc assistant alias set "goodnight" "dnd on; brightness 15; lock"
-  rc assistant alias remove "goodnight"
+  rc assistant routine set "goodnight" "dnd on; brightness 15; lock"
+  rc assistant routine remove "goodnight"
   ```
 - **HTTP API**: `GET` or `POST http://[DEVICE_IP]:8080/api/assistant` with `{"text":"what's playing on spotify","dryRun":true}` (respects your Web UI API token over the network).
-- **Safety Allowlist**: Only safe allowlisted commands can be run by `rc ask` or saved as aliases — shell/root commands, SSH/HA/MQTT config writes, backups, reboot, and respring are always blocked.
+- **Safety Allowlist**: Only safe allowlisted commands can be run by `rc ask` or saved as routines — shell/root commands, SSH/HA/MQTT config writes, backups, reboot, and respring are always blocked.
 
 </details>
 

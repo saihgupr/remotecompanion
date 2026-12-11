@@ -615,7 +615,6 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : @"Off";
         [self setIcon:@"globe" color:[UIColor systemBlueColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowAssistant]) {
-        cell.detailTextLabel.text = [RCAssistantSettingsViewController titleForMusicPlayer:cm.assistantDefaultMusicPlayer];
         [self setIcon:@"sparkles" color:[UIColor systemPurpleColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowBackup]) {
         [self setIcon:([UIImage systemImageNamed:@"externaldrive.fill"] ? @"externaldrive.fill" : @"tray.full.fill") color:[UIColor systemTealColor] onCell:cell];

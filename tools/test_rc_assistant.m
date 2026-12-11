@@ -16,9 +16,9 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
     RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
     ctx.hasSavedPasscode = YES;
     ctx.deviceKind = @"iPhone";
-    ctx.aliases = @{
+    ctx.routines = @{
         @"goodnight": @"dnd on; brightness 15; lock",
-        @"bad alias": @"respring"
+        @"bad routine": @"respring"
     };
 
     ctx.appsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
@@ -252,15 +252,15 @@ int main(void) {
         RCAssistantPlan *capped = RCAssistantParse(@"turn on flashlight; pause; lock; wifi off", ctx, pol);
         check(capped.ok && capped.steps.count == 3, @"compound_max_steps_3", @"Expected max 3 steps");
 
-        // 12. Custom aliases (single/multi-step + safety rejection)
-        RCAssistantPlan *aliasGood = RCAssistantParse(@"goodnight", ctx, pol);
-        check(aliasGood.ok && aliasGood.steps.count == 3 &&
-              [aliasGood.steps[0].command isEqualToString:@"dnd on"] &&
-              [aliasGood.steps[1].command isEqualToString:@"brightness 15"] &&
-              [aliasGood.steps[2].command isEqualToString:@"lock"],
-              @"alias_goodnight",
-              @"Expected goodnight alias 3-step chain");
-        assertCode(@"bad alias", ctx, pol, @"blocked", @"alias_blocked");
+        // 12. Custom routines (single/multi-step + safety rejection)
+        RCAssistantPlan *routineGood = RCAssistantParse(@"goodnight", ctx, pol);
+        check(routineGood.ok && routineGood.steps.count == 3 &&
+              [routineGood.steps[0].command isEqualToString:@"dnd on"] &&
+              [routineGood.steps[1].command isEqualToString:@"brightness 15"] &&
+              [routineGood.steps[2].command isEqualToString:@"lock"],
+              @"routine_goodnight",
+              @"Expected goodnight routine 3-step chain");
+        assertCode(@"bad routine", ctx, pol, @"blocked", @"routine_blocked");
 
         // 13. Safety blocklist & validator
         NSArray<NSString *> *blockedInputs = @[
@@ -273,9 +273,9 @@ int main(void) {
         }
 
         NSString *reject = nil;
-        check(!RCAssistantValidateAliasTarget(@"dnd on; respring", NULL, &reject), @"validate_alias_rejects_respring", @"Should reject respring in alias");
-        check(!RCAssistantValidateAliasTarget(@"url javascript:alert(1)", NULL, &reject), @"validate_alias_rejects_js_url", @"Should reject non-http URL");
-        check(RCAssistantValidateAliasTarget(@"dnd on; brightness 20", NULL, &reject), @"validate_alias_allows_safe_chain", @"Should allow safe chain");
+        check(!RCAssistantValidateRoutineTarget(@"dnd on; respring", NULL, &reject), @"validate_routine_rejects_respring", @"Should reject respring in routine");
+        check(!RCAssistantValidateRoutineTarget(@"url javascript:alert(1)", NULL, &reject), @"validate_routine_rejects_js_url", @"Should reject non-http URL");
+        check(RCAssistantValidateRoutineTarget(@"dnd on; brightness 20", NULL, &reject), @"validate_routine_allows_safe_chain", @"Should allow safe chain");
 
         // 14. Edge filler stripping, verb-anchor fallback, and comparative phrasing
         assertStepCmd(@"ok turn off the flashlight now", ctx, pol, @"flashlight off", @"filler_ok_now");

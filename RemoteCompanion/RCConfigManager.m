@@ -609,9 +609,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
-- (NSDictionary<NSString *, NSString *> *)assistantAliases {
-    NSDictionary *aliases = _config[@"assistantAliases"];
-    return [aliases isKindOfClass:[NSDictionary class]] ? [aliases copy] : @{};
+- (NSDictionary<NSString *, NSString *> *)assistantRoutines {
+    NSDictionary *routines = _config[@"assistantRoutines"];
+    return [routines isKindOfClass:[NSDictionary class]] ? [routines copy] : @{};
 }
 
 - (NSString *)generateRandomApiToken {
