@@ -5,8 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Minutes and hours in Wait**: the Wait (Delay) action now takes minutes and hours as well as seconds. Its editor has s, min and h buttons and steps by the chosen unit, and a hand-written sequence can say `delay 5m`, `delay 2h` or `delay 1h30m`. Rows, run history and the Web UI show the time as `5 min` or `1 h 30 min` instead of a count of seconds. The value is still saved in seconds, so existing sequences, backups and `delay 300` keep working.
 - **Wait Until can stop the sequence on time limit**: the Wait Until time limit screen now has a Continue / Stop choice. Continue, the default, runs the next actions when the time runs out, as before. Stop ends the run there instead, and Run History shows the wait hit its time limit. The choice is saved on the action (`timeoutAction`), so sequences and backups from before keep carrying on, and a Stop row reads "then stop". The Web UI has the same choice and row text.
 - **Wait Until edits in place**: a Wait Until row now carries its time limit on its pill, like Delay, and pressing the row opens the time limit and Continue / Stop choice right in the row instead of opening the condition picker. A new Wait Until starts expanded so its time limit can be set straight away. The condition still edits from the row's long-press menu, and Edit Time Limit there now uses the delay editor's stepper.
+
+### Fixed
+- **Wait keeps its unit**: the Wait action's editor folded back to seconds, so a delay set as 5 min or 2 h reopened in seconds. It now keeps the s, min or h that was chosen and writes it into the action (`delay 5m`), which the tweak, the Web UI and plain `delay 300` values all read the same way.
+- **Command rules fire however the command was run**: a rule watching a command (Settings > Rules > When > Command) used to fire only for commands arriving from the CLI or the Web UI command box, so a rule on `next` missed the same `next` run by a button press, a chained or scheduled trigger, or a test run from the app. Command rules now also fire when the command runs as an action in any sequence, under the same name in the picker ("Command", stored under the same key as before, so existing rules and backups are unchanged). A rule's own actions and the commands its condition checks run still never set rules off, and commands carrying a secret (unlock, passcode) are matched on their redacted form, the way the log writes them.
 
 ## [5.0.0] - 2026-12-08
 
@@ -21,6 +26,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - **Disable Wake Screen on Power and Disable Charging Haptics**: like Disable Vibration When Unlocked, the two Power switches were named for the stock behavior they kept (Wake Screen on Power, Charging Haptics), so a new install showed them on and their off position turned the tweak on, unlike every other switch. They are now named for the tweak: on keeps the screen dark when power connects or disconnects while the display is off or dimmed, or stops the charging vibration and chime, and off leaves iOS alone. Both start off, the saved settings are the same, the Web UI has the same labels and wiring, and `rc tweaks` lists them under the new names.
+- **Developer Mode out of the Web UI**: the Web UI's Diagnostics page no longer shows the Developer Mode switch or its description. The switch stays in the app under Settings > Diagnostics, and developer actions still unlock from there.
 
 ### Fixed
 - **Favorites stay in their category**: a favorited trigger shows under Favorites and in its own section, so picking a category like Apple Watch no longer leaves it missing from that list, in the app and the Web UI; the single-grid compact layout still lists each trigger once.

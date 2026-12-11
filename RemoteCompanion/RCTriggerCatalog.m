@@ -238,6 +238,7 @@ static NSArray<NSArray<NSString *> *> *RCPrefixSections(void) {
             @[@"App Launch Triggers", @"app_launch_"],
             @[@"App Exit Triggers", @"app_exit_"],
             @[@"App Long Press Triggers", @"app_hold_"],
+            @[@"App Menu Item Triggers", @"app_menu_"],
             @[@"Location Triggers", @"loc_arrive_", @"loc_leave_"],
             @[@"Scheduled Triggers", @"sched_"],
             @[@"MQTT Subscription Triggers", @"mqtt_sub_", @"mqtt_"],
@@ -258,7 +259,7 @@ NSArray<NSString *> *RCTriggerSectionTitles(void) {
                                   @"Physical Orientation", @"Device State", @"Motion Gestures", @"Control Center Buttons",
                                   @"NFC Tags", @"WiFi Network Triggers", @"Bluetooth Device Triggers", @"Audio Output Triggers",
                                   @"Notifications", @"Notification Triggers", @"App Launch Triggers", @"App Exit Triggers",
-                                  @"App Long Press Triggers", @"Location Triggers", @"Scheduled Triggers",
+                                  @"App Long Press Triggers", @"App Menu Item Triggers", @"Location Triggers", @"Scheduled Triggers",
                                   @"MQTT Subscription Triggers", @"Chained Triggers", @"Add-on Triggers", @"Configuration"]) {
             [list addObject:title];
         }
@@ -400,7 +401,7 @@ BOOL RCRuleIsEventKey(NSString *key) {
 }
 
 NSString *RCRuleEventTitleForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"CLI Command";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command";
     if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Entry";
     return nil;
 }
@@ -412,7 +413,7 @@ NSString *RCRuleEventMatchLabelForKey(NSString *key) {
 }
 
 NSString *RCRuleEventDetailForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command sent to the phone";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command, however it was run";
     if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Any new line in the live log";
     return nil;
 }

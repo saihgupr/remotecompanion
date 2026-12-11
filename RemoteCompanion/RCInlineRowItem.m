@@ -1,4 +1,5 @@
 #import "RCInlineRowItem.h"
+#import "RCConfigManager.h"
 
 #import <math.h>
 
@@ -38,6 +39,7 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
         _minimumValue = 0;
         _maximumValue = 100;
         _step = 1;
+        _unitSeconds = 1;
         _decimals = 0;
         _allowsRound = YES;
         _options = @[];
@@ -47,7 +49,8 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
 }
 
 - (NSString *)numberText {
-    NSString *text = [NSString stringWithFormat:@"%.*f", (int)MAX(0, self.decimals), self.numberValue];
+    double number = self.numberValue / MAX(self.unitSeconds, 1.0);
+    NSString *text = [NSString stringWithFormat:@"%.*f", (int)MAX(0, self.decimals), number];
     if (self.decimals > 0) {
         while ([text hasSuffix:@"0"]) text = [text substringToIndex:text.length - 1];
         if ([text hasSuffix:@"."]) text = [text substringToIndex:text.length - 1];
@@ -87,6 +90,21 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
         self.variableName = name.length ? name : nil;
         return;
     }
+    if (self.durationStyle) {
+        // "30", "5m" or "2h": seconds are the value, a plain number is in the unit on show
+        double seconds = 0, unit = 0;
+        if (![RCConfigManager secondsFromDurationText:trimmed seconds:&seconds unitSeconds:&unit]) return;
+        if (unit <= 0) seconds *= MAX(self.unitSeconds, 1.0);
+        self.variableName = nil;
+        self.numberValue = seconds;
+        if (unit > 0) {
+            self.unitSeconds = unit;
+            self.unit = [RCConfigManager durationUnitNameForSeconds:unit];
+            self.step = unit;
+            self.unitExplicit = YES;
+        }
+        return;
+    }
     double number = 0;
     if (!RCInlineRowNumberFromText(trimmed, &number)) return;
     if (!self.allowsDecimals && floor(number) != number) return;
@@ -115,6 +133,10 @@ static BOOL RCInlineRowNameIsValid(NSString *name) {
     double number = self.numberValue;
     if (!self.allowsDecimals && floor(number) != number) return nil;
     if (number < self.minimumValue || number > self.maximumValue) return nil;
+    // A chosen unit stays in the command, so the row and the editor open on it again
+    if (self.durationStyle && self.unitExplicit) {
+        return [prefix stringByAppendingString:[RCConfigManager durationCommandValueForSeconds:number unitSeconds:self.unitSeconds]];
+    }
     NSString *text = self.allowsDecimals ? [NSString stringWithFormat:@"%.10g", number]
                                          : [NSString stringWithFormat:@"%ld", (long)llround(number)];
     return [prefix stringByAppendingString:text];

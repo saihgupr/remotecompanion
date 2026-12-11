@@ -790,6 +790,10 @@ static int rc_log_level_from_config(NSDictionary *config) {
 // with the rest of the rule engine below.
 static void rc_fire_event_rules(NSString *eventKey, NSString *text);
 
+// A command that ran — from outside, or as an action in a sequence — is offered to the rules
+// watching commands. Defined with handle_command below.
+static void rc_note_command_ran(NSString *command);
+
 // Lines are written in order on a background queue, so a caller (often SpringBoard's main
 // thread) never waits on the disk
 static void rc_log_write(NSString *message) {
@@ -2744,6 +2748,10 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"app_launch_"]) return [NSString stringWithFormat:@"App Launched: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"app_exit_"]) return [NSString stringWithFormat:@"App Exited: %@", [key substringFromIndex:9]];
     if ([key hasPrefix:@"app_hold_"]) return [NSString stringWithFormat:@"App Icon Held: %@", [key substringFromIndex:9]];
+    if ([key hasPrefix:@"app_menu_"]) {
+        NSString *label = g_triggerConfig[@"triggers"][key][@"name"];
+        return [label isKindOfClass:[NSString class]] && label.length ? label : @"App Menu Item";
+    }
     if ([key hasPrefix:@"output_set_"]) return [NSString stringWithFormat:@"Audio Output Set: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"output_unset_"]) return [NSString stringWithFormat:@"Audio Output Unset: %@", [key substringFromIndex:13]];
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Trigger";
@@ -6738,6 +6746,50 @@ BOOL RCRunStopped(void) {
     return rc_run_stopped();
 }
 
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m". Returns -1 when the text isn't one.
+static double rc_duration_seconds(NSString *text) {
+    NSString *value = [[(text ?: @"") stringByReplacingOccurrencesOfString:@"," withString:@"."] lowercaseString];
+    value = [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!value.length) return -1;
+    double total = 0;
+    BOOL any = NO;
+    NSUInteger i = 0;
+    while (i < value.length) {
+        unichar c = [value characterAtIndex:i];
+        if (c == ' ' || c == '\t') { i++; continue; }
+        if (!((c >= '0' && c <= '9') || c == '.')) return -1;
+        NSUInteger start = i;
+        NSInteger dots = 0;
+        while (i < value.length) {
+            unichar d = [value characterAtIndex:i];
+            if (d >= '0' && d <= '9') { i++; continue; }
+            if (d == '.') { dots++; i++; continue; }
+            break;
+        }
+        if (dots > 1) return -1;
+        double number = [[value substringWithRange:NSMakeRange(start, i - start)] doubleValue];
+        while (i < value.length && ([value characterAtIndex:i] == ' ' || [value characterAtIndex:i] == '\t')) i++;
+        NSUInteger unitStart = i;
+        while (i < value.length) {
+            unichar u = [value characterAtIndex:i];
+            if (u < 'a' || u > 'z') break;
+            i++;
+        }
+        NSString *unit = [value substringWithRange:NSMakeRange(unitStart, i - unitStart)];
+        double scale = 1;
+        if (unit.length) {
+            unichar first = [unit characterAtIndex:0];
+            if (first == 'h') scale = 3600;
+            else if (first == 'm') scale = 60;
+            else if (first != 's') return -1;
+        }
+        total += number * scale;
+        any = YES;
+    }
+    return any ? total : -1;
+}
+
 static BOOL RC_IsToastsEnabledForTrigger(NSString *triggerKey) {
     if (!triggerKey.length) return YES;
     NSString *cleanKey = triggerKey;
@@ -6859,6 +6911,10 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             NSString *action = rc_fill_action((NSString *)actionItem);
             SRLogMin(@"[%@] -> %@", triggerKey, action);
             RCTKEvent(@"action", @{ @"trigger": triggerKey ?: @"", @"command": action });
+            // A command run as an action counts for Command rules just like one sent from outside,
+            // so a rule on "next" fires however next was run; the guards in rc_note_command_ran
+            // keep a rule's own actions and its condition checks from setting rules off.
+            rc_note_command_ran(action);
             handle_command(action);
             if (toastsEnabled) {
                 rc_maybe_show_action_banner(action);
@@ -14010,7 +14066,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"shortcut \"Name\" [-i] [-p \"Input\"]", @"Run a Shortcut (-i is silent)"],
             @[@"trigger <ID>", @"Fire a RemoteCompanion trigger"],
             @[@"stop trigger <key>", @"Stop a running trigger sequence"],
-            @[@"delay <seconds>", @"Wait before the next action"],
+            @[@"delay <seconds|5m|2h>", @"Wait before the next action"],
             @[@"gesture <verb> ...", @"record, play, list, trim, rename, export"],
             @[@"tap <x> <y>", @"Tap a screen point"],
             @[@"hold <x> <y> [ms]", @"Hold a screen point"],
@@ -16885,11 +16941,31 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
 }
 
-// A command that arrived from outside the tweak: the CLI's socket, or the Web UI. Commands that an
-// action, condition or chain runs never come through here, so a rule can't fire itself.
-static void rc_note_external_command(NSString *command) {
-    if (![command isKindOfClass:[NSString class]] || !command.length) return;
-    rc_fire_event_rules(RCRuleEventCLICommandKey, command);
+// The text Command rules match on. Commands carrying a secret are matched on their redacted form
+// (as the log writes them), never on the secret itself.
+static NSString *rc_rule_event_text(NSString *command) {
+    if ([command hasPrefix:@"unlock "]) return @"unlock ****";
+    if ([command hasPrefix:@"unlock-passcode"]) return @"unlock-passcode ****";
+    if ([command hasPrefix:@"lock-toggle "]) return @"lock-toggle ****";
+    if ([command hasPrefix:@"lock toggle "]) return @"lock toggle ****";
+    if ([command hasPrefix:@"testkit passcode/set"]) return @"testkit passcode/set (redacted)";
+    return command;
+}
+
+// A command ran: sent from outside (the CLI's socket, the Web UI) or run as an action in a
+// sequence (a button press, a chain step, a test run). Command rules fire either way, so one
+// rule on a command works however the command was run. Two runs never count: a rule's own actions
+// (its run key starts rule_), and the commands a rule's condition checks run while it is being
+// checked — the same guards the log lines carry, so a rule can't set itself or another rule off.
+static void rc_note_command_ran(NSString *command) {
+    if (![command isKindOfClass:[NSString class]]) return;
+    NSString *trimmed = [command stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!trimmed.length) return;
+    NSDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *runKey = thread[@"rcRunKey"];
+    if ([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]) return;
+    if ([thread[@"rcEventRuleEvaluating"] boolValue]) return;
+    rc_fire_event_rules(RCRuleEventCLICommandKey, rc_rule_event_text(trimmed));
 }
 
 static NSString *handle_command(NSString *cmd) {
@@ -19626,13 +19702,13 @@ static NSString *handle_command(NSString *cmd) {
         SRLogMin(@"[Stop] '%@': %lu run(s) stopped", key, (unsigned long)running);
         return [NSString stringWithFormat:@"Stopped %lu run(s) of %@\n", (unsigned long)running, key];
     } else if ([cleanCmd hasPrefix:@"delay "]) {
-        NSString *delayStr = [cleanCmd substringFromIndex:6];
-        float seconds = [delayStr floatValue];
+        NSString *delayStr = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        double seconds = rc_duration_seconds(delayStr);
         if (seconds > 0) {
             SRLog(@"Delaying for %.2f seconds...", seconds);
             if (!rc_run_wait(seconds)) return @"Delay cut short: the run was stopped\n";
         }
-        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds];
+        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds > 0 ? seconds : 0];
     } else if ([cleanCmd isEqualToString:@"ialazy backup"]) {
         return rc_iamlazy_backup();
     } else if ([cleanCmd isEqualToString:@"ialazy list"]) {
@@ -21798,7 +21874,7 @@ static void start_web_server() {
                                         } else {
                                             // Action commands use async to avoid SpringBoard deadlocks
                                             dispatch_async(dispatch_get_main_queue(), ^{
-                                                rc_note_external_command(command);
+                                                rc_note_command_ran(command);
                                                 handle_command(command);
                                             });
                                             NSString *safeCommand = command;
@@ -21965,7 +22041,7 @@ static void start_server() {
                     NSString *cmd = [[NSString alloc] initWithData:received encoding:NSUTF8StringEncoding];
                     // UNIX Sockets are inherently local, no need to check IP or tcpEnabled config
                     g_rcCommandFromLocalSocket = YES;
-                    rc_note_external_command(cmd);
+                    rc_note_command_ran(cmd);
                     NSString *response = handle_command(cmd);
                     g_rcCommandFromLocalSocket = NO;
                     if (response) {
@@ -27490,6 +27566,120 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 
 %end
 
+// Menu items in an app icon's long-press menu. Every app_menu_ trigger that lists the app is one
+// item: its name is the label, its icon an SF Symbol, and a tap runs the trigger instead of opening
+// the app. They are handed to SpringBoard as the app's own dynamic Quick Actions, so the menu draws
+// them the way it draws the app's.
+static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
+
+// The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
+// and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
+// wraps. Without one the menu falls back to a plain circle.
+static id RC_AppMenuIcon(NSString *symbol) {
+    Class iconClass = objc_getClass("UIApplicationShortcutIcon");
+    SEL make = NSSelectorFromString(@"iconWithSystemImageName:");
+    if (!RCQAMethod(iconClass, make, '@', 1)) return nil;
+    id icon = ((id (*)(id, SEL, id))objc_msgSend)(iconClass, make, symbol);
+    return RCQAGet(icon, @"sbsShortcutIcon", NULL);
+}
+
+static id RC_AppMenuItem(NSString *key, NSDictionary *data) {
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    if (!item) return nil;
+    NSString *label = [data[@"customName"] description];
+    if (!label.length) label = [data[@"name"] description];
+    if (!label.length) label = @"RemoteCompanion";
+    @try {
+        [item setValue:[kRCAppMenuTypePrefix stringByAppendingString:key] forKey:@"type"];
+        [item setValue:label forKey:@"localizedTitle"];
+        NSString *symbol = [data[@"icon"] description];
+        id icon = symbol.length ? RC_AppMenuIcon(symbol) : nil;
+        if (icon) [item setValue:icon forKey:@"icon"];
+    } @catch (NSException *exception) {
+        SRLog(@"❌ [AppMenu] Could not build the item for %@: %@", key, exception.reason);
+        return nil;
+    }
+    return item;
+}
+
+static NSArray *RC_AppMenuItems(NSString *bundleId) {
+    if (!bundleId.length) return @[];
+    load_trigger_config();
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]] || ![g_triggerConfig[@"masterEnabled"] boolValue]) return @[];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (NSString *key in triggers) {
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"app_menu_"]) continue;
+        NSDictionary *data = triggers[key];
+        if (![data isKindOfClass:[NSDictionary class]] || ![data[@"enabled"] boolValue]) continue;
+        NSArray *apps = data[@"apps"];
+        if ([apps isKindOfClass:[NSArray class]] && [apps containsObject:bundleId]) [keys addObject:key];
+    }
+    // Creation order: the first item of an app has the bare key, the next ones _2, _3...
+    [keys sortUsingSelector:@selector(localizedStandardCompare:)];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *key in keys) {
+        id item = RC_AppMenuItem(key, triggers[key]);
+        if (item) [items addObject:item];
+    }
+    return items;
+}
+
+// One of our items was tapped: run its trigger and keep the app closed. A second call for the same
+// item within a second is the same tap reaching both activation classes.
+static BOOL RC_AppMenuRun(id item) {
+    NSString *type = nil;
+    @try { type = [item valueForKey:@"type"]; } @catch (NSException *exception) { return NO; }
+    if (![type isKindOfClass:[NSString class]] || ![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
+    NSString *key = [type substringFromIndex:kRCAppMenuTypePrefix.length];
+    static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lastFired = [NSMutableDictionary dictionary]; });
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - [lastFired[key] doubleValue] < 1.0) return YES;
+    lastFired[key] = @(now);
+    SRLog(@"[AppMenu] %@", key);
+    RCExecuteTrigger(key);
+    return YES;
+}
+
+%group RCAppMenuItems
+%hook SBApplication
+
+- (NSArray *)dynamicApplicationShortcutItems {
+    NSArray *items = %orig;
+    NSString *bundleId = ((id (*)(id, SEL))objc_msgSend)(self, @selector(bundleIdentifier));
+    NSArray *ours = RC_AppMenuItems(bundleId);
+    if (!ours.count) return items;
+    return [(items ?: @[]) arrayByAddingObjectsFromArray:ours];
+}
+
+%end
+%end
+
+%group RCAppMenuTapIconView
+%hook SBIconView
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
+// iOS 26 moved the activation off SBIconView (see RCQuickActions.h)
+%group RCAppMenuTapProvider
+%hook SBHIconViewApplicationShortcutsContextMenuProvider
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -28935,6 +29125,23 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+
+        // App long-press menu items (see RC_AppMenuItems). Each hook binds only where the method it
+        // replaces exists, so an iOS version that moved one still gets the other.
+        SEL activateShortcut = sel_registerName("activateShortcut:withBundleIdentifier:forIconView:");
+        Class menuAppClass = objc_getClass("SBApplication");
+        Class menuIconViewClass = objc_getClass("SBIconView");
+        Class menuProviderClass = objc_getClass("SBHIconViewApplicationShortcutsContextMenuProvider");
+        if (menuAppClass && class_getInstanceMethod(menuAppClass, sel_registerName("dynamicApplicationShortcutItems"))) {
+            %init(RCAppMenuItems);
+        } else {
+            SRLog(@"❌ [AppMenu] -[SBApplication dynamicApplicationShortcutItems] NOT FOUND on this iOS version");
+        }
+        BOOL iconViewTap = menuIconViewClass && class_getClassMethod(menuIconViewClass, activateShortcut);
+        BOOL providerTap = menuProviderClass && class_getClassMethod(menuProviderClass, activateShortcut);
+        if (iconViewTap) %init(RCAppMenuTapIconView);
+        if (providerTap) %init(RCAppMenuTapProvider);
+        if (!iconViewTap && !providerTap) SRLog(@"❌ [AppMenu] No shortcut activation method on this iOS version");
 
         // iOS 17 and later: Set Orientation goes through the traits pipeline (see rc_pipeline_set_orientation)
         Class pipelineClass = objc_getClass("SBTraitsEmbeddedDisplayPipelineManager");

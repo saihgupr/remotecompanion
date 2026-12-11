@@ -548,6 +548,7 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             @"App Exit Triggers": @[@"xmark.app.fill", @"xmark.square.fill"],
             // A held icon: the hand that does the holding
             @"App Long Press Triggers": @[@"hand.tap.fill", @"hand.tap"],
+            @"App Menu Item Triggers": @[@"contextualmenu.and.cursorarrow", @"ellipsis.circle"],
             @"Scheduled Triggers": @[@"clock.fill"],
             @"Chained Triggers": @[@"link"],
             @"Combinations": @[@"link"],

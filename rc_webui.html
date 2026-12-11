@@ -2856,16 +2856,6 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem.</div>
-    <div class="action-list-header">Developer</div>
-    <div class="action-list-card">
-      <div class="settings-row">
-        <span class="settings-label">Developer Mode</span>
-        <div class="settings-btn">
-          <input type="checkbox" class="ios-toggle" id="setting-developer-mode" onchange="config.developerMode=this.checked;saveConfig();renderActionList()">
-        </div>
-      </div>
-    </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Unlocks developer actions in the action picker, such as annotating a screenshot and sending it to your editor.</div>
     <div class="action-list-header">This Device</div>
     <div class="action-list-card">
       <div class="action-list-row" onclick="openRunning()">
@@ -4986,6 +4976,49 @@ function variableNameValid(name) {
   return /^[A-Za-z_][A-Za-z0-9_]{0,39}$/.test(name || '') && name !== 'round';
 }
 
+// "30 s", "5 min", "1 h 30 min": a time the way a row shows it
+function formatDuration(seconds) {
+  const n = Number(seconds);
+  if (!isFinite(n) || n <= 0) return '0 s';
+  let rest = n, hours = 0, minutes = 0;
+  if (rest >= 3600) { hours = Math.floor(rest / 3600); rest -= hours * 3600; }
+  if (rest >= 60) { minutes = Math.floor(rest / 60); rest -= minutes * 60; }
+  rest = Math.round(rest * 1000) / 1000;
+  const parts = [];
+  if (hours) parts.push(`${hours} h`);
+  if (minutes) parts.push(`${minutes} min`);
+  if (rest || !parts.length) parts.push(`${rest} s`);
+  return parts.join(' ');
+}
+
+// "30", "30s", "5m", "2h" or "1h30m": seconds, or null when it isn't a time
+function parseDurationText(text) {
+  let s = String(text).trim().toLowerCase().replace(/,/g, '.');
+  if (!s) return null;
+  let total = 0, any = false, i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    const start = i;
+    while (i < s.length && /[0-9.]/.test(s[i])) i++;
+    if (i === start) return null;
+    const part = s.slice(start, i);
+    if ((part.match(/\./g) || []).length > 1) return null;
+    const number = Number(part);
+    if (!isFinite(number)) return null;
+    while (i < s.length && /\s/.test(s[i])) i++;
+    let scale = 1;
+    const unit = s.slice(i).match(/^(hours|hour|hrs|hr|h|minutes|minute|mins|min|m|seconds|second|secs|sec|s)/);
+    if (unit) {
+      scale = unit[1][0] === 'h' ? 3600 : unit[1][0] === 'm' ? 60 : 1;
+      i += unit[1].length;
+    }
+    total += number * scale;
+    any = true;
+  }
+  return any ? total : null;
+}
+
 function nameForCmd(cmd) {
   if (!cmd) return 'Unknown';
   const addOn = addOnMatch(cmd);
@@ -5106,7 +5139,11 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('lua:'))          return `Lua: ${cmd.slice(4)}`;
   if (lowCmd.startsWith('lua_eval '))     return `Lua: ${cmd.slice(9)}`;
   if (lowCmd.startsWith('lua '))          return `Lua: ${cmd.slice(4)}`;
-  if (lowCmd.startsWith('delay '))        return `Delay ${cmd.slice(6)}s`;
+  if (lowCmd.startsWith('delay ')) {
+    const value = cmd.slice(6).trim();
+    const seconds = parseDurationText(value);
+    return seconds === null ? `Delay ${value}` : `Delay ${formatDuration(seconds)}`;
+  }
   if (lowCmd.startsWith('exec '))         return `Terminal: ${cmd.slice(5)}`;
   if (lowCmd.startsWith('root '))         return `[root] ${cmd.slice(5)}`;
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
@@ -10570,8 +10607,15 @@ function numSettingValue() {
   const m = text.match(/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/);
   if (m && m[1] === 'round') return o.allowsRound === false ? { value: null, problem: 'Repeat Round only has a value inside a Repeat.' } : { value: text };
   if (m) return variableNameValid(m[1]) ? { value: text } : { value: null, problem: 'Variable names use letters, digits and _ only.' };
-  const n = Number(text.replace(',', '.'));
   const min = o.min ?? 0, max = o.max ?? 1000000;
+  if (o.duration) {
+    const d = parseDurationText(text);
+    if (d === null || d < min || d > max) {
+      return { value: null, problem: `Enter a time from ${numFormat(min)} to ${numFormat(max)} seconds, like 30s, 5m or 2h, or choose a variable with +.` };
+    }
+    return { value: d };
+  }
+  const n = Number(text.replace(',', '.'));
   if (!/^-?\d*[.,]?\d+$/.test(text) || isNaN(n) || (!o.decimals && !Number.isInteger(n)) || n < min || n > max) {
     return { value: null, problem: `Enter a ${o.decimals ? 'number' : 'whole number'} from ${numFormat(min)} to ${numFormat(max)}, or choose a variable with +.` };
   }
@@ -10604,7 +10648,7 @@ function numSettingRender(body) {
   body.appendChild(fields);
   varEdRenderFields();
   const input = fields.querySelector('input');
-  if (input) input.setAttribute('inputmode', o.decimals ? 'decimal' : 'numeric');
+  if (input) input.setAttribute('inputmode', o.duration ? 'text' : (o.decimals ? 'decimal' : 'numeric'));
 }
 
 function numSettingUpdate() {
@@ -10669,8 +10713,8 @@ function promptRepeatCount(current, saveLabel, onSave, idx = null) {
 }
 
 function promptDelay(current, saveLabel, onSave, idx = null) {
-  promptNumberSetting({ title: 'Delay', label: 'Seconds', value: current, placeholder: '1', min: 0, max: 86400, decimals: true,
-    note: 'How long to wait before the next action, up to a day.', saveLabel, allowsRound: roundAvailableAt(idx) }, n => onSave(n));
+  promptNumberSetting({ title: 'Delay', label: 'Time', value: current, placeholder: '1', min: 0, max: 86400, decimals: true, duration: true,
+    note: 'How long to wait before the next action, up to a day. Type 30, 5m or 2h.', saveLabel, allowsRound: roundAvailableAt(idx) }, n => onSave(n));
 }
 
 // ── Set Variable's RC Command: commands that answer with a value, with their answer now ──

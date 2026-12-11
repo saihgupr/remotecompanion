@@ -193,7 +193,7 @@ The **Text on Screen** condition (in If and Wait Until) is true while the text s
 ### Timing
 | Command | What it does |
 |---|---|
-| `delay 1.5` | Wait 1.5 seconds before next action |
+| `delay 1.5` | Wait 1.5 seconds before next action. `delay 5m` is 5 minutes and `delay 2h` is 2 hours; `delay 1h30m` works too. |
 | `stop trigger power_long_press` | Stop that trigger's sequence while it's still running (in a delay) |
 
 A trigger fired again while its sequence is still running runs it again alongside, unless the
