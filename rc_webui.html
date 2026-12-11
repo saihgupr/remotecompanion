@@ -13963,7 +13963,7 @@ function renderExcludedApps() {
     card.className = 'action-list-card';
     shown.forEach(key => {
       const excluded = excludedAppsFor(key);
-      const subtitle = excluded.length ? excluded.map(appNameFor).join(', ') : 'None';
+      const subtitle = excluded.length ? excluded.map(appNameFor).join(', ') : '';
       const { cls } = iconForKey(key);
       const icon = `<div class="action-row-icon ${cls || 'icon-gray'}">${triggerIconHTML(key)}</div>`;
       card.appendChild(rcListRow(icon, nameForKey(key), subtitle, () => pickExcludedApps(key)));

@@ -598,7 +598,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowExcludedApps]) {
         NSUInteger excludedCount = 0;
         for (NSString *key in [cm allConfiguredTriggerKeys]) excludedCount += [cm excludedAppsForTrigger:key].count;
-        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:@"%lu", (unsigned long)excludedCount] : @"None";
+        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:@"%lu", (unsigned long)excludedCount] : nil;
         [self setIcon:@"nosign" color:[UIColor systemRedColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowRules]) {
         NSUInteger count = [cm ruleKeys].count;
