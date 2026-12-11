@@ -27,7 +27,7 @@
         }
         _inputText = split[@"input"] ?: @"";
         self.title = action[@"name"];
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:editing ? @"Save" : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(done)];
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:editing ? RCLocalized(@"Save") : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(done)];
     }
     return self;
 }

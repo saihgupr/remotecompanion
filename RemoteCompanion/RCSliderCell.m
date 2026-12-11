@@ -191,7 +191,7 @@
     if (!isDefault) self.undoValue = nil;
     NSString *text = [self textForValue:value];
     [UIView performWithoutAnimation:^{
-        [self.valueButton setTitle:isDefault ? [text stringByAppendingString:@" (Default)"] : text forState:UIControlStateNormal];
+        [self.valueButton setTitle:isDefault ? [text stringByAppendingString:RCLocalized(@" (Default)")] : text forState:UIControlStateNormal];
         [self.valueButton layoutIfNeeded];
     }];
     self.accessibilityValue = text;
@@ -221,7 +221,7 @@
         [self.lockButton layoutIfNeeded];
     }];
     self.lockButton.tintColor = locked ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
-    self.lockButton.accessibilityLabel = locked ? @"Locked" : RCLocalized(@"Lock");
+    self.lockButton.accessibilityLabel = locked ? RCLocalized(@"Locked") : RCLocalized(@"Lock");
     self.lockButton.accessibilityHint = locked ? @"Lets the value be changed again" : @"Keeps the value from being changed";
 }
 
@@ -421,7 +421,7 @@ static const NSTimeInterval RCHoldTime = 0.6;
     BOOL decimals = self.step < 1;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.keyboardType = decimals ? UIKeyboardTypeDecimalPad : UIKeyboardTypeNumberPad;
-        field.text = [NSString stringWithFormat:decimals ? @"%.2f" : RCLocalized(@"%.0f"), self.value];
+        field.text = [NSString stringWithFormat:decimals ? RCLocalized(@"%.2f") : RCLocalized(@"%.0f"), self.value];
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     UIAlertAction *set = [UIAlertAction actionWithTitle:RCLocalized(@"Set") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {

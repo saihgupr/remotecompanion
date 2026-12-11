@@ -256,7 +256,7 @@ static const NSInteger kRCRecentRunsShown = 5;
 
     if (self.runs.count == 0) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = !self.loaded ? @"Loading…" : self.filterKey ? @"Not running" : RCLocalized(@"No triggers are running");
+        cell.textLabel.text = !self.loaded ? RCLocalized(@"Loading…") : self.filterKey ? RCLocalized(@"Not running") : RCLocalized(@"No triggers are running");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }
@@ -268,7 +268,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     cell.textLabel.textColor = [UIColor labelColor];
     cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
     cell.imageView.tintColor = [UIColor systemGrayColor];
-    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@%@ · %@"), [run[@"test"] boolValue] ? @"Test · " : @"", [self elapsedText:[run[@"seconds"] doubleValue]], [self stepTextForRun:run]];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@%@ · %@"), [run[@"test"] boolValue] ? RCLocalized(@"Test · ") : @"", [self elapsedText:[run[@"seconds"] doubleValue]], [self stepTextForRun:run]];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
     cell.detailTextLabel.numberOfLines = 2;

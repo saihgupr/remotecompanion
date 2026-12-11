@@ -158,7 +158,7 @@
                 break;
             case 4:
                 cell.textLabel.text = RCLocalized(@"Password");
-                cell.detailTextLabel.text = cm.mqttPassword.length ? @"••••••••" : RCLocalized(@"Optional");
+                cell.detailTextLabel.text = cm.mqttPassword.length ? RCLocalized(@"••••••••") : RCLocalized(@"Optional");
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 5:

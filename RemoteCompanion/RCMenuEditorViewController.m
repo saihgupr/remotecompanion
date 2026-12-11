@@ -76,7 +76,7 @@ static NSString *RCItemType(id item) {
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.isNew ? @"Add" : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.isNew ? RCLocalized(@"Add") : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     // Options can always be dragged by their handles
     [self.tableView setEditing:YES animated:NO];
     self.tableView.allowsSelectionDuringEditing = YES;
@@ -290,7 +290,7 @@ static NSString *RCItemType(id item) {
     // When Time Runs Out: Cancel, or an option
     BOOL cancelRow = indexPath.row == 0;
     NSDictionary *option = cancelRow ? nil : self.options[indexPath.row - 1];
-    cell.textLabel.text = cancelRow ? @"Cancel the Trigger" : [NSString stringWithFormat:RCLocalized(@"Pick “%@”"), [option[@"option"][@"name"] description] ?: @"Option"];
+    cell.textLabel.text = cancelRow ? RCLocalized(@"Cancel the Trigger") : [NSString stringWithFormat:RCLocalized(@"Pick “%@”"), [option[@"option"][@"name"] description] ?: RCLocalized(@"Option")];
     BOOL ticked = cancelRow ? self.timeoutOption == nil : self.timeoutOption == option;
     // The table is in editing mode for the options' drag handles, which shows editingAccessoryType
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;

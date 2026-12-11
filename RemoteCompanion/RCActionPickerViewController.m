@@ -360,7 +360,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": RCLocalized(@"Connect Bluetooth..."), @"command": @"__BT_CONNECT__", @"icon": @"link" },
             @{ @"name": RCLocalized(@"Disconnect Bluetooth..."), @"command": @"__BT_DISCONNECT__", @"icon": @"xmark.circle" },
             @{ @"name": RCLocalized(@"Connect AirPlay..."), @"command": @"__AIRPLAY_CONNECT__", @"icon": @"airplayaudio" },
-            @{ @"name": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"), @"command": @"airplay iphone", @"icon": @"iphone", @"keywords": @"audio output speaker airplay disconnect local phone play ipad" },
+            @{ @"name": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? RCLocalized(@"Audio to iPad") : @"Audio to iPhone"), @"command": @"airplay iphone", @"icon": @"iphone", @"keywords": @"audio output speaker airplay disconnect local phone play ipad" },
             @{ @"name": RCLocalized(@"Disconnect AirPlay"), @"command": @"airplay disconnect", @"icon": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio") }
         ],
         // System
@@ -695,7 +695,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     if ([self showsOneSection]) return @"";
     if ([self isSearching]) return [self hasCategory] ? [NSString stringWithFormat:RCLocalized(@"%@ Results"), _sectionTitles[self.selectedCategory]] : @"Search Results";
     if ([self hasCategory]) return _sectionTitles[self.selectedCategory];
-    if ([self newActions].count) return section == 0 ? @"New" : _sectionTitles[section - 1];
+    if ([self newActions].count) return section == 0 ? RCLocalized(@"New") : _sectionTitles[section - 1];
     return _sectionTitles[section];
 }
 
@@ -821,7 +821,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     if (isNew) [header setTitle:[self displayTitleForSection:indexPath.section] icon:[UIImage systemImageNamed:@"sparkles"]];
     else [header setTitle:[self displayTitleForSection:indexPath.section]];
     __weak typeof(self) weakSelf = self;
-    [header setButtonTitle:isNew ? @"Dismiss All" : nil handler:^{ [weakSelf dismissAllNew]; }];
+    [header setButtonTitle:isNew ? RCLocalized(@"Dismiss All") : nil handler:^{ [weakSelf dismissAllNew]; }];
     return header;
 }
 
@@ -1270,7 +1270,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
-        textField.placeholder = saved ? @"Saved (leave blank to keep)" : RCLocalized(@"Passcode");
+        textField.placeholder = saved ? RCLocalized(@"Saved (leave blank to keep)") : RCLocalized(@"Passcode");
         textField.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         textField.secureTextEntry = YES;
     }];

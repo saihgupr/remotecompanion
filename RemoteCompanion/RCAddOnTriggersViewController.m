@@ -1,4 +1,5 @@
 #import "RCAddOnTriggersViewController.h"
+#import "RCStrings.h"
 #import "RCAddOnExpandCell.h"
 #import "RCActionsViewController.h"
 #import "RCConfigManager.h"
@@ -68,7 +69,7 @@
     for (NSDictionary *choice in choices) if ([configured containsObject:choice[@"word"]]) [added addObject:choice[@"word"]];
     BOOL hasStates = [trigger[@"states"] count] > 0;
     cell.titleLabel.text = trigger[@"title"];
-    cell.valueLabel.text = added.count ? @"Added" : @"";
+    cell.valueLabel.text = added.count ? RCLocalized(@"Added") : @"";
     [cell setChoices:hasStates ? choices : @[] checkedWords:added];
     [cell setExpanded:hasStates && [self.expandedKey isEqualToString:trigger[@"key"]]];
     cell.chevron.hidden = !hasStates;   // a trigger with no states opens at a tap

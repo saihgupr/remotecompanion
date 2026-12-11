@@ -607,7 +607,7 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
     if (indexPath.section == RCGestureDetailSectionDelete) {
         // Both lose the current recording
         BOOL replace = indexPath.row == 0;
-        cell.textLabel.text = replace ? @"Replace Recording" : RCLocalized(@"Delete Gesture");
+        cell.textLabel.text = replace ? RCLocalized(@"Replace Recording") : RCLocalized(@"Delete Gesture");
         cell.textLabel.textColor = [UIColor systemRedColor];
         cell.imageView.image = [UIImage systemImageNamed:replace ? @"record.circle" : @"trash"];
         cell.imageView.tintColor = [UIColor systemRedColor];

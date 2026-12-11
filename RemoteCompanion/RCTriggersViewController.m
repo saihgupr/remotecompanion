@@ -1702,7 +1702,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             for (NSString *action in actions) {
                 [shortNames addObject:[self nameForCommand:action truncate:YES]];
             }
-            cell.detailTextLabel.text = [shortNames componentsJoinedByString:@" > "];
+            cell.detailTextLabel.text = [shortNames componentsJoinedByString:RCLocalized(@" > ")];
         }
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         // Use Monospace font for commands for better readability of code/IDs

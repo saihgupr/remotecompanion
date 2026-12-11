@@ -48,7 +48,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.editingExisting ? @"Edit Annotate & Send" : RCLocalized(@"Annotate & Send to Editor");
+    self.title = self.editingExisting ? RCLocalized(@"Edit Annotate & Send") : RCLocalized(@"Annotate & Send to Editor");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -208,7 +208,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
 
     UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault cm:cm];
     cell.accessoryView = indexPath.row == 0 ? self.autoSendSwitch : self.pauseMusicSwitch;
-    cell.textLabel.text = indexPath.row == 0 ? @"Auto-Send" : RCLocalized(@"Pause Music");
+    cell.textLabel.text = indexPath.row == 0 ? RCLocalized(@"Auto-Send") : RCLocalized(@"Pause Music");
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     return cell;
 }

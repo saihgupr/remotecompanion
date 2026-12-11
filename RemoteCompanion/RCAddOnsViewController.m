@@ -30,7 +30,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.list == RCAddOnsListAll ? @"Add-ons" : self.list == RCAddOnsListProblems ? @"Problems" : RCLocalized(@"Not Installed");
+    self.title = self.list == RCAddOnsListAll ? RCLocalized(@"Add-ons") : self.list == RCAddOnsListProblems ? RCLocalized(@"Problems") : RCLocalized(@"Not Installed");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.list == RCAddOnsListProblems) {
         // Reads the folders again now (the tweak watches them anyway), e.g. after fixing a file

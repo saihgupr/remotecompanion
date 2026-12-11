@@ -260,14 +260,14 @@ static id rcal_default_for_field(NSDictionary *field) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.adding ? @"New Item" : RCLocalized(@"Edit Item");
+    self.title = self.adding ? RCLocalized(@"New Item") : RCLocalized(@"Edit Item");
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     self.tableView.delegate = self;
     self.tableView.dataSource = self;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     rcal_style_table(self, self.tableView);
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.adding ? @"Add" : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:self.adding ? RCLocalized(@"Add") : RCLocalized(@"Save") style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.navigationItem.rightBarButtonItem = save;
     [self updateSaveButton];
 }

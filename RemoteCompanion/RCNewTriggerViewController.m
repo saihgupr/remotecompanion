@@ -590,7 +590,7 @@ static NSString *const kRCNewSectionTitle = @"New";
     NSString *title = [self gridIsOneSection] ? @"" : [self displayedSectionTitles][indexPath.section];
     [header setTitle:title icon:isNew ? [UIImage systemImageNamed:@"sparkles"] : (title.length ? RCTriggerCategoryIcon(title) : nil)];
     __weak typeof(self) weakSelf = self;
-    [header setButtonTitle:isNew ? @"Dismiss All" : nil handler:^{ [weakSelf dismissAllNew]; }];
+    [header setButtonTitle:isNew ? RCLocalized(@"Dismiss All") : nil handler:^{ [weakSelf dismissAllNew]; }];
     return header;
 }
 

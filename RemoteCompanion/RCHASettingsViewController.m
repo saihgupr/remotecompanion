@@ -165,7 +165,7 @@
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 1) {
             cell.textLabel.text = RCLocalized(@"Access Token");
-            cell.detailTextLabel.text = cm.haToken.length ? @"••••••••" : RCLocalized(@"Not Configured");
+            cell.detailTextLabel.text = cm.haToken.length ? RCLocalized(@"••••••••") : RCLocalized(@"Not Configured");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
             cell.textLabel.text = RCLocalized(@"Test Connection");

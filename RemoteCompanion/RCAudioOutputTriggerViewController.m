@@ -29,7 +29,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Audio Output" : RCLocalized(@"New Audio Output");
+    self.title = self.triggerKey ? RCLocalized(@"Edit Audio Output") : RCLocalized(@"New Audio Output");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 

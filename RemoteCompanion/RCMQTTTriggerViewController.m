@@ -26,7 +26,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit MQTT Trigger" : RCLocalized(@"New MQTT Trigger");
+    self.title = self.triggerKey ? RCLocalized(@"Edit MQTT Trigger") : RCLocalized(@"New MQTT Trigger");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 
@@ -34,7 +34,7 @@
                                                object:nil];
     [self applyTweaks];
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add") 
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? RCLocalized(@"Save") : RCLocalized(@"Add") 
                                                                               style:UIBarButtonItemStyleDone 
                                                                              target:self 
                                                                              action:@selector(saveTrigger)];

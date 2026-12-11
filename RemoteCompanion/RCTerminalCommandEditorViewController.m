@@ -32,7 +32,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.command.length > 0 ? @"Edit Terminal Command" : RCLocalized(@"New Terminal Command");
+    self.title = self.command.length > 0 ? RCLocalized(@"Edit Terminal Command") : RCLocalized(@"New Terminal Command");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

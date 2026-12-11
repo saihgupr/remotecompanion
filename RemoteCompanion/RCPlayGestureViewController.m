@@ -189,7 +189,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
         cell.detailTextLabel.text = RCLocalized(@"Not Found");
     } else {
         NSInteger strokes = [g[@"strokes"] integerValue];
-        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld %@, %.1f s"), (long)strokes, strokes == 1 ? @"Touch" : RCLocalized(@"Touches"), [g[@"duration"] doubleValue]];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld %@, %.1f s"), (long)strokes, strokes == 1 ? RCLocalized(@"Touch") : RCLocalized(@"Touches"), [g[@"duration"] doubleValue]];
     }
     return cell;
 }
@@ -370,9 +370,9 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
                 strongSelf.chosen = [status substringFromIndex:6].length ? [status substringFromIndex:6] : name;
                 [strongSelf updateSaveButton];
             } else if ([status isEqualToString:@"empty"]) {
-                [strongSelf showMessage:RCLocalized(@"Nothing Recorded") detail:@"No touches were recorded before Stop."];
+                [strongSelf showMessage:RCLocalized(@"Nothing Recorded") detail:RCLocalized(@"No touches were recorded before Stop.")];
             } else if ([status isEqualToString:@"failed"]) {
-                [strongSelf showMessage:RCLocalized(@"Couldn't Save") detail:@"The recording couldn't be saved."];
+                [strongSelf showMessage:RCLocalized(@"Couldn't Save") detail:RCLocalized(@"The recording couldn't be saved.")];
             }
             [strongSelf reload];
         });

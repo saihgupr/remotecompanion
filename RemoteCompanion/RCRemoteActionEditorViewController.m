@@ -25,7 +25,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.command.length > 0 ? @"Edit Remote Command" : RCLocalized(@"New Remote Command");
+    self.title = self.command.length > 0 ? RCLocalized(@"Edit Remote Command") : RCLocalized(@"New Remote Command");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

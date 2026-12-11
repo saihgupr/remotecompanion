@@ -60,7 +60,7 @@
 
 // The Triggers screen's section for a trigger
 - (NSString *)sectionForTrigger:(NSString *)key {
-    if (RCRuleIsEventKey(key)) return @"Events";  // canonical section name, localized only when shown as a header
+    if (RCRuleIsEventKey(key)) return RCLocalized(@"Events");  // canonical section name, localized only when shown as a header
     return RCTriggerSectionForKey(key);
 }
 
@@ -155,7 +155,7 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
-        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : (self.listsEveryTrigger ? @"No triggers available" : RCLocalized(@"No other triggers have actions"));
+        cell.textLabel.text = self.searchController.searchBar.text.length ? RCLocalized(@"No matching triggers") : (self.listsEveryTrigger ? RCLocalized(@"No triggers available") : RCLocalized(@"No other triggers have actions"));
         return cell;
     }
 
@@ -176,7 +176,7 @@
             NSString *name = [cm nameForCommand:action truncate:YES];
             if (name.length) [names addObject:name];
         }
-        cell.detailTextLabel.text = names.count ? [names componentsJoinedByString:@" > "] : RCLocalized(@"No actions");
+        cell.detailTextLabel.text = names.count ? [names componentsJoinedByString:RCLocalized(@" > ")] : RCLocalized(@"No actions");
         cell.detailTextLabel.textColor = names.count ? [UIColor secondaryLabelColor] : [UIColor tertiaryLabelColor];
     }
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13];

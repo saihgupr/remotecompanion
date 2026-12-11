@@ -85,7 +85,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
 // Every row, or only the ones no suite tests
 - (void)toggleFilter {
     self.onlyUntested = !self.onlyUntested;
-    self.navigationItem.rightBarButtonItem.title = self.onlyUntested ? @"All" : RCLocalized(@"Not Tested");
+    self.navigationItem.rightBarButtonItem.title = self.onlyUntested ? RCLocalized(@"All") : RCLocalized(@"Not Tested");
     [self rebuild];
 }
 
@@ -98,7 +98,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
         if ([suite containsString:@"disruptive"]) name = [name stringByAppendingString:@" (disruptive)"];
         if (![names containsObject:name]) [names addObject:name];
     }
-    return [names componentsJoinedByString:@", "];
+    return [names componentsJoinedByString:RCLocalized(@", ")];
 }
 
 - (void)rebuild {

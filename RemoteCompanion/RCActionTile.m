@@ -202,7 +202,7 @@ static const CGFloat RCTileMinWidth = 80;
     }
     [self.favoriteButton setImage:[UIImage systemImageNamed:favorite ? @"star.fill" : @"star"] forState:UIControlStateNormal];
     self.favoriteButton.tintColor = favorite ? [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0] : [UIColor secondaryLabelColor];
-    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : RCLocalized(@"Favorite");
+    self.favoriteButton.accessibilityLabel = favorite ? RCLocalized(@"Unfavorite") : RCLocalized(@"Favorite");
     self.favoriteButton.hidden = NO;
     self.deleteButton.hidden = !deletable;
     self.onFavorite = onFavorite;

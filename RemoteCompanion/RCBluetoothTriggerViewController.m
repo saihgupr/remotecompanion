@@ -39,7 +39,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Bluetooth" : RCLocalized(@"New Bluetooth");
+    self.title = self.triggerKey ? RCLocalized(@"Edit Bluetooth") : RCLocalized(@"New Bluetooth");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 

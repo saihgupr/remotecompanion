@@ -179,7 +179,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         }
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         BOOL isEvent = RCRuleIsEventKey(when);
-        cell.textLabel.text = isEvent ? @"Event" : RCLocalized(@"Trigger");
+        cell.textLabel.text = isEvent ? RCLocalized(@"Event") : RCLocalized(@"Trigger");
         NSString *detail = isEvent ? RCRuleEventTitleForKey(when) : (when.length ? [cm displayNameForTrigger:when] : nil);
         cell.detailTextLabel.text = detail.length ? detail : RCLocalized(@"Choose a Trigger");
         cell.detailTextLabel.textColor = detail.length ? [UIColor labelColor] : [UIColor secondaryLabelColor];

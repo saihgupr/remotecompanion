@@ -184,7 +184,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
         return cell;
     }
     if (!self.names.count) {
-        cell.textLabel.text = self.loaded ? @"No Variables" : RCLocalized(@"Loading…");
+        cell.textLabel.text = self.loaded ? RCLocalized(@"No Variables") : RCLocalized(@"Loading…");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;

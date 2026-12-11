@@ -122,7 +122,7 @@ static NSInteger RCTimeRangeMinutes(NSString *text) {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.backgroundColor = [[RCConfigManager sharedManager] tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    cell.textLabel.text = indexPath.row == 0 ? @"Start" : RCLocalized(@"End");
+    cell.textLabel.text = indexPath.row == 0 ? RCLocalized(@"Start") : RCLocalized(@"End");
     cell.accessoryView = indexPath.row == 0 ? self.startPicker : self.endPicker;
     return cell;
 }

@@ -196,7 +196,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _field.delegate = self;
         _field.hidden = YES;
         _field.translatesAutoresizingMaskIntoConstraints = NO;
-        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" value"] : RCLocalized(@"Value");
+        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:RCLocalized(@" value")] : RCLocalized(@"Value");
         [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
 
         UIToolbar *toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
@@ -378,7 +378,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _field.spellCheckingType = UITextSpellCheckingTypeNo;
         _field.clearButtonMode = UITextFieldViewModeWhileEditing;
         _field.translatesAutoresizingMaskIntoConstraints = NO;
-        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:@" exact value"] : RCLocalized(@"Exact value");
+        _field.accessibilityLabel = item.caption.length ? [item.caption stringByAppendingString:RCLocalized(@" exact value")] : RCLocalized(@"Exact value");
         _field.delegate = self;
         [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
         [_field addTarget:self action:@selector(fieldCommitted) forControlEvents:UIControlEventEditingDidEndOnExit];

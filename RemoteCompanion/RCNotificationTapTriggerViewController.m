@@ -27,7 +27,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = !self.tapTriggerKey ? @"Notification" : ([self relinkingButton] ? @"Button" : RCLocalized(@"Notification"));
+    self.title = !self.tapTriggerKey ? RCLocalized(@"Notification") : ([self relinkingButton] ? RCLocalized(@"Button") : RCLocalized(@"Notification"));
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
@@ -125,7 +125,7 @@
         return;
     }
     BOOL isButton = [self relinkingButton];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isButton ? @"Move Button" : RCLocalized(@"Move Notification")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isButton ? RCLocalized(@"Move Button") : RCLocalized(@"Move Notification")
                                                                    message:[NSString stringWithFormat:@"%@ runs “%@” now. It will run this trigger instead.", isButton ? @"That button" : @"Tapping it", [cm displayNameForTrigger:current]]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

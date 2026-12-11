@@ -484,7 +484,7 @@ static BOOL rcao_is_text(id value) {
     } else if ([kind isEqualToString:@"action"]) {
         cell.textLabel.text = item[@"name"];
         BOOL details = [item[@"options"] count] > 0 || [item[@"input"] isKindOfClass:[NSDictionary class]];
-        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ %@%@"), self.addOnId, item[@"command"], details ? @" …" : @""];
+        cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%@ %@%@"), self.addOnId, item[@"command"], details ? RCLocalized(@" …") : @""];
         cell.imageView.image = [RCAddOnCatalog imageForOwnIcon:item[@"icon"] inAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog symbolForOwnIcon:item[@"icon"] inAddOn:self.addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"trigger"]) {
@@ -495,7 +495,7 @@ static BOOL rcao_is_text(id value) {
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"condition"]) {
         cell.textLabel.text = item[@"name"];
-        cell.detailTextLabel.text = [item[@"type"] isEqual:@"number"] ? @"Number" : RCLocalized(@"Choice");
+        cell.detailTextLabel.text = [item[@"type"] isEqual:@"number"] ? RCLocalized(@"Number") : RCLocalized(@"Choice");
         cell.imageView.image = [RCAddOnCatalog imageForOwnIcon:item[@"icon"] inAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog symbolForOwnIcon:item[@"icon"] inAddOn:self.addOn]];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
     } else if ([kind isEqualToString:@"banner"]) {

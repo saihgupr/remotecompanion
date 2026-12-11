@@ -509,7 +509,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     BOOL first = (headerHeight < 30);
     UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, headerHeight)];
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, first ? 4 : 12, tableView.bounds.size.width - 40, 20)];
-    label.text = [self searching] && [self.searchResults count] == 0 ? @"NO RESULTS" : [title uppercaseString];
+    label.text = [self searching] && [self.searchResults count] == 0 ? RCLocalized(@"NO RESULTS") : [title uppercaseString];
     label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     label.textColor = [UIColor secondaryLabelColor];
     [headerView addSubview:label];
@@ -608,7 +608,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowTweaks]) {
         [self setIcon:@"slider.horizontal.3" color:[UIColor systemGrayColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowWebUIPage]) {
-        cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : RCLocalized(@"Off");
+        cell.detailTextLabel.text = cm.webUIEnabled ? RCLocalized(@"On") : RCLocalized(@"Off");
         [self setIcon:@"globe" color:[UIColor systemBlueColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowBackup]) {
         [self setIcon:([UIImage systemImageNamed:@"externaldrive.fill"] ? @"externaldrive.fill" : @"tray.full.fill") color:[UIColor systemTealColor] onCell:cell];
@@ -638,7 +638,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowWebUIAddress]) {
         if (!result) {
             BOOL copied = self.addressCopiedUntil && [self.addressCopiedUntil timeIntervalSinceNow] > 0;
-            cell.detailTextLabel.text = copied ? @"Copied" : [[self webUIUrlString] stringByReplacingOccurrencesOfString:RCLocalized(@"http://") withString:@""];
+            cell.detailTextLabel.text = copied ? RCLocalized(@"Copied") : [[self webUIUrlString] stringByReplacingOccurrencesOfString:RCLocalized(@"http://") withString:@""];
             UIImageView *copy = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:copied ? @"checkmark" : @"doc.on.doc"]];
             copy.tintColor = copied ? [UIColor systemGreenColor] : [UIColor tertiaryLabelColor];
             copy.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightRegular];

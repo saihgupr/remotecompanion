@@ -38,7 +38,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.isEditingHost ? @"Edit SSH Host" : RCLocalized(@"New SSH Host");
+    self.title = self.isEditingHost ? RCLocalized(@"Edit SSH Host") : RCLocalized(@"New SSH Host");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

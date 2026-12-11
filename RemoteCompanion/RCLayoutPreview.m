@@ -382,7 +382,7 @@ static CGFloat RCPreviewScale(CGFloat width) {
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, 14, width - 40, 40)];
     BOOL triggers = [self.screen isEqualToString:RCLayoutTriggers];
     BOOL icons = [self.screen isEqualToString:RCLayoutIcons];
-    title.text = triggers ? @"RemoteCompanion" : icons ? @"Icon" : [self screenName];
+    title.text = triggers ? @"RemoteCompanion" : icons ? RCLocalized(@"Icon") : [self screenName];
     title.font = [UIFont systemFontOfSize:triggers ? 30 : 17 weight:UIFontWeightBold];
     title.textAlignment = triggers ? NSTextAlignmentLeft : NSTextAlignmentCenter;
     title.textColor = [UIColor labelColor];

@@ -259,7 +259,7 @@ static NSString *RCActionCountText(NSUInteger count) {
     if (!self.rc_isSelectingActions) return;
     NSUInteger count = [self rc_selectedIndexes].count;
     BOOL allSelected = self.tableView.indexPathsForSelectedRows.count == self.actions.count && self.actions.count > 0;
-    self.navigationItem.leftBarButtonItem.title = allSelected ? @"Deselect All" : RCLocalized(@"Select All");
+    self.navigationItem.leftBarButtonItem.title = allSelected ? RCLocalized(@"Deselect All") : RCLocalized(@"Select All");
 
     UIBarButtonItem *copy = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Copy") style:UIBarButtonItemStylePlain target:self action:@selector(rc_copySelected)];
     UIBarButtonItem *delete = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Delete") style:UIBarButtonItemStylePlain target:self action:@selector(rc_deleteSelected)];

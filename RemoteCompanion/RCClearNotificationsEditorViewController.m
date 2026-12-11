@@ -59,7 +59,7 @@
     self.textView.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.textView.spellCheckingType = UITextSpellCheckingTypeNo;
     self.textView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
-    self.textView.text = self.initialLines.count > 0 ? [self.initialLines componentsJoinedByString:@"\n"] : @"";
+    self.textView.text = self.initialLines.count > 0 ? [self.initialLines componentsJoinedByString:RCLocalized(@"\n")] : @"";
 
     [self.view addSubview:hint];
     [self.view addSubview:self.textView];
@@ -201,7 +201,7 @@
     BOOL isNew = (index == NSNotFound || index < 0 || index >= (NSInteger)self.filterTexts.count);
     NSString *existing = isNew ? @"" : self.filterTexts[index];
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? @"Add Text Filter" : RCLocalized(@"Edit Text Filter")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? RCLocalized(@"Add Text Filter") : RCLocalized(@"Edit Text Filter")
                                                                    message:RCLocalized(@"Matches title, subtitle, or message.")
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
@@ -213,7 +213,7 @@
 
     __weak typeof(self) weakSelf = self;
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    UIAlertAction *save = [UIAlertAction actionWithTitle:isNew ? @"Add" : RCLocalized(@"Save")
+    UIAlertAction *save = [UIAlertAction actionWithTitle:isNew ? RCLocalized(@"Add") : RCLocalized(@"Save")
                                                    style:UIAlertActionStyleDefault
                                                  handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -320,7 +320,7 @@
     UITableViewCell *actionCell = [tableView dequeueReusableCellWithIdentifier:@"TextActionCell"];
     if (!actionCell) actionCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"TextActionCell"];
     BOOL isAddRow = (indexPath.row == (NSInteger)self.filterTexts.count);
-    actionCell.textLabel.text = isAddRow ? @"Add Text Filter..." : RCLocalized(@"Paste / Edit List...");
+    actionCell.textLabel.text = isAddRow ? RCLocalized(@"Add Text Filter...") : RCLocalized(@"Paste / Edit List...");
     actionCell.textLabel.textColor = tableView.tintColor ?: [UIColor systemBlueColor];
     actionCell.imageView.image = [UIImage systemImageNamed:isAddRow ? @"plus.circle" : @"list.bullet"];
     actionCell.imageView.tintColor = actionCell.textLabel.textColor;

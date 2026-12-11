@@ -2152,7 +2152,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 return [NSString stringWithFormat:RCLocalized(@"%@ the Screen Shows \u201C%@\u201D"), prefix, expectedTitle ?: @""];
             }
             if ([condKey isEqualToString:@"time_between"] || [conditionTitle.lowercaseString containsString:@"time"]) {
-                return [NSString stringWithFormat:RCLocalized(@"%@ Time is Between %@"), prefix, expectedTitle ?: @"Time Range"];
+                return [NSString stringWithFormat:RCLocalized(@"%@ Time is Between %@"), prefix, expectedTitle ?: RCLocalized(@"Time Range")];
             }
             if (conditionTitle.length > 0 && expectedTitle.length > 0) {
                 return [NSString stringWithFormat:RCLocalized(@"%@ %@ is %@"), prefix, conditionTitle, expectedTitle];
@@ -2326,8 +2326,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"anc off": RCLocalized(@"Noise Cancellation Off"),
         @"anc transparency": RCLocalized(@"Transparency Mode"),
         @"airplay disconnect": RCLocalized(@"Disconnect AirPlay"),
-        @"airplay iphone": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : RCLocalized(@"Audio to iPhone")),
-        @"airplay speaker": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : RCLocalized(@"Audio to iPhone")),
+        @"airplay iphone": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? RCLocalized(@"Audio to iPad") : RCLocalized(@"Audio to iPhone")),
+        @"airplay speaker": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? RCLocalized(@"Audio to iPad") : RCLocalized(@"Audio to iPhone")),
         @"airplane on": RCLocalized(@"Airplane On"),
         @"airplane off": RCLocalized(@"Airplane Off"),
         @"airplane toggle": RCLocalized(@"Airplane Toggle"),
@@ -2496,14 +2496,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             if (m) {
                 [details addObject:[low substringWithRange:[m rangeAtIndex:0]]];
             } else if ([modeName isEqualToString:@"Video"] && ![low containsString:@"front"]) {
-                [details addObject:@"2x"];
+                [details addObject:RCLocalized(@"2x")];
             }
             
             if ([low containsString:@"flash"] || [low containsString:@"torch"]) [details addObject:@"Flash"];
             if ([low containsString:@"record"]) [details addObject:@"Record"];
             if ([low containsString:@"snap"]) [details addObject:@"Snap"];
             
-            NSString *detStr = (details.count > 0) ? [NSString stringWithFormat:RCLocalized(@" (%@)"), [details componentsJoinedByString:@", "]] : @"";
+            NSString *detStr = (details.count > 0) ? [NSString stringWithFormat:RCLocalized(@" (%@)"), [details componentsJoinedByString:RCLocalized(@", ")]] : @"";
             result = [NSString stringWithFormat:RCLocalized(@"Open Camera (%@%@)"), modeName, detStr];
         } else if ([cmd hasPrefix:@"root "]) {
             result = [NSString stringWithFormat:RCLocalized(@"[root] %@"), [cmd substringFromIndex:5]];
@@ -2557,9 +2557,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"delay "]) {
             result = [NSString stringWithFormat:RCLocalized(@"Delay %@"), [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]]];
         } else if ([cmd hasPrefix:@"unlock "]) {
-            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Unlock Device (Saved Passcode)" : RCLocalized(@"Unlock Device (Ask for Passcode)");
+            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? RCLocalized(@"Unlock Device (Saved Passcode)") : RCLocalized(@"Unlock Device (Ask for Passcode)");
         } else if ([cmd hasPrefix:@"lock-toggle "] || [cmd hasPrefix:@"lock toggle "]) {
-            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Lock Toggle (Saved Passcode)" : RCLocalized(@"Lock Toggle (Ask for Passcode)");
+            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? RCLocalized(@"Lock Toggle (Saved Passcode)") : RCLocalized(@"Lock Toggle (Ask for Passcode)");
         } else if ([cmd hasPrefix:@"stop trigger "]) {
             result = [NSString stringWithFormat:RCLocalized(@"Stop %@"), [self displayNameForTrigger:[cmd substringFromIndex:13]]];
         } else if ([cmd hasPrefix:@"bt connect "] || [cmd hasPrefix:@"bluetooth connect "]) {
@@ -2575,7 +2575,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"airplay connect "]) {
             NSString *val = [cmd substringFromIndex:16];
             if ([val containsString:@" # "]) {
-                val = [val componentsSeparatedByString:@" # "].lastObject;
+                val = [val componentsSeparatedByString:RCLocalized(@" # ")].lastObject;
             }
             result = [NSString stringWithFormat:RCLocalized(@"Connect %@"), val];
         } else if ([cmd hasPrefix:@"airplay disconnect"]) {
@@ -2595,7 +2595,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"ringer volume "]) {
             result = [NSString stringWithFormat:RCLocalized(@"Set Ringer Volume %@"), [cmd substringFromIndex:14]];
         } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
-            NSString *direction = brightnessUp ? @"Up" : RCLocalized(@"Down");
+            NSString *direction = brightnessUp ? RCLocalized(@"Up") : RCLocalized(@"Down");
             result = brightnessStep.length ? [NSString stringWithFormat:RCLocalized(@"Brightness %@ %@%%"), direction, brightnessStep]
                                            : [NSString stringWithFormat:RCLocalized(@"Brightness %@"), direction];
         } else if ([cmd hasPrefix:@"brightness "]) {
@@ -2628,7 +2628,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                     firstArg = argString;
                 }
             }
-            firstArg = [firstArg stringByReplacingOccurrencesOfString:RCLocalized(@"\\\"") withString:@"\""];
+            firstArg = [firstArg stringByReplacingOccurrencesOfString:RCLocalized(@"\\\"") withString:RCLocalized(@"\"")];
             if (firstArg.length > 0) {
                 result = [NSString stringWithFormat:RCLocalized(@"Notification Banner %@"), firstArg];
             } else {
@@ -2700,7 +2700,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                     result = [NSString stringWithFormat:RCLocalized(@"HA %@"), [readable capitalizedString]];
                 }
             } else {
-                result = [NSString stringWithFormat:RCLocalized(@"HA: %@"), raw.length ? raw : @"Control"];
+                result = [NSString stringWithFormat:RCLocalized(@"HA: %@"), raw.length ? raw : RCLocalized(@"Control")];
             }
         } else if ([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) {
             NSString *raw = [originalCmd length] >= 3 ? [[originalCmd substringFromIndex:3] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
@@ -2783,7 +2783,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([RCGesturesViewController gestureForCommand:originalCmd]) {
             NSString *name = [RCGesturesViewController gestureForCommand:originalCmd]; // as named, not lowercased
             double speed = [RCGesturesViewController speedForCommand:originalCmd];
-            result = [NSString stringWithFormat:RCLocalized(@"Gesture: %@"), name.length ? name : @"Latest Recording"];
+            result = [NSString stringWithFormat:RCLocalized(@"Gesture: %@"), name.length ? name : RCLocalized(@"Latest Recording")];
             if (fabs(speed - 1) > 0.01) result = [result stringByAppendingFormat:RCLocalized(@" at %@"), [RCGesturesViewController titleForSpeed:speed]];
         } else if ([cmd hasPrefix:@"tap "]) {
             NSString *coords = [[cmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
@@ -2851,7 +2851,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     // Final truncation to keep the detail labels from overflowing
     // Use middle truncation: "Start...End"
     if (shouldTruncate && result.length > 40) {
-        result = [[result substringToIndex:37] stringByAppendingString:@"..."];
+        result = [[result substringToIndex:37] stringByAppendingString:RCLocalized(@"...")];
     }
     
     return result;
@@ -3331,9 +3331,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
 + (NSString *)vibrationNameForSilentMode:(BOOL)silent {
     if ([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){16, 0, 0}]) {
-        return silent ? @"Play Haptics in Silent Mode" : RCLocalized(@"Play Haptics in Ring Mode");
+        return silent ? RCLocalized(@"Play Haptics in Silent Mode") : RCLocalized(@"Play Haptics in Ring Mode");
     }
-    return silent ? @"Vibrate on Silent" : RCLocalized(@"Vibrate on Ring");
+    return silent ? RCLocalized(@"Vibrate on Silent") : RCLocalized(@"Vibrate on Ring");
 }
 
 - (NSDictionary *)toggleInfoForCommand:(NSString *)cmd {
@@ -3348,7 +3348,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"record.circle.fill",
             @"prefixes": @[@"screenrecord ", @"record screen "],
             @"suffixes": @[@"toggle", @"start", @"stop"],
-            @"displaySuffixes": @[RCLocalized(@"Toggle"), RCLocalized(@"Start"), @"Stop"],
+            @"displaySuffixes": @[RCLocalized(@"Toggle"), RCLocalized(@"Start"), RCLocalized(@"Stop")],
             @"exactMatches": @{ @"screenrecord": @"toggle" }
         },
         @{
@@ -3357,7 +3357,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"airplane",
             @"prefixes": @[@"airplane "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"low_power",
@@ -3365,7 +3365,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"battery.25",
             @"prefixes": @[@"low power ", @"lpm ", @"low power mode "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"autolock",
@@ -3373,7 +3373,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"timer",
             @"prefixes": @[@"autolock ", @"auto-lock ", @"display sleep ", @"display-sleep ", @"display timeout ", @"display time off "],
             @"suffixes": @[@"toggle", @"30s", @"1m", @"2m", @"3m", @"4m", @"5m", @"never"],
-            @"displaySuffixes": @[RCLocalized(@"Toggle (Never / Previous)"), RCLocalized(@"30 Seconds"), RCLocalized(@"1 Minute"), RCLocalized(@"2 Minutes"), RCLocalized(@"3 Minutes"), RCLocalized(@"4 Minutes"), RCLocalized(@"5 Minutes"), @"Never (Off)"],
+            @"displaySuffixes": @[RCLocalized(@"Toggle (Never / Previous)"), RCLocalized(@"30 Seconds"), RCLocalized(@"1 Minute"), RCLocalized(@"2 Minutes"), RCLocalized(@"3 Minutes"), RCLocalized(@"4 Minutes"), RCLocalized(@"5 Minutes"), RCLocalized(@"Never (Off)")],
             @"exactMatches": @{
                 @"autolock": @"toggle",
                 @"auto-lock": @"toggle",
@@ -3390,7 +3390,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
             @"prefixes": @[@"watch theater "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{
                 @"watch theater": @"toggle"
             }
@@ -3401,7 +3401,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell.slash.fill",
             @"prefixes": @[@"watch silent "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{
                 @"watch silent": @"toggle"
             }
@@ -3412,7 +3412,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"hand.raised.fill",
             @"prefixes": @[@"watch wake "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{
                 @"watch wake": @"toggle"
             }
@@ -3423,7 +3423,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
             @"prefixes": @[@"watch water "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{
                 @"watch water": @"toggle"
             }
@@ -3434,7 +3434,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"sun.max.fill",
             @"prefixes": @[@"watch alwayson "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{
                 @"watch alwayson": @"toggle"
             }
@@ -3445,7 +3445,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"moon.circle.fill",
             @"prefixes": @[@"dnd "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"wifi",
@@ -3453,7 +3453,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"wifi",
             @"prefixes": @[@"wifi "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"cellular",
@@ -3461,7 +3461,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"antenna.radiowaves.left.and.right",
             @"prefixes": @[@"cellular ", @"cell "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"bluetooth",
@@ -3469,7 +3469,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bolt.horizontal.fill",
             @"prefixes": @[@"bluetooth ", @"bt "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"location",
@@ -3477,7 +3477,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"location.fill",
             @"prefixes": @[@"location ", @"locationservices ", @"location services ", @"gps "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"flashlight",
@@ -3485,7 +3485,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"flashlight.on.fill",
             @"prefixes": @[@"flashlight ", @"flash "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"dance_party",
@@ -3493,7 +3493,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"flashlight.on.fill",
             @"prefixes": @[@"dance party "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{ @"dance party": @"toggle" }
         },
         @{
@@ -3502,7 +3502,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"wave.3.right",
             @"prefixes": @[@"nfc scanner "],
             @"suffixes": @[@"resume", @"pause", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"Resume"), RCLocalized(@"Pause"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Resume"), RCLocalized(@"Pause"), RCLocalized(@"Toggle")]
         },
         @{
             // No toggle: while paused, a button can't run the resume
@@ -3511,7 +3511,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"pause.circle",
             @"prefixes": @[@"button triggers "],
             @"suffixes": @[@"pause 15", @"pause 60", @"pause", @"resume"],
-            @"displaySuffixes": @[RCLocalized(@"Pause 15 Minutes"), RCLocalized(@"Pause 1 Hour"), RCLocalized(@"Pause Until Resumed"), @"Resume"]
+            @"displaySuffixes": @[RCLocalized(@"Pause 15 Minutes"), RCLocalized(@"Pause 1 Hour"), RCLocalized(@"Pause Until Resumed"), RCLocalized(@"Resume")]
         },
         @{
             @"key": @"appearance",
@@ -3519,7 +3519,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"circle.lefthalf.fill",
             @"prefixes": @[@"appearance "],
             @"suffixes": @[@"dark", @"light", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"Dark"), RCLocalized(@"Light"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Dark"), RCLocalized(@"Light"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"audiomix",
@@ -3527,7 +3527,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"music.note",
             @"prefixes": @[@"audiomix "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{ @"audiomix": @"toggle" }
         },
         @{
@@ -3536,7 +3536,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"headphones",
             @"prefixes": @[@"audiohandoff enabled ", @"audiohandoff auto "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{ @"audiohandoff enabled": @"toggle", @"audiohandoff auto": @"toggle" }
         },
         @{
@@ -3545,7 +3545,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"lock.rotation",
             @"prefixes": @[@"rotate "],
             @"suffixes": @[@"lock", @"unlock", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"Lock"), RCLocalized(@"Unlock"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Lock"), RCLocalized(@"Unlock"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"vibration_silent",
@@ -3553,7 +3553,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell.slash",
             @"prefixes": @[@"vibration silent-"],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"vibration_ring",
@@ -3561,7 +3561,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell",
             @"prefixes": @[@"vibration ring-"],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"haptics",
@@ -3569,7 +3569,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"iphone.radiowaves.left.and.right",
             @"prefixes": @[@"haptics "],
             @"suffixes": @[@"always", @"silent-only", @"ring-only", @"never"],
-            @"displaySuffixes": @[RCLocalized(@"Always Play"), RCLocalized(@"Play in Silent Mode"), RCLocalized(@"Don't Play in Silent Mode"), @"Never Play"]
+            @"displaySuffixes": @[RCLocalized(@"Always Play"), RCLocalized(@"Play in Silent Mode"), RCLocalized(@"Don't Play in Silent Mode"), RCLocalized(@"Never Play")]
         },
         @{
             @"key": @"ringer",
@@ -3577,7 +3577,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell.slash.fill",
             @"prefixes": @[@"ringer "],
             @"suffixes": @[@"silent", @"ring", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")]
         },
         @{
             @"key": @"anc",
@@ -3585,7 +3585,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"ear",
             @"prefixes": @[@"anc "],
             @"suffixes": @[@"on", @"transparency", @"off"],
-            @"displaySuffixes": @[RCLocalized(@"Noise Cancellation"), RCLocalized(@"Transparency"), @"Off"]
+            @"displaySuffixes": @[RCLocalized(@"Noise Cancellation"), RCLocalized(@"Transparency"), RCLocalized(@"Off")]
         },
         @{
             @"key": @"camera_video",
@@ -3593,7 +3593,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"video.fill",
             @"prefixes": @[@"camera video "],
             @"suffixes": @[@"2x", @"2x flash", @"1x", @"1x flash", @"0.5x", @"front"],
-            @"displaySuffixes": @[RCLocalized(@"Video (2x)"), RCLocalized(@"Video (2x, Flash)"), RCLocalized(@"Video (1x)"), RCLocalized(@"Video (1x, Flash)"), RCLocalized(@"Video (0.5x)"), @"Video (Front)"],
+            @"displaySuffixes": @[RCLocalized(@"Video (2x)"), RCLocalized(@"Video (2x, Flash)"), RCLocalized(@"Video (1x)"), RCLocalized(@"Video (1x, Flash)"), RCLocalized(@"Video (0.5x)"), RCLocalized(@"Video (Front)")],
             @"exactMatches": @{
                 @"camera video 2x": @"2x",
                 @"camera video": @"2x",
@@ -3619,7 +3619,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"camera.fill",
             @"prefixes": @[@"camera "],
             @"suffixes": @[@"photo", @"photo 0.5x", @"photo 2x", @"portrait", @"portrait 2x", @"front", @"slomo", @"timelapse", @"cinematic", @"pano"],
-            @"displaySuffixes": @[RCLocalized(@"Photo (1x)"), RCLocalized(@"Photo (0.5x)"), RCLocalized(@"Photo (2x)"), RCLocalized(@"Portrait (1x)"), RCLocalized(@"Portrait (2x)"), RCLocalized(@"Front Selfie"), RCLocalized(@"Slo-Mo"), RCLocalized(@"Time-Lapse"), RCLocalized(@"Cinematic"), @"Pano"],
+            @"displaySuffixes": @[RCLocalized(@"Photo (1x)"), RCLocalized(@"Photo (0.5x)"), RCLocalized(@"Photo (2x)"), RCLocalized(@"Portrait (1x)"), RCLocalized(@"Portrait (2x)"), RCLocalized(@"Front Selfie"), RCLocalized(@"Slo-Mo"), RCLocalized(@"Time-Lapse"), RCLocalized(@"Cinematic"), RCLocalized(@"Pano")],
             @"exactMatches": @{
                 @"camera photo": @"photo",
                 @"camera": @"photo",
@@ -3652,7 +3652,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"speaker.slash.fill",
             @"prefixes": @[@"mute "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), RCLocalized(@"Toggle")],
             @"exactMatches": @{ @"mute": @"toggle" }
         }
     ];

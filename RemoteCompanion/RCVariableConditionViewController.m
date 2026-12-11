@@ -466,7 +466,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     for (RCVariableChip *chip in self.chips) chip.selected = [chip.op isEqualToString:self.comparison];
     self.compareFooter.label.text = c[@"message"];
     self.valueField.keyboardType = [c[@"number"] boolValue] ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
-    self.valueField.placeholder = [c[@"number"] boolValue] ? @"Number or {variable}" : RCLocalized(@"Text, number or {variable}");
+    self.valueField.placeholder = [c[@"number"] boolValue] ? RCLocalized(@"Number or {variable}") : RCLocalized(@"Text, number or {variable}");
     [self.valueField reloadInputViews];
 }
 

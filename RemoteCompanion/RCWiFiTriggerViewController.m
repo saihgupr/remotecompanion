@@ -27,7 +27,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit WiFi Trigger" : RCLocalized(@"New WiFi Trigger");
+    self.title = self.triggerKey ? RCLocalized(@"Edit WiFi Trigger") : RCLocalized(@"New WiFi Trigger");
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(applyTweaks) 
@@ -45,7 +45,7 @@
         self.isDisconnectTrigger = NO;
     }
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? RCLocalized(@"Save") : RCLocalized(@"Add") style:UIBarButtonItemStyleDone target:self action:@selector(saveTrigger)];
 }
 
 - (void)applyTweaks {

@@ -30,7 +30,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.isEditingClient ? @"Edit RC Client" : RCLocalized(@"New RC Client");
+    self.title = self.isEditingClient ? RCLocalized(@"Edit RC Client") : RCLocalized(@"New RC Client");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

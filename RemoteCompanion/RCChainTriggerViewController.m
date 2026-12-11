@@ -454,12 +454,12 @@ static const NSInteger kStepsSection = 0;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.triggerKey ? @"Edit Chain" : RCLocalized(@"New Chain");
+    self.title = self.triggerKey ? RCLocalized(@"Edit Chain") : RCLocalized(@"New Chain");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     self.tableView.backgroundColor = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : RCLocalized(@"Add")
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? RCLocalized(@"Save") : RCLocalized(@"Add")
                                                                               style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.tableView.editing = YES; // the steps move and delete in place
     self.tableView.allowsSelectionDuringEditing = YES;
@@ -555,7 +555,7 @@ static const NSInteger kStepsSection = 0;
         row.textLabel.textColor = [UIColor labelColor];
         row.textLabel.numberOfLines = 0;
         BOOL enabled = [self.alwaysRun[indexPath.row] boolValue];
-        row.detailTextLabel.text = enabled ? @"Existing Trigger: Enabled" : RCLocalized(@"Existing Trigger: Disabled");
+        row.detailTextLabel.text = enabled ? RCLocalized(@"Existing Trigger: Enabled") : RCLocalized(@"Existing Trigger: Disabled");
         row.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         row.imageView.image = [RCTriggersViewController iconImageForTrigger:key size:22];
         row.imageView.tintColor = [UIColor labelColor];
@@ -585,7 +585,7 @@ static const NSInteger kStepsSection = 0;
     if (index >= (NSInteger)self.alwaysRun.count) return;
     self.alwaysRun[index] = @(toggle.on);
     UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:RCChainSectionExisting]];
-    row.detailTextLabel.text = toggle.on ? @"Existing Trigger: Enabled" : RCLocalized(@"Existing Trigger: Disabled");
+    row.detailTextLabel.text = toggle.on ? RCLocalized(@"Existing Trigger: Enabled") : RCLocalized(@"Existing Trigger: Disabled");
 }
 
 - (void)nameChanged:(UITextField *)field {
@@ -698,7 +698,7 @@ static const NSInteger kStepsSection = 0;
     if (!self.steps.count) return nil;
     NSMutableArray *names = [NSMutableArray array];
     for (NSString *key in self.steps) [names addObject:[[RCConfigManager sharedManager] displayNameForTrigger:key]];
-    return [names componentsJoinedByString:@", then "];
+    return [names componentsJoinedByString:RCLocalized(@", then ")];
 }
 
 - (void)save {

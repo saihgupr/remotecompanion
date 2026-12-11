@@ -45,7 +45,7 @@ static NSArray<NSString *> *RCHTTPMethods(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = self.editingExisting ? @"Edit REST API Call" : RCLocalized(@"New REST API Call");
+    self.title = self.editingExisting ? RCLocalized(@"Edit REST API Call") : RCLocalized(@"New REST API Call");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

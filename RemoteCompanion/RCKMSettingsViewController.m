@@ -169,7 +169,7 @@
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
             cell.textLabel.text = RCLocalized(@"Password");
-            cell.detailTextLabel.text = cm.kmPassword.length ? @"••••••••" : RCLocalized(@"Optional");
+            cell.detailTextLabel.text = cm.kmPassword.length ? RCLocalized(@"••••••••") : RCLocalized(@"Optional");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 3) {
             cell.textLabel.text = RCLocalized(@"Test Connection");

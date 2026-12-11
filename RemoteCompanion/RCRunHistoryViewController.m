@@ -202,7 +202,7 @@
         [parts addObject:sets > 1 ? [NSString stringWithFormat:@"Set %ld×, last to %@", (long)sets, shown] : [NSString stringWithFormat:@"Set to %@", shown]];
     }
     if (entry[@"met"]) [parts addObject:[NSString stringWithFormat:@"%@ after %@", [entry[@"met"] boolValue] ? @"Met" : @"Time limit reached", [self durationText:[entry[@"seconds"] doubleValue]]]];
-    return [parts componentsJoinedByString:@" · "];
+    return [parts componentsJoinedByString:RCLocalized(@" · ")];
 }
 
 // The run's actions as they were for that run, each with what happened there. A record from before
@@ -311,7 +311,7 @@
     cell.selectedBackgroundView = selBg;
     if (!self.runs.count) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = self.loaded ? @"No runs yet" : RCLocalized(@"Loading…");
+        cell.textLabel.text = self.loaded ? RCLocalized(@"No runs yet") : RCLocalized(@"Loading…");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }

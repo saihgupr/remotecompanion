@@ -401,7 +401,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 - (void)showEditFavorite:(BOOL)favorite deletable:(BOOL)deletable onFavorite:(void (^)(void))onFavorite onDelete:(void (^)(void))onDelete {
     [self.favoriteButton setImage:[UIImage systemImageNamed:favorite ? @"star.fill" : @"star"] forState:UIControlStateNormal];
     self.favoriteButton.tintColor = favorite ? [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0] : [UIColor secondaryLabelColor];
-    self.favoriteButton.accessibilityLabel = favorite ? @"Unfavorite" : RCLocalized(@"Favorite");
+    self.favoriteButton.accessibilityLabel = favorite ? RCLocalized(@"Unfavorite") : RCLocalized(@"Favorite");
     // A trigger that can't be deleted keeps an empty place for the minus, so the star stays put
     self.deleteButton.alpha = deletable ? 1 : 0;
     self.deleteButton.userInteractionEnabled = deletable;

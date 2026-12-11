@@ -212,7 +212,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 - (void)confirmSuite:(NSString *)suite {
     if (self.currentRun) {
-        [self showMessage:RCLocalized(@"A Test Is Running") text:@"Stop it first, or wait for it to finish."];
+        [self showMessage:RCLocalized(@"A Test Is Running") text:RCLocalized(@"Stop it first, or wait for it to finish.")];
         return;
     }
     NSString *name = [RCTestKitViewController displayNameForSuite:suite];
@@ -467,7 +467,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
     if (indexPath.section == RCTestKitSectionRun) {
         if (indexPath.row == 1) {
             UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault];
-            cell.textLabel.text = self.stopping ? @"Stopping..." : RCLocalized(@"Stop Test");
+            cell.textLabel.text = self.stopping ? RCLocalized(@"Stopping...") : RCLocalized(@"Stop Test");
             cell.textLabel.textColor = self.stopping ? [UIColor secondaryLabelColor] : [UIColor systemRedColor];
             cell.selectionStyle = self.stopping ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
             cell.textLabel.textAlignment = NSTextAlignmentCenter;

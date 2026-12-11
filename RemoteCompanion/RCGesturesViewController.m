@@ -297,7 +297,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 
     if (indexPath.section == RCGestureSectionOptions && indexPath.row >= 2) {
         BOOL stop = indexPath.row == 2;
-        cell.textLabel.text = stop ? @"Stop on Touch" : RCLocalized(@"Show Touches");
+        cell.textLabel.text = stop ? RCLocalized(@"Stop on Touch") : RCLocalized(@"Show Touches");
         cell.imageView.image = [UIImage systemImageNamed:stop ? @"hand.raised" : @"circle.circle"];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *toggle = [[UISwitch alloc] init];
@@ -311,7 +311,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         value.backgroundColor = cell.backgroundColor;
         value.selectedBackgroundView = cell.selectedBackgroundView;
         BOOL size = indexPath.row == 1;
-        value.textLabel.text = size ? @"Tab Size" : RCLocalized(@"Show Stop After");
+        value.textLabel.text = size ? RCLocalized(@"Tab Size") : RCLocalized(@"Show Stop After");
         value.textLabel.textColor = [UIColor labelColor];
         value.detailTextLabel.text = size ? [self tabSizeTitle:self.tabSize] : [self idleStopTitle:self.idleStop];
         value.detailTextLabel.textColor = [UIColor secondaryLabelColor];
@@ -347,7 +347,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
     cell.imageView.image = [UIImage systemImageNamed:@"hand.draw.fill"];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     NSInteger strokes = [g[@"strokes"] integerValue];
-    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld %@, %.1f s"), (long)strokes, strokes == 1 ? @"Touch" : RCLocalized(@"Touches"), [g[@"duration"] doubleValue]];
+    cell.detailTextLabel.text = [NSString stringWithFormat:RCLocalized(@"%ld %@, %.1f s"), (long)strokes, strokes == 1 ? RCLocalized(@"Touch") : RCLocalized(@"Touches"), [g[@"duration"] doubleValue]];
     return cell;
 }
 
@@ -457,7 +457,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         }
         NSInteger count = [self selectedCount];
         BOOL allChecked = count > 0 && count == (NSInteger)self.gestures.count;
-        self.selectAllButton.title = allChecked ? @"Deselect All" : RCLocalized(@"Select All");
+        self.selectAllButton.title = allChecked ? RCLocalized(@"Deselect All") : RCLocalized(@"Select All");
         self.clearButton.title = count ? [NSString stringWithFormat:RCLocalized(@"Clear (%ld)"), (long)count] : RCLocalized(@"Clear");
         self.clearButton.enabled = count > 0;
         self.exportButton.enabled = count > 0;
@@ -637,7 +637,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         if ([data writeToFile:path atomically:YES]) [paths addObject:path];
     }
     if (!paths.count) {
-        [self showMessage:RCLocalized(@"Couldn't Import") detail:@"The file couldn't be read."];
+        [self showMessage:RCLocalized(@"Couldn't Import") detail:RCLocalized(@"The file couldn't be read.")];
         return;
     }
     [self importPaths:paths imported:0 failure:nil];
@@ -647,9 +647,9 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
     if (paths.count == 0) {
         [self reload];
         if (imported) {
-            [self showMessage:imported == 1 ? @"Imported 1 Gesture" : [NSString stringWithFormat:RCLocalized(@"Imported %ld Gestures"), (long)imported] detail:nil];
+            [self showMessage:imported == 1 ? RCLocalized(@"Imported 1 Gesture") : [NSString stringWithFormat:RCLocalized(@"Imported %ld Gestures"), (long)imported] detail:nil];
         } else {
-            [self showMessage:RCLocalized(@"Couldn't Import") detail:failure ?: @"No gestures were found in the file."];
+            [self showMessage:RCLocalized(@"Couldn't Import") detail:failure ?: RCLocalized(@"No gestures were found in the file.")];
         }
         return;
     }
@@ -668,7 +668,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 #pragma mark - Show Stop After
 
 - (NSString *)idleStopTitle:(double)seconds {
-    return seconds <= 0 ? @"Never" : [NSString stringWithFormat:RCLocalized(@"%.0f Seconds"), seconds];
+    return seconds <= 0 ? RCLocalized(@"Never") : [NSString stringWithFormat:RCLocalized(@"%.0f Seconds"), seconds];
 }
 
 - (void)chooseIdleStopFromView:(UIView *)source {
@@ -738,7 +738,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
     if (exists) {
         [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Play") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf play:name]; }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:exists ? @"Replace Recording" : RCLocalized(@"Record") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:exists ? RCLocalized(@"Replace Recording") : RCLocalized(@"Record") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         if (exists) [weakSelf confirmReplaceRecording:name];
         else [weakSelf record:name];
     }]];

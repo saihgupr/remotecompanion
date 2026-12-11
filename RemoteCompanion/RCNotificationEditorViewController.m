@@ -75,9 +75,9 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification" : RCLocalized(@"Edit Notification");
+    self.title = _isNew ? RCLocalized(@"New Notification") : RCLocalized(@"Edit Notification");
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(close)];
-    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : RCLocalized(@"Save")) style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? RCLocalized(@"Add") : RCLocalized(@"Save")) style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.navigationItem.rightBarButtonItem = _saveButton;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 52;
@@ -485,7 +485,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 
 // Remove After, or Wait for Response's time limit, in minutes
 - (void)chooseMinutes:(BOOL)forWait {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:forWait ? @"Wait for Response" : RCLocalized(@"Remove After")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:forWait ? RCLocalized(@"Wait for Response") : RCLocalized(@"Remove After")
                                                                    message:forWait ? @"Minutes to wait for an answer before going on. Leave empty to not wait." : @"Minutes until it leaves Notification Center. Leave empty to keep it."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     NSInteger s = forWait ? _notify.wait : _notify.removeAfter;
@@ -513,7 +513,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 // A new button (index nil) or a new name for one
 - (void)nameButton:(NSNumber *)index {
     NSMutableDictionary *button = index ? _buttons[index.integerValue] : nil;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:index ? @"Rename Button" : RCLocalized(@"New Button") message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:index ? RCLocalized(@"Rename Button") : RCLocalized(@"New Button") message:nil preferredStyle:UIAlertControllerStyleAlert];
     NSArray *runNames = _runNames, *savedNames = _savedNames;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = RCLocalized(@"Name");
@@ -536,7 +536,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     }];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    UIAlertAction *done = [UIAlertAction actionWithTitle:index ? @"Save" : RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    UIAlertAction *done = [UIAlertAction actionWithTitle:index ? RCLocalized(@"Save") : RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -557,11 +557,11 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf nameButton:@(index)];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"red"] boolValue] ? @"Not Red" : RCLocalized(@"Red") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"red"] boolValue] ? RCLocalized(@"Not Red") : RCLocalized(@"Red") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         button[@"red"] = @(![button[@"red"] boolValue]);
         [weakSelf reloadSection:RCNESectionButtons];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"unlock"] boolValue] ? @"Runs While Locked" : RCLocalized(@"Needs Unlock") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:[button[@"unlock"] boolValue] ? RCLocalized(@"Runs While Locked") : RCLocalized(@"Needs Unlock") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         button[@"unlock"] = @(![button[@"unlock"] boolValue]);
         [weakSelf reloadSection:RCNESectionButtons];
     }]];

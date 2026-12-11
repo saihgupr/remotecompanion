@@ -621,7 +621,7 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
 + (void)showWhatsNewFrom:(UIViewController *)host {
     NSDictionary *entry = [self currentEntry];
     if (![entry[@"features"] count]) return;
-    [self present:[[RCWhatsNewViewController alloc] initWithTitle:[self whatsNewTitle] subtitle:nil features:entry[@"features"] button:@"Continue"] from:host];
+    [self present:[[RCWhatsNewViewController alloc] initWithTitle:[self whatsNewTitle] subtitle:nil features:entry[@"features"] button:RCLocalized(@"Continue")] from:host];
 }
 
 // "4.6" < "4.10": compared part by part

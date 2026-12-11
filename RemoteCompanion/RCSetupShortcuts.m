@@ -41,7 +41,7 @@ void RCPresentSetupNeeded(UIViewController *from, RCSetupKind kind, NSString *ti
 
 UIAlertAction *RCSetupAddAction(UIViewController *from, RCSetupKind kind, void (^then)(NSDictionary *saved)) {
     __weak UIViewController *weakFrom = from;
-    return [UIAlertAction actionWithTitle:[RCSetupAddTitle(kind) stringByAppendingString:@"…"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    return [UIAlertAction actionWithTitle:[RCSetupAddTitle(kind) stringByAppendingString:RCLocalized(@"…")] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         if (weakFrom) RCOpenSetupEditor(weakFrom, kind, then);
     }];
 }

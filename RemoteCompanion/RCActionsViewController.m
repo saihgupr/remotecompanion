@@ -986,13 +986,13 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification Banner" : RCLocalized(@"Edit Notification Banner");
+    self.title = _isNew ? RCLocalized(@"New Notification Banner") : RCLocalized(@"Edit Notification Banner");
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
         target:self
         action:@selector(cancelToast)];
-    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? @"Add" : RCLocalized(@"Save"))
+    _saveButton = [[UIBarButtonItem alloc] initWithTitle:(_isNew ? RCLocalized(@"Add") : RCLocalized(@"Save"))
                                                    style:UIBarButtonItemStyleDone
                                                   target:self
                                                   action:@selector(saveToast)];
@@ -1773,7 +1773,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     [menuActions addObject:clearAction];
     // The trigger itself, once it's saved (asks first, like Clear All Actions)
     if ([[[RCConfigManager sharedManager] triggerDataForKey:self.triggerKey] isKindOfClass:[NSDictionary class]]) {
-        UIAction *deleteTrigger = [UIAction actionWithTitle:(isRule ? @"Delete Rule" : RCLocalized(@"Delete Trigger")) image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *deleteTrigger = [UIAction actionWithTitle:(isRule ? RCLocalized(@"Delete Rule") : RCLocalized(@"Delete Trigger")) image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf confirmDeleteTrigger];
         }];
         deleteTrigger.attributes = UIMenuElementAttributesDestructive;
@@ -2076,8 +2076,8 @@ static void RCSetRunWatching(BOOL watching) {
         title.text = isButton ? [NSString stringWithFormat:RCLocalized(@"%@ › %@"), name, entry[@"buttonTitle"]] : name;
         detail.text = [RCLocalized(@"In ") stringByAppendingString:[[RCConfigManager sharedManager] displayNameForTrigger:entry[@"trigger"]]];
     } else {
-        title.text = isButton ? @"No Button" : RCLocalized(@"No Notification");
-        detail.text = isButton ? @"Its notification button was deleted. Choose another." : RCLocalized(@"Its Notification action was deleted. Choose another.");
+        title.text = isButton ? RCLocalized(@"No Button") : RCLocalized(@"No Notification");
+        detail.text = isButton ? RCLocalized(@"Its notification button was deleted. Choose another.") : RCLocalized(@"Its Notification action was deleted. Choose another.");
     }
     [row addSubview:title];
     [row addSubview:detail];
@@ -3018,7 +3018,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                                                                    message:isRule ? @"Its actions and conditions are deleted too." : @"Its actions are deleted too."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:(isRule ? @"Delete Rule" : RCLocalized(@"Delete Trigger")) style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:(isRule ? RCLocalized(@"Delete Rule") : RCLocalized(@"Delete Trigger")) style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         // An open value editor saves first, so it can't put the trigger back as the screen closes
@@ -5246,7 +5246,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self finishPendingRemoteEdit];
     NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:touchPoint];
     
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:indexPath ? @"Action Options" : RCLocalized(@"Actions")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:indexPath ? RCLocalized(@"Action Options") : RCLocalized(@"Actions")
                                                                    message:nil 
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
@@ -5445,7 +5445,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if ([self isRepeatActionItem:item] || [self isEndRepeatActionItem:item]) {
             if ([self isRepeatActionItem:item]) {
                 BOOL isWhile = [self isRepeatWhileActionItem:item];
-                [alert addAction:[UIAlertAction actionWithTitle:isWhile ? @"Edit Condition" : RCLocalized(@"Edit Count") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:isWhile ? RCLocalized(@"Edit Condition") : RCLocalized(@"Edit Count") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     if (isWhile) [self presentIfConditionPickerForIndex:indexPath.row];
                     else [self presentRepeatCountForIndex:indexPath.row];
                 }]];
@@ -6399,7 +6399,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField * _Nonnull textField) {
-        textField.placeholder = hasPasscode ? @"Saved (leave blank to keep)" : RCLocalized(@"Passcode");
+        textField.placeholder = hasPasscode ? RCLocalized(@"Saved (leave blank to keep)") : RCLocalized(@"Passcode");
         textField.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         textField.secureTextEntry = YES;
     }];
@@ -7585,7 +7585,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [strongSelf adjustInlineEditorForRemovedIndexes:removed];
         [strongSelf saveActions];
         [tableView reloadData];
-        [strongSelf showHUDToast:(isBlock ? @"Cut Block" : [NSString stringWithFormat:RCLocalized(@"Cut %@"), RCActionClipboardCountText(range.length)])
+        [strongSelf showHUDToast:(isBlock ? RCLocalized(@"Cut Block") : [NSString stringWithFormat:RCLocalized(@"Cut %@"), RCActionClipboardCountText(range.length)])
                       subtitle:nil
                           icon:@"scissors"];
         completionHandler(YES);
