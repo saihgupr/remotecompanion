@@ -801,10 +801,11 @@ if [[ "$1" == "assistant" ]]; then
     print_assistant_help() {
         echo "Usage:"
         echo "  rc assistant status"
+        echo "  rc assistant music-player [spotify|music|auto]"
         echo "  rc assistant allow-unlock <on|off>"
-        echo "  rc assistant alias list"
-        echo "  rc assistant alias set \"<phrase>\" \"<command>\""
-        echo "  rc assistant alias remove \"<phrase>\""
+        echo "  rc assistant routine list"
+        echo "  rc assistant routine set \"<phrase>\" \"<command>\""
+        echo "  rc assistant routine remove \"<phrase>\""
     }
 
     if [ "$#" -eq 0 ] || [[ "$1" == "status" ]]; then
@@ -812,31 +813,38 @@ if [[ "$1" == "assistant" ]]; then
     elif [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
         print_assistant_help
         exit 0
+    elif [[ "$1" == "music-player" ]]; then
+        shift 1
+        if [ "$#" -eq 0 ]; then
+            RESPONSE="$(rc_send_command "assistant music-player")"
+        else
+            RESPONSE="$(rc_send_command "assistant music-player $*")"
+        fi
     elif [[ "$1" == "allow-unlock" ]]; then
         if [ -z "${2:-}" ]; then
             print_assistant_help
             exit 1
         fi
         RESPONSE="$(rc_send_command "assistant allow-unlock $2")"
-    elif [[ "$1" == "alias" ]]; then
+    elif [[ "$1" == "routine" ]]; then
         shift 1
         if [ "$#" -eq 0 ] || [[ "$1" == "list" ]]; then
-            RESPONSE="$(rc_send_command "assistant alias list")"
+            RESPONSE="$(rc_send_command "assistant routine list")"
         elif [[ "$1" == "set" ]]; then
             if [ -z "${2:-}" ] || [ -z "${3:-}" ]; then
-                echo "Usage: rc assistant alias set \"<phrase>\" \"<command>\"" >&2
+                echo "Usage: rc assistant routine set \"<phrase>\" \"<command>\"" >&2
                 exit 1
             fi
             PHRASE_JSON="$(rc_json_escape "$2")"
             CMD_JSON="$(rc_json_escape "$3")"
-            RESPONSE="$(rc_send_command "assistant alias-set {\"phrase\":$PHRASE_JSON,\"command\":$CMD_JSON}")"
+            RESPONSE="$(rc_send_command "assistant routine-set {\"phrase\":$PHRASE_JSON,\"command\":$CMD_JSON}")"
         elif [[ "$1" == "remove" || "$1" == "rm" || "$1" == "delete" ]]; then
             if [ -z "${2:-}" ]; then
-                echo "Usage: rc assistant alias remove \"<phrase>\"" >&2
+                echo "Usage: rc assistant routine remove \"<phrase>\"" >&2
                 exit 1
             fi
             PHRASE_JSON="$(rc_json_escape "$2")"
-            RESPONSE="$(rc_send_command "assistant alias-remove {\"phrase\":$PHRASE_JSON}")"
+            RESPONSE="$(rc_send_command "assistant routine-remove {\"phrase\":$PHRASE_JSON}")"
         else
             print_assistant_help
             exit 1

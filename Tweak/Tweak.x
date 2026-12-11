@@ -5906,6 +5906,7 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
                                          @"player queue album", @"player queue artist", @"player like", @"player love",
+                                         @"player unlike", @"player dislike", @"player unlove",
                                          @"player transfer", @"player pull"]];
     return [exact containsObject:cmd];
 }
@@ -6422,7 +6423,7 @@ static NSArray *rc_protected_config_keys(void) {
     return @[@"webUIApiToken", @"webUIAccess", @"webUINetworks", @"webUIEnabled",
              @"allowDirectRootHelper", @"rootEnabled", @"haToken", @"mqttPassword",
              @"kmPassword", @"sshHosts", @"rcClients",
-             @"assistantAllowUnlock", @"assistantAliases"];
+             @"assistantAllowUnlock", @"assistantRoutines"];
 }
 
 static BOOL rc_config_changes_protected_settings(NSDictionary *incoming, NSDictionary *current) {
@@ -13975,6 +13976,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"player queue album [--player <addon>]", @"Queue the playing app's album (music, zefy or audiostream)"],
             @[@"player queue artist [--player <addon>]", @"Queue the playing app's artist (music, zefy or audiostream)"],
             @[@"player like|love [--player <addon>]", @"Like or love the playing song (music or zefy)"],
+            @[@"player unlike|dislike [--player <addon>]", @"Unlike the playing song (music or zefy)"],
             @[@"player info [--raw]", @"What is playing, as JSON (--raw: every key MediaRemote reports)"],
             @[@"player handoff [--to <client>]", @"Check both devices before a transfer or pull (--raw: JSON)"],
             @[@"player transfer [--to <client>]", @"Hand off what is playing to another device"],
@@ -14109,11 +14111,12 @@ static NSArray *RCCommandHelpSections(void) {
         @{@"title": @"Assistant", @"rows": @[
             @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
             @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
-            @[@"assistant status", @"Show unlock opt-in, passcode, and alias count"],
+            @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and routine count"],
+            @[@"assistant music-player [spotify|music|auto]", @"Show or set the default music player for 'play <name>'"],
             @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
-            @[@"assistant alias list", @"List custom assistant phrase aliases"],
-            @[@"assistant alias set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
-            @[@"assistant alias remove \"phrase\"", @"Remove a custom assistant phrase alias (phone only)"],
+            @[@"assistant routine list", @"List custom assistant routines"],
+            @[@"assistant routine set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
+            @[@"assistant routine remove \"phrase\"", @"Remove a custom assistant routine (phone only)"],
         ]},
     ];
 }
@@ -15586,32 +15589,32 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
 }
 
 // Each add-on's command for the heart, where it has one. AudioStream keeps no liked state.
-static NSString *rc_player_like_addon_command(NSString *addOnId) {
+static NSString *rc_player_like_addon_command(NSString *addOnId, BOOL unlike) {
     if ([addOnId isEqualToString:@"music"]) return @"music love";
-    if ([addOnId isEqualToString:@"zefy"]) return @"zefy like";
+    if ([addOnId isEqualToString:@"zefy"]) return unlike ? @"zefy like unlike" : @"zefy like";
     return nil;
 }
 
-// Likes or loves the now-playing song through the app's own add-on. MusicRemote toggles
-// the Music loved flag, Zefy toggles the Spotify heart.
-static NSString *rc_player_like_run(NSString *addOnId) {
+// Likes, loves, or unlikes the now-playing song through the app's own add-on. MusicRemote toggles
+// the Music loved flag, Zefy sets or toggles the Spotify heart.
+static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     if (!addOnId) {
         NSString *error = nil;
         addOnId = rc_player_playing_addon(&error);
         if (!addOnId) return error;
     }
     NSString *shown = rc_player_name_for(addOnId);
-    NSString *mapped = rc_player_like_addon_command(addOnId);
+    NSString *mapped = rc_player_like_addon_command(addOnId, unlike);
     if (!mapped) {
-        return [NSString stringWithFormat:@"Error: %@ has no like command (music and zefy only)\n", shown];
+        return [NSString stringWithFormat:@"Error: %@ has no %@ command (music and zefy only)\n", shown, unlike ? @"unlike" : @"like"];
     }
     NSString *reply = RCAddOnsHandleCommand(mapped);
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
-    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(@"player like")) {
-        rc_show_hud_toast(@"Liked", shown, @"heart.fill");
+    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(unlike ? @"player unlike" : @"player like")) {
+        rc_show_hud_toast(unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
     }
     return reply;
 }
@@ -16815,20 +16818,21 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
 // Other "player ..." shapes get the usage line rather than falling through to add-ons, so
 // a typo doesn't run something unrelated.
 static NSString *rc_handle_player_command(NSString *cmd) {
-    static NSString *const usage = @"Usage: player queue album|artist | player like|love [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
+    static NSString *const usage = @"Usage: player queue album|artist | player like|love|unlike|dislike [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [cmd.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
         if (word.length > 0) [words addObject:word];
     }
     if (words.count < 2 || ![words[0] isEqualToString:@"player"]) return usage;
     BOOL like = [words[1] isEqualToString:@"like"] || [words[1] isEqualToString:@"love"];
+    BOOL unlike = [words[1] isEqualToString:@"unlike"] || [words[1] isEqualToString:@"dislike"] || [words[1] isEqualToString:@"unlove"];
     BOOL queue = [words[1] isEqualToString:@"queue"];
     BOOL info = [words[1] isEqualToString:@"info"];
     BOOL handoff = [words[1] isEqualToString:@"handoff"];
     BOOL transfer = [words[1] isEqualToString:@"transfer"];
     BOOL pull = [words[1] isEqualToString:@"pull"];
     BOOL seek = [words[1] isEqualToString:@"seek"];
-    if (!like && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
+    if (!like && !unlike && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
 
     if (seek) {
         double position = -1;
@@ -16942,17 +16946,18 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     // can't hold or deadlock SpringBoard's main queue.
     if ([NSThread isMainThread]) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            if (like) rc_player_like_run(addOnId);
+            if (like || unlike) rc_player_like_run(addOnId, unlike);
             else rc_player_queue_run(addOnId, album);
         });
-        if (like) {
-            return [NSString stringWithFormat:@"Liking on %@\n",
+        if (like || unlike) {
+            return [NSString stringWithFormat:@"%@ on %@\n",
+                    unlike ? @"Unliking" : @"Liking",
                     addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
         }
         return [NSString stringWithFormat:@"Queueing %@ on %@\n", album ? @"album" : @"artist",
                 addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
     }
-    return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
+    return (like || unlike) ? rc_player_like_run(addOnId, unlike) : rc_player_queue_run(addOnId, album);
 }
 
 // The text Command rules match on. Commands carrying a secret are matched on their redacted form
@@ -17151,10 +17156,14 @@ static BOOL rc_assistant_trigger_action_blocked(id value, int depth) {
 static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAbsoluteTime *outAppCacheAge) {
     load_trigger_config();
     RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
-    NSDictionary *aliases = g_triggerConfig[@"assistantAliases"];
-    if ([aliases isKindOfClass:[NSDictionary class]]) {
-        ctx.aliases = aliases;
+    NSDictionary *routines = g_triggerConfig[@"assistantRoutines"];
+    if ([routines isKindOfClass:[NSDictionary class]]) {
+        ctx.routines = routines;
     }
+    NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]]
+        ? g_triggerConfig[@"assistantDefaultMusicPlayer"]
+        : nil;
+    ctx.defaultMusicPlayer = defaultPlayer;
     ctx.hasSavedPasscode = (rc_saved_unlock_passcode() != nil);
     NSString *model = [[UIDevice currentDevice] model] ?: @"iPhone";
     ctx.deviceKind = [model rangeOfString:@"iPad" options:NSCaseInsensitiveSearch].location != NSNotFound ? @"iPad" : @"iPhone";
@@ -17199,6 +17208,9 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
         }
         return names;
     };
+    ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+        return RCAddOnsHasAction(addOnId, command);
+    };
     return ctx;
 }
 
@@ -17222,7 +17234,10 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
     // If an app lookup missed and our cached app list is >5s old, refresh once in case an app was just installed.
     if (!plan.matched && [plan.code isEqualToString:@"no_match"] && appCacheAge > 5.0) {
         NSString *norm = plan.normalizedText ?: @"";
-        if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "]) {
+        if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "] ||
+            [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"] ||
+            [norm hasPrefix:@"pause "] || [norm hasPrefix:@"resume "] || [norm hasPrefix:@"unpause "] ||
+            (norm.length > 0 && [[norm componentsSeparatedByString:@" "] count] <= 3)) {
             RCAssistantContext *freshCtx = rc_build_assistant_context(YES, NULL);
             plan = RCAssistantParse(utterance ?: @"", freshCtx, policy);
         }
@@ -17269,10 +17284,28 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                     stepDict[@"output"] = trimmedOut;
                     [queryReplies addObject:trimmedOut];
                 }
+            } else if (step.runsOffMainThread) {
+                NSString *cmdCopy = [step.command copy];
+                if ([NSThread isMainThread]) {
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                        rc_note_command_ran(cmdCopy);
+                        handle_command(cmdCopy);
+                    });
+                } else {
+                    rc_note_command_ran(cmdCopy);
+                    NSString *rawOut = handle_command(cmdCopy);
+                    NSString *trimmedOut = [rawOut isKindOfClass:[NSString class]]
+                        ? [rawOut stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                        : @"";
+                    if (trimmedOut.length > 0) {
+                        stepDict[@"output"] = trimmedOut;
+                        [queryReplies addObject:trimmedOut];
+                    }
+                }
             } else {
                 NSString *cmdCopy = [step.command copy];
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    rc_note_external_command(cmdCopy);
+                    rc_note_command_ran(cmdCopy);
                     handle_command(cmdCopy);
                 });
             }
@@ -17372,11 +17405,47 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
     if ([sub isEqualToString:@"status"] || sub.length == 0) {
         BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
         BOOL hasPasscode = (rc_saved_unlock_passcode() != nil);
-        NSDictionary *aliases = [g_triggerConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantAliases"] : @{};
-        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  aliases: %lu\n",
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
+        NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? g_triggerConfig[@"assistantDefaultMusicPlayer"] : @"auto";
+        if (!defaultPlayer.length) defaultPlayer = @"auto";
+        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  routines: %lu\n",
                 allowUnlock ? @"on" : @"off",
                 hasPasscode ? @"set" : @"not set",
-                (unsigned long)aliases.count];
+                defaultPlayer,
+                (unsigned long)routines.count];
+    }
+
+    if ([sub isEqualToString:@"music-player"] || [sub hasPrefix:@"music-player "]) {
+        NSString *arg = [sub isEqualToString:@"music-player"] ? @"" : [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+        if (arg.length == 0 || [arg isEqualToString:@"status"]) {
+            NSString *cur = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? [g_triggerConfig[@"assistantDefaultMusicPlayer"] lowercaseString] : @"";
+            NSString *label = [cur isEqualToString:@"spotify"] ? @"Spotify" : ([cur isEqualToString:@"music"] ? @"Music" : @"Auto");
+            return [NSString stringWithFormat:@"Default music player: %@\n", label];
+        }
+        if ([arg isEqualToString:@"spotify"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"spotify";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Spotify\n";
+        }
+        if ([arg isEqualToString:@"music"] || [arg isEqualToString:@"apple music"] ||
+            [arg isEqualToString:@"apple-music"] || [arg isEqualToString:@"music app"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"music";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Music\n";
+        }
+        if ([arg isEqualToString:@"auto"] || [arg isEqualToString:@"none"] ||
+            [arg isEqualToString:@"clear"] || [arg isEqualToString:@"off"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            [mConfig removeObjectForKey:@"assistantDefaultMusicPlayer"];
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Auto\n";
+        }
+        return @"Usage: rc assistant music-player [spotify|music|auto]\n";
     }
 
     if ([sub hasPrefix:@"allow-unlock"]) {
@@ -17400,68 +17469,68 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         return @"Usage: rc assistant allow-unlock <on|off>\n";
     }
 
-    if ([sub isEqualToString:@"alias"] || [sub isEqualToString:@"alias list"]) {
-        NSDictionary *aliases = [g_triggerConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantAliases"] : @{};
-        if (aliases.count == 0) return @"No assistant aliases configured\n";
+    if ([sub isEqualToString:@"routine"] || [sub isEqualToString:@"routine list"]) {
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
+        if (routines.count == 0) return @"No assistant routines configured\n";
         NSMutableString *out = [NSMutableString string];
-        for (NSString *k in [[aliases allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
-            [out appendFormat:@"  %@ -> %@\n", k, aliases[k]];
+        for (NSString *k in [[routines allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
+            [out appendFormat:@"  %@ -> %@\n", k, routines[k]];
         }
         return out;
     }
 
-    if ([sub hasPrefix:@"alias-set "]) {
+    if ([sub hasPrefix:@"routine-set "]) {
         if (!RCCommandFromLocalSocket()) {
-            return @"Error: assistant aliases can only be changed on the phone, not over the network\n";
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
         }
-        NSString *jsonStr = [[sub substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *jsonStr = [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![payload isKindOfClass:[NSDictionary class]]) {
-            return @"Error: Invalid alias payload\n";
+            return @"Error: Invalid routine payload\n";
         }
         NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
         NSString *command = [payload[@"command"] isKindOfClass:[NSString class]] ? [payload[@"command"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
-        if (!phrase.length) return @"Error: Alias phrase cannot be empty\n";
+        if (!phrase.length) return @"Error: Routine phrase cannot be empty\n";
         NSString *reason = nil;
-        if (!RCAssistantValidateAliasTarget(command, NULL, &reason)) {
-            return [NSString stringWithFormat:@"Error: %@\n", reason ?: @"Command is not allowed in assistant aliases"];
+        if (!RCAssistantValidateRoutineTarget(command, NULL, &reason)) {
+            return [NSString stringWithFormat:@"Error: %@\n", reason ?: @"Command is not allowed in assistant routines"];
         }
         NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
-        NSMutableDictionary *aliases = [mConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]]
-            ? [mConfig[@"assistantAliases"] mutableCopy]
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
             : [NSMutableDictionary dictionary];
-        aliases[phrase] = command;
-        mConfig[@"assistantAliases"] = [aliases copy];
+        routines[phrase] = command;
+        mConfig[@"assistantRoutines"] = [routines copy];
         rc_set_trigger_config([mConfig copy]);
         save_trigger_config();
-        return [NSString stringWithFormat:@"Saved alias: \"%@\" -> %@\n", phrase, command];
+        return [NSString stringWithFormat:@"Saved routine: \"%@\" -> %@\n", phrase, command];
     }
 
-    if ([sub hasPrefix:@"alias-remove "]) {
+    if ([sub hasPrefix:@"routine-remove "]) {
         if (!RCCommandFromLocalSocket()) {
-            return @"Error: assistant aliases can only be changed on the phone, not over the network\n";
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
         }
-        NSString *jsonStr = [[sub substringFromIndex:13] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *jsonStr = [[sub substringFromIndex:15] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![payload isKindOfClass:[NSDictionary class]]) {
-            return @"Error: Invalid alias payload\n";
+            return @"Error: Invalid routine payload\n";
         }
         NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
         NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
-        NSMutableDictionary *aliases = [mConfig[@"assistantAliases"] isKindOfClass:[NSDictionary class]]
-            ? [mConfig[@"assistantAliases"] mutableCopy]
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
             : [NSMutableDictionary dictionary];
-        if (!aliases[phrase]) {
-            return [NSString stringWithFormat:@"Alias \"%@\" not found\n", phrase];
+        if (!routines[phrase]) {
+            return [NSString stringWithFormat:@"Routine \"%@\" not found\n", phrase];
         }
-        [aliases removeObjectForKey:phrase];
-        mConfig[@"assistantAliases"] = [aliases copy];
+        [routines removeObjectForKey:phrase];
+        mConfig[@"assistantRoutines"] = [routines copy];
         rc_set_trigger_config([mConfig copy]);
         save_trigger_config();
-        return [NSString stringWithFormat:@"Removed alias: \"%@\"\n", phrase];
+        return [NSString stringWithFormat:@"Removed routine: \"%@\"\n", phrase];
     }
 
-    return @"Usage: rc assistant <status|allow-unlock <on|off>|alias <list|set|remove>>\n";
+    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
 static NSString *handle_command(NSString *cmd) {

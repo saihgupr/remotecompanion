@@ -24,6 +24,7 @@
     if (self.requiresUnlockOptIn) dict[@"requiresUnlockOptIn"] = @YES;
     if (self.requiresToken) dict[@"requiresToken"] = @YES;
     if (self.isQuery) dict[@"isQuery"] = @YES;
+    if (self.runsOffMainThread) dict[@"runsOffMainThread"] = @YES;
     if (self.matchedTarget.length > 0) dict[@"matchedTarget"] = self.matchedTarget;
     return [dict copy];
 }
@@ -112,6 +113,7 @@
 @property (nonatomic, strong, nullable) NSArray<NSString *> *cachedBluetooth;
 @property (nonatomic, strong, nullable) NSArray<NSString *> *cachedAirPlay;
 @property (nonatomic, strong, nullable) NSArray<NSString *> *cachedFocus;
+@property (nonatomic, strong, nullable) NSMutableDictionary<NSString *, NSNumber *> *cachedAddOnActions;
 @property (nonatomic, assign) BOOL loadedApps;
 @property (nonatomic, assign) BOOL loadedTriggers;
 @property (nonatomic, assign) BOOL loadedBluetooth;
@@ -161,6 +163,19 @@
     return self.cachedFocus;
 }
 
+- (BOOL)hasAddOn:(NSString *)addOnId action:(NSString * _Nullable)command {
+    if (!addOnId.length) return NO;
+    if (!self.cachedAddOnActions) {
+        self.cachedAddOnActions = [NSMutableDictionary dictionary];
+    }
+    NSString *key = [NSString stringWithFormat:@"%@:%@", addOnId, command ?: @""];
+    NSNumber *cached = self.cachedAddOnActions[key];
+    if (cached) return [cached boolValue];
+    BOOL has = self.inner.hasAddOnActionProvider ? self.inner.hasAddOnActionProvider(addOnId, command) : NO;
+    self.cachedAddOnActions[key] = @(has);
+    return has;
+}
+
 @end
 
 #pragma mark - Safety Allowlist & Blocklist
@@ -175,8 +190,19 @@ static BOOL RCHasPrefixToken(NSString *lowerCmd, NSString *prefix) {
     return [lowerCmd hasPrefix:[prefix stringByAppendingString:@" "]];
 }
 
+static BOOL RCIsAllowedAssistantMusicPlayerCmd(NSString *lower) {
+    return [lower isEqualToString:@"assistant music-player"] ||
+           [lower isEqualToString:@"assistant music-player spotify"] ||
+           [lower isEqualToString:@"assistant music-player music"] ||
+           [lower isEqualToString:@"assistant music-player auto"];
+}
+
 static BOOL RCIsHardBlockedCommand(NSString *trimmed, NSString * _Nullable * _Nullable outReason) {
     NSString *lower = [trimmed lowercaseString];
+
+    if (RCIsAllowedAssistantMusicPlayerCmd(lower)) {
+        return NO;
+    }
 
     // Hardcoded unlock/lock-toggle PINs are never permitted; only "unlock saved" or bare "unlock" is allowed.
     if ([lower hasPrefix:@"unlock "]) {
@@ -248,6 +274,10 @@ BOOL RCAssistantValidateCommand(NSString *command,
         return YES;
     }
 
+    if (RCIsAllowedAssistantMusicPlayerCmd(lower)) {
+        return YES;
+    }
+
     // Only http/https URLs are permitted via url commands in the assistant.
     if ([lower hasPrefix:@"url "]) {
         NSString *target = RCTrimmed([lower substringFromIndex:4]);
@@ -293,7 +323,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
 
     NSArray<NSString *> *safePrefixes = @[
         @"flashlight", @"dance party",
-        @"player info", @"player like", @"player love", @"player queue ", @"player seek ",
+        @"player info", @"player like", @"player love", @"player unlike", @"player dislike", @"player unlove", @"player queue ", @"player seek ",
         @"player transfer ", @"player pull ", @"player handoff ",
         @"volume", @"vol ", @"mute", @"ringer",
         @"brightness", @"timer", @"autolock",
@@ -303,6 +333,11 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"anc", @"audiomix", @"audiohandoff", @"haptics", @"focus", @"airplay",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
+        @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
+        @"zefy status", @"zefy sleep", @"zefy shuffle", @"zefy repeat", @"zefy like",
+        @"zefy album ", @"zefy artist ",
+        @"music name ", @"music queue ", @"music append ", @"music love",
+        @"mixer volume ", @"mixer playback ",
         @"open ", @"kill ", @"trigger ", @"shortcut:"
     ];
 
@@ -322,15 +357,15 @@ BOOL RCAssistantValidateCommand(NSString *command,
     return NO;
 }
 
-BOOL RCAssistantValidateAliasTarget(NSString *target,
-                                      NSArray<NSString *> * _Nullable * _Nullable outCommands,
-                                      NSString * _Nullable * _Nullable outRejectReason) {
+BOOL RCAssistantValidateRoutineTarget(NSString *target,
+                                        NSArray<NSString *> * _Nullable * _Nullable outCommands,
+                                        NSString * _Nullable * _Nullable outRejectReason) {
     if (outCommands) *outCommands = nil;
     if (outRejectReason) *outRejectReason = nil;
 
     NSString *trimmed = RCTrimmed(target);
     if (trimmed.length == 0) {
-        if (outRejectReason) *outRejectReason = @"Alias target cannot be empty";
+        if (outRejectReason) *outRejectReason = @"Routine target cannot be empty";
         return NO;
     }
 
@@ -341,18 +376,18 @@ BOOL RCAssistantValidateAliasTarget(NSString *target,
         if (cmd.length == 0) continue;
         NSString *reason = nil;
         if (!RCAssistantValidateCommand(cmd, NULL, NULL, &reason)) {
-            if (outRejectReason) *outRejectReason = reason ?: @"Unsafe alias command";
+            if (outRejectReason) *outRejectReason = reason ?: @"Unsafe routine command";
             return NO;
         }
         [commands addObject:cmd];
     }
 
     if (commands.count == 0) {
-        if (outRejectReason) *outRejectReason = @"Alias target cannot be empty";
+        if (outRejectReason) *outRejectReason = @"Routine target cannot be empty";
         return NO;
     }
     if (commands.count > 3) {
-        if (outRejectReason) *outRejectReason = @"Alias chains are limited to 3 commands";
+        if (outRejectReason) *outRejectReason = @"Routine chains are limited to 3 commands";
         return NO;
     }
 
@@ -1009,6 +1044,12 @@ static RCAssistantStep *RCQueryStep(NSString *intent, NSString *command, NSStrin
     return step;
 }
 
+static RCAssistantStep *RCAddOnStep(NSString *intent, NSString *command, NSString *summary, double confidence) {
+    RCAssistantStep *step = RCStep(intent, command, summary, confidence);
+    step.runsOffMainThread = YES;
+    return step;
+}
+
 // Matches a target phrase against a list of synonym phrases with typo tolerance on >= 4 char words.
 static double RCBestSynonymScore(NSString *target, NSArray<NSString *> *synonyms) {
     double best = 0.0;
@@ -1304,6 +1345,8 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
     }
     if ([clause isEqualToString:@"next"] || [clause isEqualToString:@"skip"] ||
         [clause isEqualToString:@"skip song"] || [clause isEqualToString:@"skip track"] ||
+        [clause isEqualToString:@"skip the song"] || [clause isEqualToString:@"skip the track"] ||
+        [clause isEqualToString:@"skip this song"] || [clause isEqualToString:@"skip this track"] ||
         [clause isEqualToString:@"next song"] || [clause isEqualToString:@"next track"]) {
         return RCStep(@"media_next", @"next", @"Skip to next track", 0.98);
     }
@@ -1317,15 +1360,35 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
         [clause isEqualToString:@"whats playing"]) {
         return RCQueryStep(@"media_info", @"player info", @"Check what is playing", 0.98);
     }
-    if ([clause isEqualToString:@"like song"] || [clause isEqualToString:@"like this song"] ||
-        [clause isEqualToString:@"love song"] || [clause isEqualToString:@"love this song"]) {
-        return RCStep(@"media_like", @"player like", @"Like the current song", 0.96);
+    if ([@[
+        @"like", @"like song", @"like this song", @"like the song", @"like current song", @"like the current song",
+        @"like track", @"like this track", @"like the track", @"like current track", @"like the current track",
+        @"love", @"love song", @"love this song", @"love the song", @"love current song", @"love the current song",
+        @"love track", @"love this track", @"love the track", @"love current track", @"love the current track",
+        @"favorite this song", @"favorite the song", @"heart this song", @"heart the song"
+    ] containsObject:clause]) {
+        return RCAddOnStep(@"media_like", @"player like", @"Like the current song", 0.96);
     }
-    if ([clause isEqualToString:@"queue album"] || [clause isEqualToString:@"queue this album"]) {
-        return RCStep(@"media_queue_album", @"player queue album", @"Queue the current album", 0.96);
+    if ([@[
+        @"unlike", @"unlike song", @"unlike this song", @"unlike the song", @"unlike current song", @"unlike the current song",
+        @"unlike track", @"unlike this track", @"unlike the track", @"unlike current track", @"unlike the current track",
+        @"dislike", @"dislike song", @"dislike this song", @"dislike the song", @"dislike current song", @"dislike the current song",
+        @"dislike track", @"dislike this track", @"dislike the track", @"dislike current track", @"dislike the current track",
+        @"unlove", @"unlove song", @"unlove this song", @"unlove the song", @"unlove current song", @"unlove the current song",
+        @"unlove track", @"unlove this track", @"unlove the track", @"unlove current track", @"unlove the current track",
+        @"unfavorite", @"unfavorite song", @"unfavorite this song", @"unfavorite the song",
+        @"unfavorite track", @"unfavorite this track", @"unfavorite the track",
+        @"unheart", @"unheart song", @"unheart this song", @"unheart the song",
+        @"unheart track", @"unheart this track", @"unheart the track",
+        @"remove like", @"remove heart"
+    ] containsObject:clause]) {
+        return RCAddOnStep(@"media_unlike", @"player unlike", @"Unlike the current song", 0.96);
     }
-    if ([clause isEqualToString:@"queue artist"] || [clause isEqualToString:@"queue this artist"]) {
-        return RCStep(@"media_queue_artist", @"player queue artist", @"Queue the current artist", 0.96);
+    if ([@[@"queue album", @"queue this album", @"queue the album", @"queue current album"] containsObject:clause]) {
+        return RCAddOnStep(@"media_queue_album", @"player queue album", @"Queue the current album", 0.96);
+    }
+    if ([@[@"queue artist", @"queue this artist", @"queue the artist", @"queue current artist"] containsObject:clause]) {
+        return RCAddOnStep(@"media_queue_artist", @"player queue artist", @"Queue the current artist", 0.96);
     }
     if ([clause hasPrefix:@"seek to "] || [clause hasPrefix:@"seek "]) {
         NSString *pos = RCTrimmed([clause hasPrefix:@"seek to "] ? [clause substringFromIndex:8] : [clause substringFromIndex:5]);
@@ -2189,16 +2252,25 @@ static double RCScoreAppEntry(NSString *query, NSDictionary<NSString *, id> *app
     return best;
 }
 
-static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
-                                                   NSString *target,
-                                                   RCAssistantMemoContext *memo,
-                                                   RCAssistantPolicy *policy,
-                                                   NSString *norm) {
-    if (verb != RCAssistantVerbOpen && verb != RCAssistantVerbClose) return nil;
-    NSString *cleanTarget = RCStripLeadingArticle(target);
-    if (!cleanTarget.length) return nil;
+static void RCResolveAppTargetWithMinScore(NSString *rawTarget,
+                                           RCAssistantMemoContext *memo,
+                                           double minScore,
+                                           BOOL includeWebClips,
+                                           BOOL allowCloseWebClipSkip,
+                                           BOOL stripLeadingArticle,
+                                           NSDictionary<NSString *, id> * _Nullable * _Nullable outBest,
+                                           NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outAlternatives,
+                                           BOOL *outAmbiguous,
+                                           NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outApps) {
+    NSString *cleanTarget = stripLeadingArticle ? RCStripLeadingArticle(rawTarget) : RCTrimmed(rawTarget);
+    if (outBest) *outBest = nil;
+    if (outAlternatives) *outAlternatives = @[];
+    if (outAmbiguous) *outAmbiguous = NO;
 
     NSArray<NSDictionary<NSString *, id> *> *apps = [memo apps];
+    if (outApps) *outApps = apps;
+    if (!cleanTarget.length) return;
+
     NSMutableArray<NSDictionary<NSString *, id> *> *scored = [NSMutableArray arrayWithCapacity:apps.count];
     NSMutableSet<NSString *> *seenIds = [NSMutableSet set];
 
@@ -2207,46 +2279,77 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
         NSString *bundleId = app[@"bundleId"] ?: @"";
         NSString *url = app[@"url"] ?: @"";
         BOOL isWebClip = [app[@"isWebClip"] boolValue];
+        if (isWebClip && !includeWebClips) continue;
         NSString *uniqueKey = isWebClip ? [NSString stringWithFormat:@"clip:%@", url] : [NSString stringWithFormat:@"app:%@", bundleId];
         if ([seenIds containsObject:uniqueKey]) continue;
         [seenIds addObject:uniqueKey];
 
         double score = RCScoreAppEntry(cleanTarget, app);
-        if (score >= policy.minAppScore - 0.08) {
-            NSString *cmd = nil;
-            NSString *intent = nil;
+        if (score >= minScore - 0.08) {
             if (isWebClip) {
-                if (verb == RCAssistantVerbClose) continue;
-                cmd = [NSString stringWithFormat:@"url %@", url];
-                intent = @"open_webclip";
+                if (allowCloseWebClipSkip) continue;
+                [scored addObject:@{
+                    @"name": name,
+                    @"bundleId": @"",
+                    @"url": url,
+                    @"isWebClip": @YES,
+                    @"score": @(score)
+                }];
             } else {
                 if (!bundleId.length) continue;
-                cmd = [NSString stringWithFormat:@"%@ %@", (verb == RCAssistantVerbClose ? @"kill" : @"open"), bundleId];
-                intent = (verb == RCAssistantVerbClose) ? @"close_app" : @"open_app";
+                [scored addObject:@{
+                    @"name": name,
+                    @"bundleId": bundleId,
+                    @"isWebClip": @NO,
+                    @"score": @(score)
+                }];
             }
-            [scored addObject:@{
-                @"name": name,
-                @"command": cmd,
-                @"intent": intent,
-                @"score": @(score)
-            }];
         }
     }
 
-    NSDictionary *best = nil;
-    NSArray *alts = nil;
-    BOOL ambiguous = NO;
-    RCFinishRankedMatch(scored, policy.minAppScore, &best, &alts, &ambiguous);
+    RCFinishRankedMatch(scored, minScore, outBest, outAlternatives, outAmbiguous);
+}
 
+static void RCResolveAppTarget(NSString *rawTarget,
+                               RCAssistantMemoContext *memo,
+                               RCAssistantPolicy *policy,
+                               BOOL includeWebClips,
+                               BOOL allowCloseWebClipSkip,
+                               NSDictionary<NSString *, id> * _Nullable * _Nullable outBest,
+                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outAlternatives,
+                               BOOL *outAmbiguous,
+                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outApps) {
+    RCResolveAppTargetWithMinScore(rawTarget, memo, policy.minAppScore,
+                                   includeWebClips, allowCloseWebClipSkip, YES,
+                                   outBest, outAlternatives, outAmbiguous, outApps);
+}
+
+static RCAssistantPlan * _Nullable RCBuildAppPlan(RCAssistantVerb verb,
+                                                  NSString *cleanTarget,
+                                                  NSDictionary<NSString *, id> * _Nullable best,
+                                                  NSArray<NSDictionary<NSString *, id> *> * _Nullable alts,
+                                                  BOOL ambiguous,
+                                                  NSArray<NSDictionary<NSString *, id> *> * _Nullable apps,
+                                                  NSString *norm) {
     if (ambiguous) {
+        NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSDictionary *a in alts) {
+            [names addObject:a[@"name"]];
+            BOOL clip = [a[@"isWebClip"] boolValue];
+            NSString *cmd = clip
+                ? [NSString stringWithFormat:@"url %@", a[@"url"]]
+                : [NSString stringWithFormat:@"%@ %@", (verb == RCAssistantVerbClose ? @"kill" : @"open"), a[@"bundleId"]];
+            NSMutableDictionary *m = [a mutableCopy];
+            m[@"command"] = cmd;
+            [altCmds addObject:[m copy]];
+        }
         RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
         plan.ok = NO;
         plan.matched = NO;
         plan.code = @"ambiguous";
         plan.normalizedText = norm;
-        plan.alternatives = alts;
-        NSMutableArray *names = [NSMutableArray array];
-        for (NSDictionary *a in alts) [names addObject:a[@"name"]];
+        plan.alternatives = altCmds;
         NSString *joined = [names componentsJoinedByString:@", "];
         plan.error = [NSString stringWithFormat:@"Multiple apps match \"%@\": %@", cleanTarget, joined];
         plan.spokenReply = [NSString stringWithFormat:@"Multiple apps match %@: %@", cleanTarget, joined];
@@ -2254,9 +2357,16 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     }
 
     if (best) {
+        BOOL isWebClip = [best[@"isWebClip"] boolValue];
+        NSString *cmd = isWebClip
+            ? [NSString stringWithFormat:@"url %@", best[@"url"]]
+            : [NSString stringWithFormat:@"%@ %@", (verb == RCAssistantVerbClose ? @"kill" : @"open"), best[@"bundleId"]];
+        NSString *intent = isWebClip
+            ? @"open_webclip"
+            : ((verb == RCAssistantVerbClose) ? @"close_app" : @"open_app");
         NSString *actionWord = (verb == RCAssistantVerbClose) ? @"Close" : @"Open";
-        RCAssistantStep *step = RCStep(best[@"intent"],
-                                       best[@"command"],
+        RCAssistantStep *step = RCStep(intent,
+                                       cmd,
                                        [NSString stringWithFormat:@"%@ %@", actionWord, best[@"name"]],
                                        [best[@"score"] doubleValue]);
         step.matchedTarget = best[@"name"];
@@ -2292,6 +2402,43 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     }
 
     return nil;
+}
+
+static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
+                                                   NSString *target,
+                                                   RCAssistantMemoContext *memo,
+                                                   RCAssistantPolicy *policy,
+                                                   NSString *norm) {
+    if (verb != RCAssistantVerbOpen && verb != RCAssistantVerbClose) return nil;
+    NSString *cleanTarget = RCStripLeadingArticle(target);
+    if (!cleanTarget.length) return nil;
+
+    NSDictionary<NSString *, id> *best = nil;
+    NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+    BOOL ambiguous = NO;
+    NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+    RCResolveAppTarget(cleanTarget, memo, policy, YES, (verb == RCAssistantVerbClose),
+                       &best, &alts, &ambiguous, &apps);
+
+    return RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+}
+
+static RCAssistantPlan * _Nullable RCTryBareAppOpen(NSString *clause,
+                                                    RCAssistantMemoContext *memo,
+                                                    RCAssistantPolicy *policy) {
+    NSString *cleanTarget = RCTrimmed(clause);
+    if (!cleanTarget.length) return nil;
+
+    // Require near-exact name/alias/compact match so fragments like "you" or "musi" never trigger bare opens.
+    double minScore = MAX(policy.minAppScore, 0.97);
+    NSDictionary<NSString *, id> *best = nil;
+    NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+    BOOL ambiguous = NO;
+    NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+    RCResolveAppTargetWithMinScore(cleanTarget, memo, minScore, YES, NO, NO,
+                                   &best, &alts, &ambiguous, &apps);
+
+    return RCBuildAppPlan(RCAssistantVerbOpen, cleanTarget, best, alts, ambiguous, apps, clause);
 }
 
 static RCAssistantPlan * _Nullable RCTryTriggerMatch(NSString *query,
@@ -2434,8 +2581,6 @@ static RCAssistantPlan * _Nullable RCTryNamedDeviceList(NSString *query,
     return plan;
 }
 
-#pragma mark - Single-Clause Parser
-
 static RCAssistantPlan *RCPlanError(NSString *code, BOOL matched, NSString *norm, NSString *error, NSString *spoken) {
     RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
     plan.ok = NO;
@@ -2458,18 +2603,1182 @@ static RCAssistantPlan *RCPlanFromStep(RCAssistantStep *step, NSString *norm, NS
     return plan;
 }
 
-static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
-                                                      RCAssistantContext *context,
-                                                      RCAssistantPolicy *policy,
-                                                      NSString *norm) {
-    if (!context.aliases.count) return nil;
+static NSString *RCStripPossessiveS(NSString *s) {
+    NSString *t = RCTrimmed(s);
+    if ([t hasSuffix:@" s"] && t.length > 2) {
+        return RCTrimmed([t substringToIndex:t.length - 2]);
+    }
+    return t;
+}
+
+static BOOL RCIsSystemVolumeTarget(NSString *s) {
+    NSString *low = RCTrimmed([s lowercaseString]);
+    if (!low.length) return YES;
+    static NSSet<NSString *> *sysTargets = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        sysTargets = [NSSet setWithObjects:
+            @"the", @"my", @"current", @"this", @"a", @"an",
+            @"volume", @"vol", @"media", @"media volume", @"volume level", @"sound level", @"audio level",
+            @"sound", @"audio", @"ringer", @"ringtone", @"alarm", @"mic", @"microphone",
+            @"phone", @"iphone", @"ipad", @"device", @"system", @"master", @"all", @"everything", @"it",
+            @"screen", @"display", @"brightness", @"screen brightness", @"display brightness",
+            @"brightness level", @"screen brightness level", @"backlight", @"screen light",
+            @"flashlight", @"flash light", @"flashlite", @"torch", @"flash", @"phone light", @"camera light", @"led",
+            nil];
+    });
+    return [sysTargets containsObject:low];
+}
+
+static BOOL RCParseMixerVolumeValue(NSString *raw, NSInteger *outPct, NSString * _Nullable * _Nullable outMode) {
+    if (outPct) *outPct = -1;
+    if (outMode) *outMode = nil;
+    NSString *s = RCTrimmed([raw lowercaseString]);
+    if (!s.length) return NO;
+
+    if ([@[@"up", @"louder", @"higher", @"more"] containsObject:s]) {
+        if (outMode) *outMode = @"up";
+        return YES;
+    }
+    if ([@[@"down", @"quieter", @"softer", @"lower", @"less"] containsObject:s]) {
+        if (outMode) *outMode = @"down";
+        return YES;
+    }
+    if ([@[@"mute", @"muted", @"off", @"silent"] containsObject:s]) {
+        if (outMode) *outMode = @"mute";
+        return YES;
+    }
+    if ([@[@"unmute", @"on"] containsObject:s]) {
+        if (outMode) *outMode = @"unmute";
+        return YES;
+    }
+
+    NSInteger pct = -1;
+    if ([s isEqualToString:@"max"] || [s isEqualToString:@"full"]) pct = 100;
+    else if ([s isEqualToString:@"half"] || [s isEqualToString:@"middle"] || [s isEqualToString:@"mid"]) pct = 50;
+    else if ([s isEqualToString:@"quarter"]) pct = 25;
+    else if ([s isEqualToString:@"min"] || [s isEqualToString:@"minimum"] || [s isEqualToString:@"zero"]) pct = 0;
+    else {
+        if ([s hasSuffix:@"%"]) s = [s substringToIndex:s.length - 1];
+        if (!s.length) return NO;
+        NSScanner *scanner = [NSScanner scannerWithString:s];
+        NSInteger val = -1;
+        if ([scanner scanInteger:&val] && scanner.isAtEnd) {
+            pct = MAX(0, MIN(200, val));
+        }
+    }
+    if (pct >= 0) {
+        if (outPct) *outPct = pct;
+        return YES;
+    }
+    return NO;
+}
+
+static RCAssistantPlan * _Nullable RCTryDefaultMusicPlayerSetting(NSString *clause) {
+    if ([clause isEqualToString:@"default music player"] ||
+        [clause isEqualToString:@"default music player status"] ||
+        [clause isEqualToString:@"what is default music player"] ||
+        [clause isEqualToString:@"what is the default music player"] ||
+        [clause isEqualToString:@"check default music player"] ||
+        [clause isEqualToString:@"which music player is default"]) {
+        RCAssistantStep *step = RCQueryStep(@"assistant_music_player_status",
+                                            @"assistant music-player",
+                                            @"Check default music player",
+                                            0.96);
+        return RCPlanFromStep(step, clause, @"Checking default music player");
+    }
+
+    NSArray<NSString *> *patterns = @[
+        @"^(?:set|change|make|switch|use)\\s+(?:(?:the|my)\\s+)?default\\s+music\\s+(?:player|app)\\s+(?:to\\s+)?(spotify|apple music|music|auto|none)$",
+        @"^(?:use|set)\\s+(spotify|apple music|music)\\s+(?:as|for)\\s+(?:(?:the|my)\\s+)?default\\s+music(?:\\s+(?:player|app))?$",
+        @"^default\\s+music\\s+(?:player|app)\\s+(spotify|apple music|music|auto|none)$"
+    ];
+    NSString *rawChoice = nil;
+    for (NSString *pat in patterns) {
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pat options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m && [m rangeAtIndex:1].location != NSNotFound) {
+            rawChoice = [[clause substringWithRange:[m rangeAtIndex:1]] lowercaseString];
+            break;
+        }
+    }
+    if (!rawChoice.length) return nil;
+
+    NSString *canonical = nil;
+    NSString *label = nil;
+    if ([rawChoice isEqualToString:@"spotify"]) {
+        canonical = @"spotify";
+        label = @"Spotify";
+    } else if ([rawChoice isEqualToString:@"music"] || [rawChoice isEqualToString:@"apple music"]) {
+        canonical = @"music";
+        label = @"Music";
+    } else {
+        canonical = @"auto";
+        label = @"Auto";
+    }
+
+    NSString *cmd = [NSString stringWithFormat:@"assistant music-player %@", canonical];
+    NSString *summary = [NSString stringWithFormat:@"Set default music player to %@", label];
+    RCAssistantStep *step = RCQueryStep(@"assistant_music_player_set", cmd, summary, 0.97);
+    return RCPlanFromStep(step, clause, summary);
+}
+
+static RCAssistantPlan *RCPlanWithAppOpenAndAddOn(NSString *clause,
+                                                  NSString *bundleId,
+                                                  NSString *appName,
+                                                  RCAssistantStep *addOnStep,
+                                                  NSString *spoken) {
+    RCAssistantStep *openStep = RCStep(@"open_app",
+                                       [NSString stringWithFormat:@"open %@", bundleId],
+                                       [NSString stringWithFormat:@"Open %@", appName],
+                                       0.98);
+    openStep.matchedTarget = appName;
+
+    RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+    plan.ok = YES;
+    plan.matched = YES;
+    plan.code = @"ok";
+    plan.normalizedText = clause;
+    plan.steps = @[openStep, addOnStep];
+    plan.spokenReply = spoken ?: addOnStep.summary;
+    return plan;
+}
+
+static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
+                                                   NSString *service,
+                                                   NSString *rawBody,
+                                                   RCAssistantMemoContext *memo) {
+    NSString *body = RCTrimmed(rawBody);
+    if ([body hasPrefix:@"some "] && body.length > 5) {
+        body = RCTrimmed([body substringFromIndex:5]);
+    }
+    if (!body.length) return nil;
+
+    if ([service isEqualToString:@"spotify"]) {
+        if ([body isEqualToString:@"liked songs"] || [body isEqualToString:@"my liked songs"] ||
+            [body isEqualToString:@"the liked songs"]) {
+            if (![memo hasAddOn:@"zefy" action:@"liked songs"]) {
+                return RCPlanError(@"addon_missing", YES, clause,
+                                   @"Install the Zefy Reborn add-on to play Liked Songs on Spotify",
+                                   @"Zefy Reborn add-on is not installed");
+            }
+            RCAssistantStep *step = RCAddOnStep(@"zefy_liked_songs", @"zefy liked songs", @"Play Liked Songs on Spotify", 0.98);
+            return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing Liked Songs on Spotify");
+        }
+        NSString *randomBody = [body hasPrefix:@"a "] ? RCTrimmed([body substringFromIndex:2]) : body;
+        NSString *randomSource = nil;
+        if ([randomBody isEqualToString:@"random"] || [randomBody isEqualToString:@"something random"] ||
+            [randomBody isEqualToString:@"random recent"] || [randomBody isEqualToString:@"recently played"]) {
+            randomSource = @"recent";
+        } else if ([randomBody isEqualToString:@"random playlist"] || [randomBody isEqualToString:@"random library"]) {
+            randomSource = @"library";
+        } else if ([randomBody isEqualToString:@"random album"]) {
+            randomSource = @"album";
+        }
+        if (randomSource) {
+            if (![memo hasAddOn:@"zefy" action:@"random"]) {
+                return RCPlanError(@"addon_missing", YES, clause,
+                                   @"Install the Zefy Reborn add-on to play random music on Spotify",
+                                   @"Zefy Reborn add-on is not installed");
+            }
+            NSString *cmd = [NSString stringWithFormat:@"zefy random %@", randomSource];
+            RCAssistantStep *step = RCAddOnStep(@"zefy_random", cmd, @"Play random pick on Spotify", 0.96);
+            return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing a random pick on Spotify");
+        }
+    }
+
+    // Strip leading "the "/"my " only when followed by a kind keyword ("play the album kind of blue on music").
+    for (NSString *art in @[@"the ", @"my "]) {
+        if ([body hasPrefix:art]) {
+            NSString *afterArt = RCTrimmed([body substringFromIndex:art.length]);
+            for (NSString *kw in @[@"playlist ", @"album ", @"artist ", @"song ", @"track "]) {
+                if ([afterArt hasPrefix:kw]) {
+                    body = afterArt;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    NSString *kind = @"any";
+    NSString *query = body;
+    if ([service isEqualToString:@"spotify"]) {
+        if ([body hasPrefix:@"playlist "] && body.length > 9) {
+            kind = @"playlist";
+            query = RCTrimmed([body substringFromIndex:9]);
+        } else if ([body hasPrefix:@"album "] && body.length > 6) {
+            kind = @"album";
+            query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"artist "] && body.length > 7) {
+            kind = @"artist";
+            query = RCTrimmed([body substringFromIndex:7]);
+        } else if ([body hasPrefix:@"song "] && body.length > 5) {
+            query = RCTrimmed([body substringFromIndex:5]);
+        } else if ([body hasPrefix:@"track "] && body.length > 6) {
+            query = RCTrimmed([body substringFromIndex:6]);
+        }
+    } else {
+        if ([body hasPrefix:@"artist "] && body.length > 7) {
+            kind = @"artist";
+            query = RCTrimmed([body substringFromIndex:7]);
+        } else if ([body hasPrefix:@"album "] && body.length > 6) {
+            kind = @"album";
+            query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"song "] && body.length > 5) {
+            kind = @"song";
+            query = RCTrimmed([body substringFromIndex:5]);
+        } else if ([body hasPrefix:@"track "] && body.length > 6) {
+            kind = @"song";
+            query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
+            query = RCTrimmed([body substringFromIndex:9]);
+        }
+    }
+
+    if (!query.length) return nil;
+
+    if ([service isEqualToString:@"spotify"]) {
+        if (![memo hasAddOn:@"zefy" action:@"name"]) {
+            return RCPlanError(@"addon_missing", YES, clause,
+                               @"Install the Zefy Reborn add-on to play by name on Spotify",
+                               @"Zefy Reborn add-on is not installed");
+        }
+        NSString *cmd = [NSString stringWithFormat:@"zefy name %@ -- %@", kind, query];
+        RCAssistantStep *step = RCAddOnStep(@"zefy_play_name",
+                                            cmd,
+                                            [NSString stringWithFormat:@"Play %@ on Spotify", query],
+                                            0.96);
+        step.matchedTarget = query;
+        return RCPlanWithAppOpenAndAddOn(clause,
+                                         @"com.spotify.client",
+                                         @"Spotify",
+                                         step,
+                                         [NSString stringWithFormat:@"Playing %@ on Spotify", query]);
+    } else {
+        if (![memo hasAddOn:@"music" action:@"name"]) {
+            return RCPlanError(@"addon_missing", YES, clause,
+                               @"Install or update the MusicRemote add-on to play by name on Music",
+                               @"MusicRemote add-on is not installed");
+        }
+        NSString *cmd = [NSString stringWithFormat:@"music name %@ -- %@", kind, query];
+        RCAssistantStep *step = RCAddOnStep(@"music_play_name",
+                                            cmd,
+                                            [NSString stringWithFormat:@"Play %@ on Music", query],
+                                            0.96);
+        step.matchedTarget = query;
+        return RCPlanWithAppOpenAndAddOn(clause,
+                                         @"com.apple.Music",
+                                         @"Music",
+                                         step,
+                                         [NSString stringWithFormat:@"Playing %@ on Music", query]);
+    }
+}
+
+static BOOL RCClauseMatchesRegex(NSString *clause, NSString *pattern, NSArray<NSString *> * _Nullable *outGroups) {
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
+    NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+    if (!m) return NO;
+    if (outGroups) {
+        NSMutableArray<NSString *> *groups = [NSMutableArray array];
+        for (NSUInteger i = 1; i < m.numberOfRanges; i++) {
+            NSRange r = [m rangeAtIndex:i];
+            [groups addObject:(r.location != NSNotFound) ? [clause substringWithRange:r] : @""];
+        }
+        *outGroups = groups;
+    }
+    return YES;
+}
+
+static RCAssistantPlan *RCZefyMissingPlan(NSString *clause, NSString *desc) {
+    return RCPlanError(@"addon_missing", YES, clause,
+                       [NSString stringWithFormat:@"Install or update the Zefy Reborn add-on to %@", desc],
+                       @"Zefy Reborn add-on does not support that action");
+}
+
+static RCAssistantPlan *RCMusicMissingPlan(NSString *clause, NSString *desc) {
+    return RCPlanError(@"addon_missing", YES, clause,
+                       [NSString stringWithFormat:@"Install or update the MusicRemote add-on to %@", desc],
+                       @"MusicRemote add-on does not support that action");
+}
+
+static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCAssistantMemoContext *memo) {
+    // 1. Spotify radio
+    static NSSet<NSString *> *radioPhrases = nil;
+    static dispatch_once_t radioOnce;
+    dispatch_once(&radioOnce, ^{
+        radioPhrases = [NSSet setWithObjects:
+            @"spotify radio", @"start spotify radio", @"play spotify radio", @"turn on spotify radio",
+            @"stop spotify radio", @"cancel spotify radio", @"start radio on spotify", @"play radio on spotify",
+            @"radio on spotify", @"start a spotify radio", @"start song radio on spotify",
+            @"start track radio on spotify", nil];
+    });
+    if ([radioPhrases containsObject:clause]) {
+        if (![memo hasAddOn:@"zefy" action:@"radio"]) {
+            return RCZefyMissingPlan(clause, @"use Spotify Radio");
+        }
+        BOOL isStop = [clause hasPrefix:@"stop "] || [clause hasPrefix:@"cancel "];
+        NSString *summary = isStop ? @"Toggle Spotify Radio" : @"Start Spotify Radio";
+        NSString *spoken = isStop ? @"Toggling Spotify Radio" : @"Starting Spotify Radio";
+        return RCPlanFromStep(RCAddOnStep(@"zefy_radio", @"zefy radio", summary, 0.97), clause, spoken);
+    }
+
+    // 2. Spotify sleep timer (must run before generic timer & autolock)
+    if ([clause containsString:@"spotify"] &&
+        ([clause containsString:@"sleep timer"] || [clause hasPrefix:@"spotify sleep"] ||
+         [clause containsString:@"sleep on spotify"] || [clause containsString:@"sleep in spotify"])) {
+        if (![memo hasAddOn:@"zefy" action:@"sleep"]) {
+            return RCZefyMissingPlan(clause, @"control the Spotify sleep timer");
+        }
+        if ([clause containsString:@"off"] || [clause containsString:@"cancel"] ||
+            [clause containsString:@"stop"] || [clause containsString:@"clear"] ||
+            [clause containsString:@"disable"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_off", @"zefy sleep off", @"Turn off Spotify sleep timer", 0.97),
+                                  clause, @"Turned off Spotify sleep timer");
+        }
+        if ([clause isEqualToString:@"spotify sleep"] || [clause isEqualToString:@"spotify sleep timer"] ||
+            [clause containsString:@"status"] || [clause containsString:@"how much"] ||
+            [clause containsString:@"left"] || [clause containsString:@"remaining"] ||
+            [clause containsString:@"check"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_status", @"zefy sleep status", @"Check Spotify sleep timer", 0.97),
+                                  clause, @"Checking Spotify sleep timer");
+        }
+
+        NSInteger minutes = -1;
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, @"\\b(?:1\\s*(?:hours?|hrs?|h)\\s*(?:and\\s*)?30\\s*(?:minutes?|mins?|m)?|1\\.5\\s*(?:hours?|hrs?)|an\\s+hour\\s+and\\s+(?:a\\s+)?half|90\\s*(?:minutes?|mins?|m))\\b", nil)) {
+            minutes = 90;
+        } else if (RCClauseMatchesRegex(clause, @"\\b(?:(?:1|an)\\s*(?:hours?|hrs?|h)|60\\s*(?:minutes?|mins?|m))\\b", nil)) {
+            minutes = 60;
+        } else if (RCClauseMatchesRegex(clause, @"\\b(\\d+)\\s*(?:minutes?|mins?|min|m)\\b", &grp)) {
+            minutes = [grp[0] integerValue];
+        } else if (RCClauseMatchesRegex(clause, @"(?:to|for|sleep|timer)\\s+(\\d+)\\b", &grp)) {
+            minutes = [grp[0] integerValue];
+        }
+
+        if (minutes == 15 || minutes == 30 || minutes == 45 || minutes == 60 || minutes == 90) {
+            NSString *cmd = [NSString stringWithFormat:@"zefy sleep %ld", (long)minutes];
+            NSString *summary = [NSString stringWithFormat:@"Set Spotify sleep timer to %ld minutes", (long)minutes];
+            return RCPlanFromStep(RCAddOnStep(@"zefy_sleep_set", cmd, summary, 0.97), clause, summary);
+        }
+        return RCPlanError(@"invalid_argument", YES, clause,
+                           @"Spotify sleep timer supports 15, 30, 45, 60, or 90 minutes, off, or status",
+                           @"Spotify sleep timer supports 15, 30, 45, 60, or 90 minutes");
+    }
+
+    // 3. Spotify status / now playing
+    static NSSet<NSString *> *statusPhrases = nil;
+    static dispatch_once_t statusOnce;
+    dispatch_once(&statusOnce, ^{
+        statusPhrases = [NSSet setWithObjects:
+            @"what is playing on spotify", @"whats playing on spotify",
+            @"what song is playing on spotify", @"what track is playing on spotify",
+            @"what is on spotify", @"spotify status", @"spotify now playing",
+            @"now playing on spotify", @"check spotify", @"check spotify status", nil];
+    });
+    if ([statusPhrases containsObject:clause]) {
+        if (![memo hasAddOn:@"zefy" action:@"status"]) {
+            return RCZefyMissingPlan(clause, @"check Spotify status");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_status", @"zefy status", @"Check Spotify status", 0.97),
+                              clause, @"Checking Spotify status");
+    }
+
+    // 4. Spotify shuffle
+    if ([clause containsString:@"spotify"] && [clause containsString:@"shuffle"]) {
+        if (![memo hasAddOn:@"zefy" action:@"shuffle"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle"] || [clause isEqualToString:@"toggle spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify"] || [clause isEqualToString:@"shuffle on spotify"] ||
+            [clause isEqualToString:@"spotify shuffle toggle"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_toggle", @"zefy shuffle toggle", @"Toggle Spotify shuffle", 0.97),
+                                  clause, @"Toggled Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle on"] || [clause isEqualToString:@"turn on spotify shuffle"] ||
+            [clause isEqualToString:@"turn spotify shuffle on"] || [clause isEqualToString:@"enable spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify on"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_on", @"zefy shuffle on", @"Turn on Spotify shuffle", 0.97),
+                                  clause, @"Turned on Spotify shuffle");
+        }
+        if ([clause isEqualToString:@"spotify shuffle off"] || [clause isEqualToString:@"turn off spotify shuffle"] ||
+            [clause isEqualToString:@"turn spotify shuffle off"] || [clause isEqualToString:@"disable spotify shuffle"] ||
+            [clause isEqualToString:@"shuffle spotify off"]) {
+            return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_off", @"zefy shuffle off", @"Turn off Spotify shuffle", 0.97),
+                                  clause, @"Turned off Spotify shuffle");
+        }
+    } else if ([clause isEqualToString:@"shuffle spotify"] || [clause isEqualToString:@"shuffle on spotify"]) {
+        if (![memo hasAddOn:@"zefy" action:@"shuffle"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify shuffle");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_shuffle_toggle", @"zefy shuffle toggle", @"Toggle Spotify shuffle", 0.97),
+                              clause, @"Toggled Spotify shuffle");
+    }
+
+    // 5. Spotify repeat
+    if ([clause containsString:@"spotify"] && [clause containsString:@"repeat"]) {
+        if (![memo hasAddOn:@"zefy" action:@"repeat"]) {
+            return RCZefyMissingPlan(clause, @"control Spotify repeat");
+        }
+        NSString *mode = nil;
+        NSString *summary = nil;
+        if ([clause containsString:@"off"] || [clause containsString:@"disable"]) {
+            mode = @"off";
+            summary = @"Turn off Spotify repeat";
+        } else if ([clause containsString:@"track"] || [clause containsString:@"song"] || [clause containsString:@"one"]) {
+            mode = @"track";
+            summary = @"Set Spotify repeat to track";
+        } else if ([clause containsString:@"playlist"] || [clause containsString:@"album"] ||
+                   [clause containsString:@"all"] || [clause containsString:@"context"] ||
+                   [clause containsString:@" on"] || [clause containsString:@"enable"]) {
+            mode = @"playlist";
+            summary = @"Set Spotify repeat to playlist";
+        }
+        if (mode) {
+            NSString *cmd = [NSString stringWithFormat:@"zefy repeat %@", mode];
+            NSString *intent = [NSString stringWithFormat:@"zefy_repeat_%@", mode];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+
+    // 6. Spotify like / unlike
+    if (RCClauseMatchesRegex(clause, @"^(?:like|love|heart|favorite)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
+        RCClauseMatchesRegex(clause, @"^spotify\\s+(?:like|love)(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"zefy" action:@"like"]) {
+            return RCZefyMissingPlan(clause, @"like songs on Spotify");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_like", @"zefy like like", @"Like current song on Spotify", 0.97),
+                              clause, @"Liked current song on Spotify");
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:unlike|dislike|unlove|unheart|unfavorite|remove)\\s+(?:(?:this|the|current|the\\s+current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
+        RCClauseMatchesRegex(clause, @"^spotify\\s+(?:unlike|dislike|unlove)(?:\\s+(?:this|the|current|the\\s+current)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"zefy" action:@"like"]) {
+            return RCZefyMissingPlan(clause, @"unlike songs on Spotify");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"zefy_unlike", @"zefy like unlike", @"Unlike current song on Spotify", 0.97),
+                              clause, @"Unliked current song on Spotify");
+    }
+
+    // 7. Spotify album / artist open & queue
+    NSArray<NSArray<NSString *> *> *spotifyOpenQueuePatterns = @[
+        @[@"open",   @"^open\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
+        @[@"open",   @"^spotify\\s+open\\s+(album|artist)$"],
+        @[@"queue",  @"^(?:queue|play\\s+next)\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+spotify$"],
+        @[@"queue",  @"^spotify\\s+queue\\s+(album|artist)$"],
+    ];
+    for (NSArray<NSString *> *entry in spotifyOpenQueuePatterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
+            NSString *verb = entry[0];
+            NSString *kind = [grp[0] lowercaseString];
+            if (![memo hasAddOn:@"zefy" action:kind]) {
+                return RCZefyMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", verb, kind]);
+            }
+            NSString *cmd = [NSString stringWithFormat:@"zefy %@ %@", kind, verb];
+            NSString *intent = [NSString stringWithFormat:@"zefy_%@_%@", kind, verb];
+            NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Spotify", [verb capitalizedString], kind];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+
+    // 8. Spotify random shorthand without "play"
+    NSString *randomSource = nil;
+    if ([clause isEqualToString:@"spotify random"] || [clause isEqualToString:@"spotify random recent"] ||
+        [clause isEqualToString:@"random on spotify"]) {
+        randomSource = @"recent";
+    } else if ([clause isEqualToString:@"spotify random album"] || [clause isEqualToString:@"random album on spotify"]) {
+        randomSource = @"album";
+    } else if ([clause isEqualToString:@"spotify random playlist"] || [clause isEqualToString:@"spotify random library"] ||
+               [clause isEqualToString:@"random playlist on spotify"]) {
+        randomSource = @"library";
+    }
+    if (randomSource) {
+        if (![memo hasAddOn:@"zefy" action:@"random"]) {
+            return RCZefyMissingPlan(clause, @"play random music on Spotify");
+        }
+        NSString *cmd = [NSString stringWithFormat:@"zefy random %@", randomSource];
+        RCAssistantStep *step = RCAddOnStep(@"zefy_random", cmd, @"Play random pick on Spotify", 0.96);
+        return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing a random pick on Spotify");
+    }
+
+    // 9. Apple Music extras (queue, append, love)
+    NSArray<NSArray<NSString *> *> *musicExtraPatterns = @[
+        @[@"queue",  @"^queue\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+        @[@"append", @"^(?:append|add)\\s+(?:(?:this|the|current)\\s+)?(album|artist)(?:\\s+to\\s+(?:the\\s+)?queue)?\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+    ];
+    for (NSArray<NSString *> *entry in musicExtraPatterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
+            NSString *action = entry[0];
+            NSString *kind = [grp[0] lowercaseString];
+            if (![memo hasAddOn:@"music" action:action]) {
+                return RCMusicMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", action, kind]);
+            }
+            NSString *cmd = [NSString stringWithFormat:@"music %@ %@", action, kind];
+            NSString *intent = [NSString stringWithFormat:@"music_%@_%@", action, kind];
+            NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Music", [action capitalizedString], kind];
+            return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
+        }
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:love|like|heart|favorite)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+(?:apple\\s+)?music$", nil) ||
+        RCClauseMatchesRegex(clause, @"^(?:apple\\s+)?music\\s+love(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"music" action:@"love"]) {
+            return RCMusicMissingPlan(clause, @"love songs on Music");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"music_love", @"music love", @"Love current song on Music", 0.97),
+                              clause, @"Loved current song on Music");
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:unlike|dislike|unlove|unheart|unfavorite)\\s+(?:(?:this|the|current|the\\s+current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+(?:apple\\s+)?music$", nil) ||
+        RCClauseMatchesRegex(clause, @"^(?:apple\\s+)?music\\s+(?:unlike|dislike|unlove)(?:\\s+(?:this|the|current|the\\s+current)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"music" action:@"love"]) {
+            return RCMusicMissingPlan(clause, @"unlike songs on Music");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"music_unlove", @"music love", @"Unlike current song on Music", 0.97),
+                              clause, @"Unliked current song on Music");
+    }
+
+    return nil;
+}
+
+static RCAssistantPlan * _Nullable RCTryMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
+    NSString *service = nil; // @"spotify" or @"music"
+    NSString *body = nil;
+
+    NSArray<NSDictionary *> *suffixForms = @[
+        @{@"suffix": @" on spotify", @"service": @"spotify"},
+        @{@"suffix": @" in spotify", @"service": @"spotify"},
+        @{@"suffix": @" on apple music", @"service": @"music"},
+        @{@"suffix": @" in apple music", @"service": @"music"},
+        @{@"suffix": @" on music", @"service": @"music"},
+        @{@"suffix": @" in music", @"service": @"music"},
+    ];
+    if ([clause hasPrefix:@"play "]) {
+        NSString *rest = RCTrimmed([clause substringFromIndex:5]);
+        for (NSDictionary *form in suffixForms) {
+            NSString *suf = form[@"suffix"];
+            if ([rest hasSuffix:suf] && rest.length > suf.length) {
+                body = RCTrimmed([rest substringToIndex:rest.length - suf.length]);
+                service = form[@"service"];
+                break;
+            }
+        }
+    }
+
+    if (!service) {
+        NSArray<NSDictionary *> *prefixForms = @[
+            @{@"prefix": @"spotify play ", @"service": @"spotify"},
+            @{@"prefix": @"apple music play ", @"service": @"music"},
+            @{@"prefix": @"music play ", @"service": @"music"},
+        ];
+        for (NSDictionary *form in prefixForms) {
+            NSString *pre = form[@"prefix"];
+            if ([clause hasPrefix:pre] && clause.length > pre.length) {
+                body = RCTrimmed([clause substringFromIndex:pre.length]);
+                service = form[@"service"];
+                break;
+            }
+        }
+    }
+
+    if (!service) {
+        static NSSet<NSString *> *nonPlayFirstWords = nil;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            nonPlayFirstWords = [NSSet setWithObjects:
+                @"open", @"close", @"kill", @"launch", @"quit",
+                @"pause", @"resume", @"unpause", @"toggle", @"next", @"skip", @"previous", @"prev", @"go",
+                @"mute", @"unmute", @"lower", @"raise", @"increase", @"decrease", @"boost", @"dim",
+                @"turn", @"switch", @"flip", @"set", @"change", @"make", @"put", @"adjust",
+                @"what", @"whats", @"is", @"are", @"check", @"status", @"tell", @"how",
+                @"like", @"love", @"unlike", @"unlove", @"favorite", @"heart",
+                @"queue", @"seek", @"stop", @"cancel", @"hide", @"unhide", @"show",
+                @"start", @"shuffle", @"repeat", @"append", @"add",
+                @"volume", @"vol", @"sound", @"audio", @"sleep", @"timer",
+                @"transfer", @"pull", @"handoff", @"connect", @"disconnect", @"airplay",
+                nil];
+        });
+        for (NSDictionary *form in suffixForms) {
+            NSString *suf = form[@"suffix"];
+            if ([clause hasSuffix:suf] && clause.length > suf.length) {
+                NSString *candBody = RCTrimmed([clause substringToIndex:clause.length - suf.length]);
+                NSString *firstWord = [[candBody componentsSeparatedByString:@" "] firstObject] ?: @"";
+                if (candBody.length > 0 && ![nonPlayFirstWords containsObject:firstWord]) {
+                    body = candBody;
+                    service = form[@"service"];
+                }
+                break;
+            }
+        }
+    }
+
+    if (!service || !body.length) return nil;
+    return RCBuildMediaPlayByNamePlan(clause, service, body, memo);
+}
+
+static RCAssistantPlan * _Nullable RCTryDefaultMediaPlayByName(NSString *clause, RCAssistantMemoContext *memo) {
+    if (![clause hasPrefix:@"play "] || clause.length <= 5) return nil;
+    if ([clause hasPrefix:@"play on "] || [clause hasPrefix:@"play to "]) return nil;
+
+    NSString *body = RCTrimmed([clause substringFromIndex:5]);
+    if (!body.length) return nil;
+
+    NSString *pref = RCTrimmed([memo.inner.defaultMusicPlayer lowercaseString]);
+    NSString *service = nil;
+    if ([pref isEqualToString:@"spotify"]) {
+        service = @"spotify";
+    } else if ([pref isEqualToString:@"music"] || [pref isEqualToString:@"apple music"] || [pref isEqualToString:@"apple-music"]) {
+        service = @"music";
+    } else {
+        BOOL hasZefy = [memo hasAddOn:@"zefy" action:@"name"];
+        BOOL hasMusic = [memo hasAddOn:@"music" action:@"name"];
+        if (hasZefy && !hasMusic) {
+            service = @"spotify";
+        } else if (hasMusic && !hasZefy) {
+            service = @"music";
+        } else if (hasZefy && hasMusic) {
+            return RCPlanError(@"default_player_unset", YES, clause,
+                               @"No default music player is set. Say \"play <name> on spotify\" or \"play <name> on music\", or run 'rc assistant music-player spotify|music'.",
+                               @"No default music player is set. Choose Spotify or Music first.");
+        } else {
+            return RCPlanError(@"addon_missing", YES, clause,
+                               @"Install the Zefy Reborn or MusicRemote add-on to play music by name",
+                               @"No music add-on is installed");
+        }
+    }
+
+    return RCBuildMediaPlayByNamePlan(clause, service, body, memo);
+}
+
+static BOOL RCContainsNonAudioTargetWord(NSString *s) {
+    for (NSString *bad in @[@"brightness", @"screen", @"display", @"flashlight", @"torch"]) {
+        if ([s containsString:bad]) return YES;
+    }
+    return NO;
+}
+
+static RCAssistantPlan * _Nullable RCBuildMixerAppVolumePlan(NSString *clause,
+                                                             NSString *appQuery,
+                                                             NSString *intent,
+                                                             NSString *(^commandForTarget)(NSString *targetId),
+                                                             NSString *(^summaryForName)(NSString *displayName),
+                                                             NSString *(^spokenForName)(NSString *displayName),
+                                                             RCAssistantMemoContext *memo,
+                                                             RCAssistantPolicy *policy) {
+    if (!appQuery.length) return nil;
+
+    NSString *targetId = nil;
+    NSString *displayName = nil;
+    double score = 0.0;
+
+    if ([appQuery isEqualToString:@"web"] || [appQuery isEqualToString:@"web audio"]) {
+        targetId = @"web";
+        displayName = @"Web Audio";
+        score = 0.96;
+    } else {
+        NSDictionary<NSString *, id> *best = nil;
+        NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+        BOOL ambiguous = NO;
+        NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+        RCResolveAppTarget(appQuery, memo, policy, NO, YES, &best, &alts, &ambiguous, &apps);
+
+        if (ambiguous) {
+            NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
+            NSMutableArray *names = [NSMutableArray array];
+            for (NSDictionary *a in alts) {
+                [names addObject:a[@"name"]];
+                NSString *bid = a[@"bundleId"] ?: @"";
+                NSMutableDictionary *m = [a mutableCopy];
+                m[@"command"] = commandForTarget(bid);
+                [altCmds addObject:[m copy]];
+            }
+            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+            plan.ok = NO;
+            plan.matched = NO;
+            plan.code = @"ambiguous";
+            plan.normalizedText = clause;
+            plan.alternatives = altCmds;
+            NSString *joined = [names componentsJoinedByString:@", "];
+            plan.error = [NSString stringWithFormat:@"Multiple apps match \"%@\": %@", appQuery, joined];
+            plan.spokenReply = [NSString stringWithFormat:@"Multiple apps match %@: %@", appQuery, joined];
+            return plan;
+        }
+
+        if (best) {
+            targetId = best[@"bundleId"];
+            displayName = best[@"name"];
+            score = [best[@"score"] doubleValue];
+        } else if (apps.count == 0) {
+            NSString *schemeKey = RCCommonAppShortAliases()[appQuery] ?: appQuery;
+            NSString *known = RCKnownSchemeFallbackApps()[schemeKey];
+            if (known) {
+                targetId = known;
+                displayName = [known capitalizedString];
+                score = 0.90;
+            }
+        }
+    }
+
+    if (!targetId.length) return nil;
+
+    if (![memo hasAddOn:@"mixer" action:@"volume"]) {
+        return RCPlanError(@"addon_missing", YES, clause,
+                           @"Install the Mixer add-on to control per-app volume",
+                           @"Mixer add-on is not installed");
+    }
+
+    RCAssistantStep *step = RCAddOnStep(intent, commandForTarget(targetId), summaryForName(displayName), score);
+    step.matchedTarget = displayName;
+    return RCPlanFromStep(step, clause, spokenForName(displayName));
+}
+
+static RCAssistantPlan * _Nullable RCTryMixerAppVolumeQuery(NSString *clause,
+                                                             RCAssistantMemoContext *memo,
+                                                             RCAssistantPolicy *policy) {
+    NSArray<NSString *> *patterns = @[
+        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$",
+        @"^(?:what\\s+is|check|tell\\s+me)\\s+(.+?)\\s+(?:volume|vol|sound|audio)(?:\\s+level)?$",
+        @"^(.+?)\\s+(?:volume|vol|sound|audio)\\s+status$",
+    ];
+    NSString *appQuery = nil;
+    for (NSString *pat in patterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, pat, &grp)) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle(grp[0]));
+            if (!RCIsSystemVolumeTarget(q) && !RCContainsNonAudioTargetWord(q)) {
+                appQuery = q;
+            }
+            break;
+        }
+    }
+    if (!appQuery.length) return nil;
+
+    return RCBuildMixerAppVolumePlan(clause,
+                                     appQuery,
+                                     @"mixer_volume_status",
+                                     ^NSString *(NSString *targetId) {
+                                         return [NSString stringWithFormat:@"mixer volume -- %@", targetId];
+                                     },
+                                     ^NSString *(NSString *displayName) {
+                                         return [NSString stringWithFormat:@"Check %@ volume", displayName];
+                                     },
+                                     ^NSString *(NSString *displayName) {
+                                         return [NSString stringWithFormat:@"Checking %@ volume", displayName];
+                                     },
+                                     memo,
+                                     policy);
+}
+
+static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
+                                                       RCAssistantVerb verb,
+                                                       NSString *target,
+                                                       NSString * _Nullable value,
+                                                       RCAssistantMemoContext *memo,
+                                                       RCAssistantPolicy *policy) {
+    NSString *appQuery = nil;
+    NSString *modeWord = nil; // @"up", @"down", @"mute", @"unmute"
+    NSInteger pct = -1;
+    NSInteger deltaPct = 0;
+
+    // 1. "mute <app>" / "unmute <app>"
+    if ([clause hasPrefix:@"mute "] && clause.length > 5) {
+        NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringFromIndex:5]));
+        if (!RCIsSystemVolumeTarget(q)) {
+            appQuery = q;
+            modeWord = @"mute";
+        }
+    } else if ([clause hasPrefix:@"unmute "] && clause.length > 7) {
+        NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringFromIndex:7]));
+        if (!RCIsSystemVolumeTarget(q)) {
+            appQuery = q;
+            modeWord = @"unmute";
+        }
+    }
+
+    // 2. "set|change|make|put|adjust [the|my] volume (of|for|in|on) <app> (to|at) <val>"
+    if (!appQuery) {
+        NSRegularExpression *reOfSet = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:set|change|make|put|adjust)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+(?:to|at)\\s+(\\S+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [reOfSet firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:1]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:2]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
+        }
+    }
+
+    // 3. "set|change|make|put|adjust <app> volume [to|at] <val>"
+    if (!appQuery) {
+        NSRegularExpression *reAppSet = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:set|change|make|put|adjust)\\s+(.+?)\\s+(?:volume|vol|sound|audio)\\s+(?:(?:to|at)\\s+)?(\\S+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [reAppSet firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:1]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:2]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
+        }
+    }
+
+    // 3.5. Custom relative step amounts: "lower youtube volume by 20%", "raise volume of spotify by 15"
+    if (!appQuery) {
+        NSArray<NSArray *> *deltaRules = @[
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(.+?)\\s+(?:volume|vol|sound|audio)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^turn\\s+(.+?)(?:\\s+(?:volume|vol|sound|audio))?\\s+down\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(.+?)\\s+(?:volume|vol|sound|audio)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^turn\\s+(.+?)(?:\\s+(?:volume|vol|sound|audio))?\\s+up\\s+by\\s+(\\d{1,3})\\s*%?$"],
+        ];
+        for (NSArray *rule in deltaRules) {
+            NSInteger sign = [rule[0] integerValue];
+            NSArray<NSString *> *grp = nil;
+            if (!RCClauseMatchesRegex(clause, rule[1], &grp)) continue;
+            NSString *rawQ = grp[0];
+            NSArray<NSString *> *ofGrp = nil;
+            if (RCClauseMatchesRegex(rawQ, @"^(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$", &ofGrp)) {
+                rawQ = ofGrp[0];
+            }
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle(rawQ));
+            NSInteger n = [grp[1] integerValue];
+            if (n >= 1 && n <= 200 && !RCIsSystemVolumeTarget(q) && !RCContainsNonAudioTargetWord(q)) {
+                appQuery = q;
+                deltaPct = sign * n;
+            }
+            break;
+        }
+    }
+
+    // 4. "<up/down verb> [the] volume (of|for|in|on) <app>" or "<up/down verb> <app> [volume]"
+    if (!appQuery && (verb == RCAssistantVerbUp || verb == RCAssistantVerbDown)) {
+        NSString *dir = (verb == RCAssistantVerbUp) ? @"up" : @"down";
+        NSRegularExpression *reVolOf = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [reVolOf firstMatchInString:target options:0 range:NSMakeRange(0, target.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([target substringWithRange:[m rangeAtIndex:1]]));
+            if (!RCIsSystemVolumeTarget(q)) {
+                appQuery = q;
+                modeWord = dir;
+            }
+        } else {
+            NSString *trimmedTarget = RCStripLeadingArticle(target);
+            for (NSString *suf in @[@" volume", @" vol", @" sound", @" audio"]) {
+                if ([trimmedTarget hasSuffix:suf] && trimmedTarget.length > suf.length) {
+                    trimmedTarget = RCTrimmed([trimmedTarget substringToIndex:trimmedTarget.length - suf.length]);
+                    break;
+                }
+            }
+            trimmedTarget = RCStripPossessiveS(trimmedTarget);
+            if (!RCIsSystemVolumeTarget(trimmedTarget)) {
+                appQuery = trimmedTarget;
+                modeWord = dir;
+            }
+        }
+    }
+
+    // 5. "<app> volume <val|up|down|mute|unmute>" (only when clause doesn't start with a verb like "set volume to 50%")
+    if (!appQuery) {
+        BOOL startsWithVerb = NO;
+        for (NSString *vp in @[@"set ", @"change ", @"make ", @"put ", @"adjust ", @"turn ", @"switch ",
+                                @"raise ", @"lower ", @"increase ", @"decrease ", @"boost ", @"crank ", @"bump ",
+                                @"dim ", @"reduce ", @"drop ", @"check ", @"what ", @"is "]) {
+            if ([clause hasPrefix:vp]) {
+                startsWithVerb = YES;
+                break;
+            }
+        }
+        if (!startsWithVerb) {
+            NSRegularExpression *reTail = [NSRegularExpression regularExpressionWithPattern:
+                @"^(.+?)\\s+(?:volume|vol|sound|audio)\\s+(?:(?:to|at)\\s+)?(\\S+)$"
+                options:NSRegularExpressionCaseInsensitive error:nil];
+            NSTextCheckingResult *m = [reTail firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+            if (m) {
+                NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:1]]));
+                NSString *valStr = [clause substringWithRange:[m rangeAtIndex:2]];
+                if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                    appQuery = q;
+                }
+            }
+        }
+    }
+
+    (void)value;
+    if (!appQuery.length || (!modeWord.length && pct < 0 && deltaPct == 0)) return nil;
+
+    NSString *intent = nil;
+    NSString *(^cmdBuilder)(NSString *) = nil;
+    NSString *(^summaryBuilder)(NSString *) = nil;
+    NSString *(^spokenBuilder)(NSString *) = nil;
+
+    if (deltaPct != 0) {
+        NSInteger absDelta = labs(deltaPct);
+        BOOL isUp = (deltaPct > 0);
+        NSString *signedDelta = [NSString stringWithFormat:@"%@%ld", isUp ? @"+" : @"-", (long)absDelta];
+        intent = isUp ? @"mixer_volume_up_by" : @"mixer_volume_down_by";
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume -- %@ %@", targetId, signedDelta];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            return [NSString stringWithFormat:@"%@ %@ volume by %ld%%", isUp ? @"Increase" : @"Decrease", displayName, (long)absDelta];
+        };
+        spokenBuilder = summaryBuilder;
+    } else if (modeWord.length) {
+        intent = [NSString stringWithFormat:@"mixer_volume_%@", modeWord];
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume %@ -- %@", modeWord, targetId];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            if ([modeWord isEqualToString:@"up"]) return [NSString stringWithFormat:@"Increase %@ volume", displayName];
+            if ([modeWord isEqualToString:@"down"]) return [NSString stringWithFormat:@"Decrease %@ volume", displayName];
+            if ([modeWord isEqualToString:@"mute"]) return [NSString stringWithFormat:@"Mute %@", displayName];
+            return [NSString stringWithFormat:@"Unmute %@", displayName];
+        };
+        spokenBuilder = ^NSString *(NSString *displayName) {
+            if ([modeWord isEqualToString:@"up"]) return [NSString stringWithFormat:@"Increased %@ volume", displayName];
+            if ([modeWord isEqualToString:@"down"]) return [NSString stringWithFormat:@"Decreased %@ volume", displayName];
+            if ([modeWord isEqualToString:@"mute"]) return [NSString stringWithFormat:@"Muted %@", displayName];
+            return [NSString stringWithFormat:@"Unmuted %@", displayName];
+        };
+    } else {
+        intent = @"mixer_volume_set";
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume -- %@ %ld", targetId, (long)pct];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            return [NSString stringWithFormat:@"Set %@ volume to %ld%%", displayName, (long)pct];
+        };
+        spokenBuilder = summaryBuilder;
+    }
+
+    return RCBuildMixerAppVolumePlan(clause, appQuery, intent, cmdBuilder, summaryBuilder, spokenBuilder, memo, policy);
+}
+
+static BOOL RCIsSystemPlaybackTarget(NSString *s) {
+    NSString *low = RCTrimmed([s lowercaseString]);
+    if (!low.length) return YES;
+    static NSSet<NSString *> *sysTargets = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        sysTargets = [NSSet setWithObjects:
+            @"music", @"playback", @"audio", @"media", @"video", @"song", @"track",
+            @"it", @"all", @"everything", @"pause", @"play", @"haptic",
+            @"timer", @"countdown", @"alarm", @"recording", @"screen",
+            @"screen recording", @"video recording", @"airplay",
+            @"nfc", @"nfc scanner", @"trigger", @"triggers", @"button triggers",
+            @"watch face", @"random", @"something random", @"liked songs",
+            nil];
+    });
+    return [sysTargets containsObject:low];
+}
+
+static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
+                                                         RCAssistantMemoContext *memo,
+                                                         RCAssistantPolicy *policy) {
+    NSString *cmdWord = nil; // @"play", @"pause", @"toggle", @"next", @"previous"
+    NSString *appQuery = nil;
+    BOOL requireStrictAppScore = NO;
+
+    NSString *(^firstMatch)(NSString *, NSString *) = ^NSString *(NSString *text, NSString *pattern) {
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [re firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+        if (m && [m rangeAtIndex:1].location != NSNotFound) {
+            return [text substringWithRange:[m rangeAtIndex:1]];
+        }
+        return nil;
+    };
+
+    // 1. Pause
+    if ([clause hasPrefix:@"pause "]) {
+        NSString *m = firstMatch(clause, @"^pause\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^pause\\s+(.+?)\\s+(?:playback|video|audio|music)$");
+        if (!m) m = [clause substringFromIndex:6];
+        if (m.length) {
+            cmdWord = @"pause";
+            appQuery = m;
+        }
+    }
+
+    // 2. Resume / Unpause
+    if (!cmdWord && ([clause hasPrefix:@"resume "] || [clause hasPrefix:@"unpause "])) {
+        NSString *m = firstMatch(clause, @"^(?:resume|unpause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:resume|unpause)\\s+(.+?)\\s+(?:playback|video|audio|music)$");
+        if (!m) m = [clause hasPrefix:@"resume "] ? [clause substringFromIndex:7] : [clause substringFromIndex:8];
+        if (m.length) {
+            cmdWord = @"play";
+            appQuery = m;
+        }
+    }
+
+    // 3. Toggle
+    if (!cmdWord) {
+        NSString *m = firstMatch(clause, @"^(?:toggle|play\\s+pause|play/pause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:play\\s+pause|play/pause)\\s+(.+?)(?:\\s+(?:playback|video|audio|music))?$");
+        if (!m) m = firstMatch(clause, @"^toggle\\s+(.+?)\\s+(?:playback|music|audio|video)$");
+        if (m.length) {
+            cmdWord = @"toggle";
+            appQuery = m;
+        }
+    }
+
+    // 4. Next / Skip
+    if (!cmdWord) {
+        NSString *m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:next|skip)\\s+(?:track|song|video|episode)$");
+        if (m.length) {
+            cmdWord = @"next";
+            appQuery = m;
+        }
+    }
+
+    // 5. Previous
+    if (!cmdWord) {
+        NSString *m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^go\\s+back\\s+(?:a\\s+(?:song|track)\\s+)?(?:in|on|for)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:previous|prev)\\s+(?:track|song|video|episode)$");
+        if (m.length) {
+            cmdWord = @"previous";
+            appQuery = m;
+        }
+    }
+
+    // 6. Play <app> (strict app match so "play jazz" falls through to default music player)
+    if (!cmdWord && [clause hasPrefix:@"play "] && ![clause hasPrefix:@"play on "] && ![clause hasPrefix:@"play to "]) {
+        NSString *m = firstMatch(clause, @"^play\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m.length) {
+            cmdWord = @"play";
+            appQuery = m;
+        } else {
+            NSString *rest = RCTrimmed([clause substringFromIndex:5]);
+            NSString *stripped = firstMatch(rest, @"^(.+?)\\s+(?:playback|video|audio)$");
+            if (stripped.length) {
+                cmdWord = @"play";
+                appQuery = stripped;
+            } else if (rest.length) {
+                cmdWord = @"play";
+                appQuery = rest;
+                requireStrictAppScore = YES;
+            }
+        }
+    }
+
+    if (!cmdWord || !appQuery.length) return nil;
+
+    appQuery = RCStripPossessiveS(RCStripLeadingArticle(appQuery));
+    if (RCIsSystemPlaybackTarget(appQuery)) return nil;
+
+    NSString *targetId = nil;
+    NSString *displayName = nil;
+    double score = 0.0;
+
+    if ([appQuery isEqualToString:@"web"] || [appQuery isEqualToString:@"web audio"]) {
+        targetId = @"web";
+        displayName = @"Web Audio";
+        score = 0.96;
+    } else {
+        NSDictionary<NSString *, id> *best = nil;
+        NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+        BOOL ambiguous = NO;
+        NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+        RCResolveAppTarget(appQuery, memo, policy, NO, YES, &best, &alts, &ambiguous, &apps);
+
+        if (ambiguous) {
+            NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
+            NSMutableArray *names = [NSMutableArray array];
+            for (NSDictionary *a in alts) {
+                [names addObject:a[@"name"]];
+                NSString *bid = a[@"bundleId"] ?: @"";
+                NSMutableDictionary *m = [a mutableCopy];
+                m[@"command"] = [NSString stringWithFormat:@"mixer playback %@ -- %@", cmdWord, bid];
+                [altCmds addObject:[m copy]];
+            }
+            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+            plan.ok = NO;
+            plan.matched = NO;
+            plan.code = @"ambiguous";
+            plan.normalizedText = clause;
+            plan.alternatives = altCmds;
+            NSString *joined = [names componentsJoinedByString:@", "];
+            plan.error = [NSString stringWithFormat:@"Multiple apps match \"%@\": %@", appQuery, joined];
+            plan.spokenReply = [NSString stringWithFormat:@"Multiple apps match %@: %@", appQuery, joined];
+            return plan;
+        }
+
+        if (best) {
+            double s = [best[@"score"] doubleValue];
+            double minNeeded = requireStrictAppScore ? 0.90 : policy.minAppScore;
+            if (s < minNeeded) return nil;
+            targetId = best[@"bundleId"];
+            displayName = best[@"name"];
+            score = s;
+        } else if (apps.count == 0 && !requireStrictAppScore) {
+            NSString *schemeKey = RCCommonAppShortAliases()[appQuery] ?: appQuery;
+            NSString *known = RCKnownSchemeFallbackApps()[schemeKey];
+            if (known) {
+                targetId = known;
+                displayName = [known capitalizedString];
+                score = 0.90;
+            }
+        }
+    }
+
+    if (!targetId.length) return nil;
+
+    if (![memo hasAddOn:@"mixer" action:@"playback"]) {
+        return RCPlanError(@"addon_missing", YES, clause,
+                           @"Install the Mixer add-on to control per-app playback",
+                           @"Mixer add-on is not installed");
+    }
+
+    NSString *cmd = [NSString stringWithFormat:@"mixer playback %@ -- %@", cmdWord, targetId];
+    NSString *intent = [NSString stringWithFormat:@"mixer_playback_%@", cmdWord];
+    NSString *summary = nil;
+    NSString *spoken = nil;
+    if ([cmdWord isEqualToString:@"play"]) {
+        summary = [NSString stringWithFormat:@"Play %@", displayName];
+        spoken = [NSString stringWithFormat:@"Playing %@", displayName];
+    } else if ([cmdWord isEqualToString:@"pause"]) {
+        summary = [NSString stringWithFormat:@"Pause %@", displayName];
+        spoken = [NSString stringWithFormat:@"Paused %@", displayName];
+    } else if ([cmdWord isEqualToString:@"toggle"]) {
+        summary = [NSString stringWithFormat:@"Toggle %@ playback", displayName];
+        spoken = [NSString stringWithFormat:@"Toggled %@ playback", displayName];
+    } else if ([cmdWord isEqualToString:@"next"]) {
+        summary = [NSString stringWithFormat:@"Next track on %@", displayName];
+        spoken = [NSString stringWithFormat:@"Skipped to next track on %@", displayName];
+    } else {
+        summary = [NSString stringWithFormat:@"Previous track on %@", displayName];
+        spoken = [NSString stringWithFormat:@"Went to previous track on %@", displayName];
+    }
+
+    RCAssistantStep *step = RCAddOnStep(intent, cmd, summary, score);
+    step.matchedTarget = displayName;
+    return RCPlanFromStep(step, clause, spoken);
+}
+
+#pragma mark - Single-Clause Parser
+
+static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
+                                                        RCAssistantContext *context,
+                                                        RCAssistantPolicy *policy,
+                                                        NSString *norm) {
+    if (!context.routines.count) return nil;
     NSString *matchedTarget = nil;
     NSString *matchedPhrase = nil;
 
-    for (NSString *rawKey in context.aliases) {
+    for (NSString *rawKey in context.routines) {
         NSString *keyNorm = RCAssistantNormalizeUtterance(rawKey);
         if (keyNorm.length > 0 && [keyNorm isEqualToString:clause]) {
-            matchedTarget = context.aliases[rawKey];
+            matchedTarget = context.routines[rawKey];
             matchedPhrase = keyNorm;
             break;
         }
@@ -2478,8 +3787,8 @@ static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
 
     NSArray<NSString *> *cmds = nil;
     NSString *rejectReason = nil;
-    if (!RCAssistantValidateAliasTarget(matchedTarget, &cmds, &rejectReason)) {
-        return RCPlanError(@"blocked", YES, norm, rejectReason ?: @"Alias target is blocked", @"That alias is blocked by assistant safety rules");
+    if (!RCAssistantValidateRoutineTarget(matchedTarget, &cmds, &rejectReason)) {
+        return RCPlanError(@"blocked", YES, norm, rejectReason ?: @"Routine target is blocked", @"That routine is blocked by assistant safety rules");
     }
 
     NSMutableArray<RCAssistantStep *> *steps = [NSMutableArray arrayWithCapacity:cmds.count];
@@ -2499,7 +3808,7 @@ static RCAssistantPlan * _Nullable RCTryCustomAliases(NSString *clause,
                                    @"No saved unlock passcode is set");
             }
         }
-        RCAssistantStep *step = RCStep(@"alias", cmd, [NSString stringWithFormat:@"Run alias \"%@\"", matchedPhrase], 1.0);
+        RCAssistantStep *step = RCStep(@"routine", cmd, [NSString stringWithFormat:@"Run routine \"%@\"", matchedPhrase], 1.0);
         step.requiresUnlockOptIn = reqUnlock;
         step.requiresToken = reqToken;
         [steps addObject:step];
@@ -2521,9 +3830,9 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantContext *ctx = memo.inner;
     NSString *deviceName = ctx.deviceKind.length ? ctx.deviceKind : @"iPhone";
 
-    // 1. Custom aliases
-    RCAssistantPlan *aliasPlan = RCTryCustomAliases(clause, ctx, policy, clause);
-    if (aliasPlan) return aliasPlan;
+    // 1. Custom routines
+    RCAssistantPlan *routinePlan = RCTryCustomRoutines(clause, ctx, policy, clause);
+    if (routinePlan) return routinePlan;
 
     // 2. Unlock / Wake / Lock (MUST run before hard-block "unlock <PIN>" and generic "open <app>"!)
     NSSet<NSString *> *unlockPhrases = [NSSet setWithObjects:
@@ -2595,11 +3904,29 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantStep *orientStep = RCTryOrientation(clause);
     if (orientStep) return RCPlanFromStep(orientStep, clause, orientStep.summary);
 
-    // 5. Media transport & playback
+    // 5. Default music player setting, Spotify/Music extras, media play-by-name (explicit), media transport, then bare "play <name>"
+    RCAssistantPlan *musicPlayerPlan = RCTryDefaultMusicPlayerSetting(clause);
+    if (musicPlayerPlan) return musicPlayerPlan;
+
+    RCAssistantPlan *spotifyMusicExtras = RCTrySpotifyMusicExtras(clause, memo);
+    if (spotifyMusicExtras) return spotifyMusicExtras;
+
+    RCAssistantPlan *mediaNamePlan = RCTryMediaPlayByName(clause, memo);
+    if (mediaNamePlan) return mediaNamePlan;
+
     RCAssistantStep *mediaStep = RCTryMedia(clause);
     if (mediaStep) return RCPlanFromStep(mediaStep, clause, mediaStep.summary);
 
-    // 6. Universal question / state query resolver ("what is the battery level", "is control center open", etc.)
+    RCAssistantPlan *mixerPlaybackPlan = RCTryMixerAppPlayback(clause, memo, policy);
+    if (mixerPlaybackPlan) return mixerPlaybackPlan;
+
+    RCAssistantPlan *defaultMediaPlan = RCTryDefaultMediaPlayByName(clause, memo);
+    if (defaultMediaPlan) return defaultMediaPlan;
+
+    // 6. Single-app volume queries (Mixer) before universal question / state query resolver ("what is the volume", etc.)
+    RCAssistantPlan *mixerQueryPlan = RCTryMixerAppVolumeQuery(clause, memo, policy);
+    if (mixerQueryPlan) return mixerQueryPlan;
+
     RCAssistantStep *queryStep = RCTryUniversalStatusQuery(clause);
     if (queryStep) return RCPlanFromStep(queryStep, clause, queryStep.summary);
 
@@ -2666,6 +3993,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     // 13. Flashlight
     RCAssistantStep *flashStep = RCTryFlashlight(clause, verb, target, value);
     if (flashStep) return RCPlanFromStep(flashStep, clause, flashStep.summary);
+
+    // 13.5. Per-app volume & mute (Mixer add-on) before system volume
+    RCAssistantPlan *mixerPlan = RCTryMixerAppVolume(clause, verb, target, value, memo, policy);
+    if (mixerPlan) return mixerPlan;
 
     // 14. Volume, brightness, mute, ringer
     RCAssistantStep *avStep = RCTryVolumeBrightnessAudio(clause, verb, target, value);
@@ -2761,6 +4092,12 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         if (trigPlan) return trigPlan;
     }
 
+    // 18. Exact bare app / web clip open fallback (e.g. "spotify", "yt", "podcast this")
+    if (verb == RCAssistantVerbNone) {
+        RCAssistantPlan *bareAppPlan = RCTryBareAppOpen(clause, memo, policy);
+        if (bareAppPlan) return bareAppPlan;
+    }
+
     return RCPlanError(@"no_match", NO, clause,
                        [NSString stringWithFormat:@"Could not understand \"%@\"", clause],
                        [NSString stringWithFormat:@"Sorry, I didn't understand %@", clause]);
@@ -2836,9 +4173,9 @@ RCAssistantPlan *RCAssistantParse(NSString *utterance,
     RCAssistantMemoContext *memo = [[RCAssistantMemoContext alloc] init];
     memo.inner = ctx;
 
-    // 1. Always check if the whole utterance matches a custom alias first.
-    RCAssistantPlan *fullAlias = RCTryCustomAliases(norm, ctx, pol, norm);
-    if (fullAlias) return fullAlias;
+    // 1. Always check if the whole utterance matches a custom routine first.
+    RCAssistantPlan *fullRoutine = RCTryCustomRoutines(norm, ctx, pol, norm);
+    if (fullRoutine) return fullRoutine;
 
     // 2. Explicit delimiters (";", "and then", "then")
     NSArray<NSString *> *explicitClauses = RCSplitExplicitClauses(norm);
@@ -2885,6 +4222,7 @@ RCAssistantPlan *RCAssistantParse(NSString *utterance,
             @"turn on ", @"turn off ", @"switch on ", @"switch off ",
             @"enable ", @"disable ", @"toggle ", @"set ", @"make ",
             @"lower ", @"raise ", @"increase ", @"decrease ", @"dim ", @"brighten ",
+            @"mute ", @"unmute ",
             @"open ", @"launch ", @"close ", @"unlock ", @"lock ", @"wake ",
             @"pause ", @"play ", @"resume ", @"start ", @"stop ",
             @"connect ", @"disconnect "

@@ -1785,7 +1785,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         UIAction *tagAction = [UIAction actionWithTitle:@"Letter Tag" image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf editLetterTag];
         }];
-        if (@available(iOS 15.0, *)) tagAction.subtitle = tag ?: @"None";
+        if (@available(iOS 15.0, *)) tagAction.subtitle = tag;
         [menuActions insertObject:tagAction atIndex:0];
     }
     // A name of the user's own, or back to the default (first in the menu)
@@ -1816,9 +1816,11 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         UIAction *excluded = [UIAction actionWithTitle:@"Excluded Apps" image:[UIImage systemImageNamed:@"nosign"] identifier:nil handler:^(__unused UIAction *a) {
             [weakSelf chooseExcludedApps];
         }];
-        NSString *detail = count ? [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? @"app" : @"apps"] : @"None";
-        if (@available(iOS 15.0, *)) excluded.subtitle = detail;
-        else excluded.title = [NSString stringWithFormat:@"Excluded Apps: %@", detail];
+        if (count) {
+            NSString *detail = [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? @"app" : @"apps"];
+            if (@available(iOS 15.0, *)) excluded.subtitle = detail;
+            else excluded.title = [NSString stringWithFormat:@"Excluded Apps: %@", detail];
+        }
         [items addObject:excluded];
     }
 

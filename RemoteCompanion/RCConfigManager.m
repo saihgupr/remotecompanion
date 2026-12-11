@@ -580,6 +580,40 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (NSString *)assistantDefaultMusicPlayer {
+    NSString *raw = _config[@"assistantDefaultMusicPlayer"];
+    if (![raw isKindOfClass:[NSString class]]) return @"auto";
+    NSString *low = [[raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) return low;
+    return @"auto";
+}
+
+- (void)setAssistantDefaultMusicPlayer:(NSString *)player {
+    NSString *low = [player isKindOfClass:[NSString class]]
+        ? [[player stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString]
+        : @"auto";
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) {
+        _config[@"assistantDefaultMusicPlayer"] = low;
+    } else {
+        [_config removeObjectForKey:@"assistantDefaultMusicPlayer"];
+    }
+    [self saveConfig];
+}
+
+- (BOOL)assistantAllowUnlock {
+    return [_config[@"assistantAllowUnlock"] boolValue];
+}
+
+- (void)setAssistantAllowUnlock:(BOOL)assistantAllowUnlock {
+    _config[@"assistantAllowUnlock"] = @(assistantAllowUnlock);
+    [self saveConfig];
+}
+
+- (NSDictionary<NSString *, NSString *> *)assistantRoutines {
+    NSDictionary *routines = _config[@"assistantRoutines"];
+    return [routines isKindOfClass:[NSDictionary class]] ? [routines copy] : @{};
+}
+
 - (NSString *)generateRandomApiToken {
     uint8_t randomBytes[16];
     arc4random_buf(randomBytes, sizeof(randomBytes));
@@ -2420,16 +2454,16 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"vibration ring-off": @"Ring Vibrate Off",
         @"vibration ring-toggle": @"Ring Vibrate Toggle",
         @"vibration ring-status": @"Ring Vibrate Status",
-        @"queuealbum": @"Queue Current Album",
-        @"queue album": @"Queue Current Album",
-        @"queueartist": @"Queue Artist",
-        @"queue artist": @"Queue Artist",
-        @"player queue album": @"Queue Album (Playing App)",
-        @"player queue artist": @"Queue Artist (Playing App)",
-        @"player like": @"Like Song (Playing App)",
-        @"player love": @"Like Song (Playing App)",
-        @"player transfer": @"Transfer Playback (Playing App)",
-        @"player pull": @"Pull Playback (Playing App)",
+        @"queuealbum": @"Queue Album AudioStream",
+        @"queue album": @"Queue Album AudioStream",
+        @"queueartist": @"Queue Artist AudioStream",
+        @"queue artist": @"Queue Artist AudioStream",
+        @"player queue album": @"Queue Album",
+        @"player queue artist": @"Queue Artist",
+        @"player like": @"Like Song",
+        @"player love": @"Like Song",
+        @"player transfer": @"Transfer Playback",
+        @"player pull": @"Pull Playback",
         @"shuffleall": @"Shuffle All Songs",
         @"shuffle all songs": @"Shuffle All Songs",
         @"suffle all songs": @"Shuffle All Songs",
