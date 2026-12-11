@@ -2655,6 +2655,27 @@ static RCAssistantPlan * _Nullable RCTryDefaultMusicPlayerSetting(NSString *clau
     return RCPlanFromStep(step, clause, summary);
 }
 
+static RCAssistantPlan *RCPlanWithAppOpenAndAddOn(NSString *clause,
+                                                  NSString *bundleId,
+                                                  NSString *appName,
+                                                  RCAssistantStep *addOnStep,
+                                                  NSString *spoken) {
+    RCAssistantStep *openStep = RCStep(@"open_app",
+                                       [NSString stringWithFormat:@"open %@", bundleId],
+                                       [NSString stringWithFormat:@"Open %@", appName],
+                                       0.98);
+    openStep.matchedTarget = appName;
+
+    RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+    plan.ok = YES;
+    plan.matched = YES;
+    plan.code = @"ok";
+    plan.normalizedText = clause;
+    plan.steps = @[openStep, addOnStep];
+    plan.spokenReply = spoken ?: addOnStep.summary;
+    return plan;
+}
+
 static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
                                                    NSString *service,
                                                    NSString *rawBody,
@@ -2674,7 +2695,7 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
                                    @"Zefy Reborn add-on is not installed");
             }
             RCAssistantStep *step = RCAddOnStep(@"zefy_liked_songs", @"zefy liked songs", @"Play Liked Songs on Spotify", 0.98);
-            return RCPlanFromStep(step, clause, @"Playing Liked Songs on Spotify");
+            return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing Liked Songs on Spotify");
         }
         NSString *randomSource = nil;
         if ([body isEqualToString:@"random"] || [body isEqualToString:@"something random"] ||
@@ -2693,7 +2714,7 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
             }
             NSString *cmd = [NSString stringWithFormat:@"zefy random %@", randomSource];
             RCAssistantStep *step = RCAddOnStep(@"zefy_random", cmd, @"Play random pick on Spotify", 0.96);
-            return RCPlanFromStep(step, clause, @"Playing a random pick on Spotify");
+            return RCPlanWithAppOpenAndAddOn(clause, @"com.spotify.client", @"Spotify", step, @"Playing a random pick on Spotify");
         }
     }
 
@@ -2760,7 +2781,11 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
                                             [NSString stringWithFormat:@"Play %@ on Spotify", query],
                                             0.96);
         step.matchedTarget = query;
-        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Playing %@ on Spotify", query]);
+        return RCPlanWithAppOpenAndAddOn(clause,
+                                         @"com.spotify.client",
+                                         @"Spotify",
+                                         step,
+                                         [NSString stringWithFormat:@"Playing %@ on Spotify", query]);
     } else {
         if (![memo hasAddOn:@"music" action:@"name"]) {
             return RCPlanError(@"addon_missing", YES, clause,
@@ -2773,7 +2798,11 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
                                             [NSString stringWithFormat:@"Play %@ on Music", query],
                                             0.96);
         step.matchedTarget = query;
-        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Playing %@ on Music", query]);
+        return RCPlanWithAppOpenAndAddOn(clause,
+                                         @"com.apple.Music",
+                                         @"Music",
+                                         step,
+                                         [NSString stringWithFormat:@"Playing %@ on Music", query]);
     }
 }
 

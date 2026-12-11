@@ -22,7 +22,7 @@ BOOL RCRunStopped(void);
 
 extern char **environ;
 
-static const NSTimeInterval kRCAOExecTimeout = 10.0;
+static const NSTimeInterval kRCAOExecTimeout = 20.0;
 static const NSTimeInterval kRCAOMaxDelay = 5.0;
 static const NSTimeInterval kRCAOSettle = 0.5;    // a change is read this long after the last event (dpkg writes several)
 static const int kRCAOMaxDepth = 4;                // add-on commands running add-on commands
@@ -1301,6 +1301,8 @@ static NSString *rcao_run_steps(NSArray<NSDictionary *> *steps, NSMutableDiction
                 if (trace) [trace addObject:@"   stopOnError: the action stops here"];
                 if (failed) *failed = YES;
                 break;
+            } else if (status == -1 && result) {
+                [output appendFormat:@"Error: %@ timed out\n", [args.firstObject lastPathComponent]];
             }
         } else if (step[@"url"]) {
             NSURL *url = [NSURL URLWithString:rcao_fill(step[@"url"], vars)];

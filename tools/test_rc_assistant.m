@@ -80,6 +80,19 @@ static void assertStepCmd(NSString *utterance, RCAssistantContext *ctx, RCAssist
            utterance, plan.ok, plan.code, plan.steps.count ? plan.steps[0].command : @"<none>", expectedCmd]);
 }
 
+static void assertTwoStepCmds(NSString *utterance, RCAssistantContext *ctx, RCAssistantPolicy *pol, NSString *expectedCmd1, NSString *expectedCmd2, NSString *label) {
+    RCAssistantPlan *plan = RCAssistantParse(utterance, ctx, pol);
+    check(plan.ok && plan.steps.count == 2 &&
+          [plan.steps[0].command isEqualToString:expectedCmd1] &&
+          [plan.steps[1].command isEqualToString:expectedCmd2],
+          label,
+          [NSString stringWithFormat:@"input='%@' -> ok=%d code=%@ count=%lu s0=%@ s1=%@ (expected '%@', '%@')",
+           utterance, plan.ok, plan.code, (unsigned long)plan.steps.count,
+           plan.steps.count > 0 ? plan.steps[0].command : @"<none>",
+           plan.steps.count > 1 ? plan.steps[1].command : @"<none>",
+           expectedCmd1, expectedCmd2]);
+}
+
 static void assertCode(NSString *utterance, RCAssistantContext *ctx, RCAssistantPolicy *pol, NSString *expectedCode, NSString *label) {
     RCAssistantPlan *plan = RCAssistantParse(utterance, ctx, pol);
     check(!plan.ok && [plan.code isEqualToString:expectedCode],
@@ -337,21 +350,21 @@ int main(void) {
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
 
         // Add-on play-by-name (Zefy / MusicRemote) & per-app volume (Mixer)
-        assertStepCmd(@"play jazz on spotify", ctx, pol, @"zefy name any -- jazz", @"zefy_play_jazz");
-        assertStepCmd(@"play some jazz on spotify", ctx, pol, @"zefy name any -- jazz", @"zefy_play_some_jazz");
-        assertStepCmd(@"play playlist chill vibes on spotify", ctx, pol, @"zefy name playlist -- chill vibes", @"zefy_play_playlist");
-        assertStepCmd(@"play album kind of blue on spotify", ctx, pol, @"zefy name album -- kind of blue", @"zefy_play_album");
-        assertStepCmd(@"play artist miles davis on spotify", ctx, pol, @"zefy name artist -- miles davis", @"zefy_play_artist");
-        assertStepCmd(@"play liked songs on spotify", ctx, pol, @"zefy liked songs", @"zefy_liked_songs");
+        assertTwoStepCmds(@"play jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"zefy_play_jazz");
+        assertTwoStepCmds(@"play some jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"zefy_play_some_jazz");
+        assertTwoStepCmds(@"play playlist chill vibes on spotify", ctx, pol, @"open com.spotify.client", @"zefy name playlist -- chill vibes", @"zefy_play_playlist");
+        assertTwoStepCmds(@"play album kind of blue on spotify", ctx, pol, @"open com.spotify.client", @"zefy name album -- kind of blue", @"zefy_play_album");
+        assertTwoStepCmds(@"play artist miles davis on spotify", ctx, pol, @"open com.spotify.client", @"zefy name artist -- miles davis", @"zefy_play_artist");
+        assertTwoStepCmds(@"play liked songs on spotify", ctx, pol, @"open com.spotify.client", @"zefy liked songs", @"zefy_liked_songs");
 
-        assertStepCmd(@"play mile davis on music", ctx, pol, @"music name any -- mile davis", @"music_play_any");
-        assertStepCmd(@"play artist miles davis on apple music", ctx, pol, @"music name artist -- miles davis", @"music_play_artist");
-        assertStepCmd(@"play album kind of blue on music", ctx, pol, @"music name album -- kind of blue", @"music_play_album");
-        assertStepCmd(@"play song so what on music", ctx, pol, @"music name song -- so what", @"music_play_song");
+        assertTwoStepCmds(@"play mile davis on music", ctx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"music_play_any");
+        assertTwoStepCmds(@"play artist miles davis on apple music", ctx, pol, @"open com.apple.Music", @"music name artist -- miles davis", @"music_play_artist");
+        assertTwoStepCmds(@"play album kind of blue on music", ctx, pol, @"open com.apple.Music", @"music name album -- kind of blue", @"music_play_album");
+        assertTwoStepCmds(@"play song so what on music", ctx, pol, @"open com.apple.Music", @"music name song -- so what", @"music_play_song");
 
         RCAssistantPlan *addonPlan = RCAssistantParse(@"play jazz on spotify", ctx, pol);
-        check(addonPlan.ok && addonPlan.steps.count == 1 && addonPlan.steps[0].runsOffMainThread,
-              @"addon_runs_off_main_thread", @"Expected runsOffMainThread == YES");
+        check(addonPlan.ok && addonPlan.steps.count == 2 && !addonPlan.steps[0].runsOffMainThread && addonPlan.steps[1].runsOffMainThread,
+              @"addon_runs_off_main_thread", @"Expected step[1].runsOffMainThread == YES");
 
         assertStepCmd(@"lower volume of youtube", ctx, pol, @"mixer volume down -- com.google.ios.youtube", @"mixer_lower_of_yt");
         assertStepCmd(@"lower the volume of yt", ctx, pol, @"mixer volume down -- com.google.ios.youtube", @"mixer_lower_the_of_yt");
@@ -418,14 +431,14 @@ int main(void) {
         onlyZefyCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
             return [addOnId isEqualToString:@"zefy"] && [@[@"name", @"liked songs", @"random"] containsObject:command];
         };
-        assertStepCmd(@"play jazz", onlyZefyCtx, pol, @"zefy name any -- jazz", @"auto_only_zefy");
+        assertTwoStepCmds(@"play jazz", onlyZefyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"auto_only_zefy");
 
         // Auto mode with only music installed -> routes to music
         RCAssistantContext *onlyMusicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
         onlyMusicCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
             return [addOnId isEqualToString:@"music"] && [command isEqualToString:@"name"];
         };
-        assertStepCmd(@"play jazz", onlyMusicCtx, pol, @"music name any -- jazz", @"auto_only_music");
+        assertTwoStepCmds(@"play jazz", onlyMusicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"auto_only_music");
 
         // Auto mode with neither installed -> addon_missing
         RCAssistantPlan *autoNonePlan = RCAssistantParse(@"play jazz", noAddOnsCtx, pol);
@@ -435,13 +448,13 @@ int main(void) {
         // defaultMusicPlayer = spotify
         RCAssistantContext *spotifyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
         spotifyCtx.defaultMusicPlayer = @"spotify";
-        assertStepCmd(@"play jazz", spotifyCtx, pol, @"zefy name any -- jazz", @"default_spotify_jazz");
-        assertStepCmd(@"play some jazz", spotifyCtx, pol, @"zefy name any -- jazz", @"default_spotify_some_jazz");
-        assertStepCmd(@"play song so what", spotifyCtx, pol, @"zefy name any -- so what", @"default_spotify_song");
-        assertStepCmd(@"play liked songs", spotifyCtx, pol, @"zefy liked songs", @"default_spotify_liked");
-        assertStepCmd(@"play life on mars", spotifyCtx, pol, @"zefy name any -- life on mars", @"default_spotify_life_on_mars");
+        assertTwoStepCmds(@"play jazz", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"default_spotify_jazz");
+        assertTwoStepCmds(@"play some jazz", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"default_spotify_some_jazz");
+        assertTwoStepCmds(@"play song so what", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- so what", @"default_spotify_song");
+        assertTwoStepCmds(@"play liked songs", spotifyCtx, pol, @"open com.spotify.client", @"zefy liked songs", @"default_spotify_liked");
+        assertTwoStepCmds(@"play life on mars", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- life on mars", @"default_spotify_life_on_mars");
         // Explicit override still wins over default
-        assertStepCmd(@"play mile davis on music", spotifyCtx, pol, @"music name any -- mile davis", @"default_spotify_explicit_music");
+        assertTwoStepCmds(@"play mile davis on music", spotifyCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_spotify_explicit_music");
         // Non-regressions with default set
         assertStepCmd(@"play", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play");
         assertStepCmd(@"play music", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play_music");
@@ -453,10 +466,10 @@ int main(void) {
         // defaultMusicPlayer = music
         RCAssistantContext *musicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
         musicCtx.defaultMusicPlayer = @"music";
-        assertStepCmd(@"play jazz", musicCtx, pol, @"music name any -- jazz", @"default_music_jazz");
-        assertStepCmd(@"play mile davis", musicCtx, pol, @"music name any -- mile davis", @"default_music_mile_davis");
-        assertStepCmd(@"play album kind of blue", musicCtx, pol, @"music name album -- kind of blue", @"default_music_album");
-        assertStepCmd(@"play playlist chill", musicCtx, pol, @"music name any -- chill", @"default_music_playlist");
+        assertTwoStepCmds(@"play jazz", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_jazz");
+        assertTwoStepCmds(@"play mile davis", musicCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_music_mile_davis");
+        assertTwoStepCmds(@"play album kind of blue", musicCtx, pol, @"open com.apple.Music", @"music name album -- kind of blue", @"default_music_album");
+        assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name any -- chill", @"default_music_playlist");
 
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
