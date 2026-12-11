@@ -580,6 +580,39 @@ int main(void) {
         assertStepCmd(@"what's playing", ctx, pol, @"player info", @"nonreg_whats_playing");
         assertStepCmd(@"like this song", ctx, pol, @"player like", @"nonreg_like_this_song");
 
+        // Mixer volume polish: custom relative deltas & single-app volume queries
+        assertStepCmd(@"lower youtube volume by 20%", ctx, pol, @"mixer volume -- com.google.ios.youtube -20", @"mixer_lower_yt_by_20pct");
+        assertStepCmd(@"lower the volume of youtube by 15", ctx, pol, @"mixer volume -- com.google.ios.youtube -15", @"mixer_lower_vol_of_yt_by_15");
+        assertStepCmd(@"raise spotify volume by 25%", ctx, pol, @"mixer volume -- com.spotify.client +25", @"mixer_raise_spotify_by_25pct");
+        assertStepCmd(@"increase volume of yt by 10%", ctx, pol, @"mixer volume -- com.google.ios.youtube +10", @"mixer_increase_vol_yt_by_10");
+        assertStepCmd(@"turn youtube down by 10%", ctx, pol, @"mixer volume -- com.google.ios.youtube -10", @"mixer_turn_yt_down_by_10");
+        assertStepCmd(@"turn spotify volume up by 30%", ctx, pol, @"mixer volume -- com.spotify.client +30", @"mixer_turn_spotify_up_by_30");
+
+        assertStepCmd(@"what is youtube's volume", ctx, pol, @"mixer volume -- com.google.ios.youtube", @"mixer_query_youtubes_vol");
+        assertStepCmd(@"what's youtube's volume", ctx, pol, @"mixer volume -- com.google.ios.youtube", @"mixer_query_whats_youtubes_vol");
+        assertStepCmd(@"what is the volume of youtube", ctx, pol, @"mixer volume -- com.google.ios.youtube", @"mixer_query_vol_of_youtube");
+        assertStepCmd(@"check spotify volume", ctx, pol, @"mixer volume -- com.spotify.client", @"mixer_query_check_spotify");
+        assertStepCmd(@"youtube volume status", ctx, pol, @"mixer volume -- com.google.ios.youtube", @"mixer_query_yt_status");
+        assertStepCmd(@"what is web audio volume", ctx, pol, @"mixer volume -- web", @"mixer_query_web_audio");
+
+        RCAssistantPlan *mixerDeltaPlan = RCAssistantParse(@"lower youtube volume by 20%", ctx, pol);
+        check(mixerDeltaPlan.ok && mixerDeltaPlan.steps.count == 1 && mixerDeltaPlan.steps[0].runsOffMainThread,
+              @"mixer_delta_off_main", @"Expected mixer volume delta to set runsOffMainThread == YES");
+        RCAssistantPlan *mixerQueryOffMain = RCAssistantParse(@"what is youtube's volume", ctx, pol);
+        check(mixerQueryOffMain.ok && mixerQueryOffMain.steps.count == 1 && mixerQueryOffMain.steps[0].runsOffMainThread,
+              @"mixer_query_off_main", @"Expected mixer volume query to set runsOffMainThread == YES");
+        assertCode(@"lower youtube volume by 20%", noAddOnsCtx, pol, @"addon_missing", @"missing_mixer_delta");
+        assertCode(@"what is youtube's volume", noAddOnsCtx, pol, @"addon_missing", @"missing_mixer_query");
+
+        // Mixer polish non-regressions
+        assertStepCmd(@"what is the volume", ctx, pol, @"volume", @"nonreg_sys_what_is_volume");
+        assertStepCmd(@"what is my volume", ctx, pol, @"volume", @"nonreg_sys_what_is_my_volume");
+        assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"nonreg_sys_lower_volume");
+        RCAssistantPlan *nonMixerBrightness = RCAssistantParse(@"turn brightness down by 20%", ctx, pol);
+        check(!(nonMixerBrightness.ok && nonMixerBrightness.steps.count > 0 &&
+                [nonMixerBrightness.steps[0].command hasPrefix:@"mixer "]),
+              @"nonreg_brightness_not_mixer", @"turn brightness down by 20%% must not route to mixer");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }

@@ -2560,6 +2560,7 @@ static BOOL RCIsSystemVolumeTarget(NSString *s) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         sysTargets = [NSSet setWithObjects:
+            @"the", @"my", @"current", @"this", @"a", @"an",
             @"volume", @"vol", @"media", @"media volume", @"volume level", @"sound level", @"audio level",
             @"sound", @"audio", @"ringer", @"ringtone", @"alarm", @"mic", @"microphone",
             @"phone", @"iphone", @"ipad", @"device", @"system", @"master", @"all", @"everything", @"it",
@@ -3184,6 +3185,125 @@ static RCAssistantPlan * _Nullable RCTryDefaultMediaPlayByName(NSString *clause,
     return RCBuildMediaPlayByNamePlan(clause, service, body, memo);
 }
 
+static BOOL RCContainsNonAudioTargetWord(NSString *s) {
+    for (NSString *bad in @[@"brightness", @"screen", @"display", @"flashlight", @"torch"]) {
+        if ([s containsString:bad]) return YES;
+    }
+    return NO;
+}
+
+static RCAssistantPlan * _Nullable RCBuildMixerAppVolumePlan(NSString *clause,
+                                                             NSString *appQuery,
+                                                             NSString *intent,
+                                                             NSString *(^commandForTarget)(NSString *targetId),
+                                                             NSString *(^summaryForName)(NSString *displayName),
+                                                             NSString *(^spokenForName)(NSString *displayName),
+                                                             RCAssistantMemoContext *memo,
+                                                             RCAssistantPolicy *policy) {
+    if (!appQuery.length) return nil;
+
+    NSString *targetId = nil;
+    NSString *displayName = nil;
+    double score = 0.0;
+
+    if ([appQuery isEqualToString:@"web"] || [appQuery isEqualToString:@"web audio"]) {
+        targetId = @"web";
+        displayName = @"Web Audio";
+        score = 0.96;
+    } else {
+        NSDictionary<NSString *, id> *best = nil;
+        NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+        BOOL ambiguous = NO;
+        NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+        RCResolveAppTarget(appQuery, memo, policy, NO, YES, &best, &alts, &ambiguous, &apps);
+
+        if (ambiguous) {
+            NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
+            NSMutableArray *names = [NSMutableArray array];
+            for (NSDictionary *a in alts) {
+                [names addObject:a[@"name"]];
+                NSString *bid = a[@"bundleId"] ?: @"";
+                NSMutableDictionary *m = [a mutableCopy];
+                m[@"command"] = commandForTarget(bid);
+                [altCmds addObject:[m copy]];
+            }
+            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+            plan.ok = NO;
+            plan.matched = NO;
+            plan.code = @"ambiguous";
+            plan.normalizedText = clause;
+            plan.alternatives = altCmds;
+            NSString *joined = [names componentsJoinedByString:@", "];
+            plan.error = [NSString stringWithFormat:@"Multiple apps match \"%@\": %@", appQuery, joined];
+            plan.spokenReply = [NSString stringWithFormat:@"Multiple apps match %@: %@", appQuery, joined];
+            return plan;
+        }
+
+        if (best) {
+            targetId = best[@"bundleId"];
+            displayName = best[@"name"];
+            score = [best[@"score"] doubleValue];
+        } else if (apps.count == 0) {
+            NSString *schemeKey = RCCommonAppShortAliases()[appQuery] ?: appQuery;
+            NSString *known = RCKnownSchemeFallbackApps()[schemeKey];
+            if (known) {
+                targetId = known;
+                displayName = [known capitalizedString];
+                score = 0.90;
+            }
+        }
+    }
+
+    if (!targetId.length) return nil;
+
+    if (![memo hasAddOn:@"mixer" action:@"volume"]) {
+        return RCPlanError(@"addon_missing", YES, clause,
+                           @"Install the Mixer add-on to control per-app volume",
+                           @"Mixer add-on is not installed");
+    }
+
+    RCAssistantStep *step = RCAddOnStep(intent, commandForTarget(targetId), summaryForName(displayName), score);
+    step.matchedTarget = displayName;
+    return RCPlanFromStep(step, clause, spokenForName(displayName));
+}
+
+static RCAssistantPlan * _Nullable RCTryMixerAppVolumeQuery(NSString *clause,
+                                                             RCAssistantMemoContext *memo,
+                                                             RCAssistantPolicy *policy) {
+    NSArray<NSString *> *patterns = @[
+        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$",
+        @"^(?:what\\s+is|check|tell\\s+me)\\s+(.+?)\\s+(?:volume|vol|sound|audio)(?:\\s+level)?$",
+        @"^(.+?)\\s+(?:volume|vol|sound|audio)\\s+status$",
+    ];
+    NSString *appQuery = nil;
+    for (NSString *pat in patterns) {
+        NSArray<NSString *> *grp = nil;
+        if (RCClauseMatchesRegex(clause, pat, &grp)) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle(grp[0]));
+            if (!RCIsSystemVolumeTarget(q) && !RCContainsNonAudioTargetWord(q)) {
+                appQuery = q;
+            }
+            break;
+        }
+    }
+    if (!appQuery.length) return nil;
+
+    return RCBuildMixerAppVolumePlan(clause,
+                                     appQuery,
+                                     @"mixer_volume_status",
+                                     ^NSString *(NSString *targetId) {
+                                         return [NSString stringWithFormat:@"mixer volume -- %@", targetId];
+                                     },
+                                     ^NSString *(NSString *displayName) {
+                                         return [NSString stringWithFormat:@"Check %@ volume", displayName];
+                                     },
+                                     ^NSString *(NSString *displayName) {
+                                         return [NSString stringWithFormat:@"Checking %@ volume", displayName];
+                                     },
+                                     memo,
+                                     policy);
+}
+
 static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
                                                        RCAssistantVerb verb,
                                                        NSString *target,
@@ -3193,6 +3313,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
     NSString *appQuery = nil;
     NSString *modeWord = nil; // @"up", @"down", @"mute", @"unmute"
     NSInteger pct = -1;
+    NSInteger deltaPct = 0;
 
     // 1. "mute <app>" / "unmute <app>"
     if ([clause hasPrefix:@"mute "] && clause.length > 5) {
@@ -3236,6 +3357,37 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
             if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
                 appQuery = q;
             }
+        }
+    }
+
+    // 3.5. Custom relative step amounts: "lower youtube volume by 20%", "raise volume of spotify by 15"
+    if (!appQuery) {
+        NSArray<NSArray *> *deltaRules = @[
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(.+?)\\s+(?:volume|vol|sound|audio)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^(?:lower|decrease|reduce|drop|turn\\s+down)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(-1), @"^turn\\s+(.+?)(?:\\s+(?:volume|vol|sound|audio))?\\s+down\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(.+?)\\s+(?:volume|vol|sound|audio)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^(?:raise|increase|boost|crank|bump|turn\\s+up)\\s+(.+?)\\s+by\\s+(\\d{1,3})\\s*%?$"],
+            @[@(1),  @"^turn\\s+(.+?)(?:\\s+(?:volume|vol|sound|audio))?\\s+up\\s+by\\s+(\\d{1,3})\\s*%?$"],
+        ];
+        for (NSArray *rule in deltaRules) {
+            NSInteger sign = [rule[0] integerValue];
+            NSArray<NSString *> *grp = nil;
+            if (!RCClauseMatchesRegex(clause, rule[1], &grp)) continue;
+            NSString *rawQ = grp[0];
+            NSArray<NSString *> *ofGrp = nil;
+            if (RCClauseMatchesRegex(rawQ, @"^(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$", &ofGrp)) {
+                rawQ = ofGrp[0];
+            }
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle(rawQ));
+            NSInteger n = [grp[1] integerValue];
+            if (n >= 1 && n <= 200 && !RCIsSystemVolumeTarget(q) && !RCContainsNonAudioTargetWord(q)) {
+                appQuery = q;
+                deltaPct = sign * n;
+            }
+            break;
         }
     }
 
@@ -3295,99 +3447,54 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
     }
 
     (void)value;
-    if (!appQuery.length || (!modeWord.length && pct < 0)) return nil;
+    if (!appQuery.length || (!modeWord.length && pct < 0 && deltaPct == 0)) return nil;
 
-    NSString *targetId = nil;
-    NSString *displayName = nil;
-    double score = 0.0;
+    NSString *intent = nil;
+    NSString *(^cmdBuilder)(NSString *) = nil;
+    NSString *(^summaryBuilder)(NSString *) = nil;
+    NSString *(^spokenBuilder)(NSString *) = nil;
 
-    if ([appQuery isEqualToString:@"web"] || [appQuery isEqualToString:@"web audio"]) {
-        targetId = @"web";
-        displayName = @"Web Audio";
-        score = 0.96;
+    if (deltaPct != 0) {
+        NSInteger absDelta = labs(deltaPct);
+        BOOL isUp = (deltaPct > 0);
+        NSString *signedDelta = [NSString stringWithFormat:@"%@%ld", isUp ? @"+" : @"-", (long)absDelta];
+        intent = isUp ? @"mixer_volume_up_by" : @"mixer_volume_down_by";
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume -- %@ %@", targetId, signedDelta];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            return [NSString stringWithFormat:@"%@ %@ volume by %ld%%", isUp ? @"Increase" : @"Decrease", displayName, (long)absDelta];
+        };
+        spokenBuilder = summaryBuilder;
+    } else if (modeWord.length) {
+        intent = [NSString stringWithFormat:@"mixer_volume_%@", modeWord];
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume %@ -- %@", modeWord, targetId];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            if ([modeWord isEqualToString:@"up"]) return [NSString stringWithFormat:@"Increase %@ volume", displayName];
+            if ([modeWord isEqualToString:@"down"]) return [NSString stringWithFormat:@"Decrease %@ volume", displayName];
+            if ([modeWord isEqualToString:@"mute"]) return [NSString stringWithFormat:@"Mute %@", displayName];
+            return [NSString stringWithFormat:@"Unmute %@", displayName];
+        };
+        spokenBuilder = ^NSString *(NSString *displayName) {
+            if ([modeWord isEqualToString:@"up"]) return [NSString stringWithFormat:@"Increased %@ volume", displayName];
+            if ([modeWord isEqualToString:@"down"]) return [NSString stringWithFormat:@"Decreased %@ volume", displayName];
+            if ([modeWord isEqualToString:@"mute"]) return [NSString stringWithFormat:@"Muted %@", displayName];
+            return [NSString stringWithFormat:@"Unmuted %@", displayName];
+        };
     } else {
-        NSDictionary<NSString *, id> *best = nil;
-        NSArray<NSDictionary<NSString *, id> *> *alts = nil;
-        BOOL ambiguous = NO;
-        NSArray<NSDictionary<NSString *, id> *> *apps = nil;
-        RCResolveAppTarget(appQuery, memo, policy, NO, YES, &best, &alts, &ambiguous, &apps);
-
-        if (ambiguous) {
-            NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
-            NSMutableArray *names = [NSMutableArray array];
-            for (NSDictionary *a in alts) {
-                [names addObject:a[@"name"]];
-                NSString *bid = a[@"bundleId"] ?: @"";
-                NSString *cmd = modeWord.length
-                    ? [NSString stringWithFormat:@"mixer volume %@ -- %@", modeWord, bid]
-                    : [NSString stringWithFormat:@"mixer volume -- %@ %ld", bid, (long)pct];
-                NSMutableDictionary *m = [a mutableCopy];
-                m[@"command"] = cmd;
-                [altCmds addObject:[m copy]];
-            }
-            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
-            plan.ok = NO;
-            plan.matched = NO;
-            plan.code = @"ambiguous";
-            plan.normalizedText = clause;
-            plan.alternatives = altCmds;
-            NSString *joined = [names componentsJoinedByString:@", "];
-            plan.error = [NSString stringWithFormat:@"Multiple apps match \"%@\": %@", appQuery, joined];
-            plan.spokenReply = [NSString stringWithFormat:@"Multiple apps match %@: %@", appQuery, joined];
-            return plan;
-        }
-
-        if (best) {
-            targetId = best[@"bundleId"];
-            displayName = best[@"name"];
-            score = [best[@"score"] doubleValue];
-        } else if (apps.count == 0) {
-            NSString *schemeKey = RCCommonAppShortAliases()[appQuery] ?: appQuery;
-            NSString *known = RCKnownSchemeFallbackApps()[schemeKey];
-            if (known) {
-                targetId = known;
-                displayName = [known capitalizedString];
-                score = 0.90;
-            }
-        }
+        intent = @"mixer_volume_set";
+        cmdBuilder = ^NSString *(NSString *targetId) {
+            return [NSString stringWithFormat:@"mixer volume -- %@ %ld", targetId, (long)pct];
+        };
+        summaryBuilder = ^NSString *(NSString *displayName) {
+            return [NSString stringWithFormat:@"Set %@ volume to %ld%%", displayName, (long)pct];
+        };
+        spokenBuilder = summaryBuilder;
     }
 
-    if (!targetId.length) return nil;
-
-    if (![memo hasAddOn:@"mixer" action:@"volume"]) {
-        return RCPlanError(@"addon_missing", YES, clause,
-                           @"Install the Mixer add-on to control per-app volume",
-                           @"Mixer add-on is not installed");
-    }
-
-    RCAssistantStep *step = nil;
-    NSString *spoken = nil;
-    if (modeWord.length) {
-        NSString *cmd = [NSString stringWithFormat:@"mixer volume %@ -- %@", modeWord, targetId];
-        NSString *intent = [NSString stringWithFormat:@"mixer_volume_%@", modeWord];
-        NSString *summary = nil;
-        if ([modeWord isEqualToString:@"up"]) {
-            summary = [NSString stringWithFormat:@"Increase %@ volume", displayName];
-            spoken = [NSString stringWithFormat:@"Increased %@ volume", displayName];
-        } else if ([modeWord isEqualToString:@"down"]) {
-            summary = [NSString stringWithFormat:@"Decrease %@ volume", displayName];
-            spoken = [NSString stringWithFormat:@"Decreased %@ volume", displayName];
-        } else if ([modeWord isEqualToString:@"mute"]) {
-            summary = [NSString stringWithFormat:@"Mute %@", displayName];
-            spoken = [NSString stringWithFormat:@"Muted %@", displayName];
-        } else {
-            summary = [NSString stringWithFormat:@"Unmute %@", displayName];
-            spoken = [NSString stringWithFormat:@"Unmuted %@", displayName];
-        }
-        step = RCAddOnStep(intent, cmd, summary, score);
-    } else {
-        NSString *cmd = [NSString stringWithFormat:@"mixer volume -- %@ %ld", targetId, (long)pct];
-        NSString *summary = [NSString stringWithFormat:@"Set %@ volume to %ld%%", displayName, (long)pct];
-        spoken = summary;
-        step = RCAddOnStep(@"mixer_volume_set", cmd, summary, score);
-    }
-    step.matchedTarget = displayName;
-    return RCPlanFromStep(step, clause, spoken);
+    return RCBuildMixerAppVolumePlan(clause, appQuery, intent, cmdBuilder, summaryBuilder, spokenBuilder, memo, policy);
 }
 
 static BOOL RCIsSystemPlaybackTarget(NSString *s) {
@@ -3750,7 +3857,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantPlan *defaultMediaPlan = RCTryDefaultMediaPlayByName(clause, memo);
     if (defaultMediaPlan) return defaultMediaPlan;
 
-    // 6. Universal question / state query resolver ("what is the battery level", "is control center open", etc.)
+    // 6. Single-app volume queries (Mixer) before universal question / state query resolver ("what is the volume", etc.)
+    RCAssistantPlan *mixerQueryPlan = RCTryMixerAppVolumeQuery(clause, memo, policy);
+    if (mixerQueryPlan) return mixerQueryPlan;
+
     RCAssistantStep *queryStep = RCTryUniversalStatusQuery(clause);
     if (queryStep) return RCPlanFromStep(queryStep, clause, queryStep.summary);
 
