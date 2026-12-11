@@ -60,7 +60,7 @@
 
 // The Triggers screen's section for a trigger
 - (NSString *)sectionForTrigger:(NSString *)key {
-    if (RCRuleIsEventKey(key)) return RCLocalized(@"Events");
+    if (RCRuleIsEventKey(key)) return @"Events";  // canonical section name, localized only when shown as a header
     return RCTriggerSectionForKey(key);
 }
 
@@ -130,7 +130,7 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return self.sections.count ? self.sectionTitles[section] : nil;
+    return self.sections.count ? RCLocalized(self.sectionTitles[section]) : nil;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {

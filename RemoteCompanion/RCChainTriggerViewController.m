@@ -492,9 +492,9 @@ static const NSInteger kStepsSection = 0;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == RCChainSectionName) return @"Name";
-    if (section == RCChainSectionSteps) return @"Steps";
-    if (section == RCChainSectionExisting) return self.steps.count ? @"Existing Triggers" : nil;
+    if (section == RCChainSectionName) return RCLocalized(@"Name");
+    if (section == RCChainSectionSteps) return RCLocalized(@"Steps");
+    if (section == RCChainSectionExisting) return self.steps.count ? RCLocalized(@"Existing Triggers") : nil;
     return nil;
 }
 

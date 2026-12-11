@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 
 // Multi-finger gestures: one key per (kind, finger count). Two fingers keep the names they have
 // had since the gesture was added; 3 through 5 follow the same pattern. Nothing else in the app,
@@ -55,14 +56,14 @@ BOOL RCMultiFingerParseKey(NSString *key, RCMultiFingerKind *kind, NSInteger *fi
 NSString *RCMultiFingerTitle(RCMultiFingerKind kind, NSInteger fingers) {
     if (kind < 0 || kind >= RCMultiFingerKindCount) return nil;
     if (fingers < RCMultiFingerCountMin || fingers > RCMultiFingerCountMax) return nil;
-    return [NSString stringWithFormat:@"%ld-Finger %@", (long)fingers, kMultiFingerKindTitles[kind]];
+    return [NSString stringWithFormat:RCLocalized(@"%ld-Finger %@"), (long)fingers, RCLocalized(kMultiFingerKindTitles[kind])];
 }
 
 // "Finger Tap", "Finger Swipe Up": the gesture itself, without a count, for the New Trigger menu.
 // The count is chosen when it is added, then changed from the trigger's More menu (Fingers)
 NSString *RCMultiFingerLabel(RCMultiFingerKind kind) {
     if (kind < 0 || kind >= RCMultiFingerKindCount) return nil;
-    return [NSString stringWithFormat:@"Finger %@", kMultiFingerKindTitles[kind]];
+    return [NSString stringWithFormat:RCLocalized(@"Finger %@"), RCLocalized(kMultiFingerKindTitles[kind])];
 }
 
 BOOL RCMultiFingerKindIsBarSlide(RCMultiFingerKind kind) {
@@ -98,90 +99,90 @@ static NSDictionary<NSString *, NSString *> *RCBuiltInTitles(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         titles = @{
-            @"shake": @"Shake Device",
-            @"trigger_device_lock": @"Device Locked",
-            @"trigger_device_unlock": @"Device Unlocked",
-            @"trigger_power_connect": @"Power Connected",
-            @"trigger_power_disconnect": @"Power Disconnected",
-            @"trigger_device_airplane_on": @"Airplane Mode On",
-            @"trigger_device_airplane_off": @"Airplane Mode Off",
-            @"trigger_device_findmy_sound": @"Find My Sound",
-            @"trigger_carplay_connect": @"CarPlay Connected",
-            @"trigger_carplay_disconnect": @"CarPlay Disconnected",
-            @"trigger_device_rotated_landscape": @"Rotated to Landscape",
-            @"trigger_device_rotated_portrait": @"Rotated to Portrait",
-            @"trigger_device_orientation_portrait_up": @"Portrait Up",
-            @"trigger_device_orientation_landscape_left": @"Landscape Left",
-            @"trigger_device_orientation_landscape_right": @"Landscape Right",
-            @"trigger_device_orientation_portrait_upside_down": @"Portrait Upside Down",
-            @"trigger_media_play": @"Media Playing",
-            @"trigger_media_pause": @"Media Paused",
-            @"trigger_media_track_change": @"Media Track Changed",
-            @"trigger_device_call_incoming": @"Incoming Call",
-            @"trigger_device_call_start": @"Call Started",
-            @"trigger_device_call_end": @"Call Ended",
-            @"trigger_sequence_edited": @"Action Sequence Edited",
-            @"volume_up_hold": @"Volume Up Hold",
-            @"volume_down_hold": @"Volume Down Hold",
-            @"volume_both_press": @"Volume Up + Down (Both)",
-            @"volume_up_then_down": @"Volume Up then Down",
-            @"volume_down_then_up": @"Volume Down then Up",
-            @"power_double_tap": @"Power Double-Tap",
-            @"power_long_press": @"Power Long Press",
-            @"power_triple_click": @"Power Triple Click",
-            @"power_quadruple_click": @"Power Quadruple Click",
-            @"power_volume_up": @"Power + Volume Up",
-            @"power_volume_down": @"Power + Volume Down",
-            @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
-            @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-            @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
-            @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
-            @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
-            @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
-            @"trigger_statusbar_left_tap": @"Status Bar Tap (Left)",
-            @"trigger_statusbar_center_tap": @"Status Bar Tap (Center)",
-            @"trigger_statusbar_right_tap": @"Status Bar Tap (Right)",
-            @"trigger_statusbar_left_double_tap": @"Status Bar Double Tap (Left)",
-            @"trigger_statusbar_center_double_tap": @"Status Bar Double Tap (Center)",
-            @"trigger_statusbar_right_double_tap": @"Status Bar Double Tap (Right)",
-            @"trigger_statusbar_left_swipe_left": @"Status Bar Swipe Left (Left)",
-            @"trigger_statusbar_left_swipe_right": @"Status Bar Swipe Right (Left)",
-            @"trigger_statusbar_center_swipe_left": @"Status Bar Swipe Left (Center)",
-            @"trigger_statusbar_center_swipe_right": @"Status Bar Swipe Right (Center)",
-            @"trigger_statusbar_right_swipe_left": @"Status Bar Swipe Left (Right)",
-            @"trigger_statusbar_right_swipe_right": @"Status Bar Swipe Right (Right)",
-            @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
-            @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
-            @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
-            @"trigger_home_triple_click": @"Home Button (Triple Click)",
-            @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
-            @"trigger_home_hold": @"Home Button (Hold)",
-            @"trigger_home_power": @"Home + Power",
-            @"trigger_home_double_click": @"Home Button (Double Click)",
-            @"touchid_hold": @"Touch ID Hold (Rest Finger)",
-            @"touchid_tap": @"Touch ID Single Tap",
-            @"trigger_edge_left_swipe_up": @"Left Edge Swipe Up",
-            @"trigger_edge_left_swipe_down": @"Left Edge Swipe Down",
-            @"trigger_edge_right_swipe_up": @"Right Edge Swipe Up",
-            @"trigger_edge_right_swipe_down": @"Right Edge Swipe Down",
-            @"trigger_ringer_mute": @"Ringer Muted (Silent Mode On)",
-            @"trigger_ringer_unmute": @"Ringer Unmuted (Silent Mode Off)",
-            @"trigger_ringer_toggle": @"Ringer Toggled (Any Change)",
-            @"trigger_watch_ping": @"Ping iPhone",
-            @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
-            @"trigger_watch_connect": @"Watch Connected",
-            @"trigger_watch_disconnect": @"Watch Disconnected",
-            @"trigger_watch_charging_start": @"Watch Started Charging",
-            @"trigger_watch_charging_stop": @"Watch Stopped Charging",
-            @"trigger_watch_face": @"Watch Face: Any",
-            @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
-            @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
-            @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
-            @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
-            @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
-            @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
-            @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
-            @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)",
+            @"shake": RCLocalized(@"Shake Device"),
+            @"trigger_device_lock": RCLocalized(@"Device Locked"),
+            @"trigger_device_unlock": RCLocalized(@"Device Unlocked"),
+            @"trigger_power_connect": RCLocalized(@"Power Connected"),
+            @"trigger_power_disconnect": RCLocalized(@"Power Disconnected"),
+            @"trigger_device_airplane_on": RCLocalized(@"Airplane Mode On"),
+            @"trigger_device_airplane_off": RCLocalized(@"Airplane Mode Off"),
+            @"trigger_device_findmy_sound": RCLocalized(@"Find My Sound"),
+            @"trigger_carplay_connect": RCLocalized(@"CarPlay Connected"),
+            @"trigger_carplay_disconnect": RCLocalized(@"CarPlay Disconnected"),
+            @"trigger_device_rotated_landscape": RCLocalized(@"Rotated to Landscape"),
+            @"trigger_device_rotated_portrait": RCLocalized(@"Rotated to Portrait"),
+            @"trigger_device_orientation_portrait_up": RCLocalized(@"Portrait Up"),
+            @"trigger_device_orientation_landscape_left": RCLocalized(@"Landscape Left"),
+            @"trigger_device_orientation_landscape_right": RCLocalized(@"Landscape Right"),
+            @"trigger_device_orientation_portrait_upside_down": RCLocalized(@"Portrait Upside Down"),
+            @"trigger_media_play": RCLocalized(@"Media Playing"),
+            @"trigger_media_pause": RCLocalized(@"Media Paused"),
+            @"trigger_media_track_change": RCLocalized(@"Media Track Changed"),
+            @"trigger_device_call_incoming": RCLocalized(@"Incoming Call"),
+            @"trigger_device_call_start": RCLocalized(@"Call Started"),
+            @"trigger_device_call_end": RCLocalized(@"Call Ended"),
+            @"trigger_sequence_edited": RCLocalized(@"Action Sequence Edited"),
+            @"volume_up_hold": RCLocalized(@"Volume Up Hold"),
+            @"volume_down_hold": RCLocalized(@"Volume Down Hold"),
+            @"volume_both_press": RCLocalized(@"Volume Up + Down (Both)"),
+            @"volume_up_then_down": RCLocalized(@"Volume Up then Down"),
+            @"volume_down_then_up": RCLocalized(@"Volume Down then Up"),
+            @"power_double_tap": RCLocalized(@"Power Double-Tap"),
+            @"power_long_press": RCLocalized(@"Power Long Press"),
+            @"power_triple_click": RCLocalized(@"Power Triple Click"),
+            @"power_quadruple_click": RCLocalized(@"Power Quadruple Click"),
+            @"power_volume_up": RCLocalized(@"Power + Volume Up"),
+            @"power_volume_down": RCLocalized(@"Power + Volume Down"),
+            @"trigger_statusbar_left_hold": RCLocalized(@"Status Bar Left Hold"),
+            @"trigger_statusbar_center_hold": RCLocalized(@"Status Bar Center Hold"),
+            @"trigger_statusbar_right_hold": RCLocalized(@"Status Bar Right Hold"),
+            @"trigger_statusbar_swipe_left": RCLocalized(@"Status Bar Swipe Left"),
+            @"trigger_statusbar_swipe_right": RCLocalized(@"Status Bar Swipe Right"),
+            @"trigger_statusbar_double_tap": RCLocalized(@"Status Bar Double Tap"),
+            @"trigger_statusbar_left_tap": RCLocalized(@"Status Bar Tap (Left)"),
+            @"trigger_statusbar_center_tap": RCLocalized(@"Status Bar Tap (Center)"),
+            @"trigger_statusbar_right_tap": RCLocalized(@"Status Bar Tap (Right)"),
+            @"trigger_statusbar_left_double_tap": RCLocalized(@"Status Bar Double Tap (Left)"),
+            @"trigger_statusbar_center_double_tap": RCLocalized(@"Status Bar Double Tap (Center)"),
+            @"trigger_statusbar_right_double_tap": RCLocalized(@"Status Bar Double Tap (Right)"),
+            @"trigger_statusbar_left_swipe_left": RCLocalized(@"Status Bar Swipe Left (Left)"),
+            @"trigger_statusbar_left_swipe_right": RCLocalized(@"Status Bar Swipe Right (Left)"),
+            @"trigger_statusbar_center_swipe_left": RCLocalized(@"Status Bar Swipe Left (Center)"),
+            @"trigger_statusbar_center_swipe_right": RCLocalized(@"Status Bar Swipe Right (Center)"),
+            @"trigger_statusbar_right_swipe_left": RCLocalized(@"Status Bar Swipe Left (Right)"),
+            @"trigger_statusbar_right_swipe_right": RCLocalized(@"Status Bar Swipe Right (Right)"),
+            @"trigger_statusbar_swipe_down_left": RCLocalized(@"Top Swipe Down (Left)"),
+            @"trigger_statusbar_swipe_down_center": RCLocalized(@"Top Swipe Down (Center)"),
+            @"trigger_statusbar_swipe_down_right": RCLocalized(@"Top Swipe Down (Right)"),
+            @"trigger_home_triple_click": RCLocalized(@"Home Button (Triple Click)"),
+            @"trigger_home_quadruple_click": RCLocalized(@"Home Button (Quadruple Click)"),
+            @"trigger_home_hold": RCLocalized(@"Home Button (Hold)"),
+            @"trigger_home_power": RCLocalized(@"Home + Power"),
+            @"trigger_home_double_click": RCLocalized(@"Home Button (Double Click)"),
+            @"touchid_hold": RCLocalized(@"Touch ID Hold (Rest Finger)"),
+            @"touchid_tap": RCLocalized(@"Touch ID Single Tap"),
+            @"trigger_edge_left_swipe_up": RCLocalized(@"Left Edge Swipe Up"),
+            @"trigger_edge_left_swipe_down": RCLocalized(@"Left Edge Swipe Down"),
+            @"trigger_edge_right_swipe_up": RCLocalized(@"Right Edge Swipe Up"),
+            @"trigger_edge_right_swipe_down": RCLocalized(@"Right Edge Swipe Down"),
+            @"trigger_ringer_mute": RCLocalized(@"Ringer Muted (Silent Mode On)"),
+            @"trigger_ringer_unmute": RCLocalized(@"Ringer Unmuted (Silent Mode Off)"),
+            @"trigger_ringer_toggle": RCLocalized(@"Ringer Toggled (Any Change)"),
+            @"trigger_watch_ping": RCLocalized(@"Ping iPhone"),
+            @"trigger_watch_ping_hold": RCLocalized(@"Ping iPhone (Hold)"),
+            @"trigger_watch_connect": RCLocalized(@"Watch Connected"),
+            @"trigger_watch_disconnect": RCLocalized(@"Watch Disconnected"),
+            @"trigger_watch_charging_start": RCLocalized(@"Watch Started Charging"),
+            @"trigger_watch_charging_stop": RCLocalized(@"Watch Stopped Charging"),
+            @"trigger_watch_face": RCLocalized(@"Watch Face: Any"),
+            @"trigger_bottombar_swipe_left": RCLocalized(@"Bottom Bar Swipe Left"),
+            @"trigger_bottombar_swipe_right": RCLocalized(@"Bottom Bar Swipe Right"),
+            @"trigger_bottom_swipe_up_left": RCLocalized(@"Bottom Swipe Up (Left)"),
+            @"trigger_bottom_swipe_up_center": RCLocalized(@"Bottom Swipe Up (Center)"),
+            @"trigger_bottom_swipe_up_right": RCLocalized(@"Bottom Swipe Up (Right)"),
+            @"trigger_bottom_swipe_down_left": RCLocalized(@"Bottom Swipe Down (Left)"),
+            @"trigger_bottom_swipe_down_center": RCLocalized(@"Bottom Swipe Down (Center)"),
+            @"trigger_bottom_swipe_down_right": RCLocalized(@"Bottom Swipe Down (Right)"),
         };
     });
     return titles;
@@ -404,20 +405,20 @@ BOOL RCRuleIsEventKey(NSString *key) {
 }
 
 NSString *RCRuleEventTitleForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command";
-    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Entry";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return RCLocalized(@"Command");
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return RCLocalized(@"Log Entry");
     return nil;
 }
 
 NSString *RCRuleEventMatchLabelForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command Contains";
-    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Text Contains";
-    return @"Match";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return RCLocalized(@"Command Contains");
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return RCLocalized(@"Log Text Contains");
+    return RCLocalized(@"Match");
 }
 
 NSString *RCRuleEventDetailForKey(NSString *key) {
-    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command, however it was run";
-    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Any new line in the live log";
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return RCLocalized(@"Any command, however it was run");
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return RCLocalized(@"Any new line in the live log");
     return nil;
 }
 

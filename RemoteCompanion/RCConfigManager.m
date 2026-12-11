@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
@@ -1402,8 +1403,8 @@ static NSString *RCActionCommand(id item) {
 - (NSString *)defaultRuleNameForKey:(NSString *)ruleKey {
     NSDictionary *rule = [self ruleDataForKey:ruleKey];
     NSString *when = [self whenDescriptionForRule:rule];
-    if (!when.length) return @"Rule";
-    return [NSString stringWithFormat:@"When %@", when];
+    if (!when.length) return RCLocalized(@"Rule");
+    return [NSString stringWithFormat:RCLocalized(@"When %@"), when];
 }
 
 // The "When" part of a rule: a trigger's name, or an event's name and match text
@@ -1510,7 +1511,7 @@ static NSString *RCActionCommand(id item) {
 
 
     if ([triggerKey hasPrefix:@"trigger_watch_face_"]) {
-        return _config[@"triggers"][triggerKey][@"name"] ?: @"Watch Face Changed";
+        return _config[@"triggers"][triggerKey][@"name"] ?: RCLocalized(@"Watch Face Changed");
     }
 
     if ([triggerKey hasPrefix:@"trigger_device_focus_"]) {
@@ -1520,33 +1521,33 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"nfc_"]) {
         // Return custom name or default
         NSString *customName = _config[@"triggers"][triggerKey][@"name"];
-        return customName ?: [NSString stringWithFormat:@"NFC Tag %@", [triggerKey substringFromIndex:4]];
+        return customName ?: [NSString stringWithFormat:RCLocalized(@"NFC Tag %@"), [triggerKey substringFromIndex:4]];
     }
 
     // Named after its notification (and button), as they are now
     if ([triggerKey hasPrefix:@"notiftap_"] || [triggerKey hasPrefix:@"notifbtn_"]) {
         NSDictionary *entry = [self notificationEntryForTriggerKey:triggerKey];
-        NSString *title = [entry[@"title"] length] ? entry[@"title"] : @"Notification";
+        NSString *title = [entry[@"title"] length] ? entry[@"title"] : RCLocalized(@"Notification");
         if ([triggerKey hasPrefix:@"notifbtn_"]) return entry ? [NSString stringWithFormat:@"%@ › %@", title, entry[@"buttonTitle"]] : @"Notification Button";
-        return entry ? [@"Tap: " stringByAppendingString:title] : @"Notification Tap";
+        return entry ? [RCLocalized(@"Tap: ") stringByAppendingString:title] : RCLocalized(@"Notification Tap");
     }
 
     if ([triggerKey hasPrefix:@"trigger_device_battery_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
     if ([triggerKey hasPrefix:@"trigger_watch_battery_below_"] && triggerKey.length > 28) {
-        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [triggerKey substringFromIndex:28]];
+        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:RCLocalized(@"Watch Battery Drops to %@%%"), [triggerKey substringFromIndex:28]];
     }
     if ([triggerKey hasPrefix:@"trigger_watch_battery_above_"] && triggerKey.length > 28) {
-        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [triggerKey substringFromIndex:28]];
+        return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:RCLocalized(@"Watch Battery Rises to %@%%"), [triggerKey substringFromIndex:28]];
     }
 
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
-        return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
+        return [NSString stringWithFormat:RCLocalized(@"Control Center Button %@"), [triggerKey substringFromIndex:18]];
     }
     // A chained trigger: named after its steps when it was saved
     if ([triggerKey hasPrefix:@"chain_"]) {
-        return _config[@"triggers"][triggerKey][@"name"] ?: @"Chained Trigger";
+        return _config[@"triggers"][triggerKey][@"name"] ?: RCLocalized(@"Chained Trigger");
     }
 
     if ([triggerKey hasPrefix:@"loc_arrive_"] || [triggerKey hasPrefix:@"loc_leave_"]) {
@@ -1988,7 +1989,7 @@ static NSString *RCActionCommand(id item) {
     if (([cmd hasPrefix:@"mqtt "] || [cmd isEqualToString:@"mqtt"]) && !self.mqttEnabled) return @"MQTT";
     if (([cmd hasPrefix:@"ha "] || [cmd isEqualToString:@"ha"]) && !self.haEnabled) return @"Home Assistant";
     if (([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) && !self.kmEnabled) return @"Keyboard Maestro";
-    if ([RCDevAnnotateAction isDevAnnotateCommand:cmd] && !self.developerMode) return @"Developer Mode";
+    if ([RCDevAnnotateAction isDevAnnotateCommand:cmd] && !self.developerMode) return RCLocalized(@"Developer Mode");
     return nil;
 }
 
@@ -2140,7 +2141,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         BOOL variableCondition = [[dict[@"conditionKey"] description] isEqualToString:@"variable"];
         if (variableCondition && ([type isEqualToString:@"if"] || [type isEqualToString:@"else_if"] || [type isEqualToString:@"repeat_while"])) {
             NSString *prefix = [type isEqualToString:@"else_if"] ? @"Else If" : [type isEqualToString:@"if"] ? @"If" : @"Repeat While";
-            return [NSString stringWithFormat:@"%@ %@", prefix, RCVariableConditionText(dict)];
+            return [NSString stringWithFormat:RCLocalized(@"%@ %@"), prefix, RCVariableConditionText(dict)];
         }
         if ([type isEqualToString:@"if"] || [type isEqualToString:@"else_if"]) {
             NSString *conditionTitle = dict[@"conditionTitle"] ?: dict[@"conditionName"];
@@ -2148,64 +2149,64 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSString *prefix = [type isEqualToString:@"else_if"] ? @"Else If" : @"If";
             NSString *condKey = dict[@"conditionKey"] ?: dict[@"conditionName"] ?: @"";
             if ([condKey isEqualToString:@"screen_text"]) {
-                return [NSString stringWithFormat:@"%@ the Screen Shows \u201C%@\u201D", prefix, expectedTitle ?: @""];
+                return [NSString stringWithFormat:RCLocalized(@"%@ the Screen Shows \u201C%@\u201D"), prefix, expectedTitle ?: @""];
             }
             if ([condKey isEqualToString:@"time_between"] || [conditionTitle.lowercaseString containsString:@"time"]) {
-                return [NSString stringWithFormat:@"%@ Time is Between %@", prefix, expectedTitle ?: @"Time Range"];
+                return [NSString stringWithFormat:RCLocalized(@"%@ Time is Between %@"), prefix, expectedTitle ?: @"Time Range"];
             }
             if (conditionTitle.length > 0 && expectedTitle.length > 0) {
-                return [NSString stringWithFormat:@"%@ %@ is %@", prefix, conditionTitle, expectedTitle];
+                return [NSString stringWithFormat:RCLocalized(@"%@ %@ is %@"), prefix, conditionTitle, expectedTitle];
             }
-            NSString *legacy = dict[@"condition"] ?: @"Condition";
-            return [NSString stringWithFormat:@"%@ %@", prefix, legacy];
+            NSString *legacy = dict[@"condition"] ?: RCLocalized(@"Condition");
+            return [NSString stringWithFormat:RCLocalized(@"%@ %@"), prefix, legacy];
         } else if ([type isEqualToString:@"else"]) {
-            return @"Else";
+            return RCLocalized(@"Else");
         } else if ([type isEqualToString:@"repeat"]) {
             NSString *count = [dict[@"count"] description] ?: @"0";
             return [count isEqualToString:@"1"] ? @"Repeat 1 Time" : [NSString stringWithFormat:@"Repeat %@ Times", count]; // a number or "{times}"
         } else if ([type isEqualToString:@"repeat_while"]) {
-            NSString *conditionTitle = dict[@"conditionTitle"] ?: @"Condition";
+            NSString *conditionTitle = dict[@"conditionTitle"] ?: RCLocalized(@"Condition");
             NSString *expectedTitle = dict[@"expectedTitle"] ?: dict[@"expectedValue"] ?: @"";
             if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Repeat While Time is Between %@", expectedTitle];
-            return [NSString stringWithFormat:@"Repeat While %@ is %@", conditionTitle, expectedTitle];
+            return [NSString stringWithFormat:RCLocalized(@"Repeat While %@ is %@"), conditionTitle, expectedTitle];
         } else if ([type isEqualToString:@"end_repeat"]) {
-            return @"End Repeat";
+            return RCLocalized(@"End Repeat");
         } else if ([type isEqualToString:@"menu"]) {
             // Choose from Menu: its title, and how long it waits (0: until a pick)
             NSString *title = [dict[@"title"] description] ?: @"";
             double timeout = dict[@"timeout"] ? [dict[@"timeout"] doubleValue] : 10;
-            NSString *wait = timeout > 0 ? [NSString stringWithFormat:@" (%.0f s)", timeout] : @"";
-            return title.length ? [NSString stringWithFormat:@"Choose from Menu: %@%@", title, wait] : [@"Choose from Menu" stringByAppendingString:wait];
+            NSString *wait = timeout > 0 ? [NSString stringWithFormat:RCLocalized(@" (%.0f s)"), timeout] : @"";
+            return title.length ? [NSString stringWithFormat:RCLocalized(@"Choose from Menu: %@%@"), title, wait] : [RCLocalized(@"Choose from Menu") stringByAppendingString:wait];
         } else if ([type isEqualToString:@"menu_option"]) {
             NSString *name = [dict[@"name"] description] ?: @"";
-            return name.length ? name : @"Option";
+            return name.length ? name : RCLocalized(@"Option");
         } else if ([type isEqualToString:@"end_menu"]) {
-            return @"End Menu";
+            return RCLocalized(@"End Menu");
         } else if ([type isEqualToString:@"exit_repeat"]) {
-            return @"Exit Repeat";
+            return RCLocalized(@"Exit Repeat");
         } else if ([type isEqualToString:@"set_variable"]) {
             NSString *text = [RCConfigManager setVariableText:dict];
             if ([[dict[@"scope"] description] isEqualToString:@"run"]) text = [text stringByAppendingString:@" (this run)"];
             if (shouldTruncate && text.length > 60) text = [[text substringToIndex:59] stringByAppendingString:@"…"];
             return text;
         } else if ([type isEqualToString:@"wait_until"]) {
-            NSString *conditionTitle = dict[@"conditionTitle"] ?: @"Condition";
+            NSString *conditionTitle = dict[@"conditionTitle"] ?: RCLocalized(@"Condition");
             NSString *expectedTitle = dict[@"expectedTitle"] ?: dict[@"expectedValue"] ?: @"";
             NSInteger limit = [dict[@"timeout"] integerValue] > 0 ? [dict[@"timeout"] integerValue] : 60;
-            NSString *limitText = limit % 60 == 0 && limit >= 60 ? [NSString stringWithFormat:@"%ld min", (long)(limit / 60)] : [NSString stringWithFormat:@"%ld s", (long)limit];
+            NSString *limitText = limit % 60 == 0 && limit >= 60 ? [NSString stringWithFormat:RCLocalized(@"%ld min"), (long)(limit / 60)] : [NSString stringWithFormat:RCLocalized(@"%ld s"), (long)limit];
             if ([dict[@"timeout"] isKindOfClass:[NSString class]] && [dict[@"timeout"] rangeOfString:@"{"].location != NSNotFound) limitText = [dict[@"timeout"] stringByAppendingString:@" s"];
             NSString *thenStop = [[[dict[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? @", then stop" : @"";
             if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Wait Until Time is Between %@ (up to %@%@)", expectedTitle, limitText, thenStop];
-            if (variableCondition) return [NSString stringWithFormat:@"Wait Until %@ (up to %@%@)", RCVariableConditionText(dict), limitText, thenStop];
-            return [NSString stringWithFormat:@"Wait Until %@ is %@ (up to %@%@)", conditionTitle, expectedTitle, limitText, thenStop];
+            if (variableCondition) return [NSString stringWithFormat:RCLocalized(@"Wait Until %@ (up to %@%@)"), RCVariableConditionText(dict), limitText, thenStop];
+            return [NSString stringWithFormat:RCLocalized(@"Wait Until %@ is %@ (up to %@%@)"), conditionTitle, expectedTitle, limitText, thenStop];
         } else if ([type isEqualToString:@"end"] || [type isEqualToString:@"end_if"]) {
-            return @"End If";
+            return RCLocalized(@"End If");
         }
-        return @"Conditional Block";
+        return RCLocalized(@"Conditional Block");
     }
     
     if (![cmdId isKindOfClass:[NSString class]]) {
-        return @"Unknown Action";
+        return RCLocalized(@"Unknown Action");
     }
 
     NSString *originalCmd = [(NSString *)cmdId stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -2214,261 +2215,261 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         NSString *title = [request[@"title"] isKindOfClass:NSString.class] ? request[@"title"] : nil;
         NSString *app = [request[@"appName"] isKindOfClass:NSString.class] ? request[@"appName"] : nil;
         if (!app.length && [request[@"bundle"] isKindOfClass:NSString.class]) app = request[@"bundle"];
-        return title.length ? [NSString stringWithFormat:@"%@: %@", app.length ? app : @"App Quick Action", title] : @"App Quick Action";
+        return title.length ? [NSString stringWithFormat:RCLocalized(@"%@: %@"), app.length ? app : RCLocalized(@"App Quick Action"), title] : RCLocalized(@"App Quick Action");
     }
     NSString *cmd = [originalCmd lowercaseString];
     NSString *addOnName = [RCAddOnCatalog nameForCommand:originalCmd];
     if (addOnName) return addOnName;
     NSDictionary *names = @{
-        @"play": @"Play",
-        @"pause": @"Pause",
-        @"playpause": @"Play/Pause",
-        @"next": @"Next Track",
-        @"prev": @"Previous Track",
-        @"volume up": @"Volume Up",
-        @"volume down": @"Volume Down",
-        @"brightness": @"Brightness",
-        @"brightness status": @"Brightness",
-        @"brightness up": @"Brightness Up",
-        @"brightness down": @"Brightness Down",
-        @"flashlight": @"Flashlight Toggle",
-        @"flashlight on": @"Flashlight On",
-        @"flashlight off": @"Flashlight Off",
-        @"flashlight toggle": @"Flashlight Toggle",
-        @"dance party": @"Dance Party",
-        @"dance party toggle": @"Dance Party Toggle",
-        @"dance party on": @"Dance Party On",
-        @"dance party off": @"Dance Party Off",
-        @"appearance dark": @"Appearance Dark",
-        @"appearance light": @"Appearance Light",
-        @"appearance toggle": @"Appearance Toggle",
-        @"rotate lock": @"Rotate Lock",
-        @"rotate unlock": @"Rotate Unlock",
-        @"rotate toggle": @"Rotate Toggle",
-        @"orientation set portrait": @"Orientation: Portrait",
-        @"orientation set portrait up": @"Orientation: Portrait",
-        @"orientation set landscape left": @"Orientation: Landscape Left",
-        @"orientation set landscape": @"Orientation: Landscape Left",
-        @"orientation set landscape right": @"Orientation: Landscape Right",
-        @"orientation set portrait upside down": @"Orientation: Upside Down",
-        @"orientation set upside down": @"Orientation: Upside Down",
-        @"orientation set auto": @"Orientation: Auto",
-        @"orientation rotate clockwise": @"Rotate Screen Clockwise",
-        @"orientation rotate cw": @"Rotate Screen Clockwise",
-        @"orientation rotate counterclockwise": @"Rotate Screen Counterclockwise",
-        @"orientation rotate ccw": @"Rotate Screen Counterclockwise",
-        @"safari close-tabs": @"Safari: Close All Tabs",
-        @"safari close tabs": @"Safari: Close All Tabs",
-        @"safari close all tabs": @"Safari: Close All Tabs",
-        @"safari close-all-tabs": @"Safari: Close All Tabs",
-        @"safari clear-history last-hour": @"Safari: Clear History (Last Hour)",
-        @"safari clear-history today": @"Safari: Clear History (Today)",
-        @"safari clear-history today-and-yesterday": @"Safari: Clear History (Today and Yesterday)",
-        @"safari clear-history all-time": @"Safari: Clear History (All Time)",
-        @"wifi on": @"WiFi On",
-        @"wifi off": @"WiFi Off",
-        @"wifi toggle": @"WiFi Toggle",
-        @"cellular on": @"Cellular On",
-        @"cellular off": @"Cellular Off",
-        @"cellular toggle": @"Cellular Toggle",
-        @"cell on": @"Cellular On",
-        @"cell off": @"Cellular Off",
-        @"cell toggle": @"Cellular Toggle",
-        @"bluetooth on": @"Bluetooth On",
-        @"bluetooth off": @"Bluetooth Off",
-        @"bluetooth toggle": @"Bluetooth Toggle",
-        @"bt toggle": @"Bluetooth Toggle",
-        @"location on": @"Location Services On",
-        @"location off": @"Location Services Off",
-        @"location toggle": @"Location Services Toggle",
-        @"nfc scanner resume": @"NFC Scanner Resume",
-        @"nfc scanner pause": @"NFC Scanner Pause",
-        @"nfc scanner toggle": @"NFC Scanner Toggle",
-        @"button triggers pause 15": @"Button Triggers Pause 15 Minutes",
-        @"button triggers pause 60": @"Button Triggers Pause 1 Hour",
-        @"button triggers pause": @"Button Triggers Pause Until Resumed",
-        @"button triggers resume": @"Button Triggers Resume",
-        @"location status": @"Location Services Status",
-        @"gps on": @"Location Services On",
-        @"gps off": @"Location Services Off",
-        @"gps toggle": @"Location Services Toggle",
-        @"haptic": @"Haptic Feedback",
-        @"screenshot": @"Screenshot",
-        @"screenrecord": @"Screen Recording Toggle",
-        @"screenrecord toggle": @"Screen Recording Toggle",
-        @"screenrecord start": @"Start Screen Recording",
-        @"screenrecord stop": @"Stop Screen Recording",
-        @"screenrecord status": @"Screen Recording Status",
-        @"snapper": @"Snapper: Open Area",
-        @"snapper open": @"Snapper: Open Area",
-        @"snapper freeze": @"Snapper: Freeze Screen",
-        @"snapper instant": @"Snapper: Instant Snap",
-        @"snapper close": @"Snapper: Close All",
-        @"lock": @"Lock Device",
-        @"unlock": @"Unlock Device (Ask for Passcode)",
-        @"lock toggle": @"Lock Toggle (Ask for Passcode)",
-        @"lock-toggle": @"Lock Toggle (Ask for Passcode)",
-        @"unlock-passcode forget": @"Forget Saved Passcode",
-        @"lock status": @"Lock Status",
-        @"dnd on": @"Do Not Disturb On",
-        @"dnd off": @"Do Not Disturb Off",
-        @"dnd toggle": @"Do Not Disturb Toggle",
-        @"focus off": @"Focus Off",
-        @"respring": @"Respring",
-        @"safemode": @"Safe Mode",
-        @"safe-mode": @"Safe Mode",
-        @"safe_mode": @"Safe Mode",
-        @"lpm on": @"Low Power Mode On",
-        @"lpm off": @"Low Power Mode Off",
-        @"lpm toggle": @"Low Power Mode Toggle",
-        @"anc on": @"Noise Cancellation On",
-        @"anc off": @"Noise Cancellation Off",
-        @"anc transparency": @"Transparency Mode",
-        @"airplay disconnect": @"Disconnect AirPlay",
-        @"airplay iphone": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"),
-        @"airplay speaker": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"),
-        @"airplane on": @"Airplane On",
-        @"airplane off": @"Airplane Off",
-        @"airplane toggle": @"Airplane Toggle",
-        @"audiomix on": @"AudioMix On",
-        @"audiomix off": @"AudioMix Off",
-        @"audiomix toggle": @"AudioMix Toggle",
-        @"audiomix status": @"AudioMix Status",
-        @"audiomix": @"AudioMix Toggle",
-        @"audiohandoff enabled on": @"Automatic Switching",
-        @"audiohandoff enabled off": @"Automatic Switching",
-        @"audiohandoff enabled toggle": @"Automatic Switching",
-        @"audiohandoff auto on": @"Automatic Switching",
-        @"audiohandoff auto off": @"Automatic Switching",
-        @"audiohandoff auto toggle": @"Automatic Switching",
-        @"low power on": @"Low Power Mode On",
-        @"low power off": @"Low Power Mode Off",
-        @"low power mode on": @"Low Power Mode On",
-        @"low power mode off": @"Low Power Mode Off",
-        @"low power toggle": @"Low Power Mode Toggle",
-        @"low power mode toggle": @"Low Power Mode Toggle",
-        @"autolock toggle": @"Auto-Lock Toggle",
-        @"autolock 30s": @"Auto-Lock 30 Seconds",
-        @"autolock 1m": @"Auto-Lock 1 Minute",
-        @"autolock 2m": @"Auto-Lock 2 Minutes",
-        @"autolock 3m": @"Auto-Lock 3 Minutes",
-        @"autolock 4m": @"Auto-Lock 4 Minutes",
-        @"autolock 5m": @"Auto-Lock 5 Minutes",
-        @"autolock never": @"Auto-Lock Never (Off)",
-        @"autolock off": @"Auto-Lock Never (Off)",
-        @"watch theater": @"Watch Theater Mode Toggle",
-        @"watch theater on": @"Watch Theater Mode On",
-        @"watch theater off": @"Watch Theater Mode Off",
-        @"watch theater toggle": @"Watch Theater Mode Toggle",
-        @"watch silent": @"Watch Silent Mode Toggle",
-        @"watch silent on": @"Watch Silent Mode On",
-        @"watch silent off": @"Watch Silent Mode Off",
-        @"watch silent toggle": @"Watch Silent Mode Toggle",
-        @"watch wake": @"Watch Wake on Wrist Raise Toggle",
-        @"watch wake on": @"Watch Wake on Wrist Raise On",
-        @"watch wake off": @"Watch Wake on Wrist Raise Off",
-        @"watch wake toggle": @"Watch Wake on Wrist Raise Toggle",
-        @"watch water": @"Watch Water Lock Toggle",
-        @"watch water on": @"Watch Water Lock On",
-        @"watch water off": @"Watch Water Lock Off",
-        @"watch water toggle": @"Watch Water Lock Toggle",
-        @"watch alwayson": @"Watch Always On Toggle",
-        @"watch alwayson on": @"Watch Always On On",
-        @"watch alwayson off": @"Watch Always On Off",
-        @"watch alwayson toggle": @"Watch Always On Toggle",
-        @"mute toggle": @"Mute Toggle",
-        @"mute on": @"Mute On",
-        @"mute off": @"Mute Off",
-        @"mute status": @"Mute Status",
-        @"mute": @"Mute Toggle",
-        @"siri": @"Activate Siri",
-        @"accessibility shortcut": @"Accessibility Shortcut",
-        @"home": @"Home Button",
-        @"open control center": @"Open Control Center",
-        @"spotlight": @"Spotlight",
-        @"reachability": @"Reachability",
-        @"control center": @"Open Control Center",
-        @"open notification center": @"Open Notification Center",
-        @"notification center": @"Open Notification Center",
-        @"ldrestart": @"Soft Reboot (ldrestart)",
-        @"userspace-reboot": @"Userspace Reboot",
-        @"uicache": @"Refresh Icon Cache",
-        @"player status": @"Player Status",
-        @"switcher": @"App Switcher",
-        @"previous app": @"Previous App",
-        @"last app": @"Previous App",
-        @"kill current": @"Kill Current App",
-        @"kill front": @"Kill Current App",
-        @"kill foreground": @"Kill Current App",
-        @"kill current app": @"Kill Current App",
-        @"kill front app": @"Kill Current App",
+        @"play": RCLocalized(@"Play"),
+        @"pause": RCLocalized(@"Pause"),
+        @"playpause": RCLocalized(@"Play/Pause"),
+        @"next": RCLocalized(@"Next Track"),
+        @"prev": RCLocalized(@"Previous Track"),
+        @"volume up": RCLocalized(@"Volume Up"),
+        @"volume down": RCLocalized(@"Volume Down"),
+        @"brightness": RCLocalized(@"Brightness"),
+        @"brightness status": RCLocalized(@"Brightness"),
+        @"brightness up": RCLocalized(@"Brightness Up"),
+        @"brightness down": RCLocalized(@"Brightness Down"),
+        @"flashlight": RCLocalized(@"Flashlight Toggle"),
+        @"flashlight on": RCLocalized(@"Flashlight On"),
+        @"flashlight off": RCLocalized(@"Flashlight Off"),
+        @"flashlight toggle": RCLocalized(@"Flashlight Toggle"),
+        @"dance party": RCLocalized(@"Dance Party"),
+        @"dance party toggle": RCLocalized(@"Dance Party Toggle"),
+        @"dance party on": RCLocalized(@"Dance Party On"),
+        @"dance party off": RCLocalized(@"Dance Party Off"),
+        @"appearance dark": RCLocalized(@"Appearance Dark"),
+        @"appearance light": RCLocalized(@"Appearance Light"),
+        @"appearance toggle": RCLocalized(@"Appearance Toggle"),
+        @"rotate lock": RCLocalized(@"Rotate Lock"),
+        @"rotate unlock": RCLocalized(@"Rotate Unlock"),
+        @"rotate toggle": RCLocalized(@"Rotate Toggle"),
+        @"orientation set portrait": RCLocalized(@"Orientation: Portrait"),
+        @"orientation set portrait up": RCLocalized(@"Orientation: Portrait"),
+        @"orientation set landscape left": RCLocalized(@"Orientation: Landscape Left"),
+        @"orientation set landscape": RCLocalized(@"Orientation: Landscape Left"),
+        @"orientation set landscape right": RCLocalized(@"Orientation: Landscape Right"),
+        @"orientation set portrait upside down": RCLocalized(@"Orientation: Upside Down"),
+        @"orientation set upside down": RCLocalized(@"Orientation: Upside Down"),
+        @"orientation set auto": RCLocalized(@"Orientation: Auto"),
+        @"orientation rotate clockwise": RCLocalized(@"Rotate Screen Clockwise"),
+        @"orientation rotate cw": RCLocalized(@"Rotate Screen Clockwise"),
+        @"orientation rotate counterclockwise": RCLocalized(@"Rotate Screen Counterclockwise"),
+        @"orientation rotate ccw": RCLocalized(@"Rotate Screen Counterclockwise"),
+        @"safari close-tabs": RCLocalized(@"Safari: Close All Tabs"),
+        @"safari close tabs": RCLocalized(@"Safari: Close All Tabs"),
+        @"safari close all tabs": RCLocalized(@"Safari: Close All Tabs"),
+        @"safari close-all-tabs": RCLocalized(@"Safari: Close All Tabs"),
+        @"safari clear-history last-hour": RCLocalized(@"Safari: Clear History (Last Hour)"),
+        @"safari clear-history today": RCLocalized(@"Safari: Clear History (Today)"),
+        @"safari clear-history today-and-yesterday": RCLocalized(@"Safari: Clear History (Today and Yesterday)"),
+        @"safari clear-history all-time": RCLocalized(@"Safari: Clear History (All Time)"),
+        @"wifi on": RCLocalized(@"WiFi On"),
+        @"wifi off": RCLocalized(@"WiFi Off"),
+        @"wifi toggle": RCLocalized(@"WiFi Toggle"),
+        @"cellular on": RCLocalized(@"Cellular On"),
+        @"cellular off": RCLocalized(@"Cellular Off"),
+        @"cellular toggle": RCLocalized(@"Cellular Toggle"),
+        @"cell on": RCLocalized(@"Cellular On"),
+        @"cell off": RCLocalized(@"Cellular Off"),
+        @"cell toggle": RCLocalized(@"Cellular Toggle"),
+        @"bluetooth on": RCLocalized(@"Bluetooth On"),
+        @"bluetooth off": RCLocalized(@"Bluetooth Off"),
+        @"bluetooth toggle": RCLocalized(@"Bluetooth Toggle"),
+        @"bt toggle": RCLocalized(@"Bluetooth Toggle"),
+        @"location on": RCLocalized(@"Location Services On"),
+        @"location off": RCLocalized(@"Location Services Off"),
+        @"location toggle": RCLocalized(@"Location Services Toggle"),
+        @"nfc scanner resume": RCLocalized(@"NFC Scanner Resume"),
+        @"nfc scanner pause": RCLocalized(@"NFC Scanner Pause"),
+        @"nfc scanner toggle": RCLocalized(@"NFC Scanner Toggle"),
+        @"button triggers pause 15": RCLocalized(@"Button Triggers Pause 15 Minutes"),
+        @"button triggers pause 60": RCLocalized(@"Button Triggers Pause 1 Hour"),
+        @"button triggers pause": RCLocalized(@"Button Triggers Pause Until Resumed"),
+        @"button triggers resume": RCLocalized(@"Button Triggers Resume"),
+        @"location status": RCLocalized(@"Location Services Status"),
+        @"gps on": RCLocalized(@"Location Services On"),
+        @"gps off": RCLocalized(@"Location Services Off"),
+        @"gps toggle": RCLocalized(@"Location Services Toggle"),
+        @"haptic": RCLocalized(@"Haptic Feedback"),
+        @"screenshot": RCLocalized(@"Screenshot"),
+        @"screenrecord": RCLocalized(@"Screen Recording Toggle"),
+        @"screenrecord toggle": RCLocalized(@"Screen Recording Toggle"),
+        @"screenrecord start": RCLocalized(@"Start Screen Recording"),
+        @"screenrecord stop": RCLocalized(@"Stop Screen Recording"),
+        @"screenrecord status": RCLocalized(@"Screen Recording Status"),
+        @"snapper": RCLocalized(@"Snapper: Open Area"),
+        @"snapper open": RCLocalized(@"Snapper: Open Area"),
+        @"snapper freeze": RCLocalized(@"Snapper: Freeze Screen"),
+        @"snapper instant": RCLocalized(@"Snapper: Instant Snap"),
+        @"snapper close": RCLocalized(@"Snapper: Close All"),
+        @"lock": RCLocalized(@"Lock Device"),
+        @"unlock": RCLocalized(@"Unlock Device (Ask for Passcode)"),
+        @"lock toggle": RCLocalized(@"Lock Toggle (Ask for Passcode)"),
+        @"lock-toggle": RCLocalized(@"Lock Toggle (Ask for Passcode)"),
+        @"unlock-passcode forget": RCLocalized(@"Forget Saved Passcode"),
+        @"lock status": RCLocalized(@"Lock Status"),
+        @"dnd on": RCLocalized(@"Do Not Disturb On"),
+        @"dnd off": RCLocalized(@"Do Not Disturb Off"),
+        @"dnd toggle": RCLocalized(@"Do Not Disturb Toggle"),
+        @"focus off": RCLocalized(@"Focus Off"),
+        @"respring": RCLocalized(@"Respring"),
+        @"safemode": RCLocalized(@"Safe Mode"),
+        @"safe-mode": RCLocalized(@"Safe Mode"),
+        @"safe_mode": RCLocalized(@"Safe Mode"),
+        @"lpm on": RCLocalized(@"Low Power Mode On"),
+        @"lpm off": RCLocalized(@"Low Power Mode Off"),
+        @"lpm toggle": RCLocalized(@"Low Power Mode Toggle"),
+        @"anc on": RCLocalized(@"Noise Cancellation On"),
+        @"anc off": RCLocalized(@"Noise Cancellation Off"),
+        @"anc transparency": RCLocalized(@"Transparency Mode"),
+        @"airplay disconnect": RCLocalized(@"Disconnect AirPlay"),
+        @"airplay iphone": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : RCLocalized(@"Audio to iPhone")),
+        @"airplay speaker": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : RCLocalized(@"Audio to iPhone")),
+        @"airplane on": RCLocalized(@"Airplane On"),
+        @"airplane off": RCLocalized(@"Airplane Off"),
+        @"airplane toggle": RCLocalized(@"Airplane Toggle"),
+        @"audiomix on": RCLocalized(@"AudioMix On"),
+        @"audiomix off": RCLocalized(@"AudioMix Off"),
+        @"audiomix toggle": RCLocalized(@"AudioMix Toggle"),
+        @"audiomix status": RCLocalized(@"AudioMix Status"),
+        @"audiomix": RCLocalized(@"AudioMix Toggle"),
+        @"audiohandoff enabled on": RCLocalized(@"Automatic Switching"),
+        @"audiohandoff enabled off": RCLocalized(@"Automatic Switching"),
+        @"audiohandoff enabled toggle": RCLocalized(@"Automatic Switching"),
+        @"audiohandoff auto on": RCLocalized(@"Automatic Switching"),
+        @"audiohandoff auto off": RCLocalized(@"Automatic Switching"),
+        @"audiohandoff auto toggle": RCLocalized(@"Automatic Switching"),
+        @"low power on": RCLocalized(@"Low Power Mode On"),
+        @"low power off": RCLocalized(@"Low Power Mode Off"),
+        @"low power mode on": RCLocalized(@"Low Power Mode On"),
+        @"low power mode off": RCLocalized(@"Low Power Mode Off"),
+        @"low power toggle": RCLocalized(@"Low Power Mode Toggle"),
+        @"low power mode toggle": RCLocalized(@"Low Power Mode Toggle"),
+        @"autolock toggle": RCLocalized(@"Auto-Lock Toggle"),
+        @"autolock 30s": RCLocalized(@"Auto-Lock 30 Seconds"),
+        @"autolock 1m": RCLocalized(@"Auto-Lock 1 Minute"),
+        @"autolock 2m": RCLocalized(@"Auto-Lock 2 Minutes"),
+        @"autolock 3m": RCLocalized(@"Auto-Lock 3 Minutes"),
+        @"autolock 4m": RCLocalized(@"Auto-Lock 4 Minutes"),
+        @"autolock 5m": RCLocalized(@"Auto-Lock 5 Minutes"),
+        @"autolock never": RCLocalized(@"Auto-Lock Never (Off)"),
+        @"autolock off": RCLocalized(@"Auto-Lock Never (Off)"),
+        @"watch theater": RCLocalized(@"Watch Theater Mode Toggle"),
+        @"watch theater on": RCLocalized(@"Watch Theater Mode On"),
+        @"watch theater off": RCLocalized(@"Watch Theater Mode Off"),
+        @"watch theater toggle": RCLocalized(@"Watch Theater Mode Toggle"),
+        @"watch silent": RCLocalized(@"Watch Silent Mode Toggle"),
+        @"watch silent on": RCLocalized(@"Watch Silent Mode On"),
+        @"watch silent off": RCLocalized(@"Watch Silent Mode Off"),
+        @"watch silent toggle": RCLocalized(@"Watch Silent Mode Toggle"),
+        @"watch wake": RCLocalized(@"Watch Wake on Wrist Raise Toggle"),
+        @"watch wake on": RCLocalized(@"Watch Wake on Wrist Raise On"),
+        @"watch wake off": RCLocalized(@"Watch Wake on Wrist Raise Off"),
+        @"watch wake toggle": RCLocalized(@"Watch Wake on Wrist Raise Toggle"),
+        @"watch water": RCLocalized(@"Watch Water Lock Toggle"),
+        @"watch water on": RCLocalized(@"Watch Water Lock On"),
+        @"watch water off": RCLocalized(@"Watch Water Lock Off"),
+        @"watch water toggle": RCLocalized(@"Watch Water Lock Toggle"),
+        @"watch alwayson": RCLocalized(@"Watch Always On Toggle"),
+        @"watch alwayson on": RCLocalized(@"Watch Always On On"),
+        @"watch alwayson off": RCLocalized(@"Watch Always On Off"),
+        @"watch alwayson toggle": RCLocalized(@"Watch Always On Toggle"),
+        @"mute toggle": RCLocalized(@"Mute Toggle"),
+        @"mute on": RCLocalized(@"Mute On"),
+        @"mute off": RCLocalized(@"Mute Off"),
+        @"mute status": RCLocalized(@"Mute Status"),
+        @"mute": RCLocalized(@"Mute Toggle"),
+        @"siri": RCLocalized(@"Activate Siri"),
+        @"accessibility shortcut": RCLocalized(@"Accessibility Shortcut"),
+        @"home": RCLocalized(@"Home Button"),
+        @"open control center": RCLocalized(@"Open Control Center"),
+        @"spotlight": RCLocalized(@"Spotlight"),
+        @"reachability": RCLocalized(@"Reachability"),
+        @"control center": RCLocalized(@"Open Control Center"),
+        @"open notification center": RCLocalized(@"Open Notification Center"),
+        @"notification center": RCLocalized(@"Open Notification Center"),
+        @"ldrestart": RCLocalized(@"Soft Reboot (ldrestart)"),
+        @"userspace-reboot": RCLocalized(@"Userspace Reboot"),
+        @"uicache": RCLocalized(@"Refresh Icon Cache"),
+        @"player status": RCLocalized(@"Player Status"),
+        @"switcher": RCLocalized(@"App Switcher"),
+        @"previous app": RCLocalized(@"Previous App"),
+        @"last app": RCLocalized(@"Previous App"),
+        @"kill current": RCLocalized(@"Kill Current App"),
+        @"kill front": RCLocalized(@"Kill Current App"),
+        @"kill foreground": RCLocalized(@"Kill Current App"),
+        @"kill current app": RCLocalized(@"Kill Current App"),
+        @"kill front app": RCLocalized(@"Kill Current App"),
         // Touch gestures
-        @"swipeU": @"Swipe Up",
-        @"swipeUp": @"Swipe Up",
-        @"swipeD": @"Swipe Down",
-        @"swipeDown": @"Swipe Down",
-        @"swipeL": @"Swipe Left",
-        @"swipeLeft": @"Swipe Left",
-        @"swipeR": @"Swipe Right",
-        @"swipeRight": @"Swipe Right",
+        @"swipeU": RCLocalized(@"Swipe Up"),
+        @"swipeUp": RCLocalized(@"Swipe Up"),
+        @"swipeD": RCLocalized(@"Swipe Down"),
+        @"swipeDown": RCLocalized(@"Swipe Down"),
+        @"swipeL": RCLocalized(@"Swipe Left"),
+        @"swipeLeft": RCLocalized(@"Swipe Left"),
+        @"swipeR": RCLocalized(@"Swipe Right"),
+        @"swipeRight": RCLocalized(@"Swipe Right"),
         // System Vibration
-        @"vibration silent-on": @"Silent Vibrate On",
-        @"vibration silent-off": @"Silent Vibrate Off",
-        @"vibration silent-toggle": @"Silent Vibrate Toggle",
-        @"vibration silent-status": @"Silent Vibrate Status",
-        @"vibration ring-on": @"Ring Vibrate On",
-        @"vibration ring-off": @"Ring Vibrate Off",
-        @"vibration ring-toggle": @"Ring Vibrate Toggle",
-        @"vibration ring-status": @"Ring Vibrate Status",
-        @"queuealbum": @"Queue Current Album",
-        @"queue album": @"Queue Current Album",
-        @"queueartist": @"Queue Artist",
-        @"queue artist": @"Queue Artist",
-        @"player queue album": @"Queue Album (Playing App)",
-        @"player queue artist": @"Queue Artist (Playing App)",
-        @"player like": @"Like Song (Playing App)",
-        @"player love": @"Like Song (Playing App)",
-        @"player transfer": @"Transfer Playback (Playing App)",
-        @"player pull": @"Pull Playback (Playing App)",
-        @"shuffleall": @"Shuffle All Songs",
-        @"shuffle all songs": @"Shuffle All Songs",
-        @"suffle all songs": @"Shuffle All Songs",
-        @"deletesong": @"Delete Currently Playing Song",
-        @"delete song": @"Delete Currently Playing Song",
-        @"delete current song": @"Delete Currently Playing Song",
-        @"sneakycam photo": @"SneakyCam Photo",
-        @"sneakycam takephoto": @"SneakyCam Photo",
-        @"sneakycam video": @"SneakyCam Video",
-        @"sneakycam record": @"SneakyCam Video",
-        @"sneakycam startstopvideo": @"SneakyCam Video",
-        @"camera video 2x flash": @"Open Video Camera (2x, Flash)",
-        @"camera video 2x": @"Open Video Camera (2x)",
-        @"camera video flash": @"Open Video Camera (2x, Flash)",
-        @"camera video 1x flash": @"Open Video Camera (1x, Flash)",
-        @"camera video": @"Open Video Camera (2x)",
-        @"open camera video 2x flash": @"Open Video Camera (2x, Flash)",
-        @"open camera video 2x": @"Open Video Camera (2x)",
-        @"open camera video flash": @"Open Video Camera (2x, Flash)",
-        @"open camera video": @"Open Video Camera (2x)",
-        @"camera 2x flash": @"Open Video Camera (2x, Flash)",
-        @"camera 2x": @"Open Video Camera (2x)",
-        @"open camera 2x flash": @"Open Video Camera (2x, Flash)",
-        @"open camera 2x": @"Open Video Camera (2x)",
-        @"camera photo 0.5x": @"Open Camera (Photo 0.5x)",
-        @"camera photo 2x": @"Open Camera (Photo 2x)",
-        @"camera photo": @"Open Camera (Photo)",
-        @"camera portrait 2x": @"Open Camera (Portrait 2x)",
-        @"camera portrait": @"Open Camera (Portrait)",
-        @"camera front": @"Open Camera (Front Selfie)",
-        @"camera selfie": @"Open Camera (Front Selfie)",
-        @"camera slomo": @"Open Camera (Slo-Mo)",
-        @"camera timelapse": @"Open Camera (Time-Lapse)",
-        @"camera cinematic": @"Open Camera (Cinematic)",
-        @"camera pano": @"Open Camera (Pano)",
-        @"camera shutter": @"Camera Shutter / Snap",
-        @"camera snap": @"Camera Shutter / Snap",
-        @"camera record": @"Camera Record Toggle",
-        @"camera record toggle": @"Camera Record Toggle"
+        @"vibration silent-on": RCLocalized(@"Silent Vibrate On"),
+        @"vibration silent-off": RCLocalized(@"Silent Vibrate Off"),
+        @"vibration silent-toggle": RCLocalized(@"Silent Vibrate Toggle"),
+        @"vibration silent-status": RCLocalized(@"Silent Vibrate Status"),
+        @"vibration ring-on": RCLocalized(@"Ring Vibrate On"),
+        @"vibration ring-off": RCLocalized(@"Ring Vibrate Off"),
+        @"vibration ring-toggle": RCLocalized(@"Ring Vibrate Toggle"),
+        @"vibration ring-status": RCLocalized(@"Ring Vibrate Status"),
+        @"queuealbum": RCLocalized(@"Queue Current Album"),
+        @"queue album": RCLocalized(@"Queue Current Album"),
+        @"queueartist": RCLocalized(@"Queue Artist"),
+        @"queue artist": RCLocalized(@"Queue Artist"),
+        @"player queue album": RCLocalized(@"Queue Album (Playing App)"),
+        @"player queue artist": RCLocalized(@"Queue Artist (Playing App)"),
+        @"player like": RCLocalized(@"Like Song (Playing App)"),
+        @"player love": RCLocalized(@"Like Song (Playing App)"),
+        @"player transfer": RCLocalized(@"Transfer Playback (Playing App)"),
+        @"player pull": RCLocalized(@"Pull Playback (Playing App)"),
+        @"shuffleall": RCLocalized(@"Shuffle All Songs"),
+        @"shuffle all songs": RCLocalized(@"Shuffle All Songs"),
+        @"suffle all songs": RCLocalized(@"Shuffle All Songs"),
+        @"deletesong": RCLocalized(@"Delete Currently Playing Song"),
+        @"delete song": RCLocalized(@"Delete Currently Playing Song"),
+        @"delete current song": RCLocalized(@"Delete Currently Playing Song"),
+        @"sneakycam photo": RCLocalized(@"SneakyCam Photo"),
+        @"sneakycam takephoto": RCLocalized(@"SneakyCam Photo"),
+        @"sneakycam video": RCLocalized(@"SneakyCam Video"),
+        @"sneakycam record": RCLocalized(@"SneakyCam Video"),
+        @"sneakycam startstopvideo": RCLocalized(@"SneakyCam Video"),
+        @"camera video 2x flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"camera video 2x": RCLocalized(@"Open Video Camera (2x)"),
+        @"camera video flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"camera video 1x flash": RCLocalized(@"Open Video Camera (1x, Flash)"),
+        @"camera video": RCLocalized(@"Open Video Camera (2x)"),
+        @"open camera video 2x flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"open camera video 2x": RCLocalized(@"Open Video Camera (2x)"),
+        @"open camera video flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"open camera video": RCLocalized(@"Open Video Camera (2x)"),
+        @"camera 2x flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"camera 2x": RCLocalized(@"Open Video Camera (2x)"),
+        @"open camera 2x flash": RCLocalized(@"Open Video Camera (2x, Flash)"),
+        @"open camera 2x": RCLocalized(@"Open Video Camera (2x)"),
+        @"camera photo 0.5x": RCLocalized(@"Open Camera (Photo 0.5x)"),
+        @"camera photo 2x": RCLocalized(@"Open Camera (Photo 2x)"),
+        @"camera photo": RCLocalized(@"Open Camera (Photo)"),
+        @"camera portrait 2x": RCLocalized(@"Open Camera (Portrait 2x)"),
+        @"camera portrait": RCLocalized(@"Open Camera (Portrait)"),
+        @"camera front": RCLocalized(@"Open Camera (Front Selfie)"),
+        @"camera selfie": RCLocalized(@"Open Camera (Front Selfie)"),
+        @"camera slomo": RCLocalized(@"Open Camera (Slo-Mo)"),
+        @"camera timelapse": RCLocalized(@"Open Camera (Time-Lapse)"),
+        @"camera cinematic": RCLocalized(@"Open Camera (Cinematic)"),
+        @"camera pano": RCLocalized(@"Open Camera (Pano)"),
+        @"camera shutter": RCLocalized(@"Camera Shutter / Snap"),
+        @"camera snap": RCLocalized(@"Camera Shutter / Snap"),
+        @"camera record": RCLocalized(@"Camera Record Toggle"),
+        @"camera record toggle": RCLocalized(@"Camera Record Toggle")
     };
     
     NSString *result = names[cmd];
@@ -2478,7 +2479,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         NSString *brightnessStep = nil;
         if ([cmd hasPrefix:@"camera"] || [cmd hasPrefix:@"open camera"]) {
             NSString *low = [cmd lowercaseString];
-            NSString *modeName = @"Photo";
+            NSString *modeName = RCLocalized(@"Photo");
             if ([low containsString:@"video"] || [low containsString:@"2x"]) modeName = @"Video";
             if ([low containsString:@"photo"]) modeName = @"Photo";
             if ([low containsString:@"portrait"]) modeName = @"Portrait";
@@ -2490,7 +2491,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSMutableArray *details = [NSMutableArray array];
             if ([low containsString:@"front"] || [low containsString:@"selfie"]) [details addObject:@"Front"];
             
-            NSRegularExpression *rx = [NSRegularExpression regularExpressionWithPattern:@"(\\d+(\\.\\d+)?)\\s*x" options:NSRegularExpressionCaseInsensitive error:nil];
+            NSRegularExpression *rx = [NSRegularExpression regularExpressionWithPattern:RCLocalized(@"(\\d+(\\.\\d+)?)\\s*x") options:NSRegularExpressionCaseInsensitive error:nil];
             NSTextCheckingResult *m = [rx firstMatchInString:low options:0 range:NSMakeRange(0, low.length)];
             if (m) {
                 [details addObject:[low substringWithRange:[m rangeAtIndex:0]]];
@@ -2502,10 +2503,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             if ([low containsString:@"record"]) [details addObject:@"Record"];
             if ([low containsString:@"snap"]) [details addObject:@"Snap"];
             
-            NSString *detStr = (details.count > 0) ? [NSString stringWithFormat:@" (%@)", [details componentsJoinedByString:@", "]] : @"";
-            result = [NSString stringWithFormat:@"Open Camera (%@%@)", modeName, detStr];
+            NSString *detStr = (details.count > 0) ? [NSString stringWithFormat:RCLocalized(@" (%@)"), [details componentsJoinedByString:@", "]] : @"";
+            result = [NSString stringWithFormat:RCLocalized(@"Open Camera (%@%@)"), modeName, detStr];
         } else if ([cmd hasPrefix:@"root "]) {
-            result = [NSString stringWithFormat:@"[root] %@", [cmd substringFromIndex:5]];
+            result = [NSString stringWithFormat:RCLocalized(@"[root] %@"), [cmd substringFromIndex:5]];
         } else if ([cmd hasPrefix:@"rc-run "]) {
             NSString *payload = [originalCmd substringFromIndex:7];
             NSRange firstSpace = [payload rangeOfString:@" "];
@@ -2513,11 +2514,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 NSString *clientId = [payload substringToIndex:firstSpace.location];
                 NSString *remoteCmd = [payload substringFromIndex:firstSpace.location + 1];
                 NSDictionary *client = [self rcClientForId:clientId];
-                NSString *clientName = client[@"name"] ?: client[@"host"] ?: @"Missing Client";
+                NSString *clientName = client[@"name"] ?: client[@"host"] ?: RCLocalized(@"Missing Client");
                 NSString *remoteName = [self nameForCommand:remoteCmd truncate:NO];
-                result = [NSString stringWithFormat:@"Remote %@: %@", clientName, remoteName.length > 0 ? remoteName : remoteCmd];
+                result = [NSString stringWithFormat:RCLocalized(@"Remote %@: %@"), clientName, remoteName.length > 0 ? remoteName : remoteCmd];
             } else {
-                result = [NSString stringWithFormat:@"Remote: %@", payload];
+                result = [NSString stringWithFormat:RCLocalized(@"Remote: %@"), payload];
             }
         } else if ([RCClearNotificationsCommand isClearCommand:originalCmd]) {
             RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:originalCmd];
@@ -2525,17 +2526,17 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 return [self nameForBundleId:bundleId];
             }];
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
-            result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
+            result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: RCLocalized(@"Timer");
         } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
             result = [RCDevAnnotateAction displayTitleForActionString:originalCmd];
         } else if ([cmd hasPrefix:@"http-request"]) {
             NSDictionary *components = [RCHTTPAction componentsFromActionString:originalCmd];
             if (components) {
-                NSString *method = components[@"method"] ?: @"GET";
+                NSString *method = components[@"method"] ?: RCLocalized(@"GET");
                 NSString *url = components[@"url"] ?: @"";
-                result = [NSString stringWithFormat:@"%@ %@", method, url];
+                result = [NSString stringWithFormat:RCLocalized(@"%@ %@"), method, url];
             } else {
-                result = @"REST API Call";
+                result = RCLocalized(@"REST API Call");
             }
         } else if ([cmd hasPrefix:@"ssh-run "]) {
             NSString *payload = [originalCmd substringFromIndex:8];
@@ -2544,41 +2545,41 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 NSString *hostId = [payload substringToIndex:firstSpace.location];
                 NSString *remoteCmd = [payload substringFromIndex:firstSpace.location + 1];
                 NSDictionary *host = [self sshHostForId:hostId];
-                NSString *hostName = host[@"name"] ?: host[@"host"] ?: @"SSH";
-                result = [NSString stringWithFormat:@"SSH %@: %@", hostName, remoteCmd];
+                NSString *hostName = host[@"name"] ?: host[@"host"] ?: RCLocalized(@"SSH");
+                result = [NSString stringWithFormat:RCLocalized(@"SSH %@: %@"), hostName, remoteCmd];
             } else {
-                result = [NSString stringWithFormat:@"SSH: %@", payload];
+                result = [NSString stringWithFormat:RCLocalized(@"SSH: %@"), payload];
             }
         } else if ([cmd hasPrefix:@"exec-root "]) {
-            result = [NSString stringWithFormat:@"[root] %@", [cmd substringFromIndex:10]];
+            result = [NSString stringWithFormat:RCLocalized(@"[root] %@"), [cmd substringFromIndex:10]];
         } else if ([cmd hasPrefix:@"exec "]) {
             result = [cmd substringFromIndex:5];
         } else if ([cmd hasPrefix:@"delay "]) {
-            result = [NSString stringWithFormat:@"Delay %@", [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]]];
+            result = [NSString stringWithFormat:RCLocalized(@"Delay %@"), [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]]];
         } else if ([cmd hasPrefix:@"unlock "]) {
-            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Unlock Device (Saved Passcode)" : @"Unlock Device (Ask for Passcode)";
+            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Unlock Device (Saved Passcode)" : RCLocalized(@"Unlock Device (Ask for Passcode)");
         } else if ([cmd hasPrefix:@"lock-toggle "] || [cmd hasPrefix:@"lock toggle "]) {
-            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Lock Toggle (Saved Passcode)" : @"Lock Toggle (Ask for Passcode)";
+            result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Lock Toggle (Saved Passcode)" : RCLocalized(@"Lock Toggle (Ask for Passcode)");
         } else if ([cmd hasPrefix:@"stop trigger "]) {
-            result = [NSString stringWithFormat:@"Stop %@", [self displayNameForTrigger:[cmd substringFromIndex:13]]];
+            result = [NSString stringWithFormat:RCLocalized(@"Stop %@"), [self displayNameForTrigger:[cmd substringFromIndex:13]]];
         } else if ([cmd hasPrefix:@"bt connect "] || [cmd hasPrefix:@"bluetooth connect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth connect "] ? [cmd substringFromIndex:18] : [cmd substringFromIndex:11];
-            result = [NSString stringWithFormat:@"Connect %@", val];
+            result = [NSString stringWithFormat:RCLocalized(@"Connect %@"), val];
         } else if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
-            result = [NSString stringWithFormat:@"Disconnect %@", val];
+            result = [NSString stringWithFormat:RCLocalized(@"Disconnect %@"), val];
         } else if ([cmd hasPrefix:@"focus on "]) {
-            result = [NSString stringWithFormat:@"Turn On %@", [cmd substringFromIndex:9]];
+            result = [NSString stringWithFormat:RCLocalized(@"Turn On %@"), [cmd substringFromIndex:9]];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
-            result = [NSString stringWithFormat:@"Toggle %@", [cmd substringFromIndex:13]];
+            result = [NSString stringWithFormat:RCLocalized(@"Toggle %@"), [cmd substringFromIndex:13]];
         } else if ([cmd hasPrefix:@"airplay connect "]) {
             NSString *val = [cmd substringFromIndex:16];
             if ([val containsString:@" # "]) {
                 val = [val componentsSeparatedByString:@" # "].lastObject;
             }
-            result = [NSString stringWithFormat:@"Connect %@", val];
+            result = [NSString stringWithFormat:RCLocalized(@"Connect %@"), val];
         } else if ([cmd hasPrefix:@"airplay disconnect"]) {
-            result = @"Disconnect Airplay";
+            result = RCLocalized(@"Disconnect Airplay");
         } else if ([cmd hasPrefix:@"watch face "]) {
             NSString *val = [[originalCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             NSString *lowVal = [val lowercaseString];
@@ -2587,26 +2588,26 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             else {
                 NSRange hash = [val rangeOfString:@" # "];
                 if (hash.location != NSNotFound) val = [val substringFromIndex:NSMaxRange(hash)];
-                result = val.length ? [NSString stringWithFormat:@"Watch Face: %@", val] : @"Switch Watch Face";
+                result = val.length ? [NSString stringWithFormat:RCLocalized(@"Watch Face: %@"), val] : RCLocalized(@"Switch Watch Face");
             }
         } else if ([cmd hasPrefix:@"set-vol "]) {
-            result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
+            result = [NSString stringWithFormat:RCLocalized(@"Set Volume %@"), [cmd substringFromIndex:8]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
-            result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
+            result = [NSString stringWithFormat:RCLocalized(@"Set Ringer Volume %@"), [cmd substringFromIndex:14]];
         } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
-            NSString *direction = brightnessUp ? @"Up" : @"Down";
-            result = brightnessStep.length ? [NSString stringWithFormat:@"Brightness %@ %@%%", direction, brightnessStep]
-                                           : [NSString stringWithFormat:@"Brightness %@", direction];
+            NSString *direction = brightnessUp ? @"Up" : RCLocalized(@"Down");
+            result = brightnessStep.length ? [NSString stringWithFormat:RCLocalized(@"Brightness %@ %@%%"), direction, brightnessStep]
+                                           : [NSString stringWithFormat:RCLocalized(@"Brightness %@"), direction];
         } else if ([cmd hasPrefix:@"brightness "]) {
-            result = [NSString stringWithFormat:@"Set Brightness %@", [cmd substringFromIndex:11]];
+            result = [NSString stringWithFormat:RCLocalized(@"Set Brightness %@"), [cmd substringFromIndex:11]];
         } else if ([cmd hasPrefix:@"orientation set "] && cmd.length > 16) {
-            result = [NSString stringWithFormat:@"Orientation: %@", [[originalCmd substringFromIndex:16] capitalizedString]];
+            result = [NSString stringWithFormat:RCLocalized(@"Orientation: %@"), [[originalCmd substringFromIndex:16] capitalizedString]];
         } else if ([cmd hasPrefix:@"flashlight "] && ![[cmd lowercaseString] hasSuffix:@"on"] && ![[cmd lowercaseString] hasSuffix:@"off"] && ![[cmd lowercaseString] hasSuffix:@"toggle"]) {
-            result = [NSString stringWithFormat:@"Flashlight %@%%", [cmd substringFromIndex:11]];
+            result = [NSString stringWithFormat:RCLocalized(@"Flashlight %@%%"), [cmd substringFromIndex:11]];
         } else if ([cmd hasPrefix:@"flash "] && ![[cmd lowercaseString] hasSuffix:@"on"] && ![[cmd lowercaseString] hasSuffix:@"off"] && ![[cmd lowercaseString] hasSuffix:@"toggle"]) {
-            result = [NSString stringWithFormat:@"Flashlight %@%%", [cmd substringFromIndex:6]];
+            result = [NSString stringWithFormat:RCLocalized(@"Flashlight %@%%"), [cmd substringFromIndex:6]];
         } else if ([cmd hasPrefix:@"shortcut:"]) {
-            result = [NSString stringWithFormat:@"Run %@", [RCConfigManager shortcutNameForAction:cmd silent:NULL input:NULL]];
+            result = [NSString stringWithFormat:RCLocalized(@"Run %@"), [RCConfigManager shortcutNameForAction:cmd silent:NULL input:NULL]];
         } else if ([RCNotifyCommand isNotifyCommand:originalCmd]) {
             result = [[RCNotifyCommand commandWithString:originalCmd] titleAndMessageString];
         } else if ([cmd hasPrefix:@"toast "] || [cmd isEqualToString:@"toast"]) {
@@ -2627,18 +2628,18 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                     firstArg = argString;
                 }
             }
-            firstArg = [firstArg stringByReplacingOccurrencesOfString:@"\\\"" withString:@"\""];
+            firstArg = [firstArg stringByReplacingOccurrencesOfString:RCLocalized(@"\\\"") withString:@"\""];
             if (firstArg.length > 0) {
-                result = [NSString stringWithFormat:@"Notification Banner %@", firstArg];
+                result = [NSString stringWithFormat:RCLocalized(@"Notification Banner %@"), firstArg];
             } else {
-                result = @"Notification Banner";
+                result = RCLocalized(@"Notification Banner");
             }
         } else if ([cmd hasPrefix:@"snapper "] || [cmd isEqualToString:@"snapper"]) {
             NSString *sub = [cmd hasPrefix:@"snapper "] ? [cmd substringFromIndex:8] : @"";
             if ([sub isEqualToString:@"freeze"]) result = @"Snapper: Freeze Screen";
             else if ([sub isEqualToString:@"instant"]) result = @"Snapper: Instant Snap";
             else if ([sub isEqualToString:@"close"]) result = @"Snapper: Close All";
-            else result = @"Snapper: Open Area";
+            else result = RCLocalized(@"Snapper: Open Area");
         } else if ([cmd hasPrefix:@"ha "] || [cmd isEqualToString:@"ha"]) {
             NSString *raw = [cmd hasPrefix:@"ha "] ? [cmd substringFromIndex:3] : @"";
             NSArray *parts = [raw componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
@@ -2656,7 +2657,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                     NSMutableArray *words = [NSMutableArray array];
                     for (NSString *w in [name componentsSeparatedByString:@" "]) {
                         if (w.length > 0) {
-                            [words addObject:[NSString stringWithFormat:@"%@%@", [[w substringToIndex:1] uppercaseString], [w substringFromIndex:1]]];
+                            [words addObject:[NSString stringWithFormat:RCLocalized(@"%@%@"), [[w substringToIndex:1] uppercaseString], [w substringFromIndex:1]]];
                         }
                     }
                     return [words componentsJoinedByString:@" "];
@@ -2666,13 +2667,13 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
             if ([subCmd isEqualToString:@"toggle"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"Toggle %@", formatEntity(eid)];
+                result = [NSString stringWithFormat:RCLocalized(@"Toggle %@"), formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"turn_on"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"%@ On", formatEntity(eid)];
+                result = [NSString stringWithFormat:RCLocalized(@"%@ On"), formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"turn_off"] && cleanParts.count > 1) {
                 NSString *eid = cleanParts[1];
-                result = [NSString stringWithFormat:@"%@ Off", formatEntity(eid)];
+                result = [NSString stringWithFormat:RCLocalized(@"%@ Off"), formatEntity(eid)];
             } else if ([subCmd isEqualToString:@"call"] && cleanParts.count > 1) {
                 NSString *service = cleanParts[1];
                 NSString *eid = cleanParts.count > 2 ? cleanParts[2] : @"";
@@ -2680,26 +2681,26 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 NSString *domain = [service componentsSeparatedByString:@"."].firstObject;
                 NSString *name = formatEntity(eid);
                 if (name.length && [domain isEqualToString:@"scene"]) {
-                    result = [NSString stringWithFormat:@"Activate %@", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"Activate %@"), name];
                 } else if (name.length && [domain isEqualToString:@"script"]) {
-                    result = [NSString stringWithFormat:@"Run %@", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"Run %@"), name];
                 } else if (name.length && [verb isEqualToString:@"trigger"]) {
-                    result = [NSString stringWithFormat:@"Trigger %@", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"Trigger %@"), name];
                 } else if ([verb isEqualToString:@"toggle"] && name.length) {
-                    result = [NSString stringWithFormat:@"Toggle %@", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"Toggle %@"), name];
                 } else if ([verb isEqualToString:@"turn_on"] && name.length) {
-                    result = [NSString stringWithFormat:@"%@ On", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"%@ On"), name];
                 } else if ([verb isEqualToString:@"turn_off"] && name.length) {
-                    result = [NSString stringWithFormat:@"%@ Off", name];
+                    result = [NSString stringWithFormat:RCLocalized(@"%@ Off"), name];
                 } else if (name.length) {
                     NSString *readable = [verb stringByReplacingOccurrencesOfString:@"_" withString:@" "];
-                    result = [NSString stringWithFormat:@"%@ · %@", name, readable];
+                    result = [NSString stringWithFormat:RCLocalized(@"%@ · %@"), name, readable];
                 } else {
                     NSString *readable = [verb stringByReplacingOccurrencesOfString:@"_" withString:@" "];
-                    result = [NSString stringWithFormat:@"HA %@", [readable capitalizedString]];
+                    result = [NSString stringWithFormat:RCLocalized(@"HA %@"), [readable capitalizedString]];
                 }
             } else {
-                result = [NSString stringWithFormat:@"HA: %@", raw.length ? raw : @"Control"];
+                result = [NSString stringWithFormat:RCLocalized(@"HA: %@"), raw.length ? raw : @"Control"];
             }
         } else if ([cmd hasPrefix:@"km "] || [cmd isEqualToString:@"km"]) {
             NSString *raw = [originalCmd length] >= 3 ? [[originalCmd substringFromIndex:3] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
@@ -2734,14 +2735,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 }
                 if (macro.length > 0) {
                     NSString *displayMacro = [self nameForKMMacroUid:macro] ?: macro;
-                    result = val.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", displayMacro, val] : [NSString stringWithFormat:@"%@", displayMacro];
+                    result = val.length > 0 ? [NSString stringWithFormat:RCLocalized(@"%@ (%@)"), displayMacro, val] : [NSString stringWithFormat:RCLocalized(@"%@"), displayMacro];
                 } else {
-                    result = @"KM Trigger";
+                    result = RCLocalized(@"KM Trigger");
                 }
             } else if ([[raw lowercaseString] hasPrefix:@"url "]) {
-                result = [NSString stringWithFormat:@"KM URL: %@", [raw substringFromIndex:4]];
+                result = [NSString stringWithFormat:RCLocalized(@"KM URL: %@"), [raw substringFromIndex:4]];
             } else if (raw.length > 0) {
-                result = [NSString stringWithFormat:@"%@", raw];
+                result = [NSString stringWithFormat:RCLocalized(@"%@"), raw];
             } else {
                 result = @"Keyboard Maestro";
             }
@@ -2758,80 +2759,80 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                     NSString *topic = clean[0];
                     if (clean.count > 1) {
                         NSString *payload = [[clean subarrayWithRange:NSMakeRange(1, clean.count - 1)] componentsJoinedByString:@" "];
-                        result = [NSString stringWithFormat:@"MQTT: %@ (%@)", topic, payload];
+                        result = [NSString stringWithFormat:RCLocalized(@"MQTT: %@ (%@)"), topic, payload];
                     } else {
-                        result = [NSString stringWithFormat:@"MQTT: %@", topic];
+                        result = [NSString stringWithFormat:RCLocalized(@"MQTT: %@"), topic];
                     }
                 } else {
-                    result = @"MQTT Publish";
+                    result = RCLocalized(@"MQTT Publish");
                 }
             } else if (raw.length > 0) {
-                result = [NSString stringWithFormat:@"MQTT: %@", raw];
+                result = [NSString stringWithFormat:RCLocalized(@"MQTT: %@"), raw];
             } else {
                 result = @"MQTT";
             }
         } else if ([cmd hasPrefix:@"Lua "] || [cmd hasPrefix:@"lua_eval "] || [cmd hasPrefix:@"lua-eval "] || [cmd hasPrefix:@"lua "] || [cmd hasPrefix:@"lua:"]) {
-            result = @"Lua Script";
+            result = RCLocalized(@"Lua Script");
         } else if ([cmd hasPrefix:@"spotify "]) {
-            result = @"Spotify";
+            result = RCLocalized(@"Spotify");
         // Touch gestures with coordinates
         } else if ([RCScreenActions nameForCommand:originalCmd]) {
             result = [RCScreenActions nameForCommand:originalCmd]; // the text as typed, not lowercased
         } else if ([cmd hasPrefix:@"gesture record-toggle"]) {
-            result = @"Record Gesture";
+            result = RCLocalized(@"Record Gesture");
         } else if ([RCGesturesViewController gestureForCommand:originalCmd]) {
             NSString *name = [RCGesturesViewController gestureForCommand:originalCmd]; // as named, not lowercased
             double speed = [RCGesturesViewController speedForCommand:originalCmd];
-            result = [NSString stringWithFormat:@"Gesture: %@", name.length ? name : @"Latest Recording"];
-            if (fabs(speed - 1) > 0.01) result = [result stringByAppendingFormat:@" at %@", [RCGesturesViewController titleForSpeed:speed]];
+            result = [NSString stringWithFormat:RCLocalized(@"Gesture: %@"), name.length ? name : @"Latest Recording"];
+            if (fabs(speed - 1) > 0.01) result = [result stringByAppendingFormat:RCLocalized(@" at %@"), [RCGesturesViewController titleForSpeed:speed]];
         } else if ([cmd hasPrefix:@"tap "]) {
             NSString *coords = [[cmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-            result = [NSString stringWithFormat:@"Tap at %@", coords];
+            result = [NSString stringWithFormat:RCLocalized(@"Tap at %@"), coords];
         } else if ([cmd hasPrefix:@"hold "]) {
             NSString *coords = [[cmd substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-            result = [NSString stringWithFormat:@"Hold at %@", coords];
+            result = [NSString stringWithFormat:RCLocalized(@"Hold at %@"), coords];
         } else if ([cmd hasPrefix:@"swipe "]) {
             NSString *coords = [[cmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-            result = [NSString stringWithFormat:@"Swipe %@", coords];
+            result = [NSString stringWithFormat:RCLocalized(@"Swipe %@"), coords];
         } else if ([cmd hasPrefix:@"uiopen "]) {
             NSString *bundleId = [cmd substringFromIndex:7];
-            Class LSProxy = NSClassFromString(@"LSApplicationProxy");
+            Class LSProxy = NSClassFromString(RCLocalized(@"LSApplicationProxy"));
             if (LSProxy) {
                 id app = [LSProxy performSelector:@selector(applicationProxyForIdentifier:) withObject:bundleId];
                 if (app) {
                     NSString *appName = [app performSelector:@selector(localizedName)];
                     if (appName) {
-                        result = [NSString stringWithFormat:@"Open %@", appName];
+                        result = [NSString stringWithFormat:RCLocalized(@"Open %@"), appName];
                     } else {
-                       result = [NSString stringWithFormat:@"Open %@", bundleId];
+                       result = [NSString stringWithFormat:RCLocalized(@"Open %@"), bundleId];
                     }
                 } else {
-                    result = [NSString stringWithFormat:@"Open %@", bundleId];
+                    result = [NSString stringWithFormat:RCLocalized(@"Open %@"), bundleId];
                 }
             } else {
-                result = [NSString stringWithFormat:@"Open %@", bundleId];
+                result = [NSString stringWithFormat:RCLocalized(@"Open %@"), bundleId];
             }
         } else if ([cmd isEqualToString:@"kill current"] || [cmd isEqualToString:@"kill front"] ||
                    [cmd isEqualToString:@"kill foreground"] || [cmd isEqualToString:@"kill current app"] ||
                    [cmd isEqualToString:@"kill front app"]) {
-            result = @"Kill Current App";
+            result = RCLocalized(@"Kill Current App");
         } else if ([cmd hasPrefix:@"kill "]) {
             NSString *bundleId = [cmd substringFromIndex:5];
-            Class LSProxy = NSClassFromString(@"LSApplicationProxy");
+            Class LSProxy = NSClassFromString(RCLocalized(@"LSApplicationProxy"));
             if (LSProxy) {
                 id app = [LSProxy performSelector:@selector(applicationProxyForIdentifier:) withObject:bundleId];
                 if (app) {
                     NSString *appName = [app performSelector:@selector(localizedName)];
                     if (appName) {
-                        result = [NSString stringWithFormat:@"Kill %@", appName];
+                        result = [NSString stringWithFormat:RCLocalized(@"Kill %@"), appName];
                     } else {
-                       result = [NSString stringWithFormat:@"Kill %@", bundleId];
+                       result = [NSString stringWithFormat:RCLocalized(@"Kill %@"), bundleId];
                     }
                 } else {
-                    result = [NSString stringWithFormat:@"Kill %@", bundleId];
+                    result = [NSString stringWithFormat:RCLocalized(@"Kill %@"), bundleId];
                 }
             } else {
-                result = [NSString stringWithFormat:@"Kill %@", bundleId];
+                result = [NSString stringWithFormat:RCLocalized(@"Kill %@"), bundleId];
             }
         } else {
             // A switch command the list has no fixed name for, such as "ringer toggle": name it
@@ -2840,7 +2841,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSString *toggleName = toggle[@"name"];
             if (toggleName.length) {
                 NSString *value = toggle[@"currentDisplaySuffix"];
-                result = value.length ? [NSString stringWithFormat:@"%@ %@", toggleName, value] : toggleName;
+                result = value.length ? [NSString stringWithFormat:RCLocalized(@"%@ %@"), toggleName, value] : toggleName;
             } else {
                 result = originalCmd;
             }
@@ -3330,9 +3331,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
 
 + (NSString *)vibrationNameForSilentMode:(BOOL)silent {
     if ([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){16, 0, 0}]) {
-        return silent ? @"Play Haptics in Silent Mode" : @"Play Haptics in Ring Mode";
+        return silent ? @"Play Haptics in Silent Mode" : RCLocalized(@"Play Haptics in Ring Mode");
     }
-    return silent ? @"Vibrate on Silent" : @"Vibrate on Ring";
+    return silent ? @"Vibrate on Silent" : RCLocalized(@"Vibrate on Ring");
 }
 
 - (NSDictionary *)toggleInfoForCommand:(NSString *)cmd {
@@ -3343,36 +3344,36 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     NSArray *definitions = @[
         @{
             @"key": @"screenrecord",
-            @"name": @"Screen Recording",
+            @"name": RCLocalized(@"Screen Recording"),
             @"icon": @"record.circle.fill",
             @"prefixes": @[@"screenrecord ", @"record screen "],
             @"suffixes": @[@"toggle", @"start", @"stop"],
-            @"displaySuffixes": @[@"Toggle", @"Start", @"Stop"],
+            @"displaySuffixes": @[RCLocalized(@"Toggle"), RCLocalized(@"Start"), @"Stop"],
             @"exactMatches": @{ @"screenrecord": @"toggle" }
         },
         @{
             @"key": @"airplane",
-            @"name": @"Airplane Mode",
+            @"name": RCLocalized(@"Airplane Mode"),
             @"icon": @"airplane",
             @"prefixes": @[@"airplane "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"low_power",
-            @"name": @"Low Power Mode",
+            @"name": RCLocalized(@"Low Power Mode"),
             @"icon": @"battery.25",
             @"prefixes": @[@"low power ", @"lpm ", @"low power mode "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"autolock",
-            @"name": @"Auto-Lock",
+            @"name": RCLocalized(@"Auto-Lock"),
             @"icon": @"timer",
             @"prefixes": @[@"autolock ", @"auto-lock ", @"display sleep ", @"display-sleep ", @"display timeout ", @"display time off "],
             @"suffixes": @[@"toggle", @"30s", @"1m", @"2m", @"3m", @"4m", @"5m", @"never"],
-            @"displaySuffixes": @[@"Toggle (Never / Previous)", @"30 Seconds", @"1 Minute", @"2 Minutes", @"3 Minutes", @"4 Minutes", @"5 Minutes", @"Never (Off)"],
+            @"displaySuffixes": @[RCLocalized(@"Toggle (Never / Previous)"), RCLocalized(@"30 Seconds"), RCLocalized(@"1 Minute"), RCLocalized(@"2 Minutes"), RCLocalized(@"3 Minutes"), RCLocalized(@"4 Minutes"), RCLocalized(@"5 Minutes"), @"Never (Off)"],
             @"exactMatches": @{
                 @"autolock": @"toggle",
                 @"auto-lock": @"toggle",
@@ -3385,166 +3386,166 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         },
         @{
             @"key": @"watch_theater",
-            @"name": @"Watch Theater Mode",
+            @"name": RCLocalized(@"Watch Theater Mode"),
             @"icon": ([UIImage systemImageNamed:@"theatermasks.fill"] ? @"theatermasks.fill" : @"applewatch"),
             @"prefixes": @[@"watch theater "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{
                 @"watch theater": @"toggle"
             }
         },
         @{
             @"key": @"watch_silent",
-            @"name": @"Watch Silent Mode",
+            @"name": RCLocalized(@"Watch Silent Mode"),
             @"icon": @"bell.slash.fill",
             @"prefixes": @[@"watch silent "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{
                 @"watch silent": @"toggle"
             }
         },
         @{
             @"key": @"watch_wake",
-            @"name": @"Watch Wake on Wrist Raise",
+            @"name": RCLocalized(@"Watch Wake on Wrist Raise"),
             @"icon": @"hand.raised.fill",
             @"prefixes": @[@"watch wake "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{
                 @"watch wake": @"toggle"
             }
         },
         @{
             @"key": @"watch_water",
-            @"name": @"Watch Water Lock",
+            @"name": RCLocalized(@"Watch Water Lock"),
             @"icon": ([UIImage systemImageNamed:@"drop.fill"] ? @"drop.fill" : @"applewatch"),
             @"prefixes": @[@"watch water "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{
                 @"watch water": @"toggle"
             }
         },
         @{
             @"key": @"watch_alwayson",
-            @"name": @"Watch Always On",
+            @"name": RCLocalized(@"Watch Always On"),
             @"icon": @"sun.max.fill",
             @"prefixes": @[@"watch alwayson "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{
                 @"watch alwayson": @"toggle"
             }
         },
         @{
             @"key": @"dnd",
-            @"name": @"Do Not Disturb",
+            @"name": RCLocalized(@"Do Not Disturb"),
             @"icon": @"moon.circle.fill",
             @"prefixes": @[@"dnd "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"wifi",
-            @"name": @"Wi-Fi",
+            @"name": RCLocalized(@"Wi-Fi"),
             @"icon": @"wifi",
             @"prefixes": @[@"wifi "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"cellular",
-            @"name": @"Cellular Data",
+            @"name": RCLocalized(@"Cellular Data"),
             @"icon": @"antenna.radiowaves.left.and.right",
             @"prefixes": @[@"cellular ", @"cell "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"bluetooth",
-            @"name": @"Bluetooth",
+            @"name": RCLocalized(@"Bluetooth"),
             @"icon": @"bolt.horizontal.fill",
             @"prefixes": @[@"bluetooth ", @"bt "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"location",
-            @"name": @"Location Services",
+            @"name": RCLocalized(@"Location Services"),
             @"icon": @"location.fill",
             @"prefixes": @[@"location ", @"locationservices ", @"location services ", @"gps "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"flashlight",
-            @"name": @"Flashlight",
+            @"name": RCLocalized(@"Flashlight"),
             @"icon": @"flashlight.on.fill",
             @"prefixes": @[@"flashlight ", @"flash "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"dance_party",
-            @"name": @"Dance Party",
+            @"name": RCLocalized(@"Dance Party"),
             @"icon": @"flashlight.on.fill",
             @"prefixes": @[@"dance party "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{ @"dance party": @"toggle" }
         },
         @{
             @"key": @"nfcscanner",
-            @"name": @"NFC Scanner",
+            @"name": RCLocalized(@"NFC Scanner"),
             @"icon": @"wave.3.right",
             @"prefixes": @[@"nfc scanner "],
             @"suffixes": @[@"resume", @"pause", @"toggle"],
-            @"displaySuffixes": @[@"Resume", @"Pause", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Resume"), RCLocalized(@"Pause"), @"Toggle"]
         },
         @{
             // No toggle: while paused, a button can't run the resume
             @"key": @"buttontriggers",
-            @"name": @"Button Triggers",
+            @"name": RCLocalized(@"Button Triggers"),
             @"icon": @"pause.circle",
             @"prefixes": @[@"button triggers "],
             @"suffixes": @[@"pause 15", @"pause 60", @"pause", @"resume"],
-            @"displaySuffixes": @[@"Pause 15 Minutes", @"Pause 1 Hour", @"Pause Until Resumed", @"Resume"]
+            @"displaySuffixes": @[RCLocalized(@"Pause 15 Minutes"), RCLocalized(@"Pause 1 Hour"), RCLocalized(@"Pause Until Resumed"), @"Resume"]
         },
         @{
             @"key": @"appearance",
-            @"name": @"Appearance",
+            @"name": RCLocalized(@"Appearance"),
             @"icon": @"circle.lefthalf.fill",
             @"prefixes": @[@"appearance "],
             @"suffixes": @[@"dark", @"light", @"toggle"],
-            @"displaySuffixes": @[@"Dark", @"Light", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Dark"), RCLocalized(@"Light"), @"Toggle"]
         },
         @{
             @"key": @"audiomix",
-            @"name": @"AudioMix",
+            @"name": RCLocalized(@"AudioMix"),
             @"icon": @"music.note",
             @"prefixes": @[@"audiomix "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{ @"audiomix": @"toggle" }
         },
         @{
             @"key": @"audiohandoff_enabled",
-            @"name": @"Automatic Switching",
+            @"name": RCLocalized(@"Automatic Switching"),
             @"icon": @"headphones",
             @"prefixes": @[@"audiohandoff enabled ", @"audiohandoff auto "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{ @"audiohandoff enabled": @"toggle", @"audiohandoff auto": @"toggle" }
         },
         @{
             @"key": @"rotate",
-            @"name": @"Rotation Lock",
+            @"name": RCLocalized(@"Rotation Lock"),
             @"icon": @"lock.rotation",
             @"prefixes": @[@"rotate "],
             @"suffixes": @[@"lock", @"unlock", @"toggle"],
-            @"displaySuffixes": @[@"Lock", @"Unlock", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"Lock"), RCLocalized(@"Unlock"), @"Toggle"]
         },
         @{
             @"key": @"vibration_silent",
@@ -3552,7 +3553,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell.slash",
             @"prefixes": @[@"vibration silent-"],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"vibration_ring",
@@ -3560,39 +3561,39 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"icon": @"bell",
             @"prefixes": @[@"vibration ring-"],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"haptics",
-            @"name": @"Haptics",
+            @"name": RCLocalized(@"Haptics"),
             @"icon": @"iphone.radiowaves.left.and.right",
             @"prefixes": @[@"haptics "],
             @"suffixes": @[@"always", @"silent-only", @"ring-only", @"never"],
-            @"displaySuffixes": @[@"Always Play", @"Play in Silent Mode", @"Don't Play in Silent Mode", @"Never Play"]
+            @"displaySuffixes": @[RCLocalized(@"Always Play"), RCLocalized(@"Play in Silent Mode"), RCLocalized(@"Don't Play in Silent Mode"), @"Never Play"]
         },
         @{
             @"key": @"ringer",
-            @"name": @"Silent Mode",
+            @"name": RCLocalized(@"Silent Mode"),
             @"icon": @"bell.slash.fill",
             @"prefixes": @[@"ringer "],
             @"suffixes": @[@"silent", @"ring", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"]
         },
         @{
             @"key": @"anc",
-            @"name": @"Noise Control",
+            @"name": RCLocalized(@"Noise Control"),
             @"icon": @"ear",
             @"prefixes": @[@"anc "],
             @"suffixes": @[@"on", @"transparency", @"off"],
-            @"displaySuffixes": @[@"Noise Cancellation", @"Transparency", @"Off"]
+            @"displaySuffixes": @[RCLocalized(@"Noise Cancellation"), RCLocalized(@"Transparency"), @"Off"]
         },
         @{
             @"key": @"camera_video",
-            @"name": @"Open Video Camera",
+            @"name": RCLocalized(@"Open Video Camera"),
             @"icon": @"video.fill",
             @"prefixes": @[@"camera video "],
             @"suffixes": @[@"2x", @"2x flash", @"1x", @"1x flash", @"0.5x", @"front"],
-            @"displaySuffixes": @[@"Video (2x)", @"Video (2x, Flash)", @"Video (1x)", @"Video (1x, Flash)", @"Video (0.5x)", @"Video (Front)"],
+            @"displaySuffixes": @[RCLocalized(@"Video (2x)"), RCLocalized(@"Video (2x, Flash)"), RCLocalized(@"Video (1x)"), RCLocalized(@"Video (1x, Flash)"), RCLocalized(@"Video (0.5x)"), @"Video (Front)"],
             @"exactMatches": @{
                 @"camera video 2x": @"2x",
                 @"camera video": @"2x",
@@ -3614,11 +3615,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         },
         @{
             @"key": @"camera_photo",
-            @"name": @"Open Camera",
+            @"name": RCLocalized(@"Open Camera"),
             @"icon": @"camera.fill",
             @"prefixes": @[@"camera "],
             @"suffixes": @[@"photo", @"photo 0.5x", @"photo 2x", @"portrait", @"portrait 2x", @"front", @"slomo", @"timelapse", @"cinematic", @"pano"],
-            @"displaySuffixes": @[@"Photo (1x)", @"Photo (0.5x)", @"Photo (2x)", @"Portrait (1x)", @"Portrait (2x)", @"Front Selfie", @"Slo-Mo", @"Time-Lapse", @"Cinematic", @"Pano"],
+            @"displaySuffixes": @[RCLocalized(@"Photo (1x)"), RCLocalized(@"Photo (0.5x)"), RCLocalized(@"Photo (2x)"), RCLocalized(@"Portrait (1x)"), RCLocalized(@"Portrait (2x)"), RCLocalized(@"Front Selfie"), RCLocalized(@"Slo-Mo"), RCLocalized(@"Time-Lapse"), RCLocalized(@"Cinematic"), @"Pano"],
             @"exactMatches": @{
                 @"camera photo": @"photo",
                 @"camera": @"photo",
@@ -3647,11 +3648,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         },
         @{
             @"key": @"mute",
-            @"name": @"Mute",
+            @"name": RCLocalized(@"Mute"),
             @"icon": @"speaker.slash.fill",
             @"prefixes": @[@"mute "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
+            @"displaySuffixes": @[RCLocalized(@"On"), RCLocalized(@"Off"), @"Toggle"],
             @"exactMatches": @{ @"mute": @"toggle" }
         }
     ];

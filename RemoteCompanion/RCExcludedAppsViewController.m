@@ -165,13 +165,13 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
     }
 
     for (NSString *section in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures"]) {
-        addSection(RCTriggerKeysForSection(section), section);
+        addSection(RCTriggerKeysForSection(section), RCLocalized(section));
     }
-    addSection([RCConfigManager multiFingerTriggerKeys], @"Multi-Finger Gestures");
+    addSection([RCConfigManager multiFingerTriggerKeys], RCLocalized(@"Multi-Finger Gestures"));
     if ([RCConfigManager hasHomeButton]) {
-        addSection(RCTriggerKeysForSection(@"Home Button"), @"Home Button");
+        addSection(RCTriggerKeysForSection(@"Home Button"), RCLocalized(@"Home Button"));
     }
-    addSection(RCTriggerKeysForSection(@"Ringer Switch"), @"Ringer Switch");
+    addSection(RCTriggerKeysForSection(@"Ringer Switch"), RCLocalized(@"Ringer Switch"));
     NSMutableArray<NSString *> *watchKeys = [@[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop", @"trigger_watch_face"] mutableCopy];
     NSMutableArray<NSString *> *watchBatteryKeys = [NSMutableArray array];
     for (NSString *key in [config allConfiguredTriggerKeys]) {
@@ -186,7 +186,7 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
         return byLevel != NSOrderedSame ? byLevel : [b compare:a];
     }];
     [watchKeys addObjectsFromArray:watchBatteryKeys];
-    addSection(watchKeys, @"Apple Watch");
+    addSection(watchKeys, RCLocalized(@"Apple Watch"));
 
     // Device State, ordered as on the Triggers screen: Focus, Battery, then the
     // single-instance device triggers in their fixed order.
@@ -224,73 +224,73 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
     for (NSString *key in @[@"trigger_device_lock", @"trigger_device_unlock", @"trigger_power_connect", @"trigger_power_disconnect", @"trigger_device_airplane_on", @"trigger_device_airplane_off", @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait", @"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left", @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down", @"trigger_carplay_connect", @"trigger_carplay_disconnect", @"trigger_device_findmy_sound", @"trigger_media_play", @"trigger_media_pause", @"trigger_media_track_change", @"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end"]) {
         if ([configuredKeys containsObject:key]) [deviceStateKeys addObject:key];
     }
-    addSection(deviceStateKeys, @"Device State");
+    addSection(deviceStateKeys, RCLocalized(@"Device State"));
 
-    addSection(@[@"shake"], @"Motion Gestures");
+    addSection(@[@"shake"], RCLocalized(@"Motion Gestures"));
 
-    addSection([config nfcTriggerKeys], @"NFC Tags");
+    addSection([config nfcTriggerKeys], RCLocalized(@"NFC Tags"));
 
     NSMutableArray<NSString *> *wifiKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"wifi_"]) [wifiKeys addObject:key];
     }
-    addSection(wifiKeys, @"WiFi Network Triggers");
+    addSection(wifiKeys, RCLocalized(@"WiFi Network Triggers"));
 
     NSMutableArray<NSString *> *btKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"bt_"]) [btKeys addObject:key];
     }
-    addSection(btKeys, @"Bluetooth Device Triggers");
+    addSection(btKeys, RCLocalized(@"Bluetooth Device Triggers"));
 
     NSMutableArray<NSString *> *outputKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"output_"]) [outputKeys addObject:key];
     }
-    addSection(outputKeys, @"Audio Output Triggers");
+    addSection(outputKeys, RCLocalized(@"Audio Output Triggers"));
 
     NSMutableArray<NSString *> *notifKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) [notifKeys addObject:key];
     }
-    addSection(notifKeys, @"Notification Triggers");
+    addSection(notifKeys, RCLocalized(@"Notification Triggers"));
 
     NSMutableArray<NSString *> *appKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"app_launch_"]) [appKeys addObject:key];
     }
-    addSection(appKeys, @"App Launch Triggers");
+    addSection(appKeys, RCLocalized(@"App Launch Triggers"));
 
     NSMutableArray<NSString *> *appExitKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"app_exit_"]) [appExitKeys addObject:key];
     }
-    addSection(appExitKeys, @"App Exit Triggers");
+    addSection(appExitKeys, RCLocalized(@"App Exit Triggers"));
 
     NSMutableArray<NSString *> *appHoldKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"app_hold_"]) [appHoldKeys addObject:key];
     }
-    addSection(appHoldKeys, @"App Long Press Triggers");
+    addSection(appHoldKeys, RCLocalized(@"App Long Press Triggers"));
 
     NSMutableArray *appMenuKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"app_menu_"]) [appMenuKeys addObject:key];
     }
-    addSection(appMenuKeys, @"App Menu Item Triggers");
+    addSection(appMenuKeys, RCLocalized(@"App Menu Item Triggers"));
 
     NSMutableArray<NSString *> *schedKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"sched_"]) [schedKeys addObject:key];
     }
-    addSection(schedKeys, @"Scheduled Triggers");
+    addSection(schedKeys, RCLocalized(@"Scheduled Triggers"));
 
     NSMutableArray<NSString *> *mqttKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"mqtt_sub_"] || [key hasPrefix:@"mqtt_"]) [mqttKeys addObject:key];
     }
-    addSection(mqttKeys, @"MQTT Subscription Triggers");
+    addSection(mqttKeys, RCLocalized(@"MQTT Subscription Triggers"));
 
-    addSection(@[@"trigger_sequence_edited"], @"Configuration");
+    addSection(@[@"trigger_sequence_edited"], RCLocalized(@"Configuration"));
 
     // Assigned keys the Triggers screen has no section for (for example one left
     // behind by a newer or custom trigger) still need a row.

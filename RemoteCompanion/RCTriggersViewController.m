@@ -787,21 +787,21 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     };
 
     // Standard Sections
-    addSection(RCTriggerKeysForSection(@"Volume Buttons"), @"Volume Buttons", YES);
-    addSection(RCTriggerKeysForSection(@"Power Button"), @"Power Button", YES);
-    addSection(RCTriggerKeysForSection(@"Status Bar"), @"Status Bar", YES);
-    addSection(RCTriggerKeysForSection(@"Edge Gestures"), @"Edge Gestures", YES);
-    addSection(RCTriggerKeysForSection(@"Bottom Bar Gestures"), @"Bottom Bar Gestures", YES);
+    addSection(RCTriggerKeysForSection(@"Volume Buttons"), RCLocalized(@"Volume Buttons"), YES);
+    addSection(RCTriggerKeysForSection(@"Power Button"), RCLocalized(@"Power Button"), YES);
+    addSection(RCTriggerKeysForSection(@"Status Bar"), RCLocalized(@"Status Bar"), YES);
+    addSection(RCTriggerKeysForSection(@"Edge Gestures"), RCLocalized(@"Edge Gestures"), YES);
+    addSection(RCTriggerKeysForSection(@"Bottom Bar Gestures"), RCLocalized(@"Bottom Bar Gestures"), YES);
     // Multi-Finger Gestures Section (Only show if added)
     NSMutableArray *multiFingerKeys = [NSMutableArray array];
     for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
         if ([[RCConfigManager sharedManager] triggerDataForKey:key]) [multiFingerKeys addObject:key];
     }
-    addSection(multiFingerKeys, @"Multi-Finger Gestures", YES);
+    addSection(multiFingerKeys, RCLocalized(@"Multi-Finger Gestures"), YES);
     if ([RCConfigManager hasHomeButton]) {
-        addSection(RCTriggerKeysForSection(@"Home Button"), @"Home Button", YES);
+        addSection(RCTriggerKeysForSection(@"Home Button"), RCLocalized(@"Home Button"), YES);
     }
-    addSection(RCTriggerKeysForSection(@"Ringer Switch"), @"Ringer Switch", YES);
+    addSection(RCTriggerKeysForSection(@"Ringer Switch"), RCLocalized(@"Ringer Switch"), YES);
     // Apple Watch Section (Only show if added)
     NSMutableArray *watchKeys = [NSMutableArray array];
     for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop", @"trigger_watch_face"]) {
@@ -822,7 +822,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         return byLevel != NSOrderedSame ? byLevel : [b compare:a]; // "below" before "above"
     }];
     [watchKeys addObjectsFromArray:watchBatteryKeys];
-    addSection(watchKeys, @"Apple Watch", YES);
+    addSection(watchKeys, RCLocalized(@"Apple Watch"), YES);
     // Device State Section (Only show if configured, hide if empty)
     NSMutableArray *deviceStateKeys = [NSMutableArray array];
     // Focus triggers, by name, On before Off
@@ -889,14 +889,14 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *key in @[@"trigger_device_call_incoming", @"trigger_device_call_start", @"trigger_device_call_end"]) {
         if ([configuredKeys containsObject:key]) [deviceStateKeys addObject:key];
     }
-    addSection(deviceStateKeys, @"Device State", YES);
+    addSection(deviceStateKeys, RCLocalized(@"Device State"), YES);
     // Physical orientation: how the phone is held, whatever the screen does (rotation lock
     // included). Its own section, so the rotated triggers above stay about the screen.
     NSMutableArray *orientationKeys = [NSMutableArray array];
     for (NSString *key in @[@"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left", @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down"]) {
         if ([configuredKeys containsObject:key]) [orientationKeys addObject:key];
     }
-    addSection(orientationKeys, @"Physical Orientation", YES);
+    addSection(orientationKeys, RCLocalized(@"Physical Orientation"), YES);
     // Control Center buttons, by number
     NSMutableArray *ccButtonKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
@@ -905,19 +905,19 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [ccButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [a compare:b options:NSNumericSearch];
     }];
-    addSection(ccButtonKeys, @"Control Center Buttons", YES);
-    addSection(@[@"shake"], @"Motion Gestures", YES);
+    addSection(ccButtonKeys, RCLocalized(@"Control Center Buttons"), YES);
+    addSection(@[@"shake"], RCLocalized(@"Motion Gestures"), YES);
 
     // Dynamic Sections (Hide if empty)
-    addSection([[RCConfigManager sharedManager] nfcTriggerKeys], @"NFC Tags", YES);
-    addSection([[RCConfigManager sharedManager] notificationTapTriggerKeys], @"Notifications", YES);
+    addSection([[RCConfigManager sharedManager] nfcTriggerKeys], RCLocalized(@"NFC Tags"), YES);
+    addSection([[RCConfigManager sharedManager] notificationTapTriggerKeys], RCLocalized(@"Notifications"), YES);
 
     // WiFi Section
     NSMutableArray *wifiKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"wifi_"]) [wifiKeys addObject:key];
     }
-    addSection(wifiKeys, @"WiFi Network Triggers", YES);
+    addSection(wifiKeys, RCLocalized(@"WiFi Network Triggers"), YES);
 
     // Location Section: each place's arriving, then its leaving
     NSMutableArray *locationKeys = [NSMutableArray array];
@@ -927,85 +927,85 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [locationKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [[[RCConfigManager sharedManager] displayNameForTrigger:a] localizedStandardCompare:[[RCConfigManager sharedManager] displayNameForTrigger:b]];
     }];
-    addSection(locationKeys, @"Location Triggers", YES);
+    addSection(locationKeys, RCLocalized(@"Location Triggers"), YES);
 
     // Bluetooth Section
     NSMutableArray *btKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"bt_"]) [btKeys addObject:key];
     }
-    addSection(btKeys, @"Bluetooth Device Triggers", YES);
+    addSection(btKeys, RCLocalized(@"Bluetooth Device Triggers"), YES);
 
     // Add-on triggers (ADDONS.md)
     NSMutableArray *addOnKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([RCAddOnCatalog isAddOnTriggerKey:key]) [addOnKeys addObject:key];
     }
-    addSection(addOnKeys, @"Add-on Triggers", YES);
+    addSection(addOnKeys, RCLocalized(@"Add-on Triggers"), YES);
 
     NSMutableArray *outputKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"output_"]) [outputKeys addObject:key];
     }
-    addSection(outputKeys, @"Audio Output Triggers", YES);
+    addSection(outputKeys, RCLocalized(@"Audio Output Triggers"), YES);
 
     // Notification Triggers Section
     NSMutableArray *notifKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) [notifKeys addObject:key];
     }
-    addSection(notifKeys, @"Notification Triggers", YES);
+    addSection(notifKeys, RCLocalized(@"Notification Triggers"), YES);
 
     // App Launch Section
     NSMutableArray *appKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"app_launch_"]) [appKeys addObject:key];
     }
-    addSection(appKeys, @"App Launch Triggers", YES);
+    addSection(appKeys, RCLocalized(@"App Launch Triggers"), YES);
 
     NSMutableArray *appExitKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"app_exit_"]) [appExitKeys addObject:key];
     }
-    addSection(appExitKeys, @"App Exit Triggers", YES);
+    addSection(appExitKeys, RCLocalized(@"App Exit Triggers"), YES);
 
     NSMutableArray *appHoldKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"app_hold_"]) [appHoldKeys addObject:key];
     }
-    addSection(appHoldKeys, @"App Long Press Triggers", YES);
+    addSection(appHoldKeys, RCLocalized(@"App Long Press Triggers"), YES);
 
     NSMutableArray *appMenuKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"app_menu_"]) [appMenuKeys addObject:key];
     }
-    addSection(appMenuKeys, @"App Menu Item Triggers", YES);
+    addSection(appMenuKeys, RCLocalized(@"App Menu Item Triggers"), YES);
 
     // Scheduled Triggers Section
     NSMutableArray *schedKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"sched_"]) [schedKeys addObject:key];
     }
-    addSection(schedKeys, @"Scheduled Triggers", YES);
+    addSection(schedKeys, RCLocalized(@"Scheduled Triggers"), YES);
 
     // Chained Triggers Section
     NSMutableArray *chainKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"chain_"]) [chainKeys addObject:key];
     }
-    addSection(chainKeys, @"Chained Triggers", YES);
+    addSection(chainKeys, RCLocalized(@"Chained Triggers"), YES);
 
     // MQTT Subscription Triggers Section
     NSMutableArray *mqttKeys = [NSMutableArray array];
     for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
         if ([key hasPrefix:@"mqtt_sub_"] || [key hasPrefix:@"mqtt_"]) [mqttKeys addObject:key];
     }
-    addSection(mqttKeys, @"MQTT Subscription Triggers", YES);
+    addSection(mqttKeys, RCLocalized(@"MQTT Subscription Triggers"), YES);
 
     // Configuration Section
     NSMutableArray *configKeys = [NSMutableArray array];
     if ([[RCConfigManager sharedManager] triggerDataForKey:@"trigger_sequence_edited"]) [configKeys addObject:@"trigger_sequence_edited"];
-    addSection(configKeys, @"Configuration", YES);
+    addSection(configKeys, RCLocalized(@"Configuration"), YES);
 
     // Favorites stays pinned at the top; the rest go alphabetical, so the list,
     // the category chips and the letter rail all agree on where a category is
