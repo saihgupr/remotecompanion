@@ -1,4 +1,5 @@
 #import "RCVariableConditionViewController.h"
+#import "RCStrings.h"
 #import "RCNotifyCommand.h"
 #import "RCAddOnCatalog.h"
 #import "RCConfigManager.h"
@@ -18,20 +19,20 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         list = @[
-            @{ @"op": @"is", @"title": @"Is", @"phrase": @"Is", @"icon": @"equal", @"value": @YES,
-               @"message": @"True when the variable equals this text or number. Letter case doesn't matter." },
-            @{ @"op": @"is_not", @"title": @"Is Not", @"phrase": @"Is Not", @"icon": @"notequal", @"fallbackIcon": @"xmark", @"value": @YES,
-               @"message": @"True when the variable doesn't equal this text or number. Letter case doesn't matter." },
-            @{ @"op": @"contains", @"title": @"Contains", @"phrase": @"Contains", @"icon": @"text.magnifyingglass", @"fallbackIcon": @"magnifyingglass", @"value": @YES,
-               @"message": @"True when this text appears anywhere in the variable. Letter case doesn't matter." },
-            @{ @"op": @"above", @"title": @"Above", @"phrase": @"Is Above", @"icon": @"greaterthan", @"value": @YES, @"number": @YES,
-               @"message": @"True when the variable is a number greater than this one." },
-            @{ @"op": @"below", @"title": @"Below", @"phrase": @"Is Below", @"icon": @"lessthan", @"value": @YES, @"number": @YES,
-               @"message": @"True when the variable is a number less than this one." },
-            @{ @"op": @"not_empty", @"title": @"Has Value", @"phrase": @"Has Any Value", @"icon": @"checkmark.circle",
-               @"message": @"True when the variable has any value." },
-            @{ @"op": @"empty", @"title": @"No Value", @"phrase": @"Has No Value", @"icon": @"circle.dashed", @"fallbackIcon": @"circle",
-               @"message": @"True when the variable has no value or was never set." },
+            @{ @"op": @"is", @"title": RCLocalized(@"Is"), @"phrase": @"Is", @"icon": @"equal", @"value": @YES,
+               @"message": RCLocalized(@"True when the variable equals this text or number. Letter case doesn't matter.") },
+            @{ @"op": @"is_not", @"title": RCLocalized(@"Is Not"), @"phrase": @"Is Not", @"icon": @"notequal", @"fallbackIcon": @"xmark", @"value": @YES,
+               @"message": RCLocalized(@"True when the variable doesn't equal this text or number. Letter case doesn't matter.") },
+            @{ @"op": @"contains", @"title": RCLocalized(@"Contains"), @"phrase": @"Contains", @"icon": @"text.magnifyingglass", @"fallbackIcon": @"magnifyingglass", @"value": @YES,
+               @"message": RCLocalized(@"True when this text appears anywhere in the variable. Letter case doesn't matter.") },
+            @{ @"op": @"above", @"title": RCLocalized(@"Above"), @"phrase": @"Is Above", @"icon": @"greaterthan", @"value": @YES, @"number": @YES,
+               @"message": RCLocalized(@"True when the variable is a number greater than this one.") },
+            @{ @"op": @"below", @"title": RCLocalized(@"Below"), @"phrase": @"Is Below", @"icon": @"lessthan", @"value": @YES, @"number": @YES,
+               @"message": RCLocalized(@"True when the variable is a number less than this one.") },
+            @{ @"op": @"not_empty", @"title": RCLocalized(@"Has Value"), @"phrase": @"Has Any Value", @"icon": @"checkmark.circle",
+               @"message": RCLocalized(@"True when the variable has any value.") },
+            @{ @"op": @"empty", @"title": RCLocalized(@"No Value"), @"phrase": @"Has No Value", @"icon": @"circle.dashed", @"fallbackIcon": @"circle",
+               @"message": RCLocalized(@"True when the variable has no value or was never set.") },
         ];
     });
     return list;
@@ -256,7 +257,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
         if (RCSetVariableNameValid(name)) _pickedName = name;
         // Nothing to pick from yet: start with the name field
         _typingNewName = !_pickedName && !_runNames.count && !_savedNames.count;
-        self.title = @"Variable";
+        self.title = RCLocalized(@"Variable");
     }
     return self;
 }
@@ -321,7 +322,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSave target:self action:@selector(save)];
 
     self.nameField = [self makeField];
-    self.nameField.placeholder = @"count";
+    self.nameField.placeholder = RCLocalized(@"count");
     // SF Mono at body size reads wider and heavier than the system labels beside it
     self.nameField.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
     self.valueField = [self makeField];
@@ -420,7 +421,7 @@ static const CGFloat RCVariableChipSpacing = 8.0;
     NSMutableArray *children = [NSMutableArray array];
     if (runItems.count) [children addObject:[UIMenu menuWithTitle:@"This Run" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return pick(name); }]];
-    UIAction *other = [UIAction actionWithTitle:@"Other Name" image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
+    UIAction *other = [UIAction actionWithTitle:RCLocalized(@"Other Name") image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf startTypingName];
     }];
     if (self.typingNewName) other.state = UIMenuElementStateOn;

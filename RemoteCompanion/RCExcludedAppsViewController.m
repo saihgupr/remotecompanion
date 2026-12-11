@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCExcludedAppsViewController.h"
 #import "RCConfigManager+AppExclusions.h"
 #import "RCAppPickerViewController.h"
@@ -64,7 +65,7 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Excluded Apps";
+    self.title = RCLocalized(@"Excluded Apps");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 90;
@@ -77,7 +78,7 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

@@ -1,4 +1,5 @@
 #import "RCAudioStreamSettingsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 
@@ -34,7 +35,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"AudioStream";
+    self.title = RCLocalized(@"AudioStream");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -125,7 +126,7 @@
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    cell.textLabel.text = @"Enable Auto-Start";
+    cell.textLabel.text = RCLocalized(@"Enable Auto-Start");
     self.autoStartSwitch = [[UISwitch alloc] init];
     self.autoStartSwitch.on = cm.audiostreamAutoStart;
     [self.autoStartSwitch addTarget:self action:@selector(autoStartToggleChanged:) forControlEvents:UIControlEventValueChanged];

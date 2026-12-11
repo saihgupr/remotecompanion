@@ -1,4 +1,5 @@
 #import "RCNotificationTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCAppPickerViewController.h"
@@ -114,7 +115,7 @@
     
     if (indexPath.section == 0) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"AppCell"];
-        cell.textLabel.text = @"App";
+        cell.textLabel.text = RCLocalized(@"App");
         cell.detailTextLabel.text = self.selectedAppName;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 1) {
@@ -127,7 +128,7 @@
             field.autocorrectionType = UITextAutocorrectionTypeNo;
             field.autocapitalizationType = UITextAutocapitalizationTypeNone;
             field.clearButtonMode = UITextFieldViewModeWhileEditing;
-            field.placeholder = @"e.g. com.apple.ShazamNotifications";
+            field.placeholder = RCLocalized(@"e.g. com.apple.ShazamNotifications");
             self.overrideBundleIdField = field;
         }
         
@@ -147,7 +148,7 @@
             field.autocorrectionType = UITextAutocorrectionTypeNo;
             field.autocapitalizationType = UITextAutocapitalizationTypeNone;
             field.clearButtonMode = UITextFieldViewModeWhileEditing;
-            field.placeholder = @"Keyword to match";
+            field.placeholder = RCLocalized(@"Keyword to match");
             self.textMatchField = field;
         }
         

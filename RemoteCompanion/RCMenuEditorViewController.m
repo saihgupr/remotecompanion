@@ -1,4 +1,5 @@
 #import "RCMenuEditorViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCSymbolPickerViewController.h"
 
@@ -67,7 +68,7 @@ static NSString *RCItemType(id item) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Choose from Menu";
+    self.title = RCLocalized(@"Choose from Menu");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *bg = [cm tweakColorForKey:@"actionPickerBackground" defaultVal:[cm tweakValueForKey:@"mainBackground" defaultVal:0.09]];
@@ -81,7 +82,7 @@ static NSString *RCItemType(id item) {
     self.tableView.allowsSelectionDuringEditing = YES;
 
     self.titleField = [[UITextField alloc] init];
-    self.titleField.placeholder = @"Title (optional)";
+    self.titleField.placeholder = RCLocalized(@"Title (optional)");
     self.titleField.text = [self.menu[@"title"] description];
     self.titleField.autocapitalizationType = UITextAutocapitalizationTypeWords;
     self.titleField.clearButtonMode = UITextFieldViewModeWhileEditing;
@@ -138,18 +139,18 @@ static NSString *RCItemType(id item) {
 
 - (void)renameOptionAt:(NSUInteger)i {
     NSMutableDictionary *option = self.options[i][@"option"];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Option Name" message:@"Shown on the menu. {menu} holds it after it's picked." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Option Name") message:@"Shown on the menu. {menu} holds it after it's picked." preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = [option[@"name"] description];
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
-    UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    UIAlertAction *save = [UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (name.length) option[@"name"] = name;
         [self.tableView reloadData];
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:save];
     alert.preferredAction = save;
     [self presentViewController:alert animated:YES completion:nil];
@@ -179,11 +180,11 @@ static NSString *RCItemType(id item) {
         [self.tableView reloadData];
     };
     if (!count) { remove(); return; }
-    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"Delete Option?"
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete Option?")
         message:[NSString stringWithFormat:@"Its %lu action%@ are deleted too.", (unsigned long)count, count == 1 ? @"" : @"s"]
         preferredStyle:UIAlertControllerStyleAlert];
-    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [confirm addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) { remove(); }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [confirm addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) { remove(); }]];
     [self presentViewController:confirm animated:YES completion:nil];
 }
 
@@ -247,7 +248,7 @@ static NSString *RCItemType(id item) {
     }
     if (indexPath.section == RCMenuEditorSectionOptions) {
         if (indexPath.row == (NSInteger)self.options.count) {
-            cell.textLabel.text = @"Add Option";
+            cell.textLabel.text = RCLocalized(@"Add Option");
             cell.textLabel.textColor = [UIColor systemBlueColor];
             cell.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
             cell.imageView.tintColor = [UIColor systemGreenColor];
@@ -312,10 +313,10 @@ static NSString *RCItemType(id item) {
         NSUInteger i = indexPath.row;
         UIView *source = [tableView cellForRowAtIndexPath:indexPath];
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[self.options[i][@"option"][@"name"] description] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Rename" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { [self renameOptionAt:i]; }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Icon" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { [self chooseIconForOptionAt:i from:source]; }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Delete Option" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) { [self deleteOptionAt:i]; }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { [self renameOptionAt:i]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Icon") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { [self chooseIconForOptionAt:i from:source]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Option") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) { [self deleteOptionAt:i]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         sheet.popoverPresentationController.sourceView = source;
         sheet.popoverPresentationController.sourceRect = source.bounds;
         [self presentViewController:sheet animated:YES completion:nil];

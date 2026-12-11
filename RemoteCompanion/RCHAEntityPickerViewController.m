@@ -1,4 +1,5 @@
 #import "RCHAEntityPickerViewController.h"
+#import "RCStrings.h"
 #import "RCHASettingsViewController.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
@@ -104,7 +105,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"Home Assistant";
+    self.title = RCLocalized(@"Home Assistant");
     
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
@@ -121,12 +122,12 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Entities";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Entities");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Manual" style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Manual") style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
     
     UIRefreshControl *refresh = [[UIRefreshControl alloc] init];
     [refresh addTarget:self action:@selector(fetchEntities) forControlEvents:UIControlEventValueChanged];
@@ -157,20 +158,20 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.haUrl.length || !cm.haToken.length) {
         [self.tableView.refreshControl endRefreshing];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Home Assistant Not Configured"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant Not Configured")
                                                                        message:@"Set up your Home Assistant server's URL and access token to pick an entity, or enter one by hand."
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         // Set Up opens its settings here; back from them, the list loads
-        UIAlertAction *setUp = [UIAlertAction actionWithTitle:@"Set Up" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        UIAlertAction *setUp = [UIAlertAction actionWithTitle:RCLocalized(@"Set Up") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             self.loadOnReturn = YES;
             [self.navigationController pushViewController:[[RCHASettingsViewController alloc] init] animated:YES];
         }];
         [alert addAction:setUp];
         alert.preferredAction = setUp;
-        [alert addAction:[UIAlertAction actionWithTitle:@"Manual Entry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Manual Entry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             [self promptManualEntry];
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
             [self.navigationController popViewControllerAnimated:YES];
         }]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -198,7 +199,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *res, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.tableView.refreshControl endRefreshing];
-            self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Manual" style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
+            self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Manual") style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
             
             NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
             if (!err && httpRes.statusCode == 200 && data) {
@@ -232,16 +233,16 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
             
             // Error handling
             NSString *msg = err ? err.localizedDescription : (httpRes.statusCode == 401 ? @"Unauthorized (check HA token)" : [NSString stringWithFormat:@"HTTP Error %ld", (long)httpRes.statusCode]);
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Failed to Load Entities"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Failed to Load Entities")
                                                                            message:msg
                                                                     preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Retry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Retry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
                 [self fetchEntities];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Manual Entry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Manual Entry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
                 [self promptManualEntry];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
         });
     }] resume];
@@ -260,16 +261,16 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
 }
 
 - (void)promptManualEntry {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Home Assistant Command"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant Command")
                                                                    message:@"Enter Home Assistant command or entity ID (e.g. toggle light.bedroom or call light.turn_on light.bedroom):"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"toggle light.bedroom";
+        tf.placeholder = RCLocalized(@"toggle light.bedroom");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *val = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!val.length) return;
         NSString *cmd = [val hasPrefix:@"ha "] ? val : [NSString stringWithFormat:@"ha %@", val];
@@ -458,7 +459,7 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
         [self addChoiceToSheet:sheet title:[@"Turn Off" stringByAppendingString:suffix] entity:eid action:@"turn_off"];
     }
     
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         if (self.opensOnCurrentChoices) [self.navigationController popViewControllerAnimated:YES];
     }]];
     

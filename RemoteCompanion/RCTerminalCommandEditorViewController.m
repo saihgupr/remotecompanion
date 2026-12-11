@@ -1,4 +1,5 @@
 #import "RCTerminalCommandEditorViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCVariableEditorParts.h"
 #import "RCServerClient.h"
@@ -109,7 +110,7 @@
 
     if (indexPath.section == 0) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = @"Execute as Root";
+        cell.textLabel.text = RCLocalized(@"Execute as Root");
 
         UISwitch *rootSwitch = [[UISwitch alloc] init];
         rootSwitch.on = self.isRoot;
@@ -132,7 +133,7 @@
             self.commandView.inputAccessoryView = [self keyboardToolbar];
 
             self.placeholderLabel = [[UILabel alloc] init];
-            self.placeholderLabel.text = @"e.g. uptime";
+            self.placeholderLabel.text = RCLocalized(@"e.g. uptime");
             self.placeholderLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
             self.placeholderLabel.textColor = [UIColor tertiaryLabelColor];
             self.placeholderLabel.translatesAutoresizingMaskIntoConstraints = NO;

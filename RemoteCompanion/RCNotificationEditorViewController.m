@@ -1,4 +1,5 @@
 #import "RCNotificationEditorViewController.h"
+#import "RCStrings.h"
 #import "RCNotifyCommand.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCAppPickerViewController.h"
@@ -218,7 +219,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     _previewMessage.numberOfLines = 2;
     _previewMessage.translatesAutoresizingMaskIntoConstraints = NO;
     UILabel *when = [[UILabel alloc] init];
-    when.text = @"now";
+    when.text = RCLocalized(@"now");
     when.font = [UIFont systemFontOfSize:13];
     when.textColor = [UIColor secondaryLabelColor];
     when.translatesAutoresizingMaskIntoConstraints = NO;
@@ -346,7 +347,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
             RCNEOptionRow row = (RCNEOptionRow)[[self optionRows][indexPath.row] integerValue];
             if (row == RCNEOptionRowTimeSensitive) {
                 UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-                cell.textLabel.text = @"Time Sensitive";
+                cell.textLabel.text = RCLocalized(@"Time Sensitive");
                 cell.selectionStyle = UITableViewCellSelectionStyleNone;
                 UISwitch *toggle = [[UISwitch alloc] init];
                 toggle.on = _notify.urgent;
@@ -368,7 +369,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         case RCNESectionButtons: {
             if ((NSUInteger)indexPath.row >= _buttons.count) {
                 UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-                cell.textLabel.text = @"Add Button";
+                cell.textLabel.text = RCLocalized(@"Add Button");
                 cell.textLabel.textColor = self.view.tintColor;
                 cell.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
                 return cell;
@@ -410,7 +411,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 - (void)choosePicture:(UITableViewCell *)cell {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Symbol" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Symbol") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         NSString *current = [self->_notify.image hasPrefix:@"sf:"] ? [self->_notify.image substringFromIndex:3] : nil;
@@ -424,7 +425,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         };
         [self.navigationController pushViewController:picker animated:YES];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"App Icon" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"App Icon") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         RCAppPickerViewController *picker = [[RCAppPickerViewController alloc] init];
@@ -440,7 +441,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         [self.navigationController pushViewController:picker animated:YES];
     }]];
     if (_notify.image.length) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"None" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"None") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
             self->_notify.image = nil;
@@ -448,7 +449,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
             [self refresh];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = cell;
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -458,7 +459,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
 }
 
 - (void)chooseWatchMode:(UITableViewCell *)cell {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Apple Watch Delivery"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Apple Watch Delivery")
                                                                    message:@"Force this notification to alert a paired Apple Watch even while your iPhone is unlocked."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
@@ -477,7 +478,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
             [self reloadSection:RCNESectionOptions];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = cell;
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -489,13 +490,13 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
                                                             preferredStyle:UIAlertControllerStyleAlert];
     NSInteger s = forWait ? _notify.wait : _notify.removeAfter;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Minutes";
+        field.placeholder = RCLocalized(@"Minutes");
         field.keyboardType = UIKeyboardTypeDecimalPad;
         if (s > 0) field.text = s % 60 == 0 ? [NSString stringWithFormat:@"%ld", (long)(s / 60)] : [NSString stringWithFormat:@"%g", s / 60.0];
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    UIAlertAction *done = [UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    UIAlertAction *done = [UIAlertAction actionWithTitle:RCLocalized(@"Done") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         NSString *text = [alert.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"," withString:@"."];
@@ -515,7 +516,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:index ? @"Rename Button" : @"New Button" message:nil preferredStyle:UIAlertControllerStyleAlert];
     NSArray *runNames = _runNames, *savedNames = _savedNames;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Name";
+        field.placeholder = RCLocalized(@"Name");
         field.text = button[@"title"];
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         // + inserts a variable's {name}, filled in when the notification is posted
@@ -533,7 +534,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         field.rightView = insert;
         field.rightViewMode = UITextFieldViewModeAlways;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
     UIAlertAction *done = [UIAlertAction actionWithTitle:index ? @"Save" : @"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
@@ -553,7 +554,7 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
     NSMutableDictionary *button = _buttons[index];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:button[@"title"] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Rename" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf nameButton:@(index)];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:[button[@"red"] boolValue] ? @"Not Red" : @"Red" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -564,13 +565,13 @@ typedef NS_ENUM(NSInteger, RCNEOptionRow) { RCNEOptionRowTimeSensitive, RCNEOpti
         button[@"unlock"] = @(![button[@"unlock"] boolValue]);
         [weakSelf reloadSection:RCNESectionButtons];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         [self->_buttons removeObjectAtIndex:index];
         [self reloadSection:RCNESectionButtons];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = cell;
     [self presentViewController:sheet animated:YES completion:nil];
 }

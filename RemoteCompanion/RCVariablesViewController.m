@@ -1,4 +1,5 @@
 #import "RCVariablesViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCAddOnCatalog.h"
@@ -23,7 +24,7 @@ static void RCVariablesChanged(CFNotificationCenterRef center, void *observer, C
 - (instancetype)init {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
-        self.title = @"Variables";
+        self.title = RCLocalized(@"Variables");
         _names = @[];
         _values = @{};
     }
@@ -109,7 +110,7 @@ static BOOL RCVariableNameAllowed(NSString *name) {
                                                             preferredStyle:UIAlertControllerStyleAlert];
     if (!name) {
         [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-            textField.placeholder = @"Name";
+            textField.placeholder = RCLocalized(@"Name");
             textField.autocorrectionType = UITextAutocorrectionTypeNo;
             textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
             textField.spellCheckingType = UITextSpellCheckingTypeNo;
@@ -117,26 +118,26 @@ static BOOL RCVariableNameAllowed(NSString *name) {
     }
     NSString *current = name ? self.values[name] : nil;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = @"Value";
+        textField.placeholder = RCLocalized(@"Value");
         textField.text = current;
         textField.autocorrectionType = UITextAutocorrectionTypeNo;
         textField.spellCheckingType = UITextSpellCheckingTypeNo;
     }];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         NSString *variable = name ?: [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSString *value = [alert.textFields.lastObject.text stringByReplacingOccurrencesOfString:@"\n" withString:@" "] ?: @"";
         if (!RCVariableNameAllowed(variable)) {
-            UIAlertController *refused = [UIAlertController alertControllerWithTitle:@"Name Not Allowed"
+            UIAlertController *refused = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name Not Allowed")
                                                                              message:@"Use letters, digits and _, without spaces, not starting with a digit. \"round\" is reserved."
                                                                       preferredStyle:UIAlertControllerStyleAlert];
-            [refused addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [refused addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [weakSelf presentViewController:refused animated:YES completion:nil];
             return;
         }
         [weakSelf send:[NSString stringWithFormat:@"var set %@ %@", variable, value]];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

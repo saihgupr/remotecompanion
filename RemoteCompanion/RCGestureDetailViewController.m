@@ -1,4 +1,5 @@
 #import "RCGestureDetailViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import <QuartzCore/QuartzCore.h>
@@ -335,11 +336,11 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
     status.textAlignment = NSTextAlignmentCenter;
     status.textColor = [UIColor secondaryLabelColor];
     status.font = [UIFont systemFontOfSize:15];
-    status.text = @"Loading…";
+    status.text = RCLocalized(@"Loading…");
     [header addSubview:status];
     self.statusLabel = status;
     UIButton *replay = [UIButton buttonWithType:UIButtonTypeSystem];
-    [replay setTitle:@" Replay" forState:UIControlStateNormal];
+    [replay setTitle:RCLocalized(@" Replay") forState:UIControlStateNormal];
     [replay setImage:[UIImage systemImageNamed:@"arrow.counterclockwise"] forState:UIControlStateNormal];
     replay.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     replay.frame = CGRectMake(0, 376, 320, 36);
@@ -551,8 +552,8 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
         if (error || ![output hasPrefix:@"Trimmed"]) {
             strongSelf.navigationItem.rightBarButtonItem.enabled = YES;
             NSString *detail = error.localizedDescription ?: [output stringByReplacingOccurrencesOfString:@"Error: " withString:@""];
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Trim" message:detail preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Trim") message:detail preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [strongSelf presentViewController:alert animated:YES completion:nil];
             return;
         }
@@ -592,13 +593,13 @@ typedef NS_ENUM(NSInteger, RCGestureDetailSection) {
     if (indexPath.section == RCGestureDetailSectionInfo) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Length";
+            cell.textLabel.text = RCLocalized(@"Length");
             cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:@"%.1f s", self.preview.duration] : @"–";
         } else if (indexPath.row == 1) {
-            cell.textLabel.text = @"Touches";
+            cell.textLabel.text = RCLocalized(@"Touches");
             cell.detailTextLabel.text = self.loaded ? [NSString stringWithFormat:@"%ld", (long)self.strokeCount] : @"–";
         } else {
-            cell.textLabel.text = @"Recorded";
+            cell.textLabel.text = RCLocalized(@"Recorded");
             cell.detailTextLabel.text = self.created ? [NSDateFormatter localizedStringFromDate:self.created dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : @"–";
         }
         return cell;

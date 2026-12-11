@@ -1,4 +1,5 @@
 #import "RCBatteryTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 
@@ -188,10 +189,10 @@
     NSString *name = [RCBatteryTriggerViewController nameForRises:self.rises level:self.level isWatch:self.isWatch];
 
     if (![key isEqualToString:self.triggerKey] && [config triggerDataForKey:key]) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Trigger Exists"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Trigger Exists")
                                                                        message:[NSString stringWithFormat:@"“%@” is already set up.", name]
                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

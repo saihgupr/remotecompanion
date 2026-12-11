@@ -1,4 +1,5 @@
 #import "RCGesturesViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCGestureDetailViewController.h"
@@ -98,7 +99,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         _tabSize = [defaults stringForKey:@"RCGestureTabSize"];
         _stopOnTouch = [defaults objectForKey:@"RCGestureStopOnTouch"] ? [defaults boolForKey:@"RCGestureStopOnTouch"] : YES;
         _showTouches = [defaults objectForKey:@"RCGestureShowTouches"] ? [defaults boolForKey:@"RCGestureShowTouches"] : YES;
-        self.title = @"Gestures";
+        self.title = RCLocalized(@"Gestures");
     }
     return self;
 }
@@ -320,7 +321,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         return value;
     }
     if (indexPath.section == RCGestureSectionTop) {
-        cell.textLabel.text = @"Record New Gesture";
+        cell.textLabel.text = RCLocalized(@"Record New Gesture");
         cell.textLabel.textColor = self.view.tintColor;
         cell.imageView.image = [UIImage systemImageNamed:@"record.circle"];
         cell.imageView.tintColor = [UIColor systemRedColor];
@@ -333,7 +334,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
         if (self.loading) {
-            cell.textLabel.text = @"Loading Gestures…";
+            cell.textLabel.text = RCLocalized(@"Loading Gestures…");
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             [spinner startAnimating];
             cell.accessoryView = spinner;
@@ -473,11 +474,11 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
     __weak typeof(self) weakSelf = self;
     NSMutableArray *items = [NSMutableArray array];
     if (self.gestures.count) {
-        [items addObject:[UIAction actionWithTitle:@"Select" image:[UIImage systemImageNamed:@"checkmark.circle"] identifier:nil handler:^(UIAction *a) { [weakSelf startSelecting]; }]];
+        [items addObject:[UIAction actionWithTitle:RCLocalized(@"Select") image:[UIImage systemImageNamed:@"checkmark.circle"] identifier:nil handler:^(UIAction *a) { [weakSelf startSelecting]; }]];
     }
-    [items addObject:[UIAction actionWithTitle:@"Import" image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil handler:^(UIAction *a) { [weakSelf importGestures]; }]];
+    [items addObject:[UIAction actionWithTitle:RCLocalized(@"Import") image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil handler:^(UIAction *a) { [weakSelf importGestures]; }]];
     if (self.gestures.count) {
-        [items addObject:[UIAction actionWithTitle:@"Export All" image:[UIImage systemImageNamed:@"square.and.arrow.up"] identifier:nil handler:^(UIAction *a) {
+        [items addObject:[UIAction actionWithTitle:RCLocalized(@"Export All") image:[UIImage systemImageNamed:@"square.and.arrow.up"] identifier:nil handler:^(UIAction *a) {
             NSMutableArray *names = [NSMutableArray array];
             for (NSDictionary *g in weakSelf.gestures) [names addObject:g[@"name"]];
             [weakSelf exportGestures:names fromView:nil];
@@ -501,11 +502,11 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 - (void)startSelecting {
     if (self.gestures.count == 0) return;
     [self.tableView setEditing:YES animated:YES];
-    self.selectAllButton = [[UIBarButtonItem alloc] initWithTitle:@"Select All" style:UIBarButtonItemStylePlain target:self action:@selector(toggleSelectAll)];
-    self.clearButton = [[UIBarButtonItem alloc] initWithTitle:@"Clear" style:UIBarButtonItemStylePlain target:self action:@selector(confirmClear)];
+    self.selectAllButton = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Select All") style:UIBarButtonItemStylePlain target:self action:@selector(toggleSelectAll)];
+    self.clearButton = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Clear") style:UIBarButtonItemStylePlain target:self action:@selector(confirmClear)];
     self.clearButton.tintColor = [UIColor systemRedColor];
     UIBarButtonItem *space = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    self.exportButton = [[UIBarButtonItem alloc] initWithTitle:@"Export" style:UIBarButtonItemStylePlain target:self action:@selector(exportSelected)];
+    self.exportButton = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Export") style:UIBarButtonItemStylePlain target:self action:@selector(exportSelected)];
     UIBarButtonItem *space2 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     self.toolbarItems = @[self.selectAllButton, space, self.exportButton, space2, self.clearButton];
     [self.navigationController setToolbarHidden:NO animated:YES];
@@ -544,8 +545,8 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         message:names.count == 1 ? @"Actions that play it stop working." : @"Actions that play them stop working."
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Clear" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Clear") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         [weakSelf deleteGestures:names];
     }]];
     [[self presenter] presentViewController:alert animated:YES completion:nil];
@@ -671,7 +672,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)chooseIdleStopFromView:(UIView *)source {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Show Stop After" message:@"Time without a touch before the Stop button comes out by itself."
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Show Stop After") message:@"Time without a touch before the Stop button comes out by itself."
         preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSNumber *choice in @[@0, @3, @5, @10, @30]) {
@@ -688,7 +689,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
             }];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = source ?: self.view;
     sheet.popoverPresentationController.sourceRect = source ? source.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     [[self presenter] presentViewController:sheet animated:YES completion:nil];
@@ -705,7 +706,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)chooseTabSizeFromView:(UIView *)source {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Tab Size" message:@"Size of the red tab shown while recording."
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Tab Size") message:@"Size of the red tab shown while recording."
         preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSString *size in [self tabSizes]) {
@@ -722,7 +723,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
             }];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = source ?: self.view;
     sheet.popoverPresentationController.sourceRect = source ? source.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     [[self presenter] presentViewController:sheet animated:YES completion:nil];
@@ -735,18 +736,18 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
     __weak typeof(self) weakSelf = self;
     BOOL exists = [self gestureNamed:name] != nil;
     if (exists) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Play" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf play:name]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Play") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf play:name]; }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:exists ? @"Replace Recording" : @"Record" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         if (exists) [weakSelf confirmReplaceRecording:name];
         else [weakSelf record:name];
     }]];
     if (exists) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Rename" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf askRename:name]; }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Export" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf exportGestures:@[name] fromView:source]; }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf confirmDelete:name]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf askRename:name]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Export") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [weakSelf exportGestures:@[name] fromView:source]; }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf confirmDelete:name]; }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = source ?: self.view;
     sheet.popoverPresentationController.sourceRect = source ? source.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     [[self presenter] presentViewController:sheet animated:YES completion:nil];
@@ -766,7 +767,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)askNameAndRecord {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"New Gesture" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"New Gesture") message:nil preferredStyle:UIAlertControllerStyleAlert];
     NSString *suggested = [self suggestedName];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = suggested;
@@ -774,8 +775,8 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Record" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Record") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         NSString *name = [strongSelf cleanName:alert.textFields.firstObject.text];
         if (name.length == 0) name = suggested;
@@ -789,12 +790,12 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)confirmReplace:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Replace Gesture?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Replace Gesture?")
         message:[NSString stringWithFormat:@"A gesture named “%@” already exists. A new recording replaces it.", name]
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Replace" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf record:name]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Replace") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf record:name]; }]];
     [[self presenter] presentViewController:alert animated:YES completion:nil];
 }
 
@@ -861,15 +862,15 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 - (void)askRename:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Rename Gesture" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Rename Gesture") message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = name;
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Rename" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Rename") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         NSString *to = [strongSelf cleanName:alert.textFields.firstObject.text];
         if (to.length == 0 || [to isEqualToString:name]) return;
@@ -925,22 +926,22 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 
 // Recording again throws the old recording away, so it's asked first
 - (void)confirmReplaceRecording:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Replace Recording?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Replace Recording?")
         message:@"The current recording is lost. Actions that play this gesture play the new one." preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Replace" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Replace") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         [weakSelf record:name];
     }]];
     [[self presenter] presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)confirmDelete:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Delete Gesture?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete Gesture?")
         message:@"Actions that play it stop working." preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         NSString *command = [NSString stringWithFormat:@"gesture delete \"%@\"", name];
         [[RCServerClient sharedClient] executeCommand:command completion:^(NSString *output, NSError *error) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -953,7 +954,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 
 - (void)showMessage:(NSString *)title detail:(NSString *)detail {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:detail preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [[self presenter] presentViewController:alert animated:YES completion:nil];
 }
 

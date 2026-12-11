@@ -1,4 +1,5 @@
 #import "RCTestKitCoverageViewController.h"
+#import "RCStrings.h"
 #import "RCTestKitViewController.h"
 #import "RCTriggersViewController.h"
 #import "RCActionPickerViewController.h"
@@ -35,7 +36,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Coverage";
+    self.title = RCLocalized(@"Coverage");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *bg = [cm tweakColorForKey:@"settingsBackground" defaultVal:[cm tweakValueForKey:@"mainBackground" defaultVal:0.09]];
@@ -43,7 +44,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
 
-    self.kindControl = [[UISegmentedControl alloc] initWithItems:@[@"Triggers", @"Actions", @"Conditions"]];
+    self.kindControl = [[UISegmentedControl alloc] initWithItems:@[RCLocalized(@"Triggers"), RCLocalized(@"Actions"), RCLocalized(@"Conditions")]];
     self.kindControl.selectedSegmentIndex = 0;
     [self.kindControl addTarget:self action:@selector(kindChanged) forControlEvents:UIControlEventValueChanged];
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 52)];
@@ -56,7 +57,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
     ]];
     self.tableView.tableHeaderView = header;
 
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Not Tested" style:UIBarButtonItemStylePlain target:self action:@selector(toggleFilter)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Not Tested") style:UIBarButtonItemStylePlain target:self action:@selector(toggleFilter)];
 
     self.triggerCatalog = [RCTriggersViewController newTriggerCatalog];
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
@@ -194,7 +195,7 @@ typedef NS_ENUM(NSInteger, RCCoverageKind) { RCCoverageTriggers, RCCoverageActio
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.textLabel.numberOfLines = 0;
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"Tested";
+        cell.textLabel.text = RCLocalized(@"Tested");
         cell.detailTextLabel.text = self.coverage ? [NSString stringWithFormat:@"%lu of %lu", (unsigned long)self.testedCount, (unsigned long)self.totalCount] : @"…";
         return cell;
     }

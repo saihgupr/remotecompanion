@@ -1,4 +1,5 @@
 #import "RCAppMenuItemViewController.h"
+#import "RCStrings.h"
 #import "RCAppPickerViewController.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCConfigManager.h"
@@ -41,7 +42,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"App Menu Item";
+    self.title = RCLocalized(@"App Menu Item");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone
@@ -87,18 +88,18 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (indexPath.row == 0) {
-        cell.textLabel.text = @"Name";
+        cell.textLabel.text = RCLocalized(@"Name");
         cell.detailTextLabel.text = self.itemName.length ? self.itemName : @"Menu Item";
         return cell;
     }
     if (indexPath.row == 1) {
-        cell.textLabel.text = @"Icon";
+        cell.textLabel.text = RCLocalized(@"Icon");
         cell.imageView.image = [UIImage systemImageNamed:self.iconName] ?: [UIImage systemImageNamed:kRCDefaultMenuIcon];
         cell.imageView.tintColor = [UIColor systemBlueColor];
         cell.detailTextLabel.text = self.iconName;
         return cell;
     }
-    cell.textLabel.text = @"Apps";
+    cell.textLabel.text = RCLocalized(@"Apps");
     cell.detailTextLabel.text = self.bundleIds.count ? RCAppNamesForBundleIds(self.bundleIds) : @"None";
     return cell;
 }
@@ -115,15 +116,15 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
 }
 
 - (void)editName {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Name" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name") message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = self.itemName;
-        field.placeholder = @"Menu Item";
+        field.placeholder = RCLocalized(@"Menu Item");
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         self.itemName = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
         [self.tableView reloadData];
     }]];
@@ -160,8 +161,8 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
 
 - (void)save {
     if (!self.bundleIds.count) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No Apps" message:@"Pick at least one app to show this item in." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Apps") message:@"Pick at least one app to show this item in." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

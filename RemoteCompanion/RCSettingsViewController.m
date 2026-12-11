@@ -98,7 +98,7 @@ NSString *const RCSettingsSubpageBackup = @"backup";
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -784,8 +784,8 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     BOOL secrets = [[NSUserDefaults standardUserDefaults] boolForKey:RCExportIncludesSecretsKey];
     NSData *jsonData = [RCBackup fullBackupJSONDataIncludingSecrets:secrets error:&error];
     if (!jsonData) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Export Failed" message:error.localizedDescription ?: @"Could not export configuration" preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Failed") message:error.localizedDescription ?: @"Could not export configuration" preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -798,11 +798,11 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
     if (!written || writeError) {
         NSLog(@"[RemoteCompanion] Error writing export file: %@", writeError);
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Export Error" message:[NSString stringWithFormat:@"Failed to write to:\n%@\n\n%@", exportPath, writeError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Copy Path" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Export Error") message:[NSString stringWithFormat:@"Failed to write to:\n%@\n\n%@", exportPath, writeError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy Path") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
             [UIPasteboard generalPasteboard].string = exportPath;
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -864,8 +864,8 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     }
 
     if (!data) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Failed" message:[NSString stringWithFormat:@"Could not read file: %@", readError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:[NSString stringWithFormat:@"Could not read file: %@", readError.localizedDescription] preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -884,42 +884,42 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     [self.tableView reloadData];
 
     if (success) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Complete" message:@"Settings and triggers are in place. Return to Triggers to see the changes." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:@"Settings and triggers are in place. Return to Triggers to see the changes." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     } else {
         NSLog(@"[RemoteCompanion] Import Parsing Failed: %@", error);
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Failed" message:error.localizedDescription ?: @"Invalid configuration file" preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: @"Invalid configuration file" preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     }
 }
 
 - (void)confirmConfigImport:(NSData *)data {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Configuration?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Configuration?")
                                                                    message:@"Settings and triggers in the file are applied. Everything else on this device stays as it is, and an existing trigger is updated, not duplicated."
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Import") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [self importConfigData:data];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)confirmFullBackupRestore:(NSData *)data {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Configuration?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Configuration?")
                                                                    message:@"This replaces all settings, triggers, integrations and add-ons on this device with the ones in the file."
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Import") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         NSError *error = nil;
         BOOL success = [RCBackup restoreFullBackupData:data error:&error];
         [self.tableView reloadData];
 
         UIAlertController *result = success
-            ? [UIAlertController alertControllerWithTitle:@"Import Complete" message:@"Everything from the file is in place." preferredStyle:UIAlertControllerStyleAlert]
-            : [UIAlertController alertControllerWithTitle:@"Import Failed" message:error.localizedDescription ?: @"Could not import the file" preferredStyle:UIAlertControllerStyleAlert];
-        [result addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            ? [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Complete") message:@"Everything from the file is in place." preferredStyle:UIAlertControllerStyleAlert]
+            : [UIAlertController alertControllerWithTitle:RCLocalized(@"Import Failed") message:error.localizedDescription ?: @"Could not import the file" preferredStyle:UIAlertControllerStyleAlert];
+        [result addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:result animated:YES completion:nil];
     }]];
     [self presentViewController:alert animated:YES completion:nil];

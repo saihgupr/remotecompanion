@@ -1,4 +1,5 @@
 #import "RCRuleEditorViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCTriggerCatalog.h"
 #import "RCTriggerPickerViewController.h"
@@ -146,7 +147,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 
     if (indexPath.section == RCRuleSectionDetails && indexPath.row == 0) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-        cell.textLabel.text = @"Name";
+        cell.textLabel.text = RCLocalized(@"Name");
         NSString *name = [rule[@"name"] description];
         NSString *when = [cm whenDescriptionForRule:rule];
         NSString *fallback = when.length ? [NSString stringWithFormat:@"When %@", when] : @"Rule";
@@ -157,7 +158,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     }
     if (indexPath.section == RCRuleSectionDetails && indexPath.row == 1) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-        cell.textLabel.text = @"Enabled";
+        cell.textLabel.text = RCLocalized(@"Enabled");
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *toggle = [[UISwitch alloc] init];
         toggle.on = [rule[@"enabled"] boolValue];
@@ -189,7 +190,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
         NSArray *conditions = [self conditions];
         if (indexPath.row >= (NSInteger)conditions.count) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-            cell.textLabel.text = @"Add Condition";
+            cell.textLabel.text = RCLocalized(@"Add Condition");
             cell.textLabel.textColor = [UIColor systemBlueColor];
             return cell;
         }
@@ -203,7 +204,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     }
     if (indexPath.section == RCRuleSectionThen && indexPath.row == ([self isEventRule] ? 0 : 1)) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-        cell.textLabel.text = @"Actions";
+        cell.textLabel.text = RCLocalized(@"Actions");
         NSUInteger count = [rule[@"actions"] isKindOfClass:[NSArray class]] ? [rule[@"actions"] count] : 0;
         cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu action%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"None";
         cell.detailTextLabel.textColor = count ? [UIColor labelColor] : [UIColor secondaryLabelColor];
@@ -212,14 +213,14 @@ static NSString *RCRuleModeTitle(NSString *mode) {
     }
     if (indexPath.section == RCRuleSectionThen && ![self isEventRule] && indexPath.row == 0) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-        cell.textLabel.text = @"When It Matches";
+        cell.textLabel.text = RCLocalized(@"When It Matches");
         cell.detailTextLabel.text = RCRuleModeTitle([self mode]);
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    cell.textLabel.text = @"Delete Rule";
+    cell.textLabel.text = RCLocalized(@"Delete Rule");
     cell.textLabel.textColor = [UIColor systemRedColor];
     cell.textLabel.textAlignment = NSTextAlignmentCenter;
     return cell;
@@ -285,7 +286,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 }
 
 - (void)chooseTrigger {
-    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"When" excludingTrigger:nil];
+    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:RCLocalized(@"When") excludingTrigger:nil];
     picker.listsEveryTrigger = YES;
     picker.listsEventSources = YES;
     picker.currentKey = [[self rule][RCRuleWhenKey] description];
@@ -356,7 +357,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
 
 - (void)chooseMode:(NSIndexPath *)indexPath {
     NSString *current = [self mode];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"When It Matches"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"When It Matches")
                                                                     message:@"Choose what happens to the trigger's own actions when this rule's conditions are true."
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray *choices = @[@[RCRuleModeInstead, @"Run Instead"], @[RCRuleModeAdd, @"Run As Well"]];
@@ -370,7 +371,7 @@ static NSString *RCRuleModeTitle(NSString *mode) {
             [weakSelf saveRule:rule];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = self.view;
     sheet.popoverPresentationController.sourceRect = [self.tableView rectForRowAtIndexPath:indexPath];
     [self presentViewController:sheet animated:YES completion:nil];
@@ -382,13 +383,13 @@ static NSString *RCRuleModeTitle(NSString *mode) {
                                                                    message:@"Its actions and conditions are deleted too. The trigger itself stays."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete Rule" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Rule") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [[RCConfigManager sharedManager] deleteRuleForKey:strongSelf->_ruleKey];
         [strongSelf.navigationController popViewControllerAnimated:YES];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.popoverPresentationController.sourceView = self.view;
     alert.popoverPresentationController.sourceRect = [self.tableView rectForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:RCRuleSectionDelete]];
     [self presentViewController:alert animated:YES completion:nil];

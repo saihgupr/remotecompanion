@@ -1,4 +1,5 @@
 #import "RCAddOnDetailViewController.h"
+#import "RCStrings.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnListViewController.h"
 #import "RCConfigManager.h"
@@ -88,10 +89,10 @@ static BOOL rcao_is_text(id value) {
     self.title = addOn[@"name"];
 
     NSMutableArray *sections = [NSMutableArray array];
-    [sections addObject:@{ @"footer": @"When off, it adds nothing and its events stop.", @"rows": @[ @{ @"kind": @"enabled" } ] }];
+    [sections addObject:@{ @"footer": RCLocalized(@"When off, it adds nothing and its events stop."), @"rows": @[ @{ @"kind": @"enabled" } ] }];
     // Root: only for an add-on that asks for it, and off until turned on here
     if ([addOn[@"_usesRoot"] boolValue]) {
-        [sections addObject:@{ @"footer": @"Allows its programs to run with full access to the device.", @"rows": @[ @{ @"kind": @"root" } ] }];
+        [sections addObject:@{ @"footer": RCLocalized(@"Allows its programs to run with full access to the device."), @"rows": @[ @{ @"kind": @"root" } ] }];
     }
 
     NSMutableArray *settingRows = [NSMutableArray array];
@@ -99,7 +100,7 @@ static BOOL rcao_is_text(id value) {
         if ([setting isKindOfClass:[NSDictionary class]]) [settingRows addObject:@{ @"kind": @"setting", @"item": setting }];
     }
     if (settingRows.count) {
-        [sections addObject:@{ @"title": @"Settings", @"rows": settingRows }];
+        [sections addObject:@{ @"title": RCLocalized(@"Settings"), @"rows": settingRows }];
         [self readSettings];
     }
 
@@ -110,7 +111,7 @@ static BOOL rcao_is_text(id value) {
         [actionRows addObject:@{ @"kind": @"action", @"item": action }];
         if ([action[@"banner"] isKindOfClass:[NSDictionary class]]) [bannerRows addObject:@{ @"kind": @"banner", @"item": action }];
     }
-    if (actionRows.count) [sections addObject:@{ @"title": @"Actions", @"rows": actionRows }];
+    if (actionRows.count) [sections addObject:@{ @"title": RCLocalized(@"Actions"), @"rows": actionRows }];
 
     NSMutableArray *triggerRows = [NSMutableArray array];
     for (NSDictionary *event in [addOn[@"events"] isKindOfClass:[NSArray class]] ? addOn[@"events"] : @[]) {
@@ -118,30 +119,30 @@ static BOOL rcao_is_text(id value) {
             [triggerRows addObject:@{ @"kind": @"trigger", @"item": event[@"trigger"], @"event": event }];
         }
     }
-    if (triggerRows.count) [sections addObject:@{ @"title": @"Triggers", @"rows": triggerRows }];
+    if (triggerRows.count) [sections addObject:@{ @"title": RCLocalized(@"Triggers"), @"rows": triggerRows }];
 
     NSMutableArray *conditionRows = [NSMutableArray array];
     for (NSDictionary *condition in [addOn[@"conditions"] isKindOfClass:[NSArray class]] ? addOn[@"conditions"] : @[]) {
         if ([condition isKindOfClass:[NSDictionary class]]) [conditionRows addObject:@{ @"kind": @"condition", @"item": condition }];
     }
-    if (conditionRows.count) [sections addObject:@{ @"title": @"Conditions", @"rows": conditionRows }];
+    if (conditionRows.count) [sections addObject:@{ @"title": RCLocalized(@"Conditions"), @"rows": conditionRows }];
 
-    if (bannerRows.count) [sections addObject:@{ @"title": @"Banners", @"footer": @"A banner shows after its action runs.", @"rows": bannerRows }];
+    if (bannerRows.count) [sections addObject:@{ @"title": RCLocalized(@"Banners"), @"footer": RCLocalized(@"A banner shows after its action runs."), @"rows": bannerRows }];
 
     // The variables it keeps (Settings > Variables lists them here instead)
     if ([addOn[@"variables"] isKindOfClass:[NSArray class]] && [addOn[@"variables"] count]) {
         NSMutableArray *rows = [NSMutableArray array];
         for (NSString *name in [self.keptValues.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) [rows addObject:@{ @"kind": @"variable", @"name": name }];
         if (!rows.count) [rows addObject:@{ @"kind": @"info", @"title": self.keptValues ? @"None yet" : @"Loading…", @"value": @"" }];
-        [sections addObject:@{ @"title": @"Variables", @"footer": @"What it keeps in RemoteCompanion variables.", @"rows": rows }];
+        [sections addObject:@{ @"title": RCLocalized(@"Variables"), @"footer": RCLocalized(@"What it keeps in RemoteCompanion variables."), @"rows": rows }];
         if (!self.keptValues) [self readKept];
     }
 
     NSMutableArray *infoRows = [NSMutableArray array];
-    [infoRows addObject:@{ @"kind": @"info", @"title": @"Command", @"value": addOn[@"id"] ?: @"" }];
-    if ([addOn[@"_file"] isKindOfClass:[NSString class]]) [infoRows addObject:@{ @"kind": @"info", @"title": @"File", @"value": addOn[@"_file"] }];
-    if ([addOn[@"_folder"] isKindOfClass:[NSString class]]) [infoRows addObject:@{ @"kind": @"info", @"title": @"Folder", @"value": addOn[@"_folder"] }];
-    [sections addObject:@{ @"title": @"About", @"rows": infoRows }];
+    [infoRows addObject:@{ @"kind": @"info", @"title": RCLocalized(@"Command"), @"value": addOn[@"id"] ?: @"" }];
+    if ([addOn[@"_file"] isKindOfClass:[NSString class]]) [infoRows addObject:@{ @"kind": @"info", @"title": RCLocalized(@"File"), @"value": addOn[@"_file"] }];
+    if ([addOn[@"_folder"] isKindOfClass:[NSString class]]) [infoRows addObject:@{ @"kind": @"info", @"title": RCLocalized(@"Folder"), @"value": addOn[@"_folder"] }];
+    [sections addObject:@{ @"title": RCLocalized(@"About"), @"rows": infoRows }];
 
     self.sections = sections;
     [self.tableView reloadData];
@@ -172,8 +173,8 @@ static BOOL rcao_is_text(id value) {
     NSString *value = self.keptValues[name] ?: @"";
     NSString *shown = value.length > 1500 ? [[value substringToIndex:1500] stringByAppendingString:@"…"] : value;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:name message:shown.length ? shown : @"No value" preferredStyle:UIAlertControllerStyleAlert];
-    if (value.length) [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = value; }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    if (value.length) [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = value; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -217,8 +218,8 @@ static BOOL rcao_is_text(id value) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (error || ![output isKindOfClass:[NSString class]] || [output hasPrefix:@"Error"]) {
                 NSString *message = error.localizedDescription ?: [output hasPrefix:@"Error: "] ? [output substringFromIndex:7] : output ?: @"RemoteCompanion didn't answer.";
-                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Change" message:message preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change") message:message preferredStyle:UIAlertControllerStyleAlert];
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:alert animated:YES completion:nil];
             }
             [self readSettings];
@@ -288,12 +289,12 @@ static BOOL rcao_is_text(id value) {
             field.clearButtonMode = UITextFieldViewModeWhileEditing;
             field.placeholder = rcao_is_text(setting[@"unit"]) ? setting[@"unit"] : nil;
         }];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             NSString *number = [RCAddOnSettingText numberForTyped:alert.textFields.firstObject.text];
             if (!number) {
-                UIAlertController *bad = [UIAlertController alertControllerWithTitle:@"Couldn't Change" message:@"That isn't a number." preferredStyle:UIAlertControllerStyleAlert];
-                [bad addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                UIAlertController *bad = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change") message:@"That isn't a number." preferredStyle:UIAlertControllerStyleAlert];
+                [bad addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:bad animated:YES completion:nil];
                 return;
             }
@@ -312,7 +313,7 @@ static BOOL rcao_is_text(id value) {
                 [self setSetting:setting to:[choice[@"value"] description]];
             }]];
         }
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         sheet.popoverPresentationController.sourceView = cell;
         sheet.popoverPresentationController.sourceRect = cell.bounds;
         [self presentViewController:sheet animated:YES completion:nil];
@@ -331,8 +332,8 @@ static BOOL rcao_is_text(id value) {
             field.text = current ? [current description] : @"";
             field.clearButtonMode = UITextFieldViewModeWhileEditing;
         }];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             NSString *text = [alert.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
             [self setSetting:setting to:text];
         }]];
@@ -370,10 +371,10 @@ static BOOL rcao_is_text(id value) {
         dispatch_async(dispatch_get_main_queue(), ^{
             self.switching = NO;
             if (error || ![output isKindOfClass:[NSString class]] || [output hasPrefix:@"Error"]) {
-                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Change"
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change")
                                                                                message:error.localizedDescription ?: output ?: @"RemoteCompanion didn't answer."
                                                                         preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:alert animated:YES completion:nil];
             }
             [self readCatalog];   // the catalog says whether it's on
@@ -388,11 +389,11 @@ static BOOL rcao_is_text(id value) {
         return;
     }
     NSString *message = [NSString stringWithFormat:@"%@ will be able to run programs with full access to the device. Allow this only for add-ons you trust.", self.addOn[@"name"]];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Run as Root?" message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Run as Root?") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         [toggle setOn:NO animated:YES];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Allow" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Allow") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         [self sendRoot:YES toggle:toggle];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -406,10 +407,10 @@ static BOOL rcao_is_text(id value) {
         dispatch_async(dispatch_get_main_queue(), ^{
             self.switching = NO;
             if (error || ![output isKindOfClass:[NSString class]] || [output hasPrefix:@"Error"]) {
-                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Change"
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Change")
                                                                                message:error.localizedDescription ?: output ?: @"RemoteCompanion didn't answer."
                                                                         preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:alert animated:YES completion:nil];
             }
             [self readCatalog];   // the catalog says whether it's allowed
@@ -462,7 +463,7 @@ static BOOL rcao_is_text(id value) {
     NSDictionary *item = row[@"item"];
 
     if ([kind isEqualToString:@"enabled"]) {
-        cell.textLabel.text = @"Add-On Enabled";
+        cell.textLabel.text = RCLocalized(@"Add-On Enabled");
         cell.imageView.image = [RCAddOnCatalog iconImageForAddOn:self.addOn] ?: [UIImage systemImageNamed:[RCAddOnCatalog iconForAddOn:self.addOn]];
         cell.imageView.tintColor = self.on ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
         UISwitch *toggle = [[UISwitch alloc] init];
@@ -472,7 +473,7 @@ static BOOL rcao_is_text(id value) {
         cell.accessoryView = toggle;
     } else if ([kind isEqualToString:@"root"]) {
         BOOL allowed = [self.addOn[@"_rootAllowed"] boolValue];
-        cell.textLabel.text = @"Run as Root";
+        cell.textLabel.text = RCLocalized(@"Run as Root");
         cell.imageView.image = [UIImage systemImageNamed:allowed ? @"lock.open" : @"lock"];
         cell.imageView.tintColor = allowed ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
         UISwitch *toggle = [[UISwitch alloc] init];

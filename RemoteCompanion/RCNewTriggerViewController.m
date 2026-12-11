@@ -1,4 +1,5 @@
 #import "RCNewTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCWhatsNew.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -72,7 +73,7 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
 - (instancetype)initWithItems:(NSArray<NSDictionary *> *)items {
     self = [super initWithNibName:nil bundle:nil];
     if (self) {
-        self.title = @"New Trigger";
+        self.title = RCLocalized(@"New Trigger");
         NSMutableArray *titles = [NSMutableArray array];
         NSMutableDictionary<NSString *, NSMutableArray *> *groups = [NSMutableDictionary dictionary];
         for (NSDictionary *item in items) {
@@ -130,13 +131,13 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
     self.searchController.searchResultsUpdater = self;
     self.searchController.delegate = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Triggers";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Triggers");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
 
     self.emptyLabel = [[UILabel alloc] init];
-    self.emptyLabel.text = @"No Triggers Found";
+    self.emptyLabel.text = RCLocalized(@"No Triggers Found");
     self.emptyLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     self.emptyLabel.textColor = [UIColor secondaryLabelColor];
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
@@ -440,7 +441,7 @@ static NSString *const kRCNewSectionTitle = @"New";
     if (isNew) {
         UIButton *all = [UIButton buttonWithType:UIButtonTypeSystem];
         all.translatesAutoresizingMaskIntoConstraints = NO;
-        [all setTitle:@"Dismiss All" forState:UIControlStateNormal];
+        [all setTitle:RCLocalized(@"Dismiss All") forState:UIControlStateNormal];
         all.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         [all addTarget:self action:@selector(dismissAllNew) forControlEvents:UIControlEventTouchUpInside];
         [headerView addSubview:all];
@@ -577,8 +578,8 @@ static NSString *const kRCNewSectionTitle = @"New";
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
         return [UIMenu menuWithTitle:@"" children:@[
-            [UIAction actionWithTitle:@"Dismiss" image:[UIImage systemImageNamed:@"xmark"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissNewItem:item]; }],
-            [UIAction actionWithTitle:@"Dismiss All" image:[UIImage systemImageNamed:@"xmark.circle"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissAllNew]; }],
+            [UIAction actionWithTitle:RCLocalized(@"Dismiss") image:[UIImage systemImageNamed:@"xmark"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissNewItem:item]; }],
+            [UIAction actionWithTitle:RCLocalized(@"Dismiss All") image:[UIImage systemImageNamed:@"xmark.circle"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissAllNew]; }],
         ]];
     }];
 }

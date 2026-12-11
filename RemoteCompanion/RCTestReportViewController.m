@@ -1,4 +1,5 @@
 #import "RCTestReportViewController.h"
+#import "RCStrings.h"
 #import "RCTestKitViewController.h"
 #import "RCConfigManager.h"
 
@@ -157,7 +158,7 @@ static NSString *RCShareText(NSDictionary *report) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Report";
+    self.title = RCLocalized(@"Report");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *bg = [cm tweakColorForKey:@"settingsBackground" defaultVal:[cm tweakValueForKey:@"mainBackground" defaultVal:0.09]];
@@ -181,9 +182,9 @@ static NSString *RCShareText(NSDictionary *report) {
             return;
         }
         if (!json || json[@"error"]) {
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Load Report"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Load Report")
                                                                            message:json[@"error"] ?: error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
             return;
         }
@@ -223,18 +224,18 @@ static NSString *RCShareText(NSDictionary *report) {
             [self shareReport:redacted];
             return;
         }
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Share Report"
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Share Report")
                                                                        message:@"Wi-Fi and Bluetooth names and the IDs of apps you've installed are hidden unless you include them."
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Share" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Share") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self shareReport:redacted];
         }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Share With Personal Info" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Share With Personal Info") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [RCTestKitViewController sendRequest:[@"report id=" stringByAppendingString:self.reportId] completion:^(NSDictionary *full, NSError *fullError) {
                 if (full && !full[@"error"]) [self shareReport:full];
             }];
         }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         sheet.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
         [self presentViewController:sheet animated:YES completion:nil];
     }];

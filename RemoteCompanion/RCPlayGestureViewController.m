@@ -1,4 +1,5 @@
 #import "RCPlayGestureViewController.h"
+#import "RCStrings.h"
 #import "RCGesturesViewController.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
@@ -25,7 +26,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
     if (self) {
         _gestures = @[];
         _speed = 1;
-        self.title = @"Play Gesture";
+        self.title = RCLocalized(@"Play Gesture");
     }
     return self;
 }
@@ -157,7 +158,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
         if (self.loading) {
-            cell.textLabel.text = @"Loading Gestures…";
+            cell.textLabel.text = RCLocalized(@"Loading Gestures…");
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             [spinner startAnimating];
             cell.accessoryView = spinner;
@@ -167,9 +168,9 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
         return cell;
     }
     if ([g[@"record"] boolValue]) {
-        cell.textLabel.text = @"Record New Gesture";
+        cell.textLabel.text = RCLocalized(@"Record New Gesture");
         cell.textLabel.textColor = [UIColor systemBlueColor];
-        cell.detailTextLabel.text = @"Do it on the screen, then tap Stop";
+        cell.detailTextLabel.text = RCLocalized(@"Do it on the screen, then tap Stop");
         cell.imageView.image = [UIImage systemImageNamed:@"record.circle"];
         cell.imageView.tintColor = [UIColor systemRedColor];
         return cell;
@@ -177,15 +178,15 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
     BOOL ticked = self.chosen && [g[@"name"] caseInsensitiveCompare:self.chosen] == NSOrderedSame;
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     if ([g[@"latest"] boolValue]) {
-        cell.textLabel.text = @"Latest Recording";
-        cell.detailTextLabel.text = @"Whichever gesture was recorded last";
+        cell.textLabel.text = RCLocalized(@"Latest Recording");
+        cell.detailTextLabel.text = RCLocalized(@"Whichever gesture was recorded last");
         cell.imageView.image = [UIImage systemImageNamed:@"clock.arrow.circlepath"];
         return cell;
     }
     cell.textLabel.text = g[@"name"];
     cell.imageView.image = [UIImage systemImageNamed:@"hand.draw.fill"];
     if ([g[@"missing"] boolValue]) {
-        cell.detailTextLabel.text = @"Not Found";
+        cell.detailTextLabel.text = RCLocalized(@"Not Found");
     } else {
         NSInteger strokes = [g[@"strokes"] integerValue];
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld %@, %.1f s", (long)strokes, strokes == 1 ? @"Touch" : @"Touches", [g[@"duration"] doubleValue]];
@@ -241,7 +242,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
     if (!name) return nil;
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
-        UIAction *delete = [UIAction actionWithTitle:@"Delete" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *a) {
+        UIAction *delete = [UIAction actionWithTitle:RCLocalized(@"Delete") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *a) {
             [weakSelf confirmDelete:name];
         }];
         delete.attributes = UIMenuElementAttributesDestructive;
@@ -250,11 +251,11 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
 }
 
 - (void)confirmDelete:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Delete Gesture?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete Gesture?")
         message:[NSString stringWithFormat:@"“%@” is deleted from the library. Actions that play it stop working.", name] preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         NSString *command = [NSString stringWithFormat:@"gesture delete \"%@\"", name];
         [[RCServerClient sharedClient] executeCommand:command completion:^(NSString *output, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -297,7 +298,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
 }
 
 - (void)askNameAndRecord {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"New Gesture"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"New Gesture")
         message:@"The app steps aside and counts down. Do the gesture, then tap Stop." preferredStyle:UIAlertControllerStyleAlert];
     NSString *suggested = [self suggestedName];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
@@ -306,8 +307,8 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    UIAlertAction *record = [UIAlertAction actionWithTitle:@"Record" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    UIAlertAction *record = [UIAlertAction actionWithTitle:RCLocalized(@"Record") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         NSString *name = [strongSelf cleanName:alert.textFields.firstObject.text];
         if (name.length == 0) name = suggested;
@@ -320,12 +321,12 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
 }
 
 - (void)confirmReplace:(NSString *)name {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Replace Gesture?"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Replace Gesture?")
         message:[NSString stringWithFormat:@"A gesture named “%@” already exists. A new recording replaces it, for every action that plays it.", name]
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Replace" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf record:name]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Replace") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { [weakSelf record:name]; }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -380,7 +381,7 @@ typedef NS_ENUM(NSInteger, RCPlayGestureSection) {
 
 - (void)showMessage:(NSString *)title detail:(NSString *)detail {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:detail preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

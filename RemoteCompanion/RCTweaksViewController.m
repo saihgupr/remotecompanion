@@ -1,4 +1,5 @@
 #import "RCTweaksViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCSettingsPageViewController.h"
 
@@ -19,39 +20,39 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *orange = [UIColor systemOrangeColor];
     NSArray *all = @[
-        @{ @"title": @"Power", @"symbol": @"bolt.fill",
-           @"footer": @"Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed. Disable Charging Haptics stops the vibration and chime when power connects. Charging triggers run either way.",
+        @{ @"title": RCLocalized(@"Power"), @"symbol": @"bolt.fill",
+           @"footer": RCLocalized(@"Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed. Disable Charging Haptics stops the vibration and chime when power connects. Charging triggers run either way."),
            @"footerPad": @"Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed. Charging triggers run either way.",
            @"rows": @[
-               @{ @"id": @"wakeOnPower", @"title": @"Disable Wake Screen on Power", @"symbol": @"sun.max.fill", @"color": [UIColor systemYellowColor],
+               @{ @"id": @"wakeOnPower", @"title": RCLocalized(@"Disable Wake Screen on Power"), @"symbol": @"sun.max.fill", @"color": [UIColor systemYellowColor],
                   @"get": ^BOOL{ return cm.disableWakeOnPower; }, @"set": ^(BOOL on) { cm.disableWakeOnPower = on; } },
-               @{ @"id": @"chargingHaptics", @"title": @"Disable Charging Haptics", @"symbol": @"bolt.circle.fill", @"color": orange, @"requires": @"iphone",
+               @{ @"id": @"chargingHaptics", @"title": RCLocalized(@"Disable Charging Haptics"), @"symbol": @"bolt.circle.fill", @"color": orange, @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.disablePowerConnectedHaptics; }, @"set": ^(BOOL on) { cm.disablePowerConnectedHaptics = on; } },
            ] },
-        @{ @"title": @"Notifications", @"symbol": @"bell.fill",
-           @"footer": @"Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.",
+        @{ @"title": RCLocalized(@"Notifications"), @"symbol": @"bell.fill",
+           @"footer": RCLocalized(@"Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings."),
            @"rows": @[
-               @{ @"id": @"disableUnlockedVibration", @"title": @"Disable Vibration When Unlocked", @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor], @"requires": @"iphone",
+               @{ @"id": @"disableUnlockedVibration", @"title": RCLocalized(@"Disable Vibration When Unlocked"), @"symbol": @"iphone.radiowaves.left.and.right", @"color": [UIColor systemRedColor], @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.disableUnlockedNotificationVibration; }, @"set": ^(BOOL on) { cm.disableUnlockedNotificationVibration = on; } },
-               @{ @"id": @"watchUnlocked", @"title": @"Send to Watch When Unlocked", @"symbol": @"applewatch", @"color": [UIColor systemGreenColor], @"requires": @"iphone",
+               @{ @"id": @"watchUnlocked", @"title": RCLocalized(@"Send to Watch When Unlocked"), @"symbol": @"applewatch", @"color": [UIColor systemGreenColor], @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.sendNotificationsToWatchWhenUnlocked; }, @"set": ^(BOOL on) { cm.sendNotificationsToWatchWhenUnlocked = on; } },
            ] },
-        @{ @"title": @"Playback", @"symbol": @"play.circle.fill",
-           @"footer": @"Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.",
+        @{ @"title": RCLocalized(@"Playback"), @"symbol": @"play.circle.fill",
+           @"footer": RCLocalized(@"Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused."),
            @"rows": @[
-               @{ @"id": @"keepAudio", @"title": @"Keep Audio When Locked", @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
+               @{ @"id": @"keepAudio", @"title": RCLocalized(@"Keep Audio When Locked"), @"symbol": @"speaker.wave.2.fill", @"color": [UIColor systemBlueColor],
                   @"get": ^BOOL{ return cm.keepAudioPlayingWhenLocked; }, @"set": ^(BOOL on) { cm.keepAudioPlayingWhenLocked = on; } },
            ] },
-        @{ @"title": @"Accessibility", @"symbol": @"accessibility",
-           @"footer": @"Hide AssistiveTouch Button keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.",
+        @{ @"title": RCLocalized(@"Accessibility"), @"symbol": @"accessibility",
+           @"footer": RCLocalized(@"Hide AssistiveTouch Button keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again."),
            @"rows": @[
-               @{ @"id": @"hideAssistiveTouch", @"title": @"Hide AssistiveTouch Button", @"symbol": @"hand.point.up.left.fill", @"color": [UIColor systemTealColor],
+               @{ @"id": @"hideAssistiveTouch", @"title": RCLocalized(@"Hide AssistiveTouch Button"), @"symbol": @"hand.point.up.left.fill", @"color": [UIColor systemTealColor],
                   @"get": ^BOOL{ return cm.hideAssistiveTouchButton; }, @"set": ^(BOOL on) { cm.hideAssistiveTouchButton = on; } },
            ] },
-        @{ @"title": @"Control Center", @"symbol": @"switch.2",
-           @"footer": @"Remove Top Gap lifts Control Center's modules into the empty band under its status bar, so less of the screen goes unused at the top. It applies the next time Control Center opens.",
+        @{ @"title": RCLocalized(@"Control Center"), @"symbol": @"switch.2",
+           @"footer": RCLocalized(@"Remove Top Gap lifts Control Center's modules into the empty band under its status bar, so less of the screen goes unused at the top. It applies the next time Control Center opens."),
            @"rows": @[
-               @{ @"id": @"removeControlCenterTopGap", @"title": @"Remove Top Gap", @"symbol": @"arrow.up.to.line", @"color": [UIColor systemIndigoColor],
+               @{ @"id": @"removeControlCenterTopGap", @"title": RCLocalized(@"Remove Top Gap"), @"symbol": @"arrow.up.to.line", @"color": [UIColor systemIndigoColor],
                   @"get": ^BOOL{ return cm.removeControlCenterTopGap; }, @"set": ^(BOOL on) { cm.removeControlCenterTopGap = on; } },
            ] },
     ];
@@ -78,7 +79,7 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"iOS Tweaks";
+    self.title = RCLocalized(@"iOS Tweaks");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];

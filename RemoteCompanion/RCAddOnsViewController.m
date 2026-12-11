@@ -1,4 +1,5 @@
 #import "RCAddOnsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCAddOnCatalog.h"
@@ -33,7 +34,7 @@
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.list == RCAddOnsListProblems) {
         // Reads the folders again now (the tweak watches them anyway), e.g. after fixing a file
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Reload" style:UIBarButtonItemStylePlain target:self action:@selector(reload)];
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Reload") style:UIBarButtonItemStylePlain target:self action:@selector(reload)];
     }
 
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
@@ -138,12 +139,12 @@
             cell.imageView.tintColor = on ? [UIColor systemOrangeColor] : [UIColor secondaryLabelColor];
             cell.imageView.alpha = on ? 1.0 : 0.5;
         } else if ([kind isEqualToString:@"absent"]) {
-            cell.textLabel.text = @"Not Installed";
+            cell.textLabel.text = RCLocalized(@"Not Installed");
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ add-on%@ for apps or tweaks that aren't installed", row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
             cell.imageView.image = [UIImage systemImageNamed:[RCAddOnCatalog defaultSymbol]];
             cell.imageView.tintColor = [UIColor secondaryLabelColor];
         } else {
-            cell.textLabel.text = @"Problems";
+            cell.textLabel.text = RCLocalized(@"Problems");
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ file%@ not loaded", row[@"count"], [row[@"count"] integerValue] == 1 ? @"" : @"s"];
             cell.imageView.image = [UIImage systemImageNamed:@"exclamationmark.triangle"];
             cell.imageView.tintColor = [UIColor systemOrangeColor];
@@ -151,7 +152,7 @@
         return cell;
     }
     if (!(self.list == RCAddOnsListAll ? self.rows.count : self.items.count)) {
-        cell.textLabel.text = @"None";
+        cell.textLabel.text = RCLocalized(@"None");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }

@@ -1,4 +1,5 @@
 #import "RCSymbolPickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCCategoryBar.h"
 #import "RCActionTile.h"
@@ -148,7 +149,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
         _selected = [selected copy] ?: @"";
         _allowsNone = allowsNone;
         _category = -1;
-        self.title = @"Icon";
+        self.title = RCLocalized(@"Icon");
     }
     return self;
 }
@@ -176,7 +177,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search or Type a Symbol Name";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search or Type a Symbol Name");
     self.searchController.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
@@ -287,7 +288,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
         cell.nameLabel.text = name;
     } else {
         cell.iconView.image = [UIImage systemImageNamed:@"nosign"];
-        cell.nameLabel.text = @"None";
+        cell.nameLabel.text = RCLocalized(@"None");
     }
     cell.chosen = [name isEqualToString:self.selected];
     cell.accessibilityLabel = name.length ? name : @"None";

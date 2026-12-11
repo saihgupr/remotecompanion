@@ -1,4 +1,5 @@
 #import "RCBannersViewController.h"
+#import "RCStrings.h"
 #import "RCActionPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionTile.h"
@@ -70,7 +71,7 @@ static const CGFloat RCBannersGridSide = 16; // the grid's side space (RCActionT
         [_card addSubview:icon];
 
         UILabel *label = [[UILabel alloc] init];
-        label.text = @"Wake Screen";
+        label.text = RCLocalized(@"Wake Screen");
         label.font = [UIFont systemFontOfSize:17];
         label.textColor = [UIColor labelColor];
         label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -96,7 +97,7 @@ static const CGFloat RCBannersGridSide = 16; // the grid's side space (RCActionT
         [_waitCard addSubview:waitIcon];
 
         UILabel *waitLabel = [[UILabel alloc] init];
-        waitLabel.text = @"Wait Until Screen Turns On";
+        waitLabel.text = RCLocalized(@"Wait Until Screen Turns On");
         waitLabel.font = [UIFont systemFontOfSize:17];
         waitLabel.textColor = [UIColor labelColor];
         waitLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -228,7 +229,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Notification Banners";
+    self.title = RCLocalized(@"Notification Banners");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -248,7 +249,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Actions";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Actions");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

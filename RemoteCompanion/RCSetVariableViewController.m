@@ -1,4 +1,5 @@
 #import "RCSetVariableViewController.h"
+#import "RCStrings.h"
 #import "RCAddOnCatalog.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
@@ -22,29 +23,29 @@ static NSArray<NSDictionary *> *RCSetVariableKindList(void) {
     dispatch_once(&once, ^{
         NSString *numberHint = @"Number or {variable}";
         kinds = @[
-            @{ @"op": @"set", @"title": @"Text or Number", @"icon": @"textformat",
-               @"message": @"Stores this text or number, replacing the current value. {name} inserts another variable's value; {round} inserts the repeat round.",
+            @{ @"op": @"set", @"title": RCLocalized(@"Text or Number"), @"icon": @"textformat",
+               @"message": RCLocalized(@"Stores this text or number, replacing the current value. {name} inserts another variable's value; {round} inserts the repeat round."),
                @"fields": @[@[@"Value", @"value", @"Text, number or {variable}"]] },
-            @{ @"op": @"random", @"title": @"Random Number", @"icon": @"dice", @"fallbackIcon": @"shuffle",
-               @"message": @"Stores a random whole number from From to To, both included. Each can be a number or a {variable}.",
+            @{ @"op": @"random", @"title": RCLocalized(@"Random Number"), @"icon": @"dice", @"fallbackIcon": @"shuffle",
+               @"message": RCLocalized(@"Stores a random whole number from From to To, both included. Each can be a number or a {variable}."),
                @"fields": @[@[@"From", @"min", numberHint], @[@"To", @"max", numberHint]] },
-            @{ @"op": @"command", @"title": @"RC Command", @"icon": @"terminal",
-               @"message": @"Runs an RC command and stores its answer. For example, wifi status stores \"WiFi ON\".",
+            @{ @"op": @"command", @"title": RCLocalized(@"RC Command"), @"icon": @"terminal",
+               @"message": RCLocalized(@"Runs an RC command and stores its answer. For example, wifi status stores \"WiFi ON\"."),
                @"numberMessage": @"Runs an RC command and stores the first number in its answer. For example, volume answers \"Volume: 100%\" and stores 100.",
                @"fields": @[@[@"Command", @"value", @"volume"]] },
-            @{ @"op": @"add", @"title": @"Add", @"icon": @"plus", @"change": @YES,
-               @"message": @"Adds the amount to the variable. A variable without a value starts at 0, so Add 1 works as a counter.",
+            @{ @"op": @"add", @"title": RCLocalized(@"Add"), @"icon": @"plus", @"change": @YES,
+               @"message": RCLocalized(@"Adds the amount to the variable. A variable without a value starts at 0, so Add 1 works as a counter."),
                @"fields": @[@[@"Amount", @"value", numberHint]] },
-            @{ @"op": @"subtract", @"title": @"Subtract", @"icon": @"minus", @"change": @YES,
-               @"message": @"Subtracts the amount from the variable. A variable without a value starts at 0.",
+            @{ @"op": @"subtract", @"title": RCLocalized(@"Subtract"), @"icon": @"minus", @"change": @YES,
+               @"message": RCLocalized(@"Subtracts the amount from the variable. A variable without a value starts at 0."),
                @"fields": @[@[@"Amount", @"value", numberHint]] },
-            @{ @"op": @"multiply", @"title": @"Multiply", @"icon": @"multiply", @"change": @YES,
-               @"message": @"Multiplies the variable by this number.",
+            @{ @"op": @"multiply", @"title": RCLocalized(@"Multiply"), @"icon": @"multiply", @"change": @YES,
+               @"message": RCLocalized(@"Multiplies the variable by this number."),
                @"fields": @[@[@"By", @"value", numberHint]] },
-            @{ @"op": @"divide", @"title": @"Divide", @"icon": @"divide", @"change": @YES,
-               @"message": @"Divides the variable by this number. Dividing by 0 leaves it unchanged.", @"fields": @[@[@"By", @"value", numberHint]] },
-            @{ @"op": @"round", @"title": @"Round", @"icon": @"number", @"change": @YES,
-               @"message": @"Rounds the variable to this many decimal places; empty rounds to a whole number. For example, 2 turns 3.14159 into 3.14.", @"fields": @[@[@"Decimals", @"value", @"0"]] },
+            @{ @"op": @"divide", @"title": RCLocalized(@"Divide"), @"icon": @"divide", @"change": @YES,
+               @"message": RCLocalized(@"Divides the variable by this number. Dividing by 0 leaves it unchanged."), @"fields": @[@[@"By", @"value", numberHint]] },
+            @{ @"op": @"round", @"title": RCLocalized(@"Round"), @"icon": @"number", @"change": @YES,
+               @"message": RCLocalized(@"Rounds the variable to this many decimal places; empty rounds to a whole number. For example, 2 turns 3.14159 into 3.14."), @"fields": @[@[@"Decimals", @"value", @"0"]] },
         ];
     });
     return kinds;
@@ -72,12 +73,12 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return item(name); }]];
     // {round} isn't a variable that's set: it's the pass a Repeat is on
     if (includesRound) {
-        UIAction *round = [UIAction actionWithTitle:@"Repeat Round" image:[UIImage systemImageNamed:@"repeat"] identifier:nil handler:^(__unused UIAction *a) { insert(@"round"); }];
+        UIAction *round = [UIAction actionWithTitle:RCLocalized(@"Repeat Round") image:[UIImage systemImageNamed:@"repeat"] identifier:nil handler:^(__unused UIAction *a) { insert(@"round"); }];
         if (@available(iOS 15.0, *)) round.subtitle = @"The current pass of a Repeat: 1, 2, 3…";
         [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[round]]];
     }
     if (!children.count) {
-        UIAction *none = [UIAction actionWithTitle:@"No Variables Yet" image:nil identifier:nil handler:^(__unused UIAction *a) {}];
+        UIAction *none = [UIAction actionWithTitle:RCLocalized(@"No Variables Yet") image:nil identifier:nil handler:^(__unused UIAction *a) {}];
         none.attributes = UIMenuElementAttributesDisabled;
         [children addObject:none];
     }
@@ -231,7 +232,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
             _pickedName = name;
             _pickedRunOnly = [[action[@"scope"] description] isEqualToString:@"run"];
         }
-        self.title = @"Set Variable";
+        self.title = RCLocalized(@"Set Variable");
     }
     return self;
 }
@@ -324,7 +325,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSave target:self action:@selector(save)];
 
     self.nameField = [self makeField];
-    self.nameField.placeholder = @"count";
+    self.nameField.placeholder = RCLocalized(@"count");
     self.nameField.text = self.pickedName ? nil : [self.original[@"name"] description];
     self.nameField.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightRegular];
     self.nameField.returnKeyType = UIReturnKeyNext;
@@ -433,7 +434,7 @@ UIMenu *RCVariableInsertMenuWithRound(NSArray<NSString *> *runNames, NSArray<NSS
     NSMutableArray *children = [NSMutableArray array];
     if (runItems.count) [children addObject:[UIMenu menuWithTitle:@"This Run" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:runItems]];
     [children addObjectsFromArray:[RCAddOnCatalog savedVariableMenus:savedNames item:^UIMenuElement *(NSString *name) { return pick(name, NO); }]];
-    UIAction *newName = [UIAction actionWithTitle:@"New Name" image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
+    UIAction *newName = [UIAction actionWithTitle:RCLocalized(@"New Name") image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf startNewName];
     }];
     if (self.typingNewName) newName.state = UIMenuElementStateOn;

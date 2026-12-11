@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCTriggerPickerViewController.h"
 #import "RCTriggersViewController.h"
 #import "RCConfigManager.h"
@@ -43,7 +44,7 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

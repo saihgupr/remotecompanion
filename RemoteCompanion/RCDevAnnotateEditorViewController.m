@@ -1,4 +1,5 @@
 #import "RCDevAnnotateEditorViewController.h"
+#import "RCStrings.h"
 #import "RCSetupShortcuts.h"
 #import "RCDevAnnotateAction.h"
 #import "RCConfigManager.h"
@@ -182,8 +183,8 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@@%@:%@",
                 host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22];
         } else {
-            cell.textLabel.text = @"Choose a Host";
-            cell.detailTextLabel.text = @"Required";
+            cell.textLabel.text = RCLocalized(@"Choose a Host");
+            cell.detailTextLabel.text = RCLocalized(@"Required");
         }
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
@@ -194,7 +195,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
             UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleValue1 cm:cm];
             NSDictionary *preset = [self selectedPreset];
             BOOL multiEditor = ([RCDevAnnotateAction presets].count > 1);
-            cell.textLabel.text = @"Editor";
+            cell.textLabel.text = RCLocalized(@"Editor");
             cell.detailTextLabel.text = preset[@"name"] ?: self.editorId;
             cell.accessoryType = multiEditor ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
             if (!multiEditor) {
@@ -273,7 +274,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Computer (SSH Host)"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Computer (SSH Host)")
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSDictionary *host in hosts) {
@@ -293,7 +294,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
         }]];
     }
     [sheet addAction:RCSetupAddAction(self, RCSetupKindSSHHost, ^(NSDictionary *host) { [weakSelf useNewHost:host]; })];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -307,7 +308,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
 }
 
 - (void)chooseEditorFromView:(UIView *)sourceView {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Editor"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Editor")
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     for (NSDictionary *preset in [RCDevAnnotateAction presets]) {
@@ -324,7 +325,7 @@ typedef NS_ENUM(NSInteger, RCDevAnnotateSection) {
                                 withRowAnimation:UITableViewRowAnimationAutomatic];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];

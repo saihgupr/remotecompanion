@@ -1,4 +1,5 @@
 #import "RCSliderCell.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 
 @interface RCSliderCell ()
@@ -409,10 +410,10 @@ static const NSTimeInterval RCHoldTime = 0.6;
         // The same information; the value stays until it's unlocked
         message = [message stringByAppendingFormat:@"\n\nLocked at %@.", [self textForValue:self.value]];
         UIAlertController *info = [UIAlertController alertControllerWithTitle:self.title message:message preferredStyle:UIAlertControllerStyleAlert];
-        [info addAction:[UIAlertAction actionWithTitle:@"Unlock" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [info addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Unlock") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [weakSelf setLocked:NO];
         }]];
-        [info addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [info addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [presenter presentViewController:info animated:YES completion:nil];
         return;
     }
@@ -423,7 +424,7 @@ static const NSTimeInterval RCHoldTime = 0.6;
         field.text = [NSString stringWithFormat:decimals ? @"%.2f" : @"%.0f", self.value];
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
-    UIAlertAction *set = [UIAlertAction actionWithTitle:@"Set" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertAction *set = [UIAlertAction actionWithTitle:RCLocalized(@"Set") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSString *text = [alert.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"," withString:@"."];
         NSScanner *scanner = [NSScanner scannerWithString:text ?: @""];
         double typed = 0;
@@ -431,10 +432,10 @@ static const NSTimeInterval RCHoldTime = 0.6;
         [weakSelf commit:[weakSelf rounded:typed]];
     }];
     [alert addAction:set];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Reset to Default" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Reset to Default") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [weakSelf commit:[weakSelf rounded:weakSelf.defaultValue]];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.preferredAction = set;
     [presenter presentViewController:alert animated:YES completion:nil];
 }

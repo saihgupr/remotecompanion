@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCTriggerAppExclusions.h"
@@ -1284,10 +1285,10 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     if (indexPath.section == 1) return indexPath.row == 0 ? _titleCell : _messageCell;
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"RCToastIconPickerCell"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"RCToastIconPickerCell"];
-    cell.textLabel.text = @"Icon";
+    cell.textLabel.text = RCLocalized(@"Icon");
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (_selectedIcon.length == 0) {
-        cell.detailTextLabel.text = @"None";
+        cell.detailTextLabel.text = RCLocalized(@"None");
         cell.imageView.image = nil;
     } else {
         cell.detailTextLabel.text = RCToastIconNameForString(_selectedIcon);
@@ -1667,7 +1668,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 }
 
 - (void)presentWhenTriggeredAgainPicker {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"When Triggered Again"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"When Triggered Again")
         message:@"Choose what happens if this trigger fires while its actions are still running."
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSString *current = [self runMode];
@@ -1684,7 +1685,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
             [weakSelf setRunMode:choice[0]];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.barButtonItem = self.moreButton ?: self.navigationItem.rightBarButtonItems.firstObject;
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -1711,7 +1712,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [weakSelf presentWhenTriggeredAgainPicker];
     }];
     if (@available(iOS 15.0, *)) {
-        whenFiredAction.title = @"When Triggered Again";
+        whenFiredAction.title = RCLocalized(@"When Triggered Again");
         whenFiredAction.subtitle = currentTitle;
     }
 
@@ -1725,7 +1726,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if ([keepsDefault containsObject:_triggerKey]) {
         id stored = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"keepDefault"];
         BOOL keep = stored ? [stored boolValue] : [_triggerKey isEqualToString:@"trigger_device_findmy_sound"];
-        UIAction *sound = [UIAction actionWithTitle:@"Keep Default Action" image:[UIImage systemImageNamed:@"arrow.uturn.backward.circle"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *sound = [UIAction actionWithTitle:RCLocalized(@"Keep Default Action") image:[UIImage systemImageNamed:@"arrow.uturn.backward.circle"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf setKeepsDefaultAction:!keep];
         }];
         sound.state = keep ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -1736,7 +1737,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if (!isRule) {
         BOOL hapticsOn = [self isHapticsEnabledForTrigger];
         UIImage *hapticImg = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] ?: [UIImage systemImageNamed:@"waveform"];
-        UIAction *hapticAction = [UIAction actionWithTitle:@"Haptic Feedback" image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *hapticAction = [UIAction actionWithTitle:RCLocalized(@"Haptic Feedback") image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf setHapticsEnabledForTrigger:!hapticsOn];
         }];
         hapticAction.state = hapticsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -1745,7 +1746,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 
     BOOL toastsOn = [self isToastsEnabledForTrigger];
     UIImage *toastImg = [UIImage systemImageNamed:@"text.bubble"] ?: [UIImage systemImageNamed:@"capsule"];
-    UIAction *toastAction = [UIAction actionWithTitle:@"Notification Banners" image:toastImg identifier:nil handler:^(__kindof UIAction *a) {
+    UIAction *toastAction = [UIAction actionWithTitle:RCLocalized(@"Notification Banners") image:toastImg identifier:nil handler:^(__kindof UIAction *a) {
         [weakSelf setToastsEnabledForTrigger:!toastsOn];
     }];
     toastAction.state = toastsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -1755,7 +1756,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     NSArray *shortcuts = [self settingsShortcutsForTrigger];
     if (shortcuts.count) [menuActions addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:shortcuts]];
 
-    [menuActions addObject:[UIAction actionWithTitle:@"Run History" image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil handler:^(__unused UIAction *a) {
+    [menuActions addObject:[UIAction actionWithTitle:RCLocalized(@"Run History") image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf.navigationController pushViewController:[[RCRunHistoryViewController alloc] initWithTriggerKey:weakSelf.triggerKey] animated:YES];
     }]];
     [menuActions addObject:[UIAction actionWithTitle:@"Import Actions" image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil handler:^(__kindof UIAction *a) {
@@ -1765,7 +1766,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [weakSelf exportActions];
     }]];
     [self rc_addActionsSectionToMenuItems:menuActions]; // Select Actions, Paste, Import, Export
-    UIAction *clearAction = [UIAction actionWithTitle:@"Clear All Actions" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__kindof UIAction *a) {
+    UIAction *clearAction = [UIAction actionWithTitle:RCLocalized(@"Clear All Actions") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__kindof UIAction *a) {
         [weakSelf clearAllActions];
     }];
     clearAction.attributes = UIMenuElementAttributesDestructive;
@@ -1782,7 +1783,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     // Rules aren't triggers on any screen, so they have no letter tag.
     if (!isRule) {
         NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:self.triggerKey];
-        UIAction *tagAction = [UIAction actionWithTitle:@"Letter Tag" image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *tagAction = [UIAction actionWithTitle:RCLocalized(@"Letter Tag") image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf editLetterTag];
         }];
         if (@available(iOS 15.0, *)) tagAction.subtitle = tag ?: @"None";
@@ -1790,7 +1791,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }
     // A name of the user's own, or back to the default (first in the menu)
     if ([RCConfigManager canRenameTrigger:self.triggerKey]) {
-        [menuActions insertObject:[UIAction actionWithTitle:@"Rename" image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(__kindof UIAction *a) {
+        [menuActions insertObject:[UIAction actionWithTitle:RCLocalized(@"Rename") image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf renameTrigger];
         }] atIndex:0];
     }
@@ -1813,7 +1814,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     // Excluded Apps: once the trigger is saved (a new one has nothing to keep them on yet)
     if (RCTriggerSupportsAppExclusions(key) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
         NSUInteger count = [cm excludedAppsForTrigger:key].count;
-        UIAction *excluded = [UIAction actionWithTitle:@"Excluded Apps" image:[UIImage systemImageNamed:@"nosign"] identifier:nil handler:^(__unused UIAction *a) {
+        UIAction *excluded = [UIAction actionWithTitle:RCLocalized(@"Excluded Apps") image:[UIImage systemImageNamed:@"nosign"] identifier:nil handler:^(__unused UIAction *a) {
             [weakSelf chooseExcludedApps];
         }];
         NSString *detail = count ? [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? @"app" : @"apps"] : @"None";
@@ -1847,19 +1848,19 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 
     BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
     if (swipe) {
-        [items addObject:[UIAction actionWithTitle:@"Adjust Zones" image:[UIImage systemImageNamed:@"hand.point.up.left.fill"] identifier:nil handler:^(__unused UIAction *a) {
+        [items addObject:[UIAction actionWithTitle:RCLocalized(@"Adjust Zones") image:[UIImage systemImageNamed:@"hand.point.up.left.fill"] identifier:nil handler:^(__unused UIAction *a) {
             notify_post("com.pizzaman.rc.swipe_zones.show"); // SpringBoard draws it over every app
         }]];
     }
     BOOL button = [key hasPrefix:@"volume_"] || [key hasPrefix:@"power_"] || [key hasPrefix:@"trigger_home_"];
     if (button) {
-        [items addObject:[UIAction actionWithTitle:@"Button Timing" image:[UIImage systemImageNamed:@"timer"] identifier:nil handler:^(__unused UIAction *a) {
+        [items addObject:[UIAction actionWithTitle:RCLocalized(@"Button Timing") image:[UIImage systemImageNamed:@"timer"] identifier:nil handler:^(__unused UIAction *a) {
             [weakSelf.navigationController pushViewController:[RCSettingsPageViewController viewControllerForPage:RCSettingsPageButtons highlightRowID:nil] animated:YES];
         }]];
     }
     if ([key hasPrefix:@"nfc_"]) {
         BOOL on = cm.nfcEnabled;
-        UIAction *nfc = [UIAction actionWithTitle:@"NFC Scanning" image:[UIImage systemImageNamed:@"wave.3.right"] identifier:nil handler:^(__unused UIAction *a) {
+        UIAction *nfc = [UIAction actionWithTitle:RCLocalized(@"NFC Scanning") image:[UIImage systemImageNamed:@"wave.3.right"] identifier:nil handler:^(__unused UIAction *a) {
             [RCConfigManager sharedManager].nfcEnabled = !on;
             [weakSelf refreshMoreMenu];
         }];
@@ -1901,12 +1902,12 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         RCMultiFingerParseKey(oldKey, &kind, &current);
         NSString *target = RCMultiFingerKey(kind, fingers);
         NSString *name = target ? [cm defaultNameForTrigger:target] : @"That gesture";
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Already Added"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Already Added")
                                                                        message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", name]
                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         if (target) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Open") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
                 if (!self.navigationController) return;
                 [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
             }]];
@@ -1929,7 +1930,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSString *key = self.triggerKey;
     RCAppPickerViewController *picker = [[RCAppPickerViewController alloc] init];
-    picker.title = @"Excluded Apps";
+    picker.title = RCLocalized(@"Excluded Apps");
     picker.allowsMultipleApps = YES;
     picker.allowsEmptySelection = YES;
     picker.selectedBundleIds = [cm excludedAppsForTrigger:key];
@@ -1944,7 +1945,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 // Picks a trigger for a "stop trigger" action (current: the one it names now, or nil); done gets
 // its key
 - (void)pickTriggerToStop:(NSString *)current done:(void (^)(NSString *key))done {
-    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"Stop Trigger" excludingTrigger:_triggerKey];
+    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:RCLocalized(@"Stop Trigger") excludingTrigger:_triggerKey];
     picker.currentKey = current;
     picker.footerText = @"Stops that trigger's actions while they're still running, such as during a delay.";
     __weak RCTriggerPickerViewController *weakPicker = picker;
@@ -2844,11 +2845,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 // letter its name gives)
 - (void)editLetterTag {
     RCConfigManager *config = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Letter Tag"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Letter Tag")
                                                                    message:@"One letter or digit, shown on the trigger's icon. Leave empty for none."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = @"A";
+        textField.placeholder = RCLocalized(@"A");
         textField.text = [config letterTagForTrigger:self.triggerKey];
         textField.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
         textField.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -2856,9 +2857,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         textField.returnKeyType = UIReturnKeyDone;
         textField.textAlignment = NSTextAlignmentCenter;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    UIAlertAction *save = [UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [config setLetterTag:alert.textFields.firstObject.text forTrigger:strongSelf.triggerKey];
@@ -2872,7 +2873,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)renameTrigger {
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *defaultName = [config defaultNameForTrigger:self.triggerKey];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Rename Trigger"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Rename Trigger")
                                                                    message:[NSString stringWithFormat:@"Leave empty for its default name, “%@”.", defaultName]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
@@ -2882,9 +2883,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         textField.clearButtonMode = UITextFieldViewModeWhileEditing;
         textField.returnKeyType = UIReturnKeyDone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    UIAlertAction *save = [UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [config setCustomName:alert.textFields.firstObject.text forTrigger:strongSelf.triggerKey];
@@ -2920,10 +2921,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
 - (void)exportActions {
     if (_actions.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No Actions"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Actions")
                                                                        message:@"There are no actions in this sequence to export."
                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -2963,9 +2964,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         }
     }];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Import") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         NSString *text = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!strongSelf || text.length == 0) return;
@@ -3025,7 +3026,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         [[RCConfigManager sharedManager] removeTrigger:strongSelf.triggerKey];
         [strongSelf.navigationController popViewControllerAnimated:YES];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.popoverPresentationController.barButtonItem = self.moreButton ?: self.navigationItem.rightBarButtonItems.firstObject;
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -3033,11 +3034,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)clearAllActions {
     if (self.actions.count == 0) return;
     
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Clear All Actions"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear All Actions")
                                                                    message:@"Are you sure you want to clear all actions from this trigger?"
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Clear All Actions" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Clear All Actions") style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [self.actions removeAllObjects];
         [self recordActionsForUndo];
         [[RCConfigManager sharedManager] setActions:self.actions forTrigger:self.triggerKey];
@@ -3045,7 +3046,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         [self updatePasteButton];
     }]];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     
     alert.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItems.firstObject;
     [self presentViewController:alert animated:YES completion:nil];
@@ -3166,18 +3167,18 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
         } else if ([action isEqualToString:@"__CUSTOM_ROOT__"]) {
             // Re-use terminal command but fixed as root
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Root Command" 
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Root Command") 
                 message:@"Enter terminal command (runs as root)" 
                 preferredStyle:UIAlertControllerStyleAlert];
                 
             [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-                textField.placeholder = @"ldrestart";
+                textField.placeholder = RCLocalized(@"ldrestart");
                 textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
                 textField.autocorrectionType = UITextAutocorrectionTypeNo;
             }];
             
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull alertAction) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull alertAction) {
                 NSString *input = alert.textFields.firstObject.text;
                 if (input.length > 0) {
                     [self.actions addObject:[NSString stringWithFormat:@"root %@", input]];
@@ -3211,11 +3212,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                 preferredStyle:UIAlertControllerStyleAlert];
                 
             [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-                textField.placeholder = @"My Device";
+                textField.placeholder = RCLocalized(@"My Device");
             }];
             
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull alertAction) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull alertAction) {
                 NSString *input = alert.textFields.firstObject.text;
                 if (input.length > 0) {
                     [self.actions addObject:[NSString stringWithFormat:@"%@%@", prefix, input]];
@@ -3238,7 +3239,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             });
         } else if ([action isEqualToString:@"__APP_QUICK_SHORTCUT__"]) {
             RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
-            appPicker.title = @"App Quick Action";
+            appPicker.title = RCLocalized(@"App Quick Action");
             appPicker.suppressAutoPop = YES;
             __weak RCAppPickerViewController *weakAppPicker = appPicker;
             __weak typeof(self) weakSelf = self;
@@ -3707,14 +3708,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if ([RCConfigManager usesHapticsMenu]) {
             if (silent) [adapted addObject:@{
                 @"key": @"haptics",
-                @"title": @"Haptics",
+                @"title": RCLocalized(@"Haptics"),
                 @"icon": @"iphone.radiowaves.left.and.right",
                 @"section": def[@"section"] ?: @"Sound",
                 @"values": @[
-                    @{ @"value": @"ALWAYS", @"title": @"Always Play" },
-                    @{ @"value": @"SILENT_ONLY", @"title": @"Play in Silent Mode" },
-                    @{ @"value": @"RING_ONLY", @"title": @"Don't Play in Silent Mode" },
-                    @{ @"value": @"NEVER", @"title": @"Never Play" }
+                    @{ @"value": @"ALWAYS", @"title": RCLocalized(@"Always Play") },
+                    @{ @"value": @"SILENT_ONLY", @"title": RCLocalized(@"Play in Silent Mode") },
+                    @{ @"value": @"RING_ONLY", @"title": RCLocalized(@"Don't Play in Silent Mode") },
+                    @{ @"value": @"NEVER", @"title": RCLocalized(@"Never Play") }
                 ]
             }];
             continue;
@@ -3735,387 +3736,387 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSArray<NSDictionary *> *definitions = [@[
         @{
             @"key": @"time_between",
-            @"title": @"Time of Day (Between)",
+            @"title": RCLocalized(@"Time of Day (Between)"),
             @"icon": @"clock",
             @"section": @"Time"
         },
         @{
             @"key": @"day_of_week",
-            @"title": @"Day of the Week",
+            @"title": RCLocalized(@"Day of the Week"),
             @"icon": @"calendar",
             @"section": @"Time",
             @"values": @[
-                @{ @"value": @"WEEKDAYS", @"title": @"Weekdays" },
-                @{ @"value": @"WEEKENDS", @"title": @"Weekends" },
-                @{ @"value": @"MON", @"title": @"Monday" },
-                @{ @"value": @"TUE", @"title": @"Tuesday" },
-                @{ @"value": @"WED", @"title": @"Wednesday" },
-                @{ @"value": @"THU", @"title": @"Thursday" },
-                @{ @"value": @"FRI", @"title": @"Friday" },
-                @{ @"value": @"SAT", @"title": @"Saturday" },
-                @{ @"value": @"SUN", @"title": @"Sunday" }
+                @{ @"value": @"WEEKDAYS", @"title": RCLocalized(@"Weekdays") },
+                @{ @"value": @"WEEKENDS", @"title": RCLocalized(@"Weekends") },
+                @{ @"value": @"MON", @"title": RCLocalized(@"Monday") },
+                @{ @"value": @"TUE", @"title": RCLocalized(@"Tuesday") },
+                @{ @"value": @"WED", @"title": RCLocalized(@"Wednesday") },
+                @{ @"value": @"THU", @"title": RCLocalized(@"Thursday") },
+                @{ @"value": @"FRI", @"title": RCLocalized(@"Friday") },
+                @{ @"value": @"SAT", @"title": RCLocalized(@"Saturday") },
+                @{ @"value": @"SUN", @"title": RCLocalized(@"Sunday") }
             ]
         },
         @{
             @"key": @"lock",
-            @"title": @"Lock Status",
+            @"title": RCLocalized(@"Lock Status"),
             @"icon": @"lock.fill",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"LOCKED", @"title": @"Locked" },
-                @{ @"value": @"UNLOCKED", @"title": @"Unlocked" }
+                @{ @"value": @"LOCKED", @"title": RCLocalized(@"Locked") },
+                @{ @"value": @"UNLOCKED", @"title": RCLocalized(@"Unlocked") }
             ]
         },
         @{
             @"key": @"on_lock_screen",
-            @"title": @"On Lock Screen",
+            @"title": RCLocalized(@"On Lock Screen"),
             @"icon": @"lock.square",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"YES", @"title": @"Yes" },
-                @{ @"value": @"NO", @"title": @"No" }
+                @{ @"value": @"YES", @"title": RCLocalized(@"Yes") },
+                @{ @"value": @"NO", @"title": RCLocalized(@"No") }
             ]
         },
         @{
             @"key": @"on_home_screen",
-            @"title": @"On Home Screen",
+            @"title": RCLocalized(@"On Home Screen"),
             @"icon": @"square.grid.2x2.fill",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"YES", @"title": @"Yes" },
-                @{ @"value": @"NO", @"title": @"No" }
+                @{ @"value": @"YES", @"title": RCLocalized(@"Yes") },
+                @{ @"value": @"NO", @"title": RCLocalized(@"No") }
             ]
         },
         @{
             @"key": @"autolock",
-            @"title": @"Auto-Lock",
+            @"title": RCLocalized(@"Auto-Lock"),
             @"values": @[
-                @{ @"value": @"30S", @"title": @"30 Seconds" },
-                @{ @"value": @"1M", @"title": @"1 Minute" },
-                @{ @"value": @"2M", @"title": @"2 Minutes" },
-                @{ @"value": @"3M", @"title": @"3 Minutes" },
-                @{ @"value": @"4M", @"title": @"4 Minutes" },
-                @{ @"value": @"5M", @"title": @"5 Minutes" },
-                @{ @"value": @"NEVER", @"title": @"Never" }
+                @{ @"value": @"30S", @"title": RCLocalized(@"30 Seconds") },
+                @{ @"value": @"1M", @"title": RCLocalized(@"1 Minute") },
+                @{ @"value": @"2M", @"title": RCLocalized(@"2 Minutes") },
+                @{ @"value": @"3M", @"title": RCLocalized(@"3 Minutes") },
+                @{ @"value": @"4M", @"title": RCLocalized(@"4 Minutes") },
+                @{ @"value": @"5M", @"title": RCLocalized(@"5 Minutes") },
+                @{ @"value": @"NEVER", @"title": RCLocalized(@"Never") }
             ]
         },
         @{
             @"key": @"player",
-            @"title": @"Player Status",
+            @"title": RCLocalized(@"Player Status"),
             @"icon": @"play.circle",
             @"section": @"Sound",
             @"values": @[
-                @{ @"value": @"PLAYING", @"title": @"Playing" },
-                @{ @"value": @"PAUSED", @"title": @"Paused" },
-                @{ @"value": @"STOPPED", @"title": @"Stopped" }
+                @{ @"value": @"PLAYING", @"title": RCLocalized(@"Playing") },
+                @{ @"value": @"PAUSED", @"title": RCLocalized(@"Paused") },
+                @{ @"value": @"STOPPED", @"title": RCLocalized(@"Stopped") }
             ]
         },
         @{
             @"key": @"wifi",
-            @"title": @"Wi-Fi",
+            @"title": RCLocalized(@"Wi-Fi"),
             @"icon": @"wifi",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"wifi_network",
-            @"title": @"Wi-Fi Network",
+            @"title": RCLocalized(@"Wi-Fi Network"),
             @"icon": @"network",
             @"section": @"Connectivity",
             @"input": @"text",
-            @"placeholder": @"Network name"
+            @"placeholder": RCLocalized(@"Network name")
         },
         @{
             @"key": @"bluetooth",
-            @"title": @"Bluetooth",
+            @"title": RCLocalized(@"Bluetooth"),
             @"icon": @"dot.radiowaves.left.and.right",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"bt_device",
-            @"title": @"Bluetooth Device Connected",
+            @"title": RCLocalized(@"Bluetooth Device Connected"),
             @"icon": @"headphones",
             @"section": @"Connectivity",
             @"input": @"text",
-            @"placeholder": @"Device name"
+            @"placeholder": RCLocalized(@"Device name")
         },
         @{
             @"key": @"carplay",
-            @"title": @"CarPlay",
+            @"title": RCLocalized(@"CarPlay"),
             @"icon": @"car.fill",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"CONNECTED", @"title": @"Connected" },
-                @{ @"value": @"NOT_CONNECTED", @"title": @"Not Connected" }
+                @{ @"value": @"CONNECTED", @"title": RCLocalized(@"Connected") },
+                @{ @"value": @"NOT_CONNECTED", @"title": RCLocalized(@"Not Connected") }
             ]
         },
         @{
             @"key": @"watch",
-            @"title": @"Apple Watch",
+            @"title": RCLocalized(@"Apple Watch"),
             @"icon": @"applewatch",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"CONNECTED", @"title": @"Connected" },
-                @{ @"value": @"NOT_CONNECTED", @"title": @"Not Connected" }
+                @{ @"value": @"CONNECTED", @"title": RCLocalized(@"Connected") },
+                @{ @"value": @"NOT_CONNECTED", @"title": RCLocalized(@"Not Connected") }
             ]
         },
         @{
             @"key": @"cellular",
-            @"title": @"Cellular Data",
+            @"title": RCLocalized(@"Cellular Data"),
             @"icon": @"antenna.radiowaves.left.and.right",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"location",
-            @"title": @"Location Services",
+            @"title": RCLocalized(@"Location Services"),
             @"icon": @"location.fill",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"airplane",
-            @"title": @"Airplane Mode",
+            @"title": RCLocalized(@"Airplane Mode"),
             @"icon": @"airplane",
             @"section": @"Connectivity",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"dnd",
-            @"title": @"Do Not Disturb",
+            @"title": RCLocalized(@"Do Not Disturb"),
             @"icon": @"moon.fill",
             @"section": @"Sound",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             // Values: Off, Any Focus, the Focus modes (the condition picker lists them)
             @"key": @"focus",
-            @"title": @"Focus",
+            @"title": RCLocalized(@"Focus"),
             @"icon": @"moon.circle",
             @"section": @"Sound"
         },
         @{
             @"key": @"lpm",
-            @"title": @"Low Power Mode",
+            @"title": RCLocalized(@"Low Power Mode"),
             @"icon": @"battery.25",
             @"section": @"Power",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"ringer",
-            @"title": @"Ringer Switch",
+            @"title": RCLocalized(@"Ringer Switch"),
             @"icon": @"bell.fill",
             @"section": @"Sound",
             @"values": @[
-                @{ @"value": @"SILENT", @"title": @"Silent" },
-                @{ @"value": @"RING", @"title": @"Ring" }
+                @{ @"value": @"SILENT", @"title": RCLocalized(@"Silent") },
+                @{ @"value": @"RING", @"title": RCLocalized(@"Ring") }
             ]
         },
         @{
             @"key": @"silent_vibration",
-            @"title": @"Silent Vibration",
+            @"title": RCLocalized(@"Silent Vibration"),
             @"icon": @"bell.slash",
             @"section": @"Sound",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"ring_vibration",
-            @"title": @"Ring Vibration",
+            @"title": RCLocalized(@"Ring Vibration"),
             @"icon": @"bell",
             @"section": @"Sound",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"orientation",
-            @"title": @"Orientation",
+            @"title": RCLocalized(@"Orientation"),
             @"icon": @"rotate.right",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"PORTRAIT", @"title": @"Portrait" },
-                @{ @"value": @"LANDSCAPE", @"title": @"Landscape" }
+                @{ @"value": @"PORTRAIT", @"title": RCLocalized(@"Portrait") },
+                @{ @"value": @"LANDSCAPE", @"title": RCLocalized(@"Landscape") }
             ]
         },
         @{
             @"key": @"rotation_lock",
-            @"title": @"Rotation Lock",
+            @"title": RCLocalized(@"Rotation Lock"),
             @"icon": @"lock.rotation",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"LOCKED", @"title": @"Locked" },
-                @{ @"value": @"UNLOCKED", @"title": @"Unlocked" }
+                @{ @"value": @"LOCKED", @"title": RCLocalized(@"Locked") },
+                @{ @"value": @"UNLOCKED", @"title": RCLocalized(@"Unlocked") }
             ]
         },
         @{
             @"key": @"control_center",
-            @"title": @"Control Center",
+            @"title": RCLocalized(@"Control Center"),
             @"icon": @"switch.2",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"OPEN", @"title": @"Open" },
-                @{ @"value": @"CLOSED", @"title": @"Closed" }
+                @{ @"value": @"OPEN", @"title": RCLocalized(@"Open") },
+                @{ @"value": @"CLOSED", @"title": RCLocalized(@"Closed") }
             ]
         },
         @{
             @"key": @"island",
-            @"title": @"Dynamic Island",
+            @"title": RCLocalized(@"Dynamic Island"),
             @"icon": @"capsule.fill",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"ACTIVE", @"title": @"Live Activity Running" },
-                @{ @"value": @"NONE", @"title": @"No Live Activity" },
-                @{ @"value": @"EXPANDED", @"title": @"Expanded" },
-                @{ @"value": @"NOT_EXPANDED", @"title": @"Not Expanded" }
+                @{ @"value": @"ACTIVE", @"title": RCLocalized(@"Live Activity Running") },
+                @{ @"value": @"NONE", @"title": RCLocalized(@"No Live Activity") },
+                @{ @"value": @"EXPANDED", @"title": RCLocalized(@"Expanded") },
+                @{ @"value": @"NOT_EXPANDED", @"title": RCLocalized(@"Not Expanded") }
             ]
         },
         @{
             @"key": @"notification_center",
-            @"title": @"Notification Center",
+            @"title": RCLocalized(@"Notification Center"),
             @"icon": @"bell.badge",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"OPEN", @"title": @"Open" },
-                @{ @"value": @"CLOSED", @"title": @"Closed" }
+                @{ @"value": @"OPEN", @"title": RCLocalized(@"Open") },
+                @{ @"value": @"CLOSED", @"title": RCLocalized(@"Closed") }
             ]
         },
         @{
             @"key": @"appearance",
-            @"title": @"Appearance",
+            @"title": RCLocalized(@"Appearance"),
             @"icon": @"circle.lefthalf.fill",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"DARK", @"title": @"Dark" },
-                @{ @"value": @"LIGHT", @"title": @"Light" }
+                @{ @"value": @"DARK", @"title": RCLocalized(@"Dark") },
+                @{ @"value": @"LIGHT", @"title": RCLocalized(@"Light") }
             ]
         },
         @{
             @"key": @"flashlight",
-            @"title": @"Flashlight",
+            @"title": RCLocalized(@"Flashlight"),
             @"icon": @"flashlight.on.fill",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             @"key": @"screenrecord",
-            @"title": @"Screen Recording",
+            @"title": RCLocalized(@"Screen Recording"),
             @"icon": @"record.circle",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"ACTIVE", @"title": @"Recording" },
-                @{ @"value": @"INACTIVE", @"title": @"Not Recording" }
+                @{ @"value": @"ACTIVE", @"title": RCLocalized(@"Recording") },
+                @{ @"value": @"INACTIVE", @"title": RCLocalized(@"Not Recording") }
             ]
         },
         @{
             @"key": @"charging",
-            @"title": @"Charging",
+            @"title": RCLocalized(@"Charging"),
             @"icon": @"bolt.fill",
             @"section": @"Power",
             @"values": @[
-                @{ @"value": @"CHARGING", @"title": @"Charging" },
-                @{ @"value": @"NOT_CHARGING", @"title": @"Not Charging" }
+                @{ @"value": @"CHARGING", @"title": RCLocalized(@"Charging") },
+                @{ @"value": @"NOT_CHARGING", @"title": RCLocalized(@"Not Charging") }
             ]
         },
         @{
             @"key": @"battery",
-            @"title": @"Battery Level",
+            @"title": RCLocalized(@"Battery Level"),
             @"icon": @"battery.100",
             @"section": @"Power",
             @"input": @"threshold"
         },
         @{
             @"key": @"watch_charging",
-            @"title": @"Apple Watch Charging",
+            @"title": RCLocalized(@"Apple Watch Charging"),
             @"icon": @"applewatch",
             @"section": @"Power",
             @"values": @[
-                @{ @"value": @"CHARGING", @"title": @"Charging" },
-                @{ @"value": @"NOT_CHARGING", @"title": @"Not Charging" }
+                @{ @"value": @"CHARGING", @"title": RCLocalized(@"Charging") },
+                @{ @"value": @"NOT_CHARGING", @"title": RCLocalized(@"Not Charging") }
             ]
         },
         @{
             @"key": @"watch_battery",
-            @"title": @"Apple Watch Battery Level",
+            @"title": RCLocalized(@"Apple Watch Battery Level"),
             @"icon": @"applewatch",
             @"section": @"Power",
             @"input": @"threshold"
         },
         @{
             @"key": @"volume",
-            @"title": @"Volume Level",
+            @"title": RCLocalized(@"Volume Level"),
             @"icon": @"speaker.wave.2.fill",
             @"section": @"Sound",
             @"input": @"threshold"
         },
         @{
             @"key": @"front_app",
-            @"title": @"Front Application",
+            @"title": RCLocalized(@"Front Application"),
             @"icon": @"square.grid.2x2",
             @"section": @"Device"
         },
         @{
             @"key": @"screen_text",
-            @"title": @"Text on Screen",
+            @"title": RCLocalized(@"Text on Screen"),
             @"icon": ([UIImage systemImageNamed:@"text.viewfinder"] ? @"text.viewfinder" : @"doc.text.magnifyingglass"), // iOS 15+
             @"section": @"Device",
             @"input": @"text",
             @"inputPrompt": @"Enter Text…",
-            @"placeholder": @"e.g. Wi-Fi",
+            @"placeholder": RCLocalized(@"e.g. Wi-Fi"),
             @"inputMessage": @"True when this text shows anywhere on the screen (case doesn't matter)."
         },
         @{
             @"key": @"proximity",
-            @"title": @"Proximity Sensor",
+            @"title": RCLocalized(@"Proximity Sensor"),
             @"icon": @"ear",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"NEAR", @"title": @"Near" },
-                @{ @"value": @"FAR", @"title": @"Far" }
+                @{ @"value": @"NEAR", @"title": RCLocalized(@"Near") },
+                @{ @"value": @"FAR", @"title": RCLocalized(@"Far") }
             ]
         },
         @{
             @"key": @"screen",
-            @"title": @"Screen",
+            @"title": RCLocalized(@"Screen"),
             @"icon": @"iphone",
             @"section": @"Device",
             @"values": @[
-                @{ @"value": @"ON", @"title": @"On" },
-                @{ @"value": @"OFF", @"title": @"Off" }
+                @{ @"value": @"ON", @"title": RCLocalized(@"On") },
+                @{ @"value": @"OFF", @"title": RCLocalized(@"Off") }
             ]
         },
         @{
             // A variable from Set Variable: name, comparison and value (the editor's prompts)
             @"key": @"variable",
-            @"title": @"Variable",
+            @"title": RCLocalized(@"Variable"),
             @"icon": @"x.squareroot",
             @"section": @"Variables",
             @"input": @"variable"
@@ -4275,14 +4276,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             textField.text = existing;
         }];
         __weak typeof(self) weakSelf = self;
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             NSString *name = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (name.length == 0) return;
             [weakSelf applyIfAction:@{ @"type": actionType, @"conditionKey": condition[@"key"], @"conditionTitle": condition[@"title"],
                                        @"expectedValue": name, @"expectedTitle": name }
                       existingIndex:existingIndex insertIndex:insertIndex];
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         [self configurePopoverSourceForAlert:alert];
         [self presentViewController:alert animated:YES completion:nil];
         return;
@@ -4311,7 +4312,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:condition[@"title"] label:@"Percent" value:current otherActions:self.actions];
         editor.choices = @[@"Above", @"Below"];
         editor.selectedChoice = choice;
-        editor.placeholder = @"50";
+        editor.placeholder = RCLocalized(@"50");
         editor.maximum = 100;
         editor.note = @"True when the level is above or below this percentage.";
         editor.allowsRound = [self roundAvailableAtIndex:existingIndex != NSNotFound ? existingIndex : insertIndex];
@@ -4405,7 +4406,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }]];
     }
     
-    [picker addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [picker addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self configurePopoverSourceForAlert:picker];
     [self presentViewController:picker animated:YES completion:nil];
 }
@@ -4438,9 +4439,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 // Wait Until's time limit, in seconds: for a new Wait Until (then added) or the one at existingIndex
 - (void)presentWaitLimitForAction:(NSDictionary *)waitAction existingIndex:(NSInteger)existingIndex insertIndex:(NSInteger)insertIndex {
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:@"Time Limit" label:@"Seconds"
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Time Limit") label:@"Seconds"
                                                                                              value:[waitAction[@"timeout"] description] ?: @"60" otherActions:self.actions];
-    editor.placeholder = @"60";
+    editor.placeholder = RCLocalized(@"60");
     editor.minimum = 1;
     editor.maximum = 86400;
     editor.choices = @[@"Continue", @"Stop"];
@@ -4966,7 +4967,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     item.name = @"Notification Banner";
     item.caption = @"Message";
     item.textValue = title ?: @"";
-    item.placeholder = @"Type a message";
+    item.placeholder = RCLocalized(@"Type a message");
     item.commandBuilder = ^NSString *(RCInlineRowItem *row) {
         NSString *text = [row.textValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!text.length) return nil;
@@ -5036,7 +5037,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                    : [prefix isEqualToString:@"ringer volume "] ? @"The ringer and alerts volume to set, from 0 to 100."
                    : @"The screen brightness to set, from 0 to 100.";
     RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:@"Percent" value:current otherActions:self.actions];
-    editor.placeholder = @"50";
+    editor.placeholder = RCLocalized(@"50");
     editor.maximum = 100;
     editor.note = note;
     editor.allowsRound = [self roundAvailableAtIndex:editing ? index : NSNotFound];
@@ -5052,8 +5053,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Delay: seconds, minutes or hours, or a variable. Edits the delay at index, or adds one at the end.
 - (void)presentDelayForIndex:(NSInteger)index current:(NSString *)current after:(NSTimeInterval)delay {
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:@"Delay" label:@"Duration" value:current otherActions:self.actions];
-    editor.placeholder = @"1";
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Delay") label:@"Duration" value:current otherActions:self.actions];
+    editor.placeholder = RCLocalized(@"1");
     editor.allowsDecimals = YES;
     editor.maximum = 86400;
     editor.note = @"How long to wait before the next action, up to a day. Choose s, min or h.";
@@ -5119,9 +5120,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Repeat: how many times. Edits the Repeat at existingIndex, or adds a Repeat block at the end.
 - (void)presentRepeatCountForIndex:(NSInteger)existingIndex {
     BOOL editing = existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count;
-    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:@"Repeat" label:@"Times"
+    RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:RCLocalized(@"Repeat") label:@"Times"
                                                                                              value:editing ? [self.actions[existingIndex][@"count"] description] : nil otherActions:self.actions];
-    editor.placeholder = @"3";
+    editor.placeholder = RCLocalized(@"3");
     editor.minimum = 1;
     editor.maximum = 1000;
     editor.note = @"Runs the actions inside this many times, up to 1,000. In their text, {round} becomes the current round.";
@@ -5257,7 +5258,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // hidden for non-executable structural rows like If/Else/EndIf that carry no command string)
         NSString *runCmdStr = [item isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)item)[@"command"] : item;
         if ([runCmdStr isKindOfClass:[NSString class]] && runCmdStr.length > 0) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Run Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Run Action") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [[RCServerClient sharedClient] executeCommand:runCmdStr completion:^(NSString * _Nullable output, NSError * _Nullable error) {}];
             }]];
         }
@@ -5272,21 +5273,21 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         
         // Copy option: a whole If / Repeat block when the row is one. The phone's own clipboard
         // notice is the confirmation, so the app doesn't add a second toast.
-        [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [self copyActionRangeForRow:indexPath.row];
         }]];
         
         // Duplicate option: a copy right below the row (a whole block for block rows)
-        [alert addAction:[UIAlertAction actionWithTitle:@"Duplicate" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Duplicate") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [self duplicateActionAtIndex:indexPath.row];
         }]];
 
         // A Remote RC action edits like its inner action; these change the command or device
         if ([self remotePartsForAction:item]) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Change Action..." style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Change Action...") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self promptChangeRemoteActionAtIndex:indexPath.row];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Remote Client..." style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Remote Client...") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self promptEditRemoteRunActionAtIndex:indexPath.row];
             }]];
         }
@@ -5294,10 +5295,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // Paste Above/Below options. The check reads only the app's own store and safe pasteboard
         // type checks, never clipboard content.
         if ([RCActionsViewController rc_hasPasteableActions]) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Paste Above" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Paste Above") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self insertClipboardActionsAtIndex:indexPath.row];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Paste Below" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Paste Below") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self insertClipboardActionsAtIndex:indexPath.row + 1];
             }]];
         }
@@ -5309,12 +5310,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             NSString *paramVal = @"";
             rc_parse_km_cmd(longPressCmdStr, &macroName, &paramVal);
             
-            [alert addAction:[UIAlertAction actionWithTitle:@"Edit Parameter / Value…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Parameter / Value…") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self promptEditKMParameterAtIndex:indexPath.row];
             }]];
             
             if (paramVal.length > 0) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Remove Parameter" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Remove Parameter") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     NSString *newCmd = [NSString stringWithFormat:@"km trigger \"%@\"", macroName];
                     if ([self.actions[indexPath.row] isKindOfClass:[NSDictionary class]]) {
                         NSMutableDictionary *d = [self.actions[indexPath.row] mutableCopy];
@@ -5333,13 +5334,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         if ([self isIfActionItem:item] || [self isElseIfActionItem:item] || [self isElseActionItem:item] || [self isEndIfActionItem:item]) {
             NSInteger insertionIndex = [self elseIfInsertionIndexForBlockIndex:indexPath.row];
             if (insertionIndex != NSNotFound) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Add Else If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Else If") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     [self presentIfConditionPickerForIndex:NSNotFound insertIndex:insertionIndex type:@"else_if"];
                 }]];
             }
             
             // Add Nested If option for if/else/end_if items themselves
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Nested If") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 NSInteger insertIndex = indexPath.row + 1;
                 if ([self isIfActionItem:item]) {
                     insertIndex = indexPath.row + 1;
@@ -5376,14 +5377,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 
                 if (hasElse) {
                     if ([self isElseActionItem:item] || [self isIfActionItem:item]) {
-                        [alert addAction:[UIAlertAction actionWithTitle:@"Remove Else" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+                        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Remove Else") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
                             [self.actions removeObjectAtIndex:elseIndex];
                             [self saveActions];
                             [self.tableView reloadData];
                         }]];
                     }
                 } else {
-                    [alert addAction:[UIAlertAction actionWithTitle:@"Add Else" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Else") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                         NSInteger endIndex = [self matchingEndIndexForIfAtIndex:ifIndex];
                         if (endIndex != NSNotFound) {
                             [self.actions insertObject:@{ @"type": @"else" } atIndex:endIndex];
@@ -5395,13 +5396,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }
             
             if ([self isIfActionItem:item] || [self isElseIfActionItem:item]) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Edit Condition" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Condition") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     [self presentIfConditionPickerForIndex:indexPath.row];
                 }]];
             }
             
             if ([self isElseIfActionItem:item]) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Delete Else If" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Else If") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
                     [self.actions removeObjectAtIndex:indexPath.row];
                     [self saveActions];
                     [self.tableView reloadData];
@@ -5412,17 +5413,17 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // Choose from Menu: its page, for any of its rows
         if ([self isMenuActionItem:item] || [self isMenuOptionActionItem:item] || [self isEndMenuActionItem:item]) {
             if ([self isMenuOptionActionItem:item]) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Add Action to This Option" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Action to This Option") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     [self addActionAtIndex:[self endOfMenuOptionAtRow:indexPath.row]];
                 }]];
             }
             NSInteger menuIndex = [self menuIndexForRow:indexPath.row];
             if (menuIndex != NSNotFound) {
-                [alert addAction:[UIAlertAction actionWithTitle:@"Edit Menu" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Menu") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                     [self presentMenuSettingsForIndex:menuIndex];
                 }]];
             }
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Nested If") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 NSInteger insertIndex = [self isEndMenuActionItem:item] ? indexPath.row : indexPath.row + 1;
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:insertIndex type:@"if"];
             }]];
@@ -5430,10 +5431,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
         // Wait Until: its condition and time limit
         if ([[self actionTypeForItem:item] isEqualToString:@"wait_until"]) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Edit Condition" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Condition") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self presentIfConditionPickerForIndex:indexPath.row];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Edit Time Limit" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Time Limit") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 if (![self toggleInlineEditorForWaitUntil:self.actions[indexPath.row] index:indexPath.row]) {
                     [self presentWaitLimitForAction:self.actions[indexPath.row] existingIndex:indexPath.row insertIndex:NSNotFound];
                 }
@@ -5449,7 +5450,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                     else [self presentRepeatCountForIndex:indexPath.row];
                 }]];
             }
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Nested If") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 NSInteger insertIndex = [self isRepeatActionItem:item] ? indexPath.row + 1 : indexPath.row;
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:insertIndex type:@"if"];
             }]];
@@ -5458,7 +5459,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // Add Nested If option for regular items inside if blocks
         NSInteger currentIndent = [self indentationLevelForRow:indexPath.row];
         if (currentIndent > 0 && ![self isBlockStartItem:item] && ![self isBranchActionItem:item] && ![self isBlockEndItem:item]) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Nested If") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:indexPath.row type:@"if"];
             }]];
         }
@@ -5466,7 +5467,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // Long press on empty space. Offered on the same content-free check; the paste itself
         // reads the store, then the pasteboard if the store is empty.
         if ([RCActionsViewController rc_hasPasteableActions]) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Paste" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Paste") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self insertClipboardActionsAtIndex:self.actions.count];
             }]];
         } else {
@@ -5474,7 +5475,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }
     }
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self configurePopoverSourceForAlert:alert];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -5737,14 +5738,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 NSInteger row = indexPath.row;
                 NSString *name = [actionData[@"name"] description] ?: @"Option";
                 UIAlertController *sheet = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-                [sheet addAction:[UIAlertAction actionWithTitle:@"Add Action to This Option" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add Action to This Option") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
                     [self addActionAtIndex:[self endOfMenuOptionAtRow:row]];
                 }]];
-                [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Menu" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Menu") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
                     NSInteger menu = [self menuIndexForRow:row];
                     if (menu != NSNotFound) [self presentMenuSettingsForIndex:menu];
                 }]];
-                [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+                [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
                 UIView *source = [tableView cellForRowAtIndexPath:indexPath];
                 sheet.popoverPresentationController.sourceView = source;
                 sheet.popoverPresentationController.sourceRect = source.bounds;
@@ -5814,7 +5815,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
         
-        [picker addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [picker addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         
         picker.popoverPresentationController.sourceView = self.view;
         UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
@@ -5887,7 +5888,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         NSString *input = nil;
         NSString *shortcutName = [RCConfigManager shortcutNameForAction:currentAction silent:&silent input:&input];
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:shortcutName message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Change Shortcut" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Change Shortcut") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             RCShortcutPickerViewController *shortcutPicker = [[RCShortcutPickerViewController alloc] init];
             shortcutPicker.showsSilentOption = YES;
             shortcutPicker.runSilently = silent;
@@ -5900,14 +5901,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:shortcutPicker];
             [self presentViewController:nav animated:YES completion:nil];
         }]];
-        UIAlertAction *silentAction = [UIAlertAction actionWithTitle:@"Run Silently" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        UIAlertAction *silentAction = [UIAlertAction actionWithTitle:RCLocalized(@"Run Silently") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             self.actions[indexPath.row] = [RCConfigManager shortcutActionWithName:shortcutName silent:!silent input:input];
             [self saveActions];
             [self.tableView reloadData];
         }];
         @try { [silentAction setValue:@(silent) forKey:@"checked"]; } @catch (NSException *e) {} // the tick
         [sheet addAction:silentAction];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
         sheet.popoverPresentationController.sourceView = cell ?: self.view;
         sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : self.view.bounds;
@@ -5958,7 +5959,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @[ @"Today and Yesterday", @"today-and-yesterday" ],
             @[ @"All Time", @"all-time" ]
         ];
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Clear Safari History"
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear Safari History")
                                                                        message:@"Choose how far back to clear browsing history and website data."
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
         __weak typeof(self) weakSelf = self;
@@ -5979,7 +5980,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [strongSelf.tableView reloadData];
             }]];
         }
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
         sheet.popoverPresentationController.sourceView = cell ?: self.view;
         sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2, 1, 1);
@@ -5993,12 +5994,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                                        message:paramVal.length ? [NSString stringWithFormat:@"Parameter: %@", paramVal] : @"No parameter configured"
                                                                 preferredStyle:UIAlertControllerStyleActionSheet];
         
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Parameter / Value…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Parameter / Value…") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [self promptEditKMParameterAtIndex:indexPath.row];
         }]];
         
         if (paramVal.length > 0) {
-            [sheet addAction:[UIAlertAction actionWithTitle:@"Remove Parameter" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Remove Parameter") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 NSString *newCmd = [NSString stringWithFormat:@"km trigger \"%@\"", macroName];
                 if ([self.actions[indexPath.row] isKindOfClass:[NSDictionary class]]) {
                     NSMutableDictionary *d = [self.actions[indexPath.row] mutableCopy];
@@ -6012,7 +6013,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
         
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Change Macro…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Change Macro…") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             RCKMMacroPickerViewController *picker = [[RCKMMacroPickerViewController alloc] init];
             picker.onMacroSelected = ^(NSString *cmd) {
                 if ([self.actions[indexPath.row] isKindOfClass:[NSDictionary class]]) {
@@ -6027,15 +6028,15 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self dismissViewControllerAnimated:YES completion:nil];
             };
             UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
-            picker.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Cancel" style:UIBarButtonItemStylePlain target:self action:@selector(dismissModalPicker)];
+            picker.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Cancel") style:UIBarButtonItemStylePlain target:self action:@selector(dismissModalPicker)];
             [self presentViewController:nav animated:YES completion:nil];
         }]];
         
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Test Macro" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Test Macro") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [[RCServerClient sharedClient] executeCommand:currentAction completion:^(NSString * _Nullable output, NSError * _Nullable error) {}];
         }]];
         
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         
         sheet.popoverPresentationController.sourceView = self.view;
         UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
@@ -6298,10 +6299,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
     NSDictionary *client = [[RCConfigManager sharedManager] rcClientForId:parts[@"clientId"]];
     if (!client) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remote RC Client Not Found"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote RC Client Not Found")
             message:@"The device this action targets is no longer configured. Use Remote Client... to pick another one."
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -6418,12 +6419,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [strongSelf.tableView reloadData];
     };
     void (^fail)(NSString *) = ^(NSString *message) {
-        UIAlertController *error = [UIAlertController alertControllerWithTitle:@"Passcode Not Changed" message:message preferredStyle:UIAlertControllerStyleAlert];
-        [error addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *error = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode Not Changed") message:message preferredStyle:UIAlertControllerStyleAlert];
+        [error addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [weakSelf presentViewController:error animated:YES completion:nil];
     };
     
-    UIAlertAction *saveAction = [UIAlertAction actionWithTitle:@"Use Saved Passcode" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *saveAction = [UIAlertAction actionWithTitle:RCLocalized(@"Use Saved Passcode") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         NSString *pin = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!pin.length) pin = plainPin;
         if (!pin.length) {
@@ -6442,14 +6443,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }];
     
     // Deletes it from the Keychain for every action; this one then goes without
-    UIAlertAction *removePasscode = [UIAlertAction actionWithTitle:@"Forget Saved Passcode" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *removePasscode = [UIAlertAction actionWithTitle:RCLocalized(@"Forget Saved Passcode") style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [RCConfigManager forgetUnlockPasscode:^(NSString *error) {
             if (error) fail(error);
             else apply(base);
         }];
     }];
     
-    UIAlertAction *cancel = [UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil];
+    UIAlertAction *cancel = [UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil];
     
     [alert addAction:noPasscode];
     [alert addAction:saveAction];
@@ -6481,20 +6482,20 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     BOOL standardService = NO;
     if (parsed) {
         if ([domain isEqualToString:@"scene"]) {
-            choices = @[ @{ @"title": @"Activate Scene", @"action": @"scene.turn_on" } ];
+            choices = @[ @{ @"title": RCLocalized(@"Activate Scene"), @"action": @"scene.turn_on" } ];
             standardService = [service isEqualToString:@"scene.turn_on"];
         } else if ([domain isEqualToString:@"script"]) {
             NSString *action = [NSString stringWithFormat:@"script.%@", [eid componentsSeparatedByString:@"."].lastObject];
-            choices = @[ @{ @"title": @"Run Script", @"action": action } ];
+            choices = @[ @{ @"title": RCLocalized(@"Run Script"), @"action": action } ];
             standardService = [service isEqualToString:action];
         } else if ([domain isEqualToString:@"automation"]) {
-            choices = @[ @{ @"title": @"Trigger Automation", @"action": @"automation.trigger" } ];
+            choices = @[ @{ @"title": RCLocalized(@"Trigger Automation"), @"action": @"automation.trigger" } ];
             standardService = [service isEqualToString:@"automation.trigger"];
         } else {
             choices = @[
-                @{ @"title": @"Toggle", @"action": @"toggle" },
-                @{ @"title": @"Turn On", @"action": @"turn_on" },
-                @{ @"title": @"Turn Off", @"action": @"turn_off" }
+                @{ @"title": RCLocalized(@"Toggle"), @"action": @"toggle" },
+                @{ @"title": RCLocalized(@"Turn On"), @"action": @"turn_on" },
+                @{ @"title": RCLocalized(@"Turn Off"), @"action": @"turn_off" }
             ];
             standardService = [service isEqualToString:[NSString stringWithFormat:@"%@.toggle", domain]] ||
                               [service isEqualToString:[NSString stringWithFormat:@"%@.turn_on", domain]] ||
@@ -6519,7 +6520,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
     __weak typeof(self) weakSelf = self;
     if (!parsed || !standardService) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Command…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Edit Command…") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
             RCTextInputViewController *inputVC = [[RCTextInputViewController alloc] init];
@@ -6534,7 +6535,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }]];
     }
 
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Change Entity…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Change Entity…") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         // Let the sheet finish dismissing before the picker takes over
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -6548,7 +6549,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         });
     }]];
 
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
     if (cell && sheet.popoverPresentationController) {
         sheet.popoverPresentationController.sourceView = cell;
@@ -6572,13 +6573,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.text = paramVal;
-        tf.placeholder = @"Parameter / Value (optional)";
+        tf.placeholder = RCLocalized(@"Parameter / Value (optional)");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *val = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSString *newCmd;
         if (val.length > 0) {
@@ -6611,7 +6612,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     BOOL toggle = [action hasPrefix:@"focus toggle "];
     NSString *current = [action hasPrefix:@"focus on "] ? [action substringFromIndex:9] : toggle ? [action substringFromIndex:13] : @"";
 
-    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:@"Set Focus"
+    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus")
                                                                                   fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];
     picker.currentValue = current;
     picker.buildsCommand = YES;
@@ -7644,13 +7645,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 - (void)confirmDeleteBlockRange:(NSRange)range actionCount:(NSInteger)count from:(UIView *)sourceView completion:(void (^)(BOOL))completion {
     NSString *message = count == 1 ? @"This block contains 1 action." : [NSString stringWithFormat:@"This block contains %ld actions.", (long)count];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Delete Block" message:message preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete Block") message:message preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Keep Actions" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Keep Actions") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf unwrapBlockRange:range];
         completion(YES);
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Delete All" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete All") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf && NSMaxRange(range) <= strongSelf.actions.count) {
             [strongSelf.actions removeObjectsInRange:range];
@@ -7661,7 +7662,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }
         completion(YES);
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *a) {
         completion(NO);
     }]];
     if (sheet.popoverPresentationController) {

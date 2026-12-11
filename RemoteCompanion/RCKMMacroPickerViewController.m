@@ -1,4 +1,5 @@
 #import "RCKMMacroPickerViewController.h"
+#import "RCStrings.h"
 #import "RCKMSettingsViewController.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
@@ -51,7 +52,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"Keyboard Maestro";
+    self.title = RCLocalized(@"Keyboard Maestro");
     
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
@@ -68,12 +69,12 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Macros & Groups";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Macros & Groups");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
     
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Manual" style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Manual") style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
     
     UIRefreshControl *refresh = [[UIRefreshControl alloc] init];
     [refresh addTarget:self action:@selector(fetchMacros) forControlEvents:UIControlEventValueChanged];
@@ -181,20 +182,20 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.kmUrl.length) {
         [self.tableView.refreshControl endRefreshing];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Keyboard Maestro Not Configured"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Not Configured")
                                                                        message:@"Set up your Keyboard Maestro web server's URL to pick a macro, or enter one by hand."
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         // Set Up opens its settings here; back from them, the list loads
-        UIAlertAction *setUp = [UIAlertAction actionWithTitle:@"Set Up" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        UIAlertAction *setUp = [UIAlertAction actionWithTitle:RCLocalized(@"Set Up") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             self.loadOnReturn = YES;
             [self.navigationController pushViewController:[[RCKMSettingsViewController alloc] init] animated:YES];
         }];
         [alert addAction:setUp];
         alert.preferredAction = setUp;
-        [alert addAction:[UIAlertAction actionWithTitle:@"Manual Entry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Manual Entry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             [self promptManualEntry];
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
             [self.navigationController popViewControllerAnimated:YES];
         }]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -238,7 +239,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
     [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *res, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.tableView.refreshControl endRefreshing];
-            self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Manual" style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
+            self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Manual") style:UIBarButtonItemStylePlain target:self action:@selector(promptManualEntry)];
             
             NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
             if (!err && httpRes.statusCode == 200 && data) {
@@ -254,37 +255,37 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
             
             // Error handling
             NSString *msg = err ? err.localizedDescription : (httpRes.statusCode == 401 ? @"Authentication failed (check Web Server username/password)" : [NSString stringWithFormat:@"HTTP Error %ld", (long)httpRes.statusCode]);
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Failed to Load Macros"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Failed to Load Macros")
                                                                            message:msg
                                                                     preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Retry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Retry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
                 [self fetchMacros];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Manual Entry" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Manual Entry") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
                 [self promptManualEntry];
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
         });
     }] resume];
 }
 
 - (void)promptManualEntry {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Keyboard Maestro Macro"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Macro")
                                                                    message:@"Enter Macro Name or UUID (and optional trigger value):"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Macro Name or UUID (e.g. Sleep Display)";
+        tf.placeholder = RCLocalized(@"Macro Name or UUID (e.g. Sleep Display)");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Trigger Value / Parameter (optional)";
+        tf.placeholder = RCLocalized(@"Trigger Value / Parameter (optional)");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *macro = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSString *val = [alert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!macro.length) return;
@@ -409,24 +410,24 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
                                                                    message:nil
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Trigger (No Parameter)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Trigger (No Parameter)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *target = macroUid.length > 0 ? macroUid : [NSString stringWithFormat:@"\"%@\"", macroName];
         NSString *cmd = [NSString stringWithFormat:@"km trigger %@", target];
         if (self.onMacroSelected) self.onMacroSelected(cmd);
         [self.navigationController popViewControllerAnimated:YES];
     }]];
     
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Trigger with Parameter…" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Trigger with Parameter…") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         UIAlertController *paramAlert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Trigger: %@", macroName]
                                                                             message:@"Enter optional trigger parameter/value passed to KM %TriggerValue%:"
                                                                      preferredStyle:UIAlertControllerStyleAlert];
         [paramAlert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-            tf.placeholder = @"Parameter / Value (optional)";
+            tf.placeholder = RCLocalized(@"Parameter / Value (optional)");
             tf.autocorrectionType = UITextAutocorrectionTypeNo;
             tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
         }];
-        [paramAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        [paramAlert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *pAction) {
+        [paramAlert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [paramAlert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *pAction) {
             NSString *val = [paramAlert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             NSString *target = macroUid.length > 0 ? macroUid : [NSString stringWithFormat:@"\"%@\"", macroName];
             NSString *cmd;
@@ -441,7 +442,7 @@ static NSArray<NSDictionary *> *rc_km_parse_macro_html(NSString *html) {
         [self presentViewController:paramAlert animated:YES completion:nil];
     }]];
     
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     
     if (sheet.popoverPresentationController) {
         UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];

@@ -1,4 +1,5 @@
 #import "RCScheduledTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 
@@ -157,8 +158,8 @@
 
 - (void)saveTrigger {
     if (self.selectedDays.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Day Required" message:@"Please select at least one day." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Day Required") message:@"Please select at least one day." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

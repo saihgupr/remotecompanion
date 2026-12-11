@@ -1,4 +1,5 @@
 #import "RCScreenActions.h"
+#import "RCStrings.h"
 
 @implementation RCScreenActions
 
@@ -98,19 +99,19 @@ static NSString *rc_screen_copy_kind(NSString *command) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:titles[verb] message:messages[verb]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Text (e.g. Wi-Fi)";
+        field.placeholder = RCLocalized(@"Text (e.g. Wi-Fi)");
         field.autocorrectionType = UITextAutocorrectionTypeNo;
         field.text = oldText;
     }];
     BOOL wait = [verb isEqualToString:@"wait"];
     if (wait) {
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-            field.placeholder = @"Seconds (default 10)";
+            field.placeholder = RCLocalized(@"Seconds (default 10)");
             field.keyboardType = UIKeyboardTypeDecimalPad;
             if (command) field.text = [NSString stringWithFormat:@"%g", oldSeconds];
         }];
     }
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:command ? @"Save" : @"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *text = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!text.length) return;

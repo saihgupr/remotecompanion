@@ -1,4 +1,5 @@
 #import "RCCommandPickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 
@@ -10,50 +11,50 @@ static NSArray<NSArray *> *RCValueCommandSections(void) {
         list = @[
             @[@"Levels", ({
                 NSMutableArray *rows = [@[
-                    @{ @"title": @"Battery Level", @"command": @"battery", @"icon": @"battery.75", @"fallbackIcon": @"battery.100", @"number": @YES },
-                    @{ @"title": @"Volume", @"command": @"volume", @"icon": @"speaker.wave.2.fill", @"number": @YES },
+                    @{ @"title": RCLocalized(@"Battery Level"), @"command": @"battery", @"icon": @"battery.75", @"fallbackIcon": @"battery.100", @"number": @YES },
+                    @{ @"title": RCLocalized(@"Volume"), @"command": @"volume", @"icon": @"speaker.wave.2.fill", @"number": @YES },
                 ] mutableCopy];
                 if ([RCConfigManager watchFeaturesAvailable]) {
-                    [rows addObject:@{ @"title": @"Apple Watch Battery", @"command": @"watch battery", @"icon": @"applewatch", @"number": @YES }];
+                    [rows addObject:@{ @"title": RCLocalized(@"Apple Watch Battery"), @"command": @"watch battery", @"icon": @"applewatch", @"number": @YES }];
                 }
                 rows;
             })],
             @[@"Connectivity", ({
                 NSMutableArray *rows = [@[
-                    @{ @"title": @"Wi-Fi", @"command": @"wifi status", @"icon": @"wifi" },
-                    @{ @"title": @"Bluetooth", @"command": @"bt status", @"icon": @"antenna.radiowaves.left.and.right" },
-                    @{ @"title": @"Cellular Data", @"command": @"cell status", @"icon": @"antenna.radiowaves.left.and.right" },
-                    @{ @"title": @"Airplane Mode", @"command": @"airplane status", @"icon": @"airplane" },
-                    @{ @"title": @"Location Services", @"command": @"location status", @"icon": @"location.fill" },
-                    @{ @"title": @"CarPlay", @"command": @"carplay status", @"icon": @"car.fill" },
+                    @{ @"title": RCLocalized(@"Wi-Fi"), @"command": @"wifi status", @"icon": @"wifi" },
+                    @{ @"title": RCLocalized(@"Bluetooth"), @"command": @"bt status", @"icon": @"antenna.radiowaves.left.and.right" },
+                    @{ @"title": RCLocalized(@"Cellular Data"), @"command": @"cell status", @"icon": @"antenna.radiowaves.left.and.right" },
+                    @{ @"title": RCLocalized(@"Airplane Mode"), @"command": @"airplane status", @"icon": @"airplane" },
+                    @{ @"title": RCLocalized(@"Location Services"), @"command": @"location status", @"icon": @"location.fill" },
+                    @{ @"title": RCLocalized(@"CarPlay"), @"command": @"carplay status", @"icon": @"car.fill" },
                 ] mutableCopy];
                 // Watch status only makes sense where the Apple Watch app is installed
                 if ([RCConfigManager watchFeaturesAvailable]) {
-                    [rows addObject:@{ @"title": @"Apple Watch", @"command": @"watch status", @"icon": @"applewatch" }];
-                    [rows addObject:@{ @"title": @"Apple Watch Charging", @"command": @"watch charging", @"icon": @"applewatch" }];
+                    [rows addObject:@{ @"title": RCLocalized(@"Apple Watch"), @"command": @"watch status", @"icon": @"applewatch" }];
+                    [rows addObject:@{ @"title": RCLocalized(@"Apple Watch Charging"), @"command": @"watch charging", @"icon": @"applewatch" }];
                 }
                 rows;
             })],
             @[@"Sound", @[
-                @{ @"title": @"Ringer", @"command": @"ringer status", @"icon": @"bell.fill" },
-                @{ @"title": @"Silent Vibrate", @"command": @"vibration silent-status", @"icon": @"iphone.radiowaves.left.and.right" },
-                @{ @"title": @"Haptics", @"command": @"haptics status", @"icon": @"hand.tap.fill", @"fallbackIcon": @"hand.point.up.fill" },
-                @{ @"title": @"Media Playing", @"command": @"is-playing", @"icon": @"play.fill" },
+                @{ @"title": RCLocalized(@"Ringer"), @"command": @"ringer status", @"icon": @"bell.fill" },
+                @{ @"title": RCLocalized(@"Silent Vibrate"), @"command": @"vibration silent-status", @"icon": @"iphone.radiowaves.left.and.right" },
+                @{ @"title": RCLocalized(@"Haptics"), @"command": @"haptics status", @"icon": @"hand.tap.fill", @"fallbackIcon": @"hand.point.up.fill" },
+                @{ @"title": RCLocalized(@"Media Playing"), @"command": @"is-playing", @"icon": @"play.fill" },
             ]],
             @[@"Device", @[
-                @{ @"title": @"Lock State", @"command": @"lock status", @"icon": @"lock.fill" },
-                @{ @"title": @"Low Power Mode", @"command": @"low power status", @"icon": @"battery.25" },
-                @{ @"title": @"Flashlight", @"command": @"flashlight status", @"icon": @"flashlight.on.fill" },
-                @{ @"title": @"Do Not Disturb", @"command": @"dnd status", @"icon": @"moon.fill" },
-                @{ @"title": @"Focus", @"command": @"focus status", @"icon": @"moon.circle.fill" },
-                @{ @"title": @"Screen Recording", @"command": @"screenrecord status", @"icon": @"record.circle" },
-                @{ @"title": @"Timer", @"command": @"timer status", @"icon": @"timer" },
-                @{ @"title": @"Proximity", @"command": @"proximity status", @"icon": @"sensor.tag.radiowaves.forward.fill", @"fallbackIcon": @"hand.raised.fill" },
+                @{ @"title": RCLocalized(@"Lock State"), @"command": @"lock status", @"icon": @"lock.fill" },
+                @{ @"title": RCLocalized(@"Low Power Mode"), @"command": @"low power status", @"icon": @"battery.25" },
+                @{ @"title": RCLocalized(@"Flashlight"), @"command": @"flashlight status", @"icon": @"flashlight.on.fill" },
+                @{ @"title": RCLocalized(@"Do Not Disturb"), @"command": @"dnd status", @"icon": @"moon.fill" },
+                @{ @"title": RCLocalized(@"Focus"), @"command": @"focus status", @"icon": @"moon.circle.fill" },
+                @{ @"title": RCLocalized(@"Screen Recording"), @"command": @"screenrecord status", @"icon": @"record.circle" },
+                @{ @"title": RCLocalized(@"Timer"), @"command": @"timer status", @"icon": @"timer" },
+                @{ @"title": RCLocalized(@"Proximity"), @"command": @"proximity status", @"icon": @"sensor.tag.radiowaves.forward.fill", @"fallbackIcon": @"hand.raised.fill" },
             ]],
             @[@"Display", @[
-                @{ @"title": @"Orientation", @"command": @"orientation status", @"icon": @"rectangle.portrait.rotate", @"fallbackIcon": @"rotate.right.fill" },
-                @{ @"title": @"Appearance", @"command": @"appearance status", @"icon": @"circle.lefthalf.filled", @"fallbackIcon": @"circle.lefthalf.fill" },
-                @{ @"title": @"Auto-Lock", @"command": @"autolock status", @"icon": @"timer" },
+                @{ @"title": RCLocalized(@"Orientation"), @"command": @"orientation status", @"icon": @"rectangle.portrait.rotate", @"fallbackIcon": @"rotate.right.fill" },
+                @{ @"title": RCLocalized(@"Appearance"), @"command": @"appearance status", @"icon": @"circle.lefthalf.filled", @"fallbackIcon": @"circle.lefthalf.fill" },
+                @{ @"title": RCLocalized(@"Auto-Lock"), @"command": @"autolock status", @"icon": @"timer" },
             ]],
         ];
     });
@@ -72,7 +73,7 @@ static NSArray<NSArray *> *RCValueCommandSections(void) {
     if (self) {
         _selected = [[selected stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] lowercaseString] ?: @"";
         _answers = [NSMutableDictionary dictionary];
-        self.title = @"Command";
+        self.title = RCLocalized(@"Command");
     }
     return self;
 }

@@ -1,4 +1,5 @@
 #import "RCTestKitViewController.h"
+#import "RCStrings.h"
 #import "RCTestKitCoverageViewController.h"
 #import "RCTestReportViewController.h"
 #import "RCTestKitSetupViewController.h"
@@ -114,10 +115,10 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Test Kit";
+    self.title = RCLocalized(@"Test Kit");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     // What the suites test, and what they don't
-    UIBarButtonItem *coverage = [[UIBarButtonItem alloc] initWithTitle:@"Coverage" style:UIBarButtonItemStylePlain target:self action:@selector(openCoverage)];
+    UIBarButtonItem *coverage = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Coverage") style:UIBarButtonItemStylePlain target:self action:@selector(openCoverage)];
     self.navigationItem.rightBarButtonItem = coverage;
 
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -220,10 +221,10 @@ static NSString *RCSuiteIcon(NSString *suite) {
         alert = [UIAlertController alertControllerWithTitle:name
                                                     message:@"Each toggle is switched and put back afterwards. Toggles that drop connections for a moment are left out unless you include them."
                                              preferredStyle:UIAlertControllerStyleActionSheet];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Run" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Run") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self startSuite:suite options:nil];
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Run, Including Connections" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Run, Including Connections") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             [self startSuite:suite options:@"&disruptive=1"];
         }]];
     } else if ([suite isEqualToString:@"guided"] || [suite isEqualToString:@"differential"] || [suite isEqualToString:@"replay"]) {
@@ -240,7 +241,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         [self startSuite:suite options:nil];
         return;
     }
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     NSIndexPath *row = [NSIndexPath indexPathForRow:[[self.suites valueForKey:@"name"] indexOfObject:suite] inSection:RCTestKitSectionSuites];
     alert.popoverPresentationController.sourceView = [self.tableView cellForRowAtIndexPath:row] ?: self.view;
     [self presentViewController:alert animated:YES completion:nil];
@@ -254,7 +255,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 - (void)showMessage:(NSString *)title text:(NSString *)text {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -308,7 +309,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 // Pick a Keep For; with a passcode set it also renews it to that lifetime
 - (void)keepForRowTapped {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Keep For" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keep For") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSNumber *choice in @[@30, @60, @120, @240, @480, @(-1)]) {
         NSInteger m = choice.integerValue;
         NSString *title = [RCTestKitViewController keepForTitle:m];
@@ -324,7 +325,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
             }
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     NSIndexPath *row = [NSIndexPath indexPathForRow:1 inSection:RCTestKitSectionUnlock];
     sheet.popoverPresentationController.sourceView = [self.tableView cellForRowAtIndexPath:row] ?: self.view;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -361,17 +362,17 @@ static NSString *RCSuiteIcon(NSString *suite) {
 // The passcode goes to the tweak over the UNIX socket and is kept only in SpringBoard's memory
 // (see RCTestKit.x); the app doesn't keep it either
 - (void)askForPasscode {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Passcode for Tests"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode for Tests")
         message:@"Lets test runs unlock the phone between steps. It stays on this phone only, in its Keychain, never in a backup. With Keep For set to Forever it stays until you forget it or pick another choice: it survives a respring and a restart, and is available once the phone has been unlocked after a reboot (the Keychain can't be read before that first unlock). Until removed, it can unlock the phone, so the shorter choices are safer for one-off tests. A passcode that doesn't unlock the phone is forgotten after one try."
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.secureTextEntry = YES;
-        field.placeholder = @"Passcode";
+        field.placeholder = RCLocalized(@"Passcode");
         field.textContentType = UITextContentTypeOneTimeCode; // no password-manager prompt to save it
         field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Use" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Use") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSString *passcode = alert.textFields.firstObject.text ?: @"";
         alert.textFields.firstObject.text = @"";
         NSString *encoded = [passcode stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet alphanumericCharacterSet]] ?: @"";
@@ -388,12 +389,12 @@ static NSString *RCSuiteIcon(NSString *suite) {
         [self askForPasscode];
         return;
     }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Passcode for Tests" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Forget Now" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode for Tests") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Forget Now") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [RCTestKitViewController sendRequest:@"passcode/forget" completion:^(NSDictionary *json, NSError *error) { [self refreshPasscodeStatus]; }];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Enter Again" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self askForPasscode]; }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Enter Again") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self askForPasscode]; }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     NSIndexPath *row = [NSIndexPath indexPathForRow:0 inSection:RCTestKitSectionUnlock];
     sheet.popoverPresentationController.sourceView = [self.tableView cellForRowAtIndexPath:row] ?: self.view;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -416,7 +417,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
         clear = [UIButton buttonWithType:UIButtonTypeSystem];
         clear.tag = kRCClearAllTag;
         clear.translatesAutoresizingMaskIntoConstraints = NO;
-        [clear setTitle:@"Clear All" forState:UIControlStateNormal];
+        [clear setTitle:RCLocalized(@"Clear All") forState:UIControlStateNormal];
         [clear setTitleColor:[UIColor systemRedColor] forState:UIControlStateNormal];
         clear.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         [clear addTarget:self action:@selector(confirmClearReports) forControlEvents:UIControlEventTouchUpInside];
@@ -433,16 +434,16 @@ static NSString *RCSuiteIcon(NSString *suite) {
 }
 
 - (void)confirmClearReports {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Delete All Reports?"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Delete All Reports?")
         message:[NSString stringWithFormat:@"All %lu reports will be deleted from this phone.", (unsigned long)self.reports.count]
         preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Delete All" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete All") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [RCTestKitViewController sendRequest:@"reports/clear" completion:^(NSDictionary *json, NSError *error) {
             if (!json) [self showMessage:@"Couldn't Delete" text:error.localizedDescription];
             [self loadReports];
         }];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     UIView *header = [self.tableView headerViewForSection:RCTestKitSectionReports];
     sheet.popoverPresentationController.sourceView = [header viewWithTag:kRCClearAllTag] ?: self.view;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -510,14 +511,14 @@ static NSString *RCSuiteIcon(NSString *suite) {
     if (indexPath.section == RCTestKitSectionUnlock) {
         UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleSubtitle];
         if (indexPath.row == 1) {
-            cell.textLabel.text = @"Keep For";
+            cell.textLabel.text = RCLocalized(@"Keep For");
             cell.detailTextLabel.text = [self keepForDetail];
             cell.imageView.image = [UIImage systemImageNamed:@"clock"];
             cell.imageView.tintColor = [UIColor systemTealColor];
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             return cell;
         }
-        cell.textLabel.text = @"Passcode for Tests";
+        cell.textLabel.text = RCLocalized(@"Passcode for Tests");
         cell.detailTextLabel.text = [self passcodeDetail];
         if (self.passcodeExpiry) {
             // Orange while it's set, draining from the right as its time runs out

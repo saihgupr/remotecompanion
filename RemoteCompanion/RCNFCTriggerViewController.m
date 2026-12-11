@@ -1,4 +1,5 @@
 #import "RCNFCTriggerViewController.h"
+#import "RCStrings.h"
 #import <CoreNFC/CoreNFC.h>
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -13,15 +14,15 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Scan NFC Tag";
+    self.title = RCLocalized(@"Scan NFC Tag");
     
     self.statusLabel = [[UILabel alloc] initWithFrame:self.view.bounds];
-    self.statusLabel.text = @"Ready to Scan";
+    self.statusLabel.text = RCLocalized(@"Ready to Scan");
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
     self.statusLabel.font = [UIFont systemFontOfSize:24 weight:UIFontWeightMedium];
     [self.view addSubview:self.statusLabel];
     
-    UIBarButtonItem *scanButton = [[UIBarButtonItem alloc] initWithTitle:@"Start Scan" style:UIBarButtonItemStyleDone target:self action:@selector(startScanning)];
+    UIBarButtonItem *scanButton = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Start Scan") style:UIBarButtonItemStyleDone target:self action:@selector(startScanning)];
     self.navigationItem.rightBarButtonItem = scanButton;
     
     [[NSNotificationCenter defaultCenter] addObserver:self 
@@ -60,19 +61,19 @@
         self.tagSession = [[NFCTagReaderSession alloc] initWithPollingOption:(NFCPollingISO14443 | NFCPollingISO15693) delegate:self queue:dispatch_get_main_queue()];
         self.tagSession.alertMessage = @"Hold nearest NFC tag to back of iPhone.";
         [self.tagSession beginSession];
-        self.statusLabel.text = @"Ready to Scan (Tag Mode)...";
+        self.statusLabel.text = RCLocalized(@"Ready to Scan (Tag Mode)...");
     } else if ([NFCNDEFReaderSession readingAvailable]) {
         // Fallback: NDEF Reading (iPhone 7/iOS 15 limitation?)
         self.ndefSession = [[NFCNDEFReaderSession alloc] initWithDelegate:self queue:dispatch_get_main_queue() invalidateAfterFirstRead:NO];
         self.ndefSession.alertMessage = @"Hold nearest NFC tag to back of iPhone.";
         [self.ndefSession beginSession];
-        self.statusLabel.text = @"Ready to Scan (NDEF Mode)...";
+        self.statusLabel.text = RCLocalized(@"Ready to Scan (NDEF Mode)...");
     } else {
-        self.statusLabel.text = @"NFC Not Supported";
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"NFC Error"
+        self.statusLabel.text = RCLocalized(@"NFC Not Supported");
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"NFC Error")
             message:@"This device does not support NFC reading."
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     }
 }
@@ -150,7 +151,7 @@
         });
     } else {
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.statusLabel.text = @"Scan Cancelled";
+            self.statusLabel.text = RCLocalized(@"Scan Cancelled");
         });
     }
 }

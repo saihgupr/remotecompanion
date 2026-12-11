@@ -1,4 +1,5 @@
 #import "RCAppPickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 
 // Private API Declarations
@@ -41,7 +42,7 @@
     if (!self.title.length) self.title = self.allowsMultipleApps ? @"Select Apps" : @"Select App";
     self.chosen = [NSMutableArray arrayWithArray:self.selectedBundleIds ?: @[]];
     if (self.allowsMultipleApps) {
-        self.doneItem = [[UIBarButtonItem alloc] initWithTitle:@"Done" style:UIBarButtonItemStyleDone target:self action:@selector(donePressed)];
+        self.doneItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(donePressed)];
         self.doneItem.enabled = self.allowsEmptySelection || self.chosen.count > 0;
         self.navigationItem.rightBarButtonItem = self.doneItem;
     }
@@ -64,7 +65,7 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Apps";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Apps");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

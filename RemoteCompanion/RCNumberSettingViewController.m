@@ -1,4 +1,5 @@
 #import "RCNumberSettingViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCVariableEditorParts.h"
@@ -145,7 +146,7 @@
         self.readout.adjustsFontSizeToFitWidth = YES;
         self.readout.minimumScaleFactor = 0.5;
         self.unit = [[UILabel alloc] init];
-        self.unit.text = @"s";
+        self.unit.text = RCLocalized(@"s");
         self.unit.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
         self.unit.textColor = [UIColor secondaryLabelColor];
         self.minusButton = [self stepButtonNamed:@"minus" label:@"Decrease by one second"];
@@ -153,7 +154,7 @@
         [self.minusButton addTarget:self action:@selector(stepDown) forControlEvents:UIControlEventTouchUpInside];
         [self.plusButton addTarget:self action:@selector(stepUp) forControlEvents:UIControlEventTouchUpInside];
         if (self.durationStyle) {
-            self.unitControl = [[UISegmentedControl alloc] initWithItems:@[@"s", @"min", @"h"]];
+            self.unitControl = [[UISegmentedControl alloc] initWithItems:@[RCLocalized(@"s"), RCLocalized(@"min"), RCLocalized(@"h")]];
             self.unitControl.selectedSegmentIndex = [self indexForUnitSeconds:self.unitSeconds];
             self.unitControl.translatesAutoresizingMaskIntoConstraints = NO;
             self.unitControl.accessibilityLabel = @"Duration unit";
@@ -528,7 +529,7 @@
     card.layer.cornerRadius = 12;
     card.translatesAutoresizingMaskIntoConstraints = NO;
     UILabel *exactLabel = [[UILabel alloc] init];
-    exactLabel.text = @"Exact";
+    exactLabel.text = RCLocalized(@"Exact");
     exactLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
     exactLabel.textColor = [UIColor secondaryLabelColor];
     exactLabel.translatesAutoresizingMaskIntoConstraints = NO;

@@ -1,4 +1,5 @@
 #import "RCWebUIAccessViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 
@@ -32,7 +33,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 
 - (instancetype)init {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
-    if (self) self.title = @"Access";
+    if (self) self.title = RCLocalized(@"Access");
     return self;
 }
 
@@ -78,15 +79,15 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 }
 
 - (void)promptForNetwork {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Add Network" message:@"Enter the Wi-Fi network name exactly as it appears in Settings." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Add Network") message:@"Enter the Wi-Fi network name exactly as it appears in Settings." preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Network Name";
+        field.placeholder = RCLocalized(@"Network Name");
         field.autocorrectionType = UITextAutocorrectionTypeNo;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf addNetwork:alert.textFields.firstObject.text];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -149,7 +150,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 }
 
 - (void)presentTransientCopiedAlert {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Copied" message:@"API token copied to clipboard." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Copied") message:@"API token copied to clipboard." preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:alert animated:YES completion:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [alert dismissViewControllerAnimated:YES completion:nil];
@@ -238,7 +239,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             if ([name isEqualToString:self.currentWiFi]) {
                 UILabel *connected = [[UILabel alloc] init];
-                connected.text = @"Connected";
+                connected.text = RCLocalized(@"Connected");
                 connected.font = [UIFont systemFontOfSize:15];
                 connected.textColor = [UIColor secondaryLabelColor];
                 [connected sizeToFit];
@@ -263,7 +264,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
             UITextField *tf = [[UITextField alloc] init];
-            tf.placeholder = @"API Token (optional)";
+            tf.placeholder = RCLocalized(@"API Token (optional)");
             tf.autocorrectionType = UITextAutocorrectionTypeNo;
             tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
             tf.clearButtonMode = UITextFieldViewModeWhileEditing;
@@ -317,7 +318,7 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
         selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
         cell.selectedBackgroundView = selBg;
 
-        cell.textLabel.text = @"Generate New Token";
+        cell.textLabel.text = RCLocalized(@"Generate New Token");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.imageView.image = [UIImage systemImageNamed:@"key.fill"];
         cell.imageView.tintColor = [UIColor systemBlueColor];
@@ -350,8 +351,8 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
             [UIPasteboard generalPasteboard].string = newToken;
             UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
             [gen impactOccurred];
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Token Generated" message:@"A new API token has been generated and copied to your clipboard." preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Token Generated") message:@"A new API token has been generated and copied to your clipboard." preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
         }
     }

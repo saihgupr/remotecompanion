@@ -1,4 +1,5 @@
 #import "RCMQTTSettingsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 #import "RCMQTTClient.h"
@@ -13,7 +14,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"MQTT";
+    self.title = RCLocalized(@"MQTT");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -127,7 +128,7 @@
     }
     
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"Enable MQTT";
+        cell.textLabel.text = RCLocalized(@"Enable MQTT");
         _masterSwitch = [[UISwitch alloc] init];
         _masterSwitch.on = cm.mqttEnabled;
         [_masterSwitch addTarget:self action:@selector(mqttToggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -136,37 +137,37 @@
     } else {
         switch (indexPath.row) {
             case 0:
-                cell.textLabel.text = @"Broker Host";
+                cell.textLabel.text = RCLocalized(@"Broker Host");
                 cell.detailTextLabel.text = cm.mqttHost.length ? cm.mqttHost : @"192.168.1.50";
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 1:
-                cell.textLabel.text = @"Port";
+                cell.textLabel.text = RCLocalized(@"Port");
                 cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 2:
-                cell.textLabel.text = @"Client ID";
+                cell.textLabel.text = RCLocalized(@"Client ID");
                 cell.detailTextLabel.text = cm.mqttClientId.length ? cm.mqttClientId : @"RemoteCompanion";
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 3:
-                cell.textLabel.text = @"Username";
+                cell.textLabel.text = RCLocalized(@"Username");
                 cell.detailTextLabel.text = cm.mqttUser.length ? cm.mqttUser : @"Optional";
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 4:
-                cell.textLabel.text = @"Password";
+                cell.textLabel.text = RCLocalized(@"Password");
                 cell.detailTextLabel.text = cm.mqttPassword.length ? @"••••••••" : @"Optional";
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 5:
-                cell.textLabel.text = @"Topic Prefix";
+                cell.textLabel.text = RCLocalized(@"Topic Prefix");
                 cell.detailTextLabel.text = cm.mqttTopicPrefix.length ? cm.mqttTopicPrefix : @"remotecompanion";
                 cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
                 break;
             case 6:
-                cell.textLabel.text = @"Test Connection";
+                cell.textLabel.text = RCLocalized(@"Test Connection");
                 cell.textLabel.textColor = [UIColor systemGreenColor];
                 cell.imageView.image = [UIImage systemImageNamed:@"bolt.fill"];
                 cell.imageView.tintColor = [UIColor systemGreenColor];
@@ -201,15 +202,15 @@
 
 - (void)editHost {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT Broker Host" message:@"Enter IP address or hostname of your MQTT broker:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Broker Host") message:@"Enter IP address or hostname of your MQTT broker:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"192.168.1.50 or broker.local";
+        tf.placeholder = RCLocalized(@"192.168.1.50 or broker.local");
         tf.text = cm.mqttHost;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.mqttHost = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -218,14 +219,14 @@
 
 - (void)editPort {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT Port" message:@"Enter the port number of your MQTT broker (default: 1883):" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Port") message:@"Enter the port number of your MQTT broker (default: 1883):" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"1883";
+        tf.placeholder = RCLocalized(@"1883");
         tf.text = [NSString stringWithFormat:@"%ld", (long)(cm.mqttPort > 0 ? cm.mqttPort : 1883)];
         tf.keyboardType = UIKeyboardTypeNumberPad;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSInteger port = [alert.textFields.firstObject.text integerValue];
         cm.mqttPort = port > 0 ? port : 1883;
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
@@ -235,15 +236,15 @@
 
 - (void)editClientId {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT Client ID" message:@"Enter unique client identifier for this device:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Client ID") message:@"Enter unique client identifier for this device:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"RemoteCompanion";
         tf.text = cm.mqttClientId;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.mqttClientId = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -252,15 +253,15 @@
 
 - (void)editUser {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT Username" message:@"Enter optional broker username:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Username") message:@"Enter optional broker username:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Optional";
+        tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.mqttUser;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.mqttUser = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -269,16 +270,16 @@
 
 - (void)editPassword {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT Password" message:@"Enter optional broker password:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT Password") message:@"Enter optional broker password:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Optional";
+        tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.mqttPassword;
         tf.secureTextEntry = YES;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.mqttPassword = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -287,15 +288,15 @@
 
 - (void)editTopicPrefix {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Default Topic Prefix" message:@"Enter default topic prefix for published events:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Default Topic Prefix") message:@"Enter default topic prefix for published events:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"remotecompanion";
+        tf.placeholder = RCLocalized(@"remotecompanion");
         tf.text = cm.mqttTopicPrefix;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.mqttTopicPrefix = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -305,13 +306,13 @@
 - (void)testConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.mqttHost.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Missing Configuration" message:@"Please configure Broker Host first." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Broker Host first." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:@"Testing Connection..." message:@"Connecting to MQTT Broker..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to MQTT Broker..." preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *host = cm.mqttHost;
@@ -327,12 +328,12 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             [loading dismissViewControllerAnimated:YES completion:^{
                 if (success) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:@"Connection Successful" message:[NSString stringWithFormat:@"Connected to MQTT broker (%@:%ld) successfully!", host, (long)port] preferredStyle:UIAlertControllerStyleAlert];
-                    [ok addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:[NSString stringWithFormat:@"Connected to MQTT broker (%@:%ld) successfully!", host, (long)port] preferredStyle:UIAlertControllerStyleAlert];
+                    [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {
-                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:@"Connection Failed" message:err.localizedDescription ?: @"Could not connect to MQTT broker" preferredStyle:UIAlertControllerStyleAlert];
-                    [fail addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Failed") message:err.localizedDescription ?: @"Could not connect to MQTT broker" preferredStyle:UIAlertControllerStyleAlert];
+                    [fail addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:fail animated:YES completion:nil];
                 }
             }];

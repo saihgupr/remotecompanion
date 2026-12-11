@@ -1,4 +1,5 @@
 #import "RCHASettingsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 
@@ -35,7 +36,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"Home Assistant";
+    self.title = RCLocalized(@"Home Assistant");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -151,7 +152,7 @@
     }
     
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"Enable Home Assistant";
+        cell.textLabel.text = RCLocalized(@"Enable Home Assistant");
         _masterSwitch = [[UISwitch alloc] init];
         _masterSwitch.on = cm.haEnabled;
         [_masterSwitch addTarget:self action:@selector(haToggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -159,15 +160,15 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Server URL";
+            cell.textLabel.text = RCLocalized(@"Server URL");
             cell.detailTextLabel.text = cm.haUrl.length ? cm.haUrl : @"Not Configured";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 1) {
-            cell.textLabel.text = @"Access Token";
+            cell.textLabel.text = RCLocalized(@"Access Token");
             cell.detailTextLabel.text = cm.haToken.length ? @"••••••••" : @"Not Configured";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
-            cell.textLabel.text = @"Test Connection";
+            cell.textLabel.text = RCLocalized(@"Test Connection");
             cell.textLabel.textColor = [UIColor systemGreenColor];
             cell.imageView.image = [UIImage systemImageNamed:@"bolt.fill"];
             cell.imageView.tintColor = [UIColor systemGreenColor];
@@ -199,16 +200,16 @@
 
 - (void)editHAUrl {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Home Assistant URL" message:@"Enter the full base URL of your Home Assistant instance:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Home Assistant URL") message:@"Enter the full base URL of your Home Assistant instance:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"http://192.168.1.100:8123";
+        tf.placeholder = RCLocalized(@"http://192.168.1.100:8123");
         tf.text = cm.haUrl;
         tf.keyboardType = UIKeyboardTypeURL;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.haUrl = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -217,15 +218,15 @@
 
 - (void)editHAToken {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Long-Lived Access Token" message:@"Paste the access token generated from your Home Assistant profile:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Long-Lived Access Token") message:@"Paste the access token generated from your Home Assistant profile:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"eyJhbGciOiJIUzI1Ni...";
+        tf.placeholder = RCLocalized(@"eyJhbGciOiJIUzI1Ni...");
         tf.text = cm.haToken;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.haToken = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -235,13 +236,13 @@
 - (void)testHAConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.haUrl.length || !cm.haToken.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Missing Configuration" message:@"Please configure Server URL and Access Token first." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Server URL and Access Token first." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:@"Testing Connection..." message:@"Connecting to Home Assistant..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to Home Assistant..." preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *base = cm.haUrl;
@@ -260,13 +261,13 @@
             [loading dismissViewControllerAnimated:YES completion:^{
                 NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
                 if (!err && httpRes.statusCode == 200) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:@"Connection Successful" message:@"Connected to Home Assistant successfully!" preferredStyle:UIAlertControllerStyleAlert];
-                    [ok addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:@"Connected to Home Assistant successfully!" preferredStyle:UIAlertControllerStyleAlert];
+                    [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {
                     NSString *msg = err ? err.localizedDescription : [NSString stringWithFormat:@"Server returned HTTP status %ld", (long)httpRes.statusCode];
-                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:@"Connection Failed" message:msg preferredStyle:UIAlertControllerStyleAlert];
-                    [fail addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Failed") message:msg preferredStyle:UIAlertControllerStyleAlert];
+                    [fail addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:fail animated:YES completion:nil];
                 }
             }];

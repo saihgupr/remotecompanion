@@ -1,4 +1,5 @@
 #import "RCAddOnListViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 
@@ -43,7 +44,7 @@ static UITableViewCell *rcal_cell(UITableViewCellStyle style) {
 
 static void rcal_alert(UIViewController *vc, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:alert animated:YES completion:nil];
 }
 
@@ -148,7 +149,7 @@ static void rcal_alert(UIViewController *vc, NSString *title, NSString *message)
     self.search = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.search.searchResultsUpdater = self;
     self.search.obscuresBackgroundDuringPresentation = NO;
-    self.search.searchBar.placeholder = @"Search or Type a Name";
+    self.search.searchBar.placeholder = RCLocalized(@"Search or Type a Name");
     self.search.searchBar.autocapitalizationType = UITextAutocapitalizationTypeWords;
     self.navigationItem.searchController = self.search;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
@@ -438,7 +439,7 @@ static id rcal_default_for_field(NSDictionary *field) {
             [self.tableView reloadData];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = cell;
     sheet.popoverPresentationController.sourceRect = cell.bounds;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -484,7 +485,7 @@ static id rcal_default_for_field(NSDictionary *field) {
     } else {
         UITextField *text = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, MIN(240, tableView.bounds.size.width * 0.55), 32)];
         text.text = [value description];
-        text.placeholder = @"None";
+        text.placeholder = RCLocalized(@"None");
         text.textAlignment = NSTextAlignmentRight;
         text.textColor = [UIColor labelColor];
         text.font = [UIFont systemFontOfSize:16];
@@ -636,7 +637,7 @@ static id rcal_default_for_field(NSDictionary *field) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 1) {
         UITableViewCell *cell = rcal_cell(UITableViewCellStyleDefault);
-        cell.textLabel.text = @"Add";
+        cell.textLabel.text = RCLocalized(@"Add");
         cell.textLabel.textColor = self.view.tintColor;
         cell.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
         cell.imageView.tintColor = [UIColor systemGreenColor];

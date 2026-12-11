@@ -1,4 +1,5 @@
 #import "RCRulesViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCTriggerCatalog.h"
 #import "RCTriggerPickerViewController.h"
@@ -26,7 +27,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Rules";
+    self.title = RCLocalized(@"Rules");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 64;
@@ -74,9 +75,9 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
     if (keys.count == 0) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = @"No rules yet";
+        cell.textLabel.text = RCLocalized(@"No rules yet");
         cell.textLabel.textColor = [UIColor labelColor];
-        cell.detailTextLabel.text = @"Tap + to pick a trigger, a CLI command or a log line. A rule adds conditions and actions to it.";
+        cell.detailTextLabel.text = RCLocalized(@"Tap + to pick a trigger, a CLI command or a log line. A rule adds conditions and actions to it.");
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         cell.detailTextLabel.numberOfLines = 0;
         return cell;
@@ -132,11 +133,11 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
                                                                    message:@"Its actions and conditions are deleted too. The trigger itself stays."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete Rule" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Rule") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         [[RCConfigManager sharedManager] deleteRuleForKey:key];
         [weakSelf.tableView reloadData];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -150,7 +151,7 @@ static NSString *RCRuleConditionSummary(NSDictionary *condition) {
 #pragma mark - Add
 
 - (void)addRule {
-    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"When" excludingTrigger:nil];
+    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:RCLocalized(@"When") excludingTrigger:nil];
     picker.listsEveryTrigger = YES;
     picker.listsEventSources = YES;
     picker.footerText = @"A rule can watch a trigger that has no actions of its own, a CLI command or a log line. Created triggers (Wi-Fi, apps, tags) appear once they exist.";

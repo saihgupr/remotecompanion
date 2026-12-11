@@ -1,4 +1,5 @@
 #import "RCSSHSettingsViewController.h"
+#import "RCStrings.h"
 #import "RCSSHHostEditorViewController.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
@@ -47,15 +48,15 @@
     NSURL *sileoURL = [NSURL URLWithString:[NSString stringWithFormat:@"sileo://package/%@", packageName]];
     NSURL *zebraURL = [NSURL URLWithString:[NSString stringWithFormat:@"zbra://packages/%@", packageName]];
     if (sileoURL && [app canOpenURL:sileoURL]) {
-        [alert addAction:[UIAlertAction actionWithTitle:@"Open in Sileo" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Open in Sileo") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [app openURL:sileoURL options:@{} completionHandler:nil];
         }]];
     } else if (zebraURL && [app canOpenURL:zebraURL]) {
-        [alert addAction:[UIAlertAction actionWithTitle:@"Open in Zebra" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Open in Zebra") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             [app openURL:zebraURL options:@{} completionHandler:nil];
         }]];
     }
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [viewController presentViewController:alert animated:YES completion:nil];
 }
 
@@ -80,7 +81,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"SSH Hosts";
+    self.title = RCLocalized(@"SSH Hosts");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -201,8 +202,8 @@
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     
     if (hosts.count == 0) {
-        cell.textLabel.text = @"No SSH Hosts Configured";
-        cell.detailTextLabel.text = @"Tap + in the top right to add a host";
+        cell.textLabel.text = RCLocalized(@"No SSH Hosts Configured");
+        cell.detailTextLabel.text = RCLocalized(@"Tap + in the top right to add a host");
         cell.imageView.image = [UIImage systemImageNamed:@"terminal"];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;

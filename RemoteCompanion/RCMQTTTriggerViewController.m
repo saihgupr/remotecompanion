@@ -1,4 +1,5 @@
 #import "RCMQTTTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 
@@ -104,23 +105,23 @@
     tf.delegate = self;
     
     if (indexPath.section == 0) {
-        tf.placeholder = @"e.g. remotecompanion/cmd/ring";
+        tf.placeholder = RCLocalized(@"e.g. remotecompanion/cmd/ring");
         if (data) {
             tf.text = data[@"topic"] ?: @"";
         } else if (cm.mqttTopicPrefix.length > 0) {
             tf.text = [NSString stringWithFormat:@"%@/alerts/phone", cm.mqttTopicPrefix];
         } else {
-            tf.text = @"remotecompanion/alerts/phone";
+            tf.text = RCLocalized(@"remotecompanion/alerts/phone");
         }
         self.topicField = tf;
     } else if (indexPath.section == 1) {
-        tf.placeholder = @"Leave empty for any payload, or e.g. ON";
+        tf.placeholder = RCLocalized(@"Leave empty for any payload, or e.g. ON");
         if (data) {
             tf.text = data[@"matchPayload"] ?: @"";
         }
         self.payloadField = tf;
     } else if (indexPath.section == 2) {
-        tf.placeholder = @"e.g. Inbound Alert";
+        tf.placeholder = RCLocalized(@"e.g. Inbound Alert");
         if (data) {
             tf.text = data[@"name"] ?: @"";
         }
@@ -137,10 +138,10 @@
     NSString *name = [self.nameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     
     if (!topic.length) {
-        UIAlertController *err = [UIAlertController alertControllerWithTitle:@"Missing Topic" 
+        UIAlertController *err = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Topic") 
                                                                      message:@"Please enter an MQTT topic to subscribe to." 
                                                               preferredStyle:UIAlertControllerStyleAlert];
-        [err addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [err addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:err animated:YES completion:nil];
         return;
     }

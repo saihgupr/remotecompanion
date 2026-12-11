@@ -1,4 +1,5 @@
 #import "RCDevicePickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 
@@ -255,7 +256,7 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
         if (self.loading) {
-            if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = @"Loading Watch faces…";
+            if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = RCLocalized(@"Loading Watch faces…");
             else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"Scanning for devices…" : @"Loading paired devices…";
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             [spinner startAnimating];
@@ -265,7 +266,7 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
         } else if ([self searchText].length) {
             cell.textLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"No matching faces" : @"No matching devices";
         } else {
-            if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = @"No Watch faces found";
+            if (self.kind == RCDevicePickerKindWatchFace) cell.textLabel.text = RCLocalized(@"No Watch faces found");
             else cell.textLabel.text = self.kind == RCDevicePickerKindAirPlay ? @"No AirPlay devices found" : @"No paired devices found";
         }
         return cell;
@@ -274,7 +275,7 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
     NSDictionary *device = [self visibleDevices][indexPath.row];
     cell.textLabel.text = device[@"name"];
     cell.imageView.image = [UIImage systemImageNamed:RCDeviceIconName(device[@"name"], self.kind)];
-    if ([device[@"missing"] boolValue]) cell.detailTextLabel.text = @"Not Found";
+    if ([device[@"missing"] boolValue]) cell.detailTextLabel.text = RCLocalized(@"Not Found");
     else if ([device[@"current"] boolValue]) cell.detailTextLabel.text = self.kind == RCDevicePickerKindWatchFace ? @"Current Face" : @"Current Output";
     BOOL ticked = self.currentDevice.length && [device[@"name"] caseInsensitiveCompare:self.currentDevice] == NSOrderedSame;
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
@@ -315,9 +316,9 @@ static NSString *RCDeviceIconName(NSString *name, RCDevicePickerKind kind) {
         field.text = self.currentDevice;
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Use" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Use") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (name.length) [weakSelf choose:@{ @"name": name, @"target": name }];
     }]];

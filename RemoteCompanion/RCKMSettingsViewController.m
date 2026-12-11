@@ -1,4 +1,5 @@
 #import "RCKMSettingsViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 
@@ -35,7 +36,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"Keyboard Maestro";
+    self.title = RCLocalized(@"Keyboard Maestro");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -151,7 +152,7 @@
     }
     
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"Enable Keyboard Maestro";
+        cell.textLabel.text = RCLocalized(@"Enable Keyboard Maestro");
         _masterSwitch = [[UISwitch alloc] init];
         _masterSwitch.on = cm.kmEnabled;
         [_masterSwitch addTarget:self action:@selector(kmToggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -159,19 +160,19 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Web Server URL";
+            cell.textLabel.text = RCLocalized(@"Web Server URL");
             cell.detailTextLabel.text = cm.kmUrl.length ? cm.kmUrl : @"http://192.168.1.50:4490";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 1) {
-            cell.textLabel.text = @"Username";
+            cell.textLabel.text = RCLocalized(@"Username");
             cell.detailTextLabel.text = cm.kmUser.length ? cm.kmUser : @"Optional";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 2) {
-            cell.textLabel.text = @"Password";
+            cell.textLabel.text = RCLocalized(@"Password");
             cell.detailTextLabel.text = cm.kmPassword.length ? @"••••••••" : @"Optional";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if (indexPath.row == 3) {
-            cell.textLabel.text = @"Test Connection";
+            cell.textLabel.text = RCLocalized(@"Test Connection");
             cell.textLabel.textColor = [UIColor systemGreenColor];
             cell.imageView.image = [UIImage systemImageNamed:@"bolt.fill"];
             cell.imageView.tintColor = [UIColor systemGreenColor];
@@ -205,16 +206,16 @@
 
 - (void)editKMUrl {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Keyboard Maestro Server URL" message:@"Enter the Web Server URL from Keyboard Maestro Preferences (e.g. http://192.168.1.50:4490 or https://192.168.1.30:4491):" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Server URL") message:@"Enter the Web Server URL from Keyboard Maestro Preferences (e.g. http://192.168.1.50:4490 or https://192.168.1.30:4491):" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"http://192.168.1.50:4490";
+        tf.placeholder = RCLocalized(@"http://192.168.1.50:4490");
         tf.text = cm.kmUrl;
         tf.keyboardType = UIKeyboardTypeURL;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.kmUrl = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -223,15 +224,15 @@
 
 - (void)editKMUser {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Keyboard Maestro Username" message:@"Enter the optional username configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Username") message:@"Enter the optional username configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Optional";
+        tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.kmUser;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.kmUser = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -240,16 +241,16 @@
 
 - (void)editKMPassword {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Keyboard Maestro Password" message:@"Enter the optional password configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Keyboard Maestro Password") message:@"Enter the optional password configured in Keyboard Maestro Web Server preferences:" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Optional";
+        tf.placeholder = RCLocalized(@"Optional");
         tf.text = cm.kmPassword;
         tf.secureTextEntry = YES;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         cm.kmPassword = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     }]];
@@ -259,13 +260,13 @@
 - (void)testKMConnection {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     if (!cm.kmUrl.length) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Missing Configuration" message:@"Please configure Keyboard Maestro Web Server URL first." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Missing Configuration") message:@"Please configure Keyboard Maestro Web Server URL first." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     
-    UIAlertController *loading = [UIAlertController alertControllerWithTitle:@"Testing Connection..." message:@"Connecting to Keyboard Maestro Web Server..." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *loading = [UIAlertController alertControllerWithTitle:RCLocalized(@"Testing Connection...") message:@"Connecting to Keyboard Maestro Web Server..." preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:loading animated:YES completion:nil];
     
     NSString *base = cm.kmUrl;
@@ -297,13 +298,13 @@
             [loading dismissViewControllerAnimated:YES completion:^{
                 NSHTTPURLResponse *httpRes = (NSHTTPURLResponse *)res;
                 if (!err && ((httpRes.statusCode >= 200 && httpRes.statusCode < 400) || httpRes.statusCode == 404)) {
-                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:@"Connection Successful" message:@"Connected to Keyboard Maestro Web Server successfully!" preferredStyle:UIAlertControllerStyleAlert];
-                    [ok addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *ok = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Successful") message:@"Connected to Keyboard Maestro Web Server successfully!" preferredStyle:UIAlertControllerStyleAlert];
+                    [ok addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:ok animated:YES completion:nil];
                 } else {
                     NSString *msg = err ? err.localizedDescription : (httpRes.statusCode == 401 ? @"HTTP 401: Unauthorized (Check Username / Password)" : [NSString stringWithFormat:@"Server returned HTTP status %ld", (long)httpRes.statusCode]);
-                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:@"Connection Failed" message:msg preferredStyle:UIAlertControllerStyleAlert];
-                    [fail addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *fail = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection Failed") message:msg preferredStyle:UIAlertControllerStyleAlert];
+                    [fail addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:fail animated:YES completion:nil];
                 }
             }];

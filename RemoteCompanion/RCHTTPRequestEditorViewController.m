@@ -1,4 +1,5 @@
 #import "RCHTTPRequestEditorViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCHTTPAction.h"
 
@@ -92,7 +93,7 @@ static NSArray<NSString *> *RCHTTPMethods(void) {
     [self.methodSegment addTarget:self action:@selector(methodChanged:) forControlEvents:UIControlEventValueChanged];
 
     self.urlField = [[UITextField alloc] init];
-    self.urlField.placeholder = @"http://127.0.0.1:8080/api/command?cmd=play";
+    self.urlField.placeholder = RCLocalized(@"http://127.0.0.1:8080/api/command?cmd=play");
     self.urlField.text = self.initialURL;
     self.urlField.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
     self.urlField.textColor = [UIColor labelColor];
@@ -194,7 +195,7 @@ static NSArray<NSString *> *RCHTTPMethods(void) {
         ]];
     } else if (indexPath.section == 0) {
         UILabel *label = [[UILabel alloc] init];
-        label.text = @"URL";
+        label.text = RCLocalized(@"URL");
         label.font = [UIFont systemFontOfSize:16];
         label.textColor = [UIColor labelColor];
         label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -305,7 +306,7 @@ static NSArray<NSString *> *RCHTTPMethods(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

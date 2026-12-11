@@ -1,4 +1,5 @@
 #import "RCRunHistoryViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCVariableIcon.h"
@@ -51,7 +52,7 @@
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     if (!self.steps.count) {
-        cell.textLabel.text = @"No actions recorded";
+        cell.textLabel.text = RCLocalized(@"No actions recorded");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         return cell;
     }
@@ -88,7 +89,7 @@
     if (self) {
         _triggerKey = [triggerKey copy];
         _runs = @[];
-        self.title = @"Run History";
+        self.title = RCLocalized(@"Run History");
     }
     return self;
 }
@@ -129,7 +130,7 @@
         [choices addObject:choice];
     }
     UIMenu *keepMenu = [UIMenu menuWithTitle:@"Keep" image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil options:0 children:choices];
-    UIAction *clear = [UIAction actionWithTitle:@"Clear History" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__unused UIAction *a) {
+    UIAction *clear = [UIAction actionWithTitle:RCLocalized(@"Clear History") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__unused UIAction *a) {
         NSString *command = weakSelf.triggerKey ? [@"clear run history " stringByAppendingString:weakSelf.triggerKey] : @"clear run history";
         [[RCServerClient sharedClient] executeCommand:command completion:^(NSString *output, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf reload]; });

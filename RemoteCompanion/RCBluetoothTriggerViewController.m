@@ -1,4 +1,5 @@
 #import "RCBluetoothTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCServerClient.h"
@@ -98,7 +99,7 @@
             
             if (!self.deviceNames || self.deviceNames.count == 0) {
                 UILabel *emptyLabel = [[UILabel alloc] initWithFrame:self.view.bounds];
-                emptyLabel.text = @"No Paired Devices Found";
+                emptyLabel.text = RCLocalized(@"No Paired Devices Found");
                 emptyLabel.textAlignment = NSTextAlignmentCenter;
                 emptyLabel.textColor = [UIColor secondaryLabelColor];
                 self.tableView.backgroundView = emptyLabel;
@@ -135,10 +136,10 @@
     
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Connected to Device";
+            cell.textLabel.text = RCLocalized(@"Connected to Device");
             cell.accessoryType = !self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
-            cell.textLabel.text = @"Disconnected from Device";
+            cell.textLabel.text = RCLocalized(@"Disconnected from Device");
             cell.accessoryType = self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
         cell.detailTextLabel.text = nil;
@@ -146,7 +147,7 @@
         cell.accessoryView = nil;
     } else {
         if (self.isLoading) {
-            cell.textLabel.text = @"Loading...";
+            cell.textLabel.text = RCLocalized(@"Loading...");
             cell.detailTextLabel.text = nil;
             cell.accessoryType = UITableViewCellAccessoryNone;
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];

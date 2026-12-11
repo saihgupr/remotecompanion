@@ -1,4 +1,5 @@
 #import "RCSSHActionEditorViewController.h"
+#import "RCStrings.h"
 #import "RCSetupShortcuts.h"
 #import "RCConfigManager.h"
 
@@ -105,8 +106,8 @@
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@@%@:%@",
                 host[@"user"] ?: @"", host[@"host"] ?: @"", host[@"port"] ?: @22];
         } else {
-            cell.textLabel.text = @"Choose a Host";
-            cell.detailTextLabel.text = @"Required";
+            cell.textLabel.text = RCLocalized(@"Choose a Host");
+            cell.detailTextLabel.text = RCLocalized(@"Required");
         }
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
@@ -125,7 +126,7 @@
             self.commandView.text = self.command;
 
             self.placeholderLabel = [[UILabel alloc] init];
-            self.placeholderLabel.text = @"e.g. uptime";
+            self.placeholderLabel.text = RCLocalized(@"e.g. uptime");
             self.placeholderLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
             self.placeholderLabel.textColor = [UIColor tertiaryLabelColor];
             self.placeholderLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -164,7 +165,7 @@
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"SSH Host"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"SSH Host")
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *host in hosts) {
         NSString *name = host[@"name"] ?: host[@"host"];
@@ -180,7 +181,7 @@
         }]];
     }
     [sheet addAction:RCSetupAddAction(self, RCSetupKindSSHHost, ^(NSDictionary *host) { [self useNewHost:host]; })];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];

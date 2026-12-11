@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCTriggersViewController.h"
 #import "RCConfigManager.h"
 #import "RCSectionCardView.h"
@@ -111,7 +112,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [self addSubview:_eyebrowLabel];
 
         _titleLabel = [[UILabel alloc] init];
-        _titleLabel.text = @"Add your first trigger";
+        _titleLabel.text = RCLocalized(@"Add your first trigger");
         _titleLabel.font = RCEmptyScaledFont(RCEmptyTitleFont(25));
         _titleLabel.textColor = [UIColor labelColor];
         _titleLabel.textAlignment = NSTextAlignmentCenter;
@@ -120,7 +121,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [self addSubview:_titleLabel];
 
         _bodyLabel = [[UILabel alloc] init];
-        _bodyLabel.text = @"Pick a button, gesture, app, or schedule, then choose the action it runs.";
+        _bodyLabel.text = RCLocalized(@"Pick a button, gesture, app, or schedule, then choose the action it runs.");
         _bodyLabel.font = RCEmptyScaledFont([UIFont systemFontOfSize:15.5]);
         _bodyLabel.textColor = [UIColor secondaryLabelColor];
         _bodyLabel.textAlignment = NSTextAlignmentCenter;
@@ -129,7 +130,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [self addSubview:_bodyLabel];
 
         _addButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        [_addButton setTitle:@"Add a Trigger" forState:UIControlStateNormal];
+        [_addButton setTitle:RCLocalized(@"Add a Trigger") forState:UIControlStateNormal];
         [_addButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
         _addButton.titleLabel.font = RCEmptyScaledFont([UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]);
         _addButton.titleLabel.adjustsFontForContentSizeCategory = YES;
@@ -539,7 +540,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSMutableArray *items = [NSMutableArray array];
     if ([self compactLayout] && self.grid) [items addObject:self.editButtonItem];
     if (self.pausedByAction) {
-        if (!self.resumeItem) self.resumeItem = [[UIBarButtonItem alloc] initWithTitle:@"Resume" style:UIBarButtonItemStylePlain target:self action:@selector(resumeButtonTriggers)];
+        if (!self.resumeItem) self.resumeItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Resume") style:UIBarButtonItemStylePlain target:self action:@selector(resumeButtonTriggers)];
         [items addObject:self.resumeItem];
     }
     self.navigationItem.leftBarButtonItems = items;
@@ -1131,12 +1132,12 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 - (NSMutableArray<NSDictionary *> *)newTriggerItemsPushing:(void (^)(UIViewController *))push replacing:(void (^)(UIViewController *))replaceMenuWith {
     __weak typeof(self) weakSelf = self;
     NSMutableArray *items = [@[
-        @{ @"title": @"NFC Tag", @"icon": @"wave.3.right", @"section": @"Nearby", @"handler": ^{ push([[RCNFCTriggerViewController alloc] init]); } },
-        @{ @"title": @"Wi-Fi Network", @"icon": @"wifi", @"section": @"Nearby", @"handler": ^{ push([[RCWiFiTriggerViewController alloc] init]); } },
-        @{ @"title": @"Location", @"icon": @"location.fill", @"section": @"Nearby", @"handler": ^{ push([[RCLocationTriggerViewController alloc] init]); } },
-        @{ @"title": @"Bluetooth Device", @"icon": @"dot.radiowaves.left.and.right", @"image": RCBluetoothIcon(20), @"section": @"Nearby", @"handler": ^{ push([[RCBluetoothTriggerViewController alloc] init]); } },
-        @{ @"title": @"Audio Output", @"icon": @"airplayaudio", @"section": @"Nearby", @"handler": ^{ push([[RCAudioOutputTriggerViewController alloc] init]); } },
-        @{ @"title": @"App Launch", @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
+        @{ @"title": RCLocalized(@"NFC Tag"), @"icon": @"wave.3.right", @"section": @"Nearby", @"handler": ^{ push([[RCNFCTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Wi-Fi Network"), @"icon": @"wifi", @"section": @"Nearby", @"handler": ^{ push([[RCWiFiTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Location"), @"icon": @"location.fill", @"section": @"Nearby", @"handler": ^{ push([[RCLocationTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Bluetooth Device"), @"icon": @"dot.radiowaves.left.and.right", @"image": RCBluetoothIcon(20), @"section": @"Nearby", @"handler": ^{ push([[RCBluetoothTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Audio Output"), @"icon": @"airplayaudio", @"section": @"Nearby", @"handler": ^{ push([[RCAudioOutputTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"App Launch"), @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
             RCAppPickerViewController *vc = [[RCAppPickerViewController alloc] init];
             vc.allowsMultipleApps = YES;
             vc.suppressAutoPop = YES; // We handle navigation ourselves
@@ -1154,7 +1155,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             };
             push(vc);
         } },
-        @{ @"title": @"App Exit", @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
+        @{ @"title": RCLocalized(@"App Exit"), @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
             RCAppPickerViewController *vc = [[RCAppPickerViewController alloc] init];
             vc.allowsMultipleApps = YES;
             vc.suppressAutoPop = YES; // We handle navigation ourselves
@@ -1172,7 +1173,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             };
             push(vc);
         } },
-        @{ @"title": @"Long Press App Icon", @"icon": @"hand.tap", @"section": @"Apps", @"handler": ^{
+        @{ @"title": RCLocalized(@"Long Press App Icon"), @"icon": @"hand.tap", @"section": @"Apps", @"handler": ^{
             RCAppPickerViewController *vc = [[RCAppPickerViewController alloc] init];
             vc.allowsMultipleApps = YES;
             vc.suppressAutoPop = YES; // We handle navigation ourselves
@@ -1190,20 +1191,20 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             };
             push(vc);
         } },
-        @{ @"title": @"App Menu Item", @"icon": @"contextualmenu.and.cursorarrow", @"section": @"Apps", @"handler": ^{ push([[RCAppMenuItemViewController alloc] init]); } },
-        @{ @"title": @"Notification", @"icon": @"bell.badge", @"section": @"Apps", @"handler": ^{ push([[RCNotificationTriggerViewController alloc] init]); } },
-        @{ @"title": @"Notification Tap", @"icon": @"hand.tap", @"image": RCTriggerIconImage(@"notiftap_", 22), @"section": @"Apps", @"handler": ^{ push([[RCNotificationTapTriggerViewController alloc] init]); } },
-        @{ @"title": @"Scheduled Trigger", @"icon": @"calendar.badge.clock", @"section": @"Time", @"handler": ^{ push([[RCScheduledTriggerViewController alloc] init]); } },
-        @{ @"title": @"Chained Trigger", @"icon": @"link", @"section": @"Combinations", @"handler": ^{ push([[RCChainTriggerViewController alloc] initWithTriggerKey:nil]); } },
-        @{ @"title": @"Battery Level", @"icon": [UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25", @"section": @"Device State", @"handler": ^{ push([[RCBatteryTriggerViewController alloc] init]); } },
-        @{ @"title": @"Focus", @"icon": @"moon.fill", @"section": @"Device State", @"handler": ^{ push([[RCFocusTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"App Menu Item"), @"icon": @"contextualmenu.and.cursorarrow", @"section": @"Apps", @"handler": ^{ push([[RCAppMenuItemViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Notification"), @"icon": @"bell.badge", @"section": @"Apps", @"handler": ^{ push([[RCNotificationTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Notification Tap"), @"icon": @"hand.tap", @"image": RCTriggerIconImage(@"notiftap_", 22), @"section": @"Apps", @"handler": ^{ push([[RCNotificationTapTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Scheduled Trigger"), @"icon": @"calendar.badge.clock", @"section": @"Time", @"handler": ^{ push([[RCScheduledTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Chained Trigger"), @"icon": @"link", @"section": @"Combinations", @"handler": ^{ push([[RCChainTriggerViewController alloc] initWithTriggerKey:nil]); } },
+        @{ @"title": RCLocalized(@"Battery Level"), @"icon": [UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25", @"section": @"Device State", @"handler": ^{ push([[RCBatteryTriggerViewController alloc] init]); } },
+        @{ @"title": RCLocalized(@"Focus"), @"icon": @"moon.fill", @"section": @"Device State", @"handler": ^{ push([[RCFocusTriggerViewController alloc] init]); } },
     ] mutableCopy];
     // Watch triggers only make sense where the Apple Watch app is installed
     if ([RCConfigManager watchFeaturesAvailable]) {
-        [items addObject:@{ @"title": @"Watch Battery Level", @"icon": ([UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25"), @"section": @"Apple Watch", @"handler": ^{
+        [items addObject:@{ @"title": RCLocalized(@"Watch Battery Level"), @"icon": ([UIImage systemImageNamed:@"battery.50"] ? @"battery.50" : @"battery.25"), @"section": @"Apple Watch", @"handler": ^{
             push([[RCBatteryTriggerViewController alloc] initWithTriggerKey:nil isWatch:YES]);
         } }];
-        [items addObject:@{ @"title": @"Watch Face", @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"section": @"Apple Watch", @"handler": ^{
+        [items addObject:@{ @"title": RCLocalized(@"Watch Face"), @"icon": ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch"), @"section": @"Apple Watch", @"handler": ^{
             RCDevicePickerViewController *vc = [[RCDevicePickerViewController alloc] initWithKind:RCDevicePickerKindWatchFace title:@"Watch Face Trigger"];
             vc.includeAnyOption = YES;
             vc.onDeviceSelected = ^(NSDictionary *device) {
@@ -1233,13 +1234,13 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         } }];
     }
     if ([RCConfigManager supportsControlCenterButtons]) {
-        [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
+        [items addObject:@{ @"title": RCLocalized(@"Control Center Button"), @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
     }
 
     // A trigger over the config itself: its settings screen adds it (and is where the debounce
     // lives), then opens the action list
     NSString *sequenceKey = @"trigger_sequence_edited";
-    NSMutableDictionary *sequenceItem = [@{ @"title": @"Action Sequence Edited",
+    NSMutableDictionary *sequenceItem = [@{ @"title": RCLocalized(@"Action Sequence Edited"),
                                              @"icon": @"square.and.pencil",
                                              @"section": @"Configuration",
                                              @"handler": ^{
@@ -1252,7 +1253,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     // MQTT is only worth offering once it is set up in Integrations. A topic added while it
     // was on stays in the trigger list after it is turned off; it just cannot be added again.
     if ([RCConfigManager sharedManager].mqttEnabled) {
-        [items addObject:@{ @"title": @"MQTT Topic", @"icon": @"antenna.radiowaves.left.and.right", @"section": @"Integrations", @"handler": ^{ push([[RCMQTTTriggerViewController alloc] init]); } }];
+        [items addObject:@{ @"title": RCLocalized(@"MQTT Topic"), @"icon": @"antenna.radiowaves.left.and.right", @"section": @"Integrations", @"handler": ^{ push([[RCMQTTTriggerViewController alloc] init]); } }];
     }
 
     // Every built-in trigger is added from here. It can only be added once: when it is
@@ -1402,7 +1403,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
             replaceMenuWith([[RCActionsViewController alloc] initWithTriggerKey:key]);
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     // A sheet on iPad presents from a popover, which needs somewhere to point from
     UIViewController *presenter = self.navigationController ?: self;
     sheet.popoverPresentationController.sourceView = presenter.view;
@@ -1524,10 +1525,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSArray *actions = [config actionsForTrigger:triggerKey];
     
     if (actions.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No Actions"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Actions")
             message:@"No actions configured for this trigger. Tap to add actions first."
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
@@ -1707,7 +1708,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         // Use Monospace font for commands for better readability of code/IDs
         cell.detailTextLabel.font = [UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
     } else {
-        cell.detailTextLabel.text = @"Tap to add actions";
+        cell.detailTextLabel.text = RCLocalized(@"Tap to add actions");
         cell.detailTextLabel.textColor = [UIColor tertiaryLabelColor];
         cell.detailTextLabel.font = [UIFont systemFontOfSize:13]; // Regular font for placeholder
     }
@@ -2236,11 +2237,11 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
                                                                    message:@"Its actions are deleted too."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete Trigger" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete Trigger") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         [[RCConfigManager sharedManager] removeTrigger:key];
         [weakSelf reloadTableData];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.popoverPresentationController.sourceView = view ?: self.view;
     alert.popoverPresentationController.sourceRect = view ? view.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     [self presentViewController:alert animated:YES completion:nil];

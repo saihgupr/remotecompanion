@@ -1,4 +1,5 @@
 #import "RCRCClientEditorViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 
 @interface RCRCClientEditorViewController () <UITableViewDelegate, UITableViewDataSource, UITextFieldDelegate>
@@ -220,7 +221,7 @@
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -306,10 +307,10 @@
                 NSString *message = device.length > 0
                     ? [NSString stringWithFormat:@"Connected to %@.", device]
                     : @"Connected to the RemoteCompanion Web UI.";
-                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Connection OK"
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Connection OK")
                                                                                message:message
                                                                         preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleDefault handler:nil]];
+                [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Done") style:UIAlertActionStyleDefault handler:nil]];
                 [strongSelf presentViewController:alert animated:YES completion:nil];
             } else {
                 [strongSelf showErrorWithTitle:@"Web UI Replied"
@@ -364,7 +365,7 @@
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    cell.textLabel.text = @"Test Connection";
+    cell.textLabel.text = RCLocalized(@"Test Connection");
     cell.textLabel.font = [UIFont systemFontOfSize:16];
     cell.textLabel.textColor = [UIColor systemBlueColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;

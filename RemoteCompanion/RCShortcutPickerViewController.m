@@ -1,4 +1,5 @@
 #import "RCShortcutPickerViewController.h"
+#import "RCStrings.h"
 #import "RCServerClient.h"
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -23,7 +24,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     
-    self.title = @"Select Shortcut";
+    self.title = RCLocalized(@"Select Shortcut");
     // Enable Large Titles
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
@@ -38,7 +39,7 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Shortcuts";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Shortcuts");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -56,7 +57,7 @@
     [header addSubview:card];
 
     UILabel *label = [[UILabel alloc] init];
-    label.text = @"Run Silently";
+    label.text = RCLocalized(@"Run Silently");
     label.font = [UIFont systemFontOfSize:17];
     label.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:label];
@@ -203,16 +204,16 @@
                 }
                 
                 if (![[NSFileManager defaultManager] fileExistsAtPath:binPath]) {
-                    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SpringCuts Missing" 
+                    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"SpringCuts Missing") 
                                                                                    message:@"Please install SpringCuts from Havoc to enable shortcuts support." 
                                                                             preferredStyle:UIAlertControllerStyleAlert];
-                    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
                         [self dismissViewControllerAnimated:YES completion:nil];
                     }]];
                     [self presentViewController:alert animated:YES completion:nil];
                 } else {
-                    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Debug Log" message:debugLog preferredStyle:UIAlertControllerStyleAlert];
-                    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Debug Log") message:debugLog preferredStyle:UIAlertControllerStyleAlert];
+                    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
                     [self presentViewController:alert animated:YES completion:nil];
                 }
             }
@@ -221,8 +222,8 @@
 }
 
 - (void)showError:(NSString *)msg {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Error" message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Error") message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

@@ -1,4 +1,5 @@
 #import "RCRemoteActionEditorViewController.h"
+#import "RCStrings.h"
 #import "RCSetupShortcuts.h"
 #import "RCConfigManager.h"
 
@@ -105,8 +106,8 @@
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@:%@",
                 client[@"host"] ?: @"", client[@"port"] ?: @8080];
         } else {
-            cell.textLabel.text = @"Choose a Client";
-            cell.detailTextLabel.text = @"Required";
+            cell.textLabel.text = RCLocalized(@"Choose a Client");
+            cell.detailTextLabel.text = RCLocalized(@"Required");
         }
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
@@ -125,7 +126,7 @@
             self.commandView.text = self.command;
 
             self.placeholderLabel = [[UILabel alloc] init];
-            self.placeholderLabel.text = @"e.g. play";
+            self.placeholderLabel.text = RCLocalized(@"e.g. play");
             self.placeholderLabel.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
             self.placeholderLabel.textColor = [UIColor tertiaryLabelColor];
             self.placeholderLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -164,7 +165,7 @@
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Remote RC Client"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote RC Client")
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *client in clients) {
         NSString *name = client[@"name"] ?: client[@"host"];
@@ -180,7 +181,7 @@
         }]];
     }
     [sheet addAction:RCSetupAddAction(self, RCSetupKindRemoteRC, ^(NSDictionary *client) { [self useNewClient:client]; })];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];

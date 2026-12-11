@@ -1,4 +1,5 @@
 #import "RCWiFiTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import <SystemConfiguration/CaptiveNetwork.h>
@@ -101,10 +102,10 @@
         }
         
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Connected to Network";
+            cell.textLabel.text = RCLocalized(@"Connected to Network");
             cell.accessoryType = !self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
-            cell.textLabel.text = @"Disconnected from Network";
+            cell.textLabel.text = RCLocalized(@"Disconnected from Network");
             cell.accessoryType = self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
         return cell;
@@ -112,7 +113,7 @@
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
         if (!self.ssidField) {
             self.ssidField = [[UITextField alloc] initWithFrame:CGRectMake(20, 0, tableView.bounds.size.width - 40, 44)];
-            self.ssidField.placeholder = @"Enter SSID";
+            self.ssidField.placeholder = RCLocalized(@"Enter SSID");
             self.ssidField.text = self.ssid;
             self.ssidField.autocorrectionType = UITextAutocorrectionTypeNo;
             self.ssidField.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -135,8 +136,8 @@
 - (void)saveTrigger {
     NSString *finalSSID = [self.ssidField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (finalSSID.length == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Name Required" message:@"Please enter a WiFi network name." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name Required") message:@"Please enter a WiFi network name." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

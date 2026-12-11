@@ -1,4 +1,5 @@
 #import "RCClearNotificationsEditorViewController.h"
+#import "RCStrings.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCAppPickerViewController.h"
 #import "RCConfigManager.h"
@@ -18,7 +19,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Filter List";
+    self.title = RCLocalized(@"Filter List");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -42,7 +43,7 @@
 
     UILabel *hint = [[UILabel alloc] init];
     hint.translatesAutoresizingMaskIntoConstraints = NO;
-    hint.text = @"One phrase per line. Blank lines are ignored.";
+    hint.text = RCLocalized(@"One phrase per line. Blank lines are ignored.");
     hint.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     hint.textColor = [UIColor secondaryLabelColor];
     hint.numberOfLines = 0;
@@ -126,7 +127,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Clear Notifications";
+    self.title = RCLocalized(@"Clear Notifications");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
@@ -204,14 +205,14 @@
                                                                    message:@"Matches title, subtitle, or message."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = @"e.g. Motion Detected";
+        textField.placeholder = RCLocalized(@"e.g. Motion Detected");
         textField.text = existing;
         textField.clearButtonMode = UITextFieldViewModeWhileEditing;
         textField.autocorrectionType = UITextAutocorrectionTypeDefault;
     }];
 
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     UIAlertAction *save = [UIAlertAction actionWithTitle:isNew ? @"Add" : @"Save"
                                                    style:UIAlertActionStyleDefault
                                                  handler:^(__unused UIAlertAction *action) {
@@ -278,8 +279,8 @@
         if (self.selectedApps.count == 0) {
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"AnyAppCell"];
             if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"AnyAppCell"];
-            cell.textLabel.text = @"Apps";
-            cell.detailTextLabel.text = @"Any App";
+            cell.textLabel.text = RCLocalized(@"Apps");
+            cell.detailTextLabel.text = RCLocalized(@"Any App");
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             cell.imageView.image = nil;
             return cell;
@@ -287,7 +288,7 @@
         if (indexPath.row == (NSInteger)self.selectedApps.count) {
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"ChooseAppsCell"];
             if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"ChooseAppsCell"];
-            cell.textLabel.text = @"Choose Apps...";
+            cell.textLabel.text = RCLocalized(@"Choose Apps...");
             cell.textLabel.textColor = tableView.tintColor ?: [UIColor systemBlueColor];
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             cell.imageView.image = nil;

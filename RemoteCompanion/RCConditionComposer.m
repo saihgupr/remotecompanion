@@ -1,4 +1,5 @@
 #import "RCConditionComposer.h"
+#import "RCStrings.h"
 #import "RCConditionPickerViewController.h"
 #import "RCAppPickerViewController.h"
 #import "RCNumberSettingViewController.h"
@@ -67,13 +68,13 @@
             textField.autocorrectionType = UITextAutocorrectionTypeNo;
             textField.text = [existing[@"expectedValue"] description];
         }];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             NSString *name = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (name.length == 0) return;
             onPicked(@{ @"conditionKey": key, @"conditionTitle": conditionTitle,
                         @"expectedValue": name, @"expectedTitle": name });
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         [self configurePopoverForAlert:alert presenter:presenter];
         [presenter presentViewController:alert animated:YES completion:nil];
         return;
@@ -106,7 +107,7 @@
         RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:conditionTitle label:@"Percent" value:current otherActions:otherActions];
         editor.choices = @[@"Above", @"Below"];
         editor.selectedChoice = choice;
-        editor.placeholder = @"50";
+        editor.placeholder = RCLocalized(@"50");
         editor.maximum = 100;
         editor.note = @"True when the level is above or below this percentage.";
         editor.allowsRound = allowsRound;
@@ -175,7 +176,7 @@
             });
         }]];
     }
-    [picker addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [picker addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self configurePopoverForAlert:picker presenter:presenter];
     [presenter presentViewController:picker animated:YES completion:nil];
 }

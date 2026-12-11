@@ -1,4 +1,5 @@
 #import "RCControlCenterTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -70,7 +71,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Control Center Button";
+    self.title = RCLocalized(@"Control Center Button");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone
@@ -118,12 +119,12 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     if (indexPath.row == 0) {
-        cell.textLabel.text = @"Name";
+        cell.textLabel.text = RCLocalized(@"Name");
         cell.detailTextLabel.text = self.buttonName.length ? self.buttonName : [self defaultPlaceholderName];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    cell.textLabel.text = @"Icon";
+    cell.textLabel.text = RCLocalized(@"Icon");
     cell.imageView.image = [UIImage systemImageNamed:self.iconName] ?: [UIImage systemImageNamed:kRCDefaultButtonIcon];
     cell.imageView.tintColor = [UIColor systemBlueColor];
     cell.detailTextLabel.text = self.iconName;
@@ -141,7 +142,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 }
 
 - (void)editName {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Name" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Name") message:nil preferredStyle:UIAlertControllerStyleAlert];
     NSString *placeholder = [self defaultPlaceholderName];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = self.buttonName;
@@ -149,8 +150,8 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         self.buttonName = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
         [self.tableView reloadData];
     }]];

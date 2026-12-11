@@ -1,4 +1,5 @@
 #import "RCTestKitSetupViewController.h"
+#import "RCStrings.h"
 #import "RCTestKitViewController.h"
 #import "RCConfigManager.h"
 
@@ -53,7 +54,7 @@ static const NSInteger kRCMaxStepCount = 5;
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
 
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Start" style:UIBarButtonItemStyleDone target:self action:@selector(start)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Start") style:UIBarButtonItemStyleDone target:self action:@selector(start)];
     self.navigationItem.rightBarButtonItem.enabled = NO;
 
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -75,9 +76,9 @@ static const NSInteger kRCMaxStepCount = 5;
     [RCTestKitViewController sendRequest:request completion:^(NSDictionary *json, NSError *error) {
         NSArray *steps = [json[@"steps"] isKindOfClass:[NSArray class]] ? json[@"steps"] : nil;
         if (!steps.count) {
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Couldn't Load Steps"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Couldn't Load Steps")
                                                                            message:json[@"error"] ?: error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
             return;
         }
@@ -326,7 +327,7 @@ static NSString *RCCountText(NSInteger count) {
     if (self.hasIncludeRow && indexPath.section == self.includeSection) {
         UITableViewCell *cell = [self styledCellWithStyle:UITableViewCellStyleDefault];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = @"Manual Steps";
+        cell.textLabel.text = RCLocalized(@"Manual Steps");
         UISwitch *toggle = [[UISwitch alloc] init];
         toggle.on = self.includeByHand;
         [toggle addTarget:self action:@selector(includeChanged:) forControlEvents:UIControlEventValueChanged];
@@ -343,7 +344,7 @@ static NSString *RCCountText(NSInteger count) {
             runs += count;
         }
         cell.textLabel.text = [self totalsTextSteps:steps runs:runs];
-        UISegmentedControl *all = [[UISegmentedControl alloc] initWithItems:@[@"All", @"None"]];
+        UISegmentedControl *all = [[UISegmentedControl alloc] initWithItems:@[RCLocalized(@"All"), RCLocalized(@"None")]];
         all.momentary = YES;
         [all addTarget:self action:@selector(allOrNone:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = all;

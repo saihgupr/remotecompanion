@@ -1,4 +1,5 @@
 #import "RCActionsViewController+Selection.h"
+#import "RCStrings.h"
 #import "RCNotifyCommand.h"
 #import <objc/runtime.h>
 
@@ -105,7 +106,7 @@ static NSString *RCActionCountText(NSUInteger count) {
     NSArray<UIMenuElement *> *(^items)(void) = ^NSArray<UIMenuElement *> * {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         NSMutableArray *list = [NSMutableArray array];
-        UIAction *select = [UIAction actionWithTitle:@"Select Actions" image:[UIImage systemImageNamed:@"checkmark.circle"] identifier:nil handler:^(__kindof UIAction *a) {
+        UIAction *select = [UIAction actionWithTitle:RCLocalized(@"Select Actions") image:[UIImage systemImageNamed:@"checkmark.circle"] identifier:nil handler:^(__kindof UIAction *a) {
             [weakSelf rc_setSelecting:YES];
         }];
         if (@available(iOS 15.0, *)) {
@@ -121,7 +122,7 @@ static NSString *RCActionCountText(NSUInteger count) {
                                            identifier:nil
                                               handler:^(__kindof UIAction *a) { [weakSelf rc_pasteActions]; }]];
         } else if ([RCActionsViewController rc_hasPasteableActions]) {
-            [list addObject:[UIAction actionWithTitle:@"Paste Actions"
+            [list addObject:[UIAction actionWithTitle:RCLocalized(@"Paste Actions")
                                                 image:[UIImage systemImageNamed:@"doc.on.clipboard"]
                                            identifier:nil
                                               handler:^(__kindof UIAction *a) { [weakSelf rc_pasteActions]; }]];
@@ -174,7 +175,7 @@ static NSString *RCActionCountText(NSUInteger count) {
         }, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         self.navigationItem.rightBarButtonItems = @[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(rc_endSelecting)]];
         [self.navigationItem setHidesBackButton:YES animated:YES];
-        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Select All" style:UIBarButtonItemStylePlain target:self action:@selector(rc_toggleSelectAll)];
+        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Select All") style:UIBarButtonItemStylePlain target:self action:@selector(rc_toggleSelectAll)];
         tableView.dragInteractionEnabled = NO;
         // The screen's own long press (reordering) rests while selecting
         NSMutableArray *paused = [NSMutableArray array];
@@ -260,8 +261,8 @@ static NSString *RCActionCountText(NSUInteger count) {
     BOOL allSelected = self.tableView.indexPathsForSelectedRows.count == self.actions.count && self.actions.count > 0;
     self.navigationItem.leftBarButtonItem.title = allSelected ? @"Deselect All" : @"Select All";
 
-    UIBarButtonItem *copy = [[UIBarButtonItem alloc] initWithTitle:@"Copy" style:UIBarButtonItemStylePlain target:self action:@selector(rc_copySelected)];
-    UIBarButtonItem *delete = [[UIBarButtonItem alloc] initWithTitle:@"Delete" style:UIBarButtonItemStylePlain target:self action:@selector(rc_deleteSelected)];
+    UIBarButtonItem *copy = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Copy") style:UIBarButtonItemStylePlain target:self action:@selector(rc_copySelected)];
+    UIBarButtonItem *delete = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Delete") style:UIBarButtonItemStylePlain target:self action:@selector(rc_deleteSelected)];
     delete.tintColor = [UIColor systemRedColor];
     copy.enabled = delete.enabled = count > 0;
     UILabel *label = [UILabel new];
@@ -293,9 +294,9 @@ static NSString *RCActionCountText(NSUInteger count) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete %@?", RCActionCountText(indexes.count)]
                                                                    message:nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf.actions removeObjectsAtIndexes:indexes];

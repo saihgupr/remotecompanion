@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCStrings.h"
 #import "RCChainTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -51,7 +52,7 @@ static const double kRCChainWithinMax = 10.0;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Edit Steps";
+    self.title = RCLocalized(@"Edit Steps");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.picked = [self.initialSteps mutableCopy] ?: [NSMutableArray array];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finish)];
@@ -110,7 +111,7 @@ static const double kRCChainWithinMax = 10.0;
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Triggers";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Triggers");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -306,7 +307,7 @@ static const NSInteger kStepsSection = 0;
 - (UICollectionReusableView *)collectionView:(UICollectionView *)collectionView viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)indexPath {
     RCActionGridHeader *header = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"Header" forIndexPath:indexPath];
     if (indexPath.section == kStepsSection) {
-        [header setTitle:@"Steps" icon:[UIImage systemImageNamed:@"link"]];
+        [header setTitle:RCLocalized(@"Steps") icon:[UIImage systemImageNamed:@"link"]];
         return header;
     }
     NSString *title = self.shownTitles[indexPath.section - 1];
@@ -532,7 +533,7 @@ static const NSInteger kStepsSection = 0;
     }
     if (indexPath.section == RCChainSectionSteps) {
         if (indexPath.row == (NSInteger)self.steps.count) {
-            cell.textLabel.text = @"Edit Steps";
+            cell.textLabel.text = RCLocalized(@"Edit Steps");
             cell.textLabel.textColor = [UIColor systemBlueColor];
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             return cell;
@@ -567,7 +568,7 @@ static const NSInteger kStepsSection = 0;
         row.editingAccessoryView = toggle;
         return row;
     }
-    cell.textLabel.text = @"Within";
+    cell.textLabel.text = RCLocalized(@"Within");
     cell.detailTextLabel.text = [self withinText];
     UIStepper *stepper = [[UIStepper alloc] init];
     stepper.minimumValue = kRCChainWithinMin;

@@ -1,4 +1,5 @@
 #import "RCTextInputViewController.h"
+#import "RCStrings.h"
 #import "RCVariableEditorParts.h"
 #import "RCServerClient.h"
 
@@ -79,7 +80,7 @@
         [self.view addSubview:toggleContainer];
         
         UILabel *rootLabel = [[UILabel alloc] init];
-        rootLabel.text = @"Execute as Root";
+        rootLabel.text = RCLocalized(@"Execute as Root");
         rootLabel.font = [UIFont systemFontOfSize:17];
         rootLabel.translatesAutoresizingMaskIntoConstraints = NO;
         [toggleContainer addSubview:rootLabel];

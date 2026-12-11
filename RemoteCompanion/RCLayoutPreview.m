@@ -1,4 +1,5 @@
 #import "RCLayoutPreview.h"
+#import "RCStrings.h"
 #import "RCActionTile.h"
 #import "RCCategoryBar.h"
 #import "RCTriggersGrid.h"
@@ -29,40 +30,40 @@ static NSArray<NSDictionary *> *RCPreviewTriggers(void) {
 
 // The Triggers sections the samples fall in: {title, indexes into RCPreviewTriggers}
 static NSArray<NSDictionary *> *RCPreviewTriggerSections(void) {
-    return @[ @{ @"title": @"Favorites", @"items": @[@0, @1] },
-              @{ @"title": @"Volume Buttons", @"items": @[@2, @3] },
-              @{ @"title": @"Status Bar", @"items": @[@4, @5, @6] } ];
+    return @[ @{ @"title": RCLocalized(@"Favorites"), @"items": @[@0, @1] },
+              @{ @"title": RCLocalized(@"Volume Buttons"), @"items": @[@2, @3] },
+              @{ @"title": RCLocalized(@"Status Bar"), @"items": @[@4, @5, @6] } ];
 }
 
 // Samples for the other screens: {title, items: [{name, icon}]}
 static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     if ([screen isEqualToString:RCLayoutChainSteps]) {
-        return @[ @{ @"title": @"Volume Buttons", @"items": @[
+        return @[ @{ @"title": RCLocalized(@"Volume Buttons"), @"items": @[
                         @{ @"name": @"Volume Up Hold", @"icon": @"speaker.wave.3.fill" }, @{ @"name": @"Volume Down Hold", @"icon": @"speaker.wave.1.fill" },
                         @{ @"name": @"Volume Up + Down", @"icon": @"plusminus" } ] },
-                  @{ @"title": @"Status Bar", @"items": @[
+                  @{ @"title": RCLocalized(@"Status Bar"), @"items": @[
                         @{ @"name": @"Status Bar Double Tap", @"icon": @"hand.tap" }, @{ @"name": @"Status Bar Swipe Left", @"icon": @"arrow.left" },
                         @{ @"name": @"Status Bar Swipe Right", @"icon": @"arrow.right" }, @{ @"name": @"Status Bar Center Hold", @"icon": @"hand.point.up.left" } ] } ];
     }
     if ([screen isEqualToString:RCLayoutConditions]) {
-        return @[ @{ @"title": @"Time", @"items": @[
+        return @[ @{ @"title": RCLocalized(@"Time"), @"items": @[
                         @{ @"name": @"Time of Day (Between)", @"icon": @"clock" }, @{ @"name": @"Day of the Week", @"icon": @"calendar" } ] },
-                  @{ @"title": @"Device", @"items": @[
+                  @{ @"title": RCLocalized(@"Device"), @"items": @[
                         @{ @"name": @"Orientation", @"icon": @"rotate.right" }, @{ @"name": @"Rotation Lock", @"icon": @"lock.rotation" },
                         @{ @"name": @"Front Application", @"icon": @"square.grid.2x2" }, @{ @"name": @"Flashlight", @"icon": @"flashlight.on.fill" } ] } ];
     }
     if ([screen isEqualToString:RCLayoutNewTrigger]) {
-        return @[ @{ @"title": @"Buttons", @"items": @[
+        return @[ @{ @"title": RCLocalized(@"Buttons"), @"items": @[
                         @{ @"name": @"Volume Buttons", @"icon": @"speaker.wave.2.fill" }, @{ @"name": @"Power Button", @"icon": @"power" },
                         @{ @"name": @"Ringer Switch", @"icon": @"bell.fill" } ] },
-                  @{ @"title": @"Screen", @"items": @[
+                  @{ @"title": RCLocalized(@"Screen"), @"items": @[
                         @{ @"name": @"Status Bar", @"icon": @"menubar.rectangle" }, @{ @"name": @"Edge Gestures", @"icon": @"arrow.left.and.right" },
                         @{ @"name": @"Bottom Bar", @"icon": @"house.fill" }, @{ @"name": @"Shake", @"icon": @"waveform.path.ecg" } ] } ];
     }
-    return @[ @{ @"title": @"Media", @"items": @[
+    return @[ @{ @"title": RCLocalized(@"Media"), @"items": @[
                     @{ @"name": @"Play/Pause", @"icon": @"playpause.fill" }, @{ @"name": @"Next Track", @"icon": @"forward.fill" },
                     @{ @"name": @"Previous Track", @"icon": @"backward.fill" } ] },
-              @{ @"title": @"Device Controls", @"items": @[
+              @{ @"title": RCLocalized(@"Device Controls"), @"items": @[
                     @{ @"name": @"Flashlight", @"icon": @"flashlight.on.fill" }, @{ @"name": @"Do Not Disturb", @"icon": @"moon.fill" },
                     @{ @"name": @"Low Power Mode", @"icon": @"battery.25" }, @{ @"name": @"Screenshot", @"icon": @"camera.viewfinder" } ] } ];
 }

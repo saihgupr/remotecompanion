@@ -1,4 +1,5 @@
 #import "RCSettingsPageViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 #import "RCBannersViewController.h"
@@ -159,19 +160,19 @@ static NSString *const RCRowTestKit = @"testKit";
             rows = [NSMutableArray array];
             for (NSArray *option in RCLayoutOptionRows([self currentLayoutScreen])) [rows addObject:[@"layout:" stringByAppendingString:option[1]]];
             return @[
-                @{ @"title": @"Screen", @"rows": rows,
-                   @"footer": @"Each screen is set up on its own. Compact shows a grid of tiles instead of a list; hiding the tile names makes the icons larger." },
-                @{ @"title": @"Names", @"rows": @[RCRowWrapLongNames] },
+                @{ @"title": RCLocalized(@"Screen"), @"rows": rows,
+                   @"footer": RCLocalized(@"Each screen is set up on its own. Compact shows a grid of tiles instead of a list; hiding the tile names makes the icons larger.") },
+                @{ @"title": RCLocalized(@"Names"), @"rows": @[RCRowWrapLongNames] },
             ];
         case RCSettingsPageBanners:
             // Only for search: the page opens as the Banners list, with Wake Screen above it
-            return @[ @{ @"title": @"Notification Banners", @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
-                         @"footer": @"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on." } ];
+            return @[ @{ @"title": RCLocalized(@"Notification Banners"), @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
+                         @"footer": RCLocalized(@"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on.") } ];
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
-            return @[ @{ @"title": @"Timing", @"rows": rows,
-                         @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." } ];
+            return @[ @{ @"title": RCLocalized(@"Timing"), @"rows": rows,
+                         @"footer": RCLocalized(@"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses.") } ];
         case RCSettingsPageSwipeTriggers: {
             NSMutableArray *zones = [NSMutableArray array], *distances = [NSMutableArray array], *holds = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self holdRows].count; i++) [holds addObject:[NSString stringWithFormat:@"hold:%lu", (unsigned long)i]];
@@ -180,15 +181,15 @@ static NSString *const RCRowTestKit = @"testKit";
                 [([row[@"key"] hasSuffix:@"Distance"] ? distances : zones) addObject:rowID];
             }
             return @[
-                @{ @"title": @"On Screen", @"rows": @[RCRowAdjustOnScreen],
-                   @"footer": @"Shows every zone and distance at its real size over any app, with a handle to drag for each." },
-                @{ @"title": @"Zones", @"rows": zones,
-                   @"footer": @"Where a status bar, edge or bottom swipe has to start. Smaller zones leave more room for the Home swipe and other gestures." },
-                @{ @"title": @"Distances", @"rows": distances,
-                   @"footer": @"How far a swipe goes before its trigger runs. Longer distances leave more room for other gestures." },
-                @{ @"title": @"Taps and Holds", @"rows": holds,
-                   @"footer": @"How long a touch is held before it counts as a hold rather than a tap, and how soon a second tap counts as a double tap." },
-                @{ @"title": @"While Swiping", @"rows": @[RCRowLockScrolling] },
+                @{ @"title": RCLocalized(@"On Screen"), @"rows": @[RCRowAdjustOnScreen],
+                   @"footer": RCLocalized(@"Shows every zone and distance at its real size over any app, with a handle to drag for each.") },
+                @{ @"title": RCLocalized(@"Zones"), @"rows": zones,
+                   @"footer": RCLocalized(@"Where a status bar, edge or bottom swipe has to start. Smaller zones leave more room for the Home swipe and other gestures.") },
+                @{ @"title": RCLocalized(@"Distances"), @"rows": distances,
+                   @"footer": RCLocalized(@"How far a swipe goes before its trigger runs. Longer distances leave more room for other gestures.") },
+                @{ @"title": RCLocalized(@"Taps and Holds"), @"rows": holds,
+                   @"footer": RCLocalized(@"How long a touch is held before it counts as a hold rather than a tap, and how soon a second tap counts as a double tap.") },
+                @{ @"title": RCLocalized(@"While Swiping"), @"rows": @[RCRowLockScrolling] },
             ];
         }
         case RCSettingsPageNFC: {
@@ -197,23 +198,23 @@ static NSString *const RCRowTestKit = @"testKit";
             else if ([RCConfigManager sharedManager].nfcBackgroundReading) {
                 footer = @"Enabling Experimental NFC gives control of the NFC sensor back to iOS. This is so that express cards, tags, and passes still work as intended. iOS has an internal NFC cooldown of about 3 seconds. For cards and keys to work while the phone is locked, keep NFC With Screen Off set to Off.";
             }
-            return @[ @{ @"title": @"NFC", @"rows": @[RCRowNFCScanning, RCRowNFCExperimental, RCRowNFCScreenOff], @"footer": footer } ];
+            return @[ @{ @"title": RCLocalized(@"NFC"), @"rows": @[RCRowNFCScanning, RCRowNFCExperimental, RCRowNFCScreenOff], @"footer": footer } ];
         }
         case RCSettingsPageDiagnostics:
             return @[
-                @{ @"title": @"Logging", @"rows": @[RCRowLogging],
-                   @"footer": @"Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem." },
-                @{ @"title": @"Developer", @"rows": @[RCRowDeveloperMode],
-                   @"footer": @"Unlocks developer actions in the action picker, such as annotating a screenshot and sending it to your editor." },
-                @{ @"title": @"This Device", @"rows": @[RCRowRunning, RCRowTestKit],
-                   @"footer": @"Activity shows the triggers running now, with Stop, and the runs before them, action by action. Test Kit runs tests on this device and shares their results." },
+                @{ @"title": RCLocalized(@"Logging"), @"rows": @[RCRowLogging],
+                   @"footer": RCLocalized(@"Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem.") },
+                @{ @"title": RCLocalized(@"Developer"), @"rows": @[RCRowDeveloperMode],
+                   @"footer": RCLocalized(@"Unlocks developer actions in the action picker, such as annotating a screenshot and sending it to your editor.") },
+                @{ @"title": RCLocalized(@"This Device"), @"rows": @[RCRowRunning, RCRowTestKit],
+                   @"footer": RCLocalized(@"Activity shows the triggers running now, with Stop, and the runs before them, action by action. Test Kit runs tests on this device and shares their results.") },
             ];
         case RCSettingsPageSecurity:
             return @[
-                @{ @"title": @"Unlocking", @"rows": @[RCRowSavedPasscode, RCRowUnlockOutOfPocket],
-                   @"footer": @"Unlock Device and Lock Toggle enter the saved passcode. It is kept in the Keychain on this iPhone only. Only Unlock Out of Pocket skips unlocking while the proximity sensor is covered, such as in a pocket." },
-                @{ @"title": @"Root Helper", @"rows": @[RCRowRootHelper],
-                   @"footer": @"Lets scripts, terminals and other tools call the root helper directly. Any app on this device can then get root, so leave it off unless you need it." },
+                @{ @"title": RCLocalized(@"Unlocking"), @"rows": @[RCRowSavedPasscode, RCRowUnlockOutOfPocket],
+                   @"footer": RCLocalized(@"Unlock Device and Lock Toggle enter the saved passcode. It is kept in the Keychain on this iPhone only. Only Unlock Out of Pocket skips unlocking while the proximity sensor is covered, such as in a pocket.") },
+                @{ @"title": RCLocalized(@"Root Helper"), @"rows": @[RCRowRootHelper],
+                   @"footer": RCLocalized(@"Lets scripts, terminals and other tools call the root helper directly. Any app on this device can then get root, so leave it off unless you need it.") },
             ];
         default:
             return @[];
@@ -630,30 +631,30 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (NSArray<NSDictionary *> *)timingRows {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSMutableArray *rows = [NSMutableArray array];
-    [rows addObject:@{ @"title": @"Volume Sequence", @"key": @"volumeSequenceWindow",
-        @"message": @"How soon after a volume press the other volume button completes an Up then Down or Down then Up sequence.", @"default": @0.38, @"min": @0.15, @"max": @0.80,
+    [rows addObject:@{ @"title": RCLocalized(@"Volume Sequence"), @"key": @"volumeSequenceWindow",
+        @"message": RCLocalized(@"How soon after a volume press the other volume button completes an Up then Down or Down then Up sequence."), @"default": @0.38, @"min": @0.15, @"max": @0.80,
         @"get": ^double{ return cm.volumeSequenceWindow; }, @"set": ^(double v) { cm.volumeSequenceWindow = v; } }];
-    [rows addObject:@{ @"title": @"Power Clicks", @"key": @"powerClickWindow",
-        @"message": @"How long a Power press waits for the next click before the clicks count as a double, triple or quadruple click.", @"default": @0.40, @"min": @0.10, @"max": @0.80,
+    [rows addObject:@{ @"title": RCLocalized(@"Power Clicks"), @"key": @"powerClickWindow",
+        @"message": RCLocalized(@"How long a Power press waits for the next click before the clicks count as a double, triple or quadruple click."), @"default": @0.40, @"min": @0.10, @"max": @0.80,
         @"get": ^double{ return cm.powerClickWindow; }, @"set": ^(double v) { cm.powerClickWindow = v; } }];
     // A phone with a Home button has no safe area at the bottom of the screen
     // (not self.view.window unless the page is showing: search lists the rows without loading the page)
     UIWindow *window = (self.isViewLoaded ? self.view.window : nil) ?: [UIApplication sharedApplication].windows.firstObject;
     if (window && window.safeAreaInsets.bottom <= 0) {
-        [rows addObject:@{ @"title": @"Home Clicks", @"key": @"homeClickWindow",
-            @"message": @"How long a Home press waits for the next click before the clicks count as a double, triple or quadruple click.", @"default": @0.35, @"min": @0.25, @"max": @0.80,
+        [rows addObject:@{ @"title": RCLocalized(@"Home Clicks"), @"key": @"homeClickWindow",
+            @"message": RCLocalized(@"How long a Home press waits for the next click before the clicks count as a double, triple or quadruple click."), @"default": @0.35, @"min": @0.25, @"max": @0.80,
             @"get": ^double{ return cm.homeClickWindow; }, @"set": ^(double v) { cm.homeClickWindow = v; } }];
     }
-    [rows addObject:@{ @"title": @"Volume Hold", @"key": @"volumeHoldTime",
-        @"message": @"How long a Volume Up or Down press is held before it counts as a hold rather than a tap. Taps wait this long when a hold trigger is set.", @"default": @0.35, @"min": @0.20, @"max": @0.80,
+    [rows addObject:@{ @"title": RCLocalized(@"Volume Hold"), @"key": @"volumeHoldTime",
+        @"message": RCLocalized(@"How long a Volume Up or Down press is held before it counts as a hold rather than a tap. Taps wait this long when a hold trigger is set."), @"default": @0.35, @"min": @0.20, @"max": @0.80,
         @"get": ^double{ return cm.volumeHoldTime; }, @"set": ^(double v) { cm.volumeHoldTime = v; } }];
-    [rows addObject:@{ @"title": @"Power Hold", @"key": @"powerHoldTime",
-        @"message": @"How long a Power press is held before it counts as a long press.", @"default": @0.50, @"min": @0.30, @"max": @0.75,
+    [rows addObject:@{ @"title": RCLocalized(@"Power Hold"), @"key": @"powerHoldTime",
+        @"message": RCLocalized(@"How long a Power press is held before it counts as a long press."), @"default": @0.50, @"min": @0.30, @"max": @0.75,
         @"get": ^double{ return cm.powerHoldTime; }, @"set": ^(double v) { cm.powerHoldTime = v; } }];
     // Touch ID only, which is what a Home button means here
     if ([RCConfigManager hasHomeButton]) {
-        [rows addObject:@{ @"title": @"Touch ID Hold", @"key": @"touchIdHoldTime",
-            @"message": @"How long a finger rests on the Touch ID sensor before it counts as a Hold rather than a Single Tap.", @"default": @0.35, @"min": @0.20, @"max": @0.80,
+        [rows addObject:@{ @"title": RCLocalized(@"Touch ID Hold"), @"key": @"touchIdHoldTime",
+            @"message": RCLocalized(@"How long a finger rests on the Touch ID sensor before it counts as a Hold rather than a Single Tap."), @"default": @0.35, @"min": @0.20, @"max": @0.80,
             @"get": ^double{ return cm.touchIdHoldTime; }, @"set": ^(double v) { cm.touchIdHoldTime = v; } }];
     }
     return rows;
@@ -663,11 +664,11 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (NSArray<NSDictionary *> *)holdRows {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSMutableArray *rows = [NSMutableArray array];
-    [rows addObject:@{ @"title": @"Status Bar Hold", @"key": @"statusBarHoldTime",
-        @"message": @"How long a touch on the status bar is held before it counts as a hold.", @"default": @0.30, @"min": @0.20, @"max": @0.80,
+    [rows addObject:@{ @"title": RCLocalized(@"Status Bar Hold"), @"key": @"statusBarHoldTime",
+        @"message": RCLocalized(@"How long a touch on the status bar is held before it counts as a hold."), @"default": @0.30, @"min": @0.20, @"max": @0.80,
         @"get": ^double{ return cm.statusBarHoldTime; }, @"set": ^(double v) { cm.statusBarHoldTime = v; } }];
-    [rows addObject:@{ @"title": @"Status Bar Double Tap", @"key": @"statusBarDoubleTapWindow",
-        @"message": @"How soon a second tap on the status bar follows the first to count as a double tap. Where a double tap trigger is set, a single tap and the system's scroll to top wait this long.", @"default": @0.35, @"min": @0.20, @"max": @0.80,
+    [rows addObject:@{ @"title": RCLocalized(@"Status Bar Double Tap"), @"key": @"statusBarDoubleTapWindow",
+        @"message": RCLocalized(@"How soon a second tap on the status bar follows the first to count as a double tap. Where a double tap trigger is set, a single tap and the system's scroll to top wait this long."), @"default": @0.35, @"min": @0.20, @"max": @0.80,
         @"get": ^double{ return cm.statusBarDoubleTapWindow; }, @"set": ^(double v) { cm.statusBarDoubleTapWindow = v; } }];
     return rows;
 }
@@ -682,36 +683,36 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 // the values to pick from, in points unless the row has its own format (the zone shares, in percent)
 - (NSArray<NSDictionary *> *)swipeRows {
     return @[
-        @{ @"title": @"Edge Strip", @"key": @"swipeEdgeStrip", @"min": @10, @"max": @60, @"default": @25,
-           @"message": @"How close to the left or right side an edge swipe has to start.", },
-        @{ @"title": @"Edge Swipe", @"key": @"swipeEdgeDistance", @"min": @10, @"max": @250, @"default": @30,
-           @"message": @"How far an edge swipe slides up or down before its trigger runs.", },
-        @{ @"title": @"Status Bar Swipe", @"key": @"swipeStatusBarDistance", @"min": @10, @"max": @250, @"default": @50,
-           @"message": @"How far a swipe left or right along the status bar goes before its trigger runs.", },
-        @{ @"title": @"Top Swipe Down", @"key": @"swipeTopDownDistance", @"min": @10, @"max": @250, @"default": @45,
-           @"message": @"How far a swipe down from the top goes before its trigger runs.", },
-        @{ @"title": @"Bottom Bar Swipe", @"key": @"swipeBottomBarDistance", @"min": @10, @"max": @250, @"default": @60,
-           @"message": @"How far a swipe left or right along the bottom of the screen goes before its trigger runs.", },
-        @{ @"title": @"Bottom Swipe Up", @"key": @"swipeBottomUpDistance", @"min": @10, @"max": @250, @"default": @45,
-           @"message": @"How far a swipe up from the bottom goes before its trigger runs.", },
-        @{ @"title": @"Multi-Finger Top Slide", @"key": @"swipeTopTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
-           @"message": @"How far the fingers slide down from the top before Multi-Finger Top Slide Down runs.", },
-        @{ @"title": @"Multi-Finger Bottom Slide", @"key": @"swipeBottomTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
-           @"message": @"How far the fingers slide up from the bottom before Multi-Finger Bottom Slide Up runs.", },
-        @{ @"title": @"Multi-Finger Swipe", @"key": @"swipeTwoFingerDistance", @"min": @10, @"max": @250, @"default": @32,
-           @"message": @"How far the fingers move together before a multi-finger swipe runs.", },
-        @{ @"title": @"Status Bar Height", @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
-           @"message": @"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits.", },
-        @{ @"title": @"Status Bar Left Zone", @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
-           @"message": @"How much of the status bar, from the left, counts as its left zone. The center zone has what the left and right zones leave.", },
-        @{ @"title": @"Status Bar Right Zone", @"key": @"swipeStatusBarRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
-           @"message": @"How much of the status bar, from the right, counts as its right zone. The center zone has what the left and right zones leave.", },
-        @{ @"title": @"Bottom Zone Height", @"key": @"swipeBottomZoneHeight", @"min": @10, @"max": @100, @"default": @25,
-           @"message": @"How close to the bottom a bottom bar swipe or a bottom swipe up has to start.", },
-        @{ @"title": @"Bottom Left Zone", @"key": @"swipeBottomLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
-           @"message": @"How much of the bottom edge, from the left, starts a Bottom Swipe Up (Left). The center zone has what the left and right zones leave.", },
-        @{ @"title": @"Bottom Right Zone", @"key": @"swipeBottomRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
-           @"message": @"How much of the bottom edge, from the right, starts a Bottom Swipe Up (Right). The center zone has what the left and right zones leave.", },
+        @{ @"title": RCLocalized(@"Edge Strip"), @"key": @"swipeEdgeStrip", @"min": @10, @"max": @60, @"default": @25,
+           @"message": RCLocalized(@"How close to the left or right side an edge swipe has to start."), },
+        @{ @"title": RCLocalized(@"Edge Swipe"), @"key": @"swipeEdgeDistance", @"min": @10, @"max": @250, @"default": @30,
+           @"message": RCLocalized(@"How far an edge swipe slides up or down before its trigger runs."), },
+        @{ @"title": RCLocalized(@"Status Bar Swipe"), @"key": @"swipeStatusBarDistance", @"min": @10, @"max": @250, @"default": @50,
+           @"message": RCLocalized(@"How far a swipe left or right along the status bar goes before its trigger runs."), },
+        @{ @"title": RCLocalized(@"Top Swipe Down"), @"key": @"swipeTopDownDistance", @"min": @10, @"max": @250, @"default": @45,
+           @"message": RCLocalized(@"How far a swipe down from the top goes before its trigger runs."), },
+        @{ @"title": RCLocalized(@"Bottom Bar Swipe"), @"key": @"swipeBottomBarDistance", @"min": @10, @"max": @250, @"default": @60,
+           @"message": RCLocalized(@"How far a swipe left or right along the bottom of the screen goes before its trigger runs."), },
+        @{ @"title": RCLocalized(@"Bottom Swipe Up"), @"key": @"swipeBottomUpDistance", @"min": @10, @"max": @250, @"default": @45,
+           @"message": RCLocalized(@"How far a swipe up from the bottom goes before its trigger runs."), },
+        @{ @"title": RCLocalized(@"Multi-Finger Top Slide"), @"key": @"swipeTopTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
+           @"message": RCLocalized(@"How far the fingers slide down from the top before Multi-Finger Top Slide Down runs."), },
+        @{ @"title": RCLocalized(@"Multi-Finger Bottom Slide"), @"key": @"swipeBottomTwoFingerDistance", @"min": @10, @"max": @250, @"default": @28,
+           @"message": RCLocalized(@"How far the fingers slide up from the bottom before Multi-Finger Bottom Slide Up runs."), },
+        @{ @"title": RCLocalized(@"Multi-Finger Swipe"), @"key": @"swipeTwoFingerDistance", @"min": @10, @"max": @250, @"default": @32,
+           @"message": RCLocalized(@"How far the fingers move together before a multi-finger swipe runs."), },
+        @{ @"title": RCLocalized(@"Status Bar Height"), @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
+           @"message": RCLocalized(@"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits."), },
+        @{ @"title": RCLocalized(@"Status Bar Left Zone"), @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
+           @"message": RCLocalized(@"How much of the status bar, from the left, counts as its left zone. The center zone has what the left and right zones leave."), },
+        @{ @"title": RCLocalized(@"Status Bar Right Zone"), @"key": @"swipeStatusBarRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
+           @"message": RCLocalized(@"How much of the status bar, from the right, counts as its right zone. The center zone has what the left and right zones leave."), },
+        @{ @"title": RCLocalized(@"Bottom Zone Height"), @"key": @"swipeBottomZoneHeight", @"min": @10, @"max": @100, @"default": @25,
+           @"message": RCLocalized(@"How close to the bottom a bottom bar swipe or a bottom swipe up has to start."), },
+        @{ @"title": RCLocalized(@"Bottom Left Zone"), @"key": @"swipeBottomLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
+           @"message": RCLocalized(@"How much of the bottom edge, from the left, starts a Bottom Swipe Up (Left). The center zone has what the left and right zones leave."), },
+        @{ @"title": RCLocalized(@"Bottom Right Zone"), @"key": @"swipeBottomRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
+           @"message": RCLocalized(@"How much of the bottom edge, from the right, starts a Bottom Swipe Up (Right). The center zone has what the left and right zones leave."), },
     ];
 }
 
@@ -733,10 +734,10 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     if (changedScreenOff) cm.nfcScreenOffSeconds = 0;
     if (sender.on) [defaults setBool:YES forKey:@"RCExperimentalNFCExplained"];
     if (changedScreenOff || firstTime) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Experimental NFC"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Experimental NFC")
             message:@"Enabling Experimental NFC gives control of the NFC sensor back to iOS. This is so that express cards, tags, and passes still work as intended. iOS has an internal NFC cooldown of about 3 seconds. For cards and keys to work while the phone is locked, keep NFC With Screen Off set to Off."
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
     }
     [self.tableView reloadData];
@@ -765,7 +766,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 // Save, change or forget the passcode Unlock Device and Lock Toggle enter
 - (void)chooseSavedPasscode {
     [RCConfigManager checkUnlockPasscodeSaved:^(BOOL saved) { dispatch_async(dispatch_get_main_queue(), ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Saved Passcode"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Saved Passcode")
             message:@"The device passcode that Unlock Device and Lock Toggle enter, kept in the Keychain on this iPhone only."
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
@@ -777,22 +778,22 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         void (^done)(NSString *) = ^(NSString *error) { dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf.tableView reloadData];
             if (!error) return;
-            UIAlertController *failed = [UIAlertController alertControllerWithTitle:@"Passcode Not Changed" message:error preferredStyle:UIAlertControllerStyleAlert];
-            [failed addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            UIAlertController *failed = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode Not Changed") message:error preferredStyle:UIAlertControllerStyleAlert];
+            [failed addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [weakSelf presentViewController:failed animated:YES completion:nil];
         }); };
-        UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        UIAlertAction *save = [UIAlertAction actionWithTitle:RCLocalized(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             NSString *pin = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (!pin.length) { done(@"Enter the device passcode."); return; }
             [RCConfigManager saveUnlockPasscode:pin completion:done];
         }];
         [alert addAction:save];
         if (saved) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Forget Saved Passcode" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Forget Saved Passcode") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
                 [RCConfigManager forgetUnlockPasscode:done];
             }]];
         }
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         alert.preferredAction = save;
         [self presentViewController:alert animated:YES completion:nil];
     }); }];
@@ -807,7 +808,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 }
 
 - (void)chooseLogLevelFromView:(UIView *)sourceView {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Logging"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Logging")
         message:@"Minimal records triggers, their actions and conditions, and errors. Full records every step, for tracking down a problem."
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSString *current = [RCConfigManager sharedManager].logLevel;
@@ -818,7 +819,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
             [self.tableView reloadData];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];
@@ -837,7 +838,7 @@ static const double kRCNFCDefaultWindow = 120.0;
 
 - (void)chooseNFCWindowFromView:(UIView *)sourceView {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"NFC With Screen Off"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"NFC With Screen Off")
         message:@"How long a tag can still be tapped after the screen turns off. Off reads tags only while the screen is on."
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSNumber *> *choices = @[@0, @30, @60, @120, @300, @600, @1800];
@@ -852,18 +853,18 @@ static const double kRCNFCDefaultWindow = 120.0;
                 [self.tableView reloadData];
                 return;
             }
-            UIAlertController *warning = [UIAlertController alertControllerWithTitle:@"Longer Scan Window"
+            UIAlertController *warning = [UIAlertController alertControllerWithTitle:RCLocalized(@"Longer Scan Window")
                 message:@"The NFC reader stays in use while the screen is off. That costs battery (about 3% an hour on an iPhone 8) and warms the phone, and the system may switch the reader off for a few minutes. A longer window only helps when tags are tapped long after the screen goes dark."
                 preferredStyle:UIAlertControllerStyleAlert];
             [warning addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Use %@", names[i]] style:UIAlertActionStyleDefault handler:^(UIAlertAction *confirm) {
                 cm.nfcScreenOffSeconds = seconds;
                 [self.tableView reloadData];
             }]];
-            [warning addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+            [warning addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:warning animated:YES completion:nil];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = sourceView;
     sheet.popoverPresentationController.sourceRect = sourceView.bounds;
     [self presentViewController:sheet animated:YES completion:nil];

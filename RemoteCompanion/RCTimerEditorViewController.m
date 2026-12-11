@@ -1,4 +1,5 @@
 #import "RCTimerEditorViewController.h"
+#import "RCStrings.h"
 #import "RCTimerCommand.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
@@ -109,7 +110,7 @@ static void RCTimerInsertVariableText(UITextField *field, NSString *name) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Timer";
+    self.title = RCLocalized(@"Timer");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]

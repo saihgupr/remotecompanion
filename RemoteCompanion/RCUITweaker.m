@@ -1,4 +1,5 @@
 #import "RCUITweaker.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 
 static NSString *const RCTweaksChangedNotification = @"RCConfigTweaksChangedNotification";
@@ -124,7 +125,7 @@ static CGFloat const RCPanelInset = 12.0f;
     
     self.titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.titleLabel.text = @"UI Tweaker";
+    self.titleLabel.text = RCLocalized(@"UI Tweaker");
     self.titleLabel.textColor = [UIColor whiteColor];
     self.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [self.headerView addSubview:self.titleLabel];
@@ -211,7 +212,7 @@ static CGFloat const RCPanelInset = 12.0f;
     // Add Copy button
     self.btnCopySettings = [UIButton buttonWithType:UIButtonTypeSystem];
     self.btnCopySettings.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.btnCopySettings setTitle:@"Copy Settings" forState:UIControlStateNormal];
+    [self.btnCopySettings setTitle:RCLocalized(@"Copy Settings") forState:UIControlStateNormal];
     [self.btnCopySettings setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     self.btnCopySettings.backgroundColor = [UIColor systemBlueColor];
     self.btnCopySettings.layer.cornerRadius = 8;
@@ -256,9 +257,9 @@ static CGFloat const RCPanelInset = 12.0f;
     
     [UIPasteboard generalPasteboard].string = str;
     
-    [self.btnCopySettings setTitle:@"Copied!" forState:UIControlStateNormal];
+    [self.btnCopySettings setTitle:RCLocalized(@"Copied!") forState:UIControlStateNormal];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self.btnCopySettings setTitle:@"Copy Settings" forState:UIControlStateNormal];
+        [self.btnCopySettings setTitle:RCLocalized(@"Copy Settings") forState:UIControlStateNormal];
     });
 }
 

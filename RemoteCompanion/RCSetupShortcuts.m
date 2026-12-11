@@ -1,4 +1,5 @@
 #import "RCSetupShortcuts.h"
+#import "RCStrings.h"
 #import "RCSSHHostEditorViewController.h"
 #import "RCRCClientEditorViewController.h"
 
@@ -28,7 +29,7 @@ void RCOpenSetupEditor(UIViewController *from, RCSetupKind kind, void (^then)(NS
 
 void RCPresentSetupNeeded(UIViewController *from, RCSetupKind kind, NSString *title, NSString *message, void (^then)(NSDictionary *saved)) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak UIViewController *weakFrom = from;
     UIAlertAction *add = [UIAlertAction actionWithTitle:RCSetupAddTitle(kind) style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         if (weakFrom) RCOpenSetupEditor(weakFrom, kind, then);

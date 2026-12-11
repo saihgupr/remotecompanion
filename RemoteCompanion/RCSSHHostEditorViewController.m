@@ -1,4 +1,5 @@
 #import "RCSSHHostEditorViewController.h"
+#import "RCStrings.h"
 #import "RCSSHSettingsViewController.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
@@ -128,7 +129,7 @@
     self.keyPathField.keyboardType = UIKeyboardTypeURL;
     self.keyPathField.returnKeyType = UIReturnKeyDone;
 
-    self.authSegment = [[UISegmentedControl alloc] initWithItems:@[@"Password", @"Private Key"]];
+    self.authSegment = [[UISegmentedControl alloc] initWithItems:@[RCLocalized(@"Password"), RCLocalized(@"Private Key")]];
     self.authSegment.selectedSegmentIndex = self.useKeyAuth ? 1 : 0;
     // Laid out by its row's constraints, across the whole row (it kept its own size at the left)
     self.authSegment.translatesAutoresizingMaskIntoConstraints = NO;
@@ -338,7 +339,7 @@
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -393,12 +394,12 @@
     cell.textLabel.textAlignment = NSTextAlignmentCenter;
     cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
     if (self.testSpinner) {
-        cell.textLabel.text = @"Testing…";
+        cell.textLabel.text = RCLocalized(@"Testing…");
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.accessoryView = self.testSpinner;
     } else {
-        cell.textLabel.text = @"Test Connection";
+        cell.textLabel.text = RCLocalized(@"Test Connection");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }

@@ -1,4 +1,5 @@
 #import "RCFocusPickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 
@@ -136,7 +137,7 @@
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
 
     if (indexPath.section == 2) {
-        cell.textLabel.text = @"Try Again";
+        cell.textLabel.text = RCLocalized(@"Try Again");
         cell.textLabel.textColor = self.view.tintColor;
         cell.imageView.image = [UIImage systemImageNamed:@"arrow.clockwise"];
         cell.imageView.tintColor = self.view.tintColor;
@@ -148,7 +149,7 @@
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
         if (self.loading) {
-            cell.textLabel.text = @"Loading Focus modes…";
+            cell.textLabel.text = RCLocalized(@"Loading Focus modes…");
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             [spinner startAnimating];
             cell.accessoryView = spinner;
@@ -161,7 +162,7 @@
     NSDictionary *row = indexPath.section == 0 ? self.fixedRows[indexPath.row] : self.modes[indexPath.row];
     cell.textLabel.text = row[@"name"];
     cell.imageView.image = [UIImage systemImageNamed:row[@"icon"]];
-    if ([row[@"missing"] boolValue]) cell.detailTextLabel.text = @"Not Found";
+    if ([row[@"missing"] boolValue]) cell.detailTextLabel.text = RCLocalized(@"Not Found");
     BOOL ticked = self.currentValue && [row[@"value"] caseInsensitiveCompare:self.currentValue] == NSOrderedSame;
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
@@ -195,7 +196,7 @@
             [weakSelf finishRow:row command:[NSString stringWithFormat:@"focus %@ %@", choice[1], name]];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
     sheet.popoverPresentationController.sourceView = cell ?: self.view;
     sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);

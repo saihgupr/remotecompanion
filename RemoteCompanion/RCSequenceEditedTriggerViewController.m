@@ -1,4 +1,5 @@
 #import "RCSequenceEditedTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 
@@ -40,7 +41,7 @@ static NSString *const kSequenceEditedTriggerKey = @"trigger_sequence_edited";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Action Sequence Edited";
+    self.title = RCLocalized(@"Action Sequence Edited");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone

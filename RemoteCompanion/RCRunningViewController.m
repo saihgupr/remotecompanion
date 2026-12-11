@@ -1,4 +1,5 @@
 #import "RCRunningViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCTriggersViewController.h"
@@ -38,7 +39,7 @@ static const NSInteger kRCRecentRunsShown = 5;
         _runs = @[];
         _recentRuns = @[];
         _notifyToken = NOTIFY_TOKEN_INVALID;
-        self.title = @"Activity";
+        self.title = RCLocalized(@"Activity");
     }
     return self;
 }
@@ -62,7 +63,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     self.view.backgroundColor = bg;
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
-    self.stopAllItem = [[UIBarButtonItem alloc] initWithTitle:@"Stop All" style:UIBarButtonItemStylePlain target:self action:@selector(stopAll)];
+    self.stopAllItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Stop All") style:UIBarButtonItemStylePlain target:self action:@selector(stopAll)];
     self.stopAllItem.tintColor = [UIColor systemRedColor];
 }
 
@@ -223,7 +224,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     cell.selectedBackgroundView = selBg;
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (row >= (NSInteger)self.recentRuns.count) {
-        cell.textLabel.text = @"Run History";
+        cell.textLabel.text = RCLocalized(@"Run History");
         cell.imageView.image = [UIImage systemImageNamed:@"clock.arrow.circlepath"];
         cell.imageView.tintColor = [UIColor systemGrayColor];
         return cell;

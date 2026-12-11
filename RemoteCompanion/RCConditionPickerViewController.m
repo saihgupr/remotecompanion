@@ -1,4 +1,5 @@
 #import "RCConditionPickerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
 #import "RCVariableIcon.h"
@@ -139,7 +140,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Conditions";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Conditions");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -224,23 +225,23 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
         for (NSUInteger i = 0; i < 7; i++) {
             [rows addObject:@{ @"kind": @"day", @"code": RCDayCodes()[i], @"title": RCDayNames()[i] }];
         }
-        [rows addObject:@{ @"kind": @"done", @"title": @"Done" }];
+        [rows addObject:@{ @"kind": @"done", @"title": RCLocalized(@"Done") }];
     } else if ([key isEqualToString:@"bt_device"]) {
         // The paired devices (from the tweak), then a row to type any other name
         if (!self.bluetoothDevices) {
-            [rows addObject:@{ @"kind": @"loading", @"title": @"Loading devices…" }];
+            [rows addObject:@{ @"kind": @"loading", @"title": RCLocalized(@"Loading devices…") }];
         } else {
             for (NSString *name in self.bluetoothDevices) {
                 [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": name, @"title": name } }];
             }
         }
-        [rows addObject:@{ @"kind": @"input", @"title": @"Other Name…" }];
+        [rows addObject:@{ @"kind": @"input", @"title": RCLocalized(@"Other Name…") }];
     } else if ([key isEqualToString:@"focus"]) {
         // None on, any, then the Focus modes (from the tweak) by name
-        [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": @"OFF", @"title": @"Off" } }];
-        [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": @"ON", @"title": @"Any Focus" } }];
+        [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": @"OFF", @"title": RCLocalized(@"Off") } }];
+        [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": @"ON", @"title": RCLocalized(@"Any Focus") } }];
         if (!self.focusModes) {
-            [rows addObject:@{ @"kind": @"loading", @"title": @"Loading Focus modes…" }];
+            [rows addObject:@{ @"kind": @"loading", @"title": RCLocalized(@"Loading Focus modes…") }];
         } else {
             for (NSString *name in self.focusModes) {
                 [rows addObject:@{ @"kind": @"value", @"value": @{ @"value": name, @"title": name } }];
@@ -583,7 +584,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Conditions";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Conditions");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

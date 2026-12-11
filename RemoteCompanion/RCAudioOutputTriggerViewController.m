@@ -1,4 +1,5 @@
 #import "RCAudioOutputTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCServerClient.h"
@@ -95,7 +96,7 @@ static NSArray *RCOutputNamesFromListOutput(NSString *output) {
 
                 if (names.count == 0) {
                     UILabel *emptyLabel = [[UILabel alloc] initWithFrame:self.view.bounds];
-                    emptyLabel.text = @"No Devices Found";
+                    emptyLabel.text = RCLocalized(@"No Devices Found");
                     emptyLabel.textAlignment = NSTextAlignmentCenter;
                     emptyLabel.textColor = [UIColor secondaryLabelColor];
                     self.tableView.backgroundView = emptyLabel;
@@ -133,16 +134,16 @@ static NSArray *RCOutputNamesFromListOutput(NSString *output) {
     
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
-            cell.textLabel.text = @"Set as Output";
+            cell.textLabel.text = RCLocalized(@"Set as Output");
             cell.accessoryType = !self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
-            cell.textLabel.text = @"Unset as Output";
+            cell.textLabel.text = RCLocalized(@"Unset as Output");
             cell.accessoryType = self.isDisconnectTrigger ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
         cell.detailTextLabel.text = nil;
     } else {
         if (self.isLoading) {
-            cell.textLabel.text = @"Loading...";
+            cell.textLabel.text = RCLocalized(@"Loading...");
             cell.detailTextLabel.text = nil;
             cell.accessoryType = UITableViewCellAccessoryNone;
             UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];

@@ -1,4 +1,5 @@
 #import "RCToastPill.h"
+#import "RCStrings.h"
 
 // Shared pill metrics. The two-line stack is defined once, top to bottom:
 // 8pt padding, 18pt title, 16pt message, 8pt padding. The double-line pill
@@ -211,7 +212,7 @@ static inline CGFloat RCToastPillDoubleHeight(void) {
     _subLabel.numberOfLines = (_wrapsMessage && hasSubtitle) ? 0 : 1;
 
     if (_pillTitle.length == 0 && _showsPlaceholderTitle) {
-        _titleLabel.text = @"Title";
+        _titleLabel.text = RCLocalized(@"Title");
     } else {
         _titleLabel.text = _pillTitle ?: @"";
     }

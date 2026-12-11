@@ -1,4 +1,5 @@
 #import "RCTimeRangeViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCVariableEditorParts.h"
 
@@ -37,7 +38,7 @@ static NSInteger RCTimeRangeMinutes(NSString *text) {
 - (instancetype)initWithRange:(NSString *)range {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
-        self.title = @"Time of Day";
+        self.title = RCLocalized(@"Time of Day");
         _startMinutes = 9 * 60;
         _endMinutes = 17 * 60;
         NSString *s = [range description] ?: @"";

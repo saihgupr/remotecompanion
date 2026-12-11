@@ -1,4 +1,5 @@
 #import "RCRCClientSettingsViewController.h"
+#import "RCStrings.h"
 #import "RCRCClientEditorViewController.h"
 #import "RCConfigManager.h"
 
@@ -11,7 +12,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"Remote RC Clients";
+    self.title = RCLocalized(@"Remote RC Clients");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -129,8 +130,8 @@
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
 
     if (clients.count == 0) {
-        cell.textLabel.text = @"No Remote RC Clients";
-        cell.detailTextLabel.text = @"Tap + in the top right to add one";
+        cell.textLabel.text = RCLocalized(@"No Remote RC Clients");
+        cell.detailTextLabel.text = RCLocalized(@"Tap + in the top right to add one");
         cell.imageView.image = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;

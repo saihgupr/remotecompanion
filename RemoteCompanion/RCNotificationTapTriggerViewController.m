@@ -1,4 +1,5 @@
 #import "RCNotificationTapTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCTriggerIcons.h"
@@ -127,8 +128,8 @@
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:isButton ? @"Move Button" : @"Move Notification"
                                                                    message:[NSString stringWithFormat:@"%@ runs “%@” now. It will run this trigger instead.", isButton ? @"That button" : @"Tapping it", [cm displayNameForTrigger:current]]
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Move" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { link(); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Move") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { link(); }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

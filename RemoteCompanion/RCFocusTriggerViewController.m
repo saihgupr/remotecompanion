@@ -1,4 +1,5 @@
 #import "RCFocusTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCFocusPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -35,7 +36,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Focus";
+    self.title = RCLocalized(@"Focus");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone
@@ -88,7 +89,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
         cell.accessoryType = off == self.turnsOff ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         return cell;
     }
-    cell.textLabel.text = @"Focus";
+    cell.textLabel.text = RCLocalized(@"Focus");
     cell.detailTextLabel.text = self.focusName.length ? self.focusName : @"Any";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
@@ -103,7 +104,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
         }];
         return;
     }
-    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:@"Focus"
+    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Focus")
                                                                                   fixedRows:@[ @{ @"name": @"Any", @"value": @"", @"icon": @"moon.circle" } ]];
     picker.currentValue = self.focusName;
     __weak typeof(self) weakSelf = self;
@@ -134,10 +135,10 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
     NSString *name = [self nameForChoice];
 
     if (![key isEqualToString:self.triggerKey] && [config triggerDataForKey:key]) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Trigger Exists"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Trigger Exists")
                                                                        message:[NSString stringWithFormat:@"“%@” is already set up.", name]
                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

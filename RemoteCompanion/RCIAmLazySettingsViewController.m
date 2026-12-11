@@ -1,4 +1,5 @@
 #import "RCIAmLazySettingsViewController.h"
+#import "RCStrings.h"
 #import "RCBackup.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
@@ -25,7 +26,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"IAmLazy";
+    self.title = RCLocalized(@"IAmLazy");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -220,23 +221,23 @@
     self.statusText = nil;
     [self.tableView reloadData];
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Backup Failed"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Backup Failed")
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)showFinished:(NSDictionary *)backup {
     NSString *message = [NSString stringWithFormat:@"%@\n%@",
                          [self sizeText:backup[@"size"]], [self dateText:backup[@"date"]]];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Backup Finished"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Backup Finished")
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Copy Path" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy Path") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [UIPasteboard generalPasteboard].string = backup[@"path"];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Done") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -284,7 +285,7 @@
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
 
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"Back Up Tweaks Now";
+        cell.textLabel.text = RCLocalized(@"Back Up Tweaks Now");
         cell.detailTextLabel.text = self.running ? self.statusText : @"Backs up the installed tweaks and packages";
         cell.textLabel.textColor = self.running ? [UIColor secondaryLabelColor] : [UIColor labelColor];
         if (self.running) {
@@ -318,10 +319,10 @@
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:backup[@"name"]
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Copy Path" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Copy Path") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [UIPasteboard generalPasteboard].string = backup[@"path"];
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Close") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

@@ -1,4 +1,5 @@
 #import "RCLocationTriggerViewController.h"
+#import "RCStrings.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import <MapKit/MapKit.h>
@@ -86,7 +87,7 @@ static NSArray<NSDictionary *> *RCSavedPlaces(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Search Places";
+    self.title = RCLocalized(@"Search Places");
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UIColor *bg = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
@@ -104,7 +105,7 @@ static NSArray<NSDictionary *> *RCSavedPlaces(void) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Places";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Places");
     self.searchController.searchBar.delegate = self;
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
@@ -182,9 +183,9 @@ static NSArray<NSDictionary *> *RCSavedPlaces(void) {
         if (!self) return;
         MKMapItem *item = response.mapItems.firstObject;
         if (!item) {
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No Results"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"No Results")
                 message:[NSString stringWithFormat:@"Nothing was found for “%@”.", label] preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
             return;
         }
@@ -242,7 +243,7 @@ static NSArray<NSDictionary *> *RCSavedPlaces(void) {
     }
     NSString *kind = [self idleSections][indexPath.section];
     if ([kind isEqualToString:@"current"]) {
-        cell.textLabel.text = @"Current Location";
+        cell.textLabel.text = RCLocalized(@"Current Location");
         cell.detailTextLabel.text = nil;
         cell.imageView.image = [UIImage systemImageNamed:@"location.circle.fill"];
         cell.imageView.tintColor = [UIColor systemBlueColor];
@@ -364,7 +365,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Location";
+    self.title = RCLocalized(@"Location");
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone target:self action:@selector(save)];
     self.geocoder = [[CLGeocoder alloc] init];
@@ -458,7 +459,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     }
 
     if (indexPath.section == kRCPlaceSection && indexPath.row == kRCSearchRow) {
-        cell.textLabel.text = @"Search Places";
+        cell.textLabel.text = RCLocalized(@"Search Places");
         cell.imageView.image = [UIImage systemImageNamed:@"magnifyingglass"];
         cell.imageView.tintColor = [UIColor secondaryLabelColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -480,7 +481,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     }
 
     if (indexPath.section == kRCPlaceSection) {
-        cell.textLabel.text = @"Use Current Location";
+        cell.textLabel.text = RCLocalized(@"Use Current Location");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.imageView.image = [UIImage systemImageNamed:@"location.circle"];
         return cell;
@@ -785,7 +786,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
 - (void)typeDistance {
     BOOL miles = RCUsesMiles();
     double perUnit = miles ? 1609.344 : 1000.0;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Distance"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Distance")
         message:[NSString stringWithFormat:@"In %@, from %@ to %@.", miles ? @"miles" : @"kilometres", RCDistanceText(kRCRadiusMin), RCDistanceText(RCRadiusMax())]
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
@@ -795,9 +796,9 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
         field.text = [number stringFromNumber:@(self.radius / perUnit)];
         field.placeholder = miles ? @"Miles" : @"Kilometres";
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak UIAlertController *weakAlert = alert;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Done") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSNumberFormatter *number = [[NSNumberFormatter alloc] init];
         NSNumber *typed = [number numberFromString:weakAlert.textFields.firstObject.text ?: @""];
         if (!typed || typed.doubleValue <= 0) return;
@@ -855,14 +856,14 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     icon.translatesAutoresizingMaskIntoConstraints = NO;
     [icon setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UILabel *label = [[UILabel alloc] init];
-    label.text = @"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always.";
+    label.text = RCLocalized(@"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always.");
     label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     label.adjustsFontForContentSizeCategory = YES;
     label.textColor = [UIColor secondaryLabelColor];
     label.numberOfLines = 0;
     label.translatesAutoresizingMaskIntoConstraints = NO;
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    [button setTitle:@"Open Settings" forState:UIControlStateNormal];
+    [button setTitle:RCLocalized(@"Open Settings") forState:UIControlStateNormal];
     button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
     button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
     button.translatesAutoresizingMaskIntoConstraints = NO;
@@ -911,13 +912,13 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     [self.nicknameField resignFirstResponder];
     if (!self.hasCenter) return;
     if ([self authorization] != kCLAuthorizationStatusAuthorizedAlways) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Location Access"
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Location Access")
             message:@"Arriving and leaving work in the background only when RemoteCompanion's Location access is set to Always."
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Open Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Open Settings") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save Anyway" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) { [self saveConfirmed]; }]];
+        [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Save Anyway") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) { [self saveConfirmed]; }]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }

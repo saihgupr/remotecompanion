@@ -1,4 +1,5 @@
 #import "RCActionPickerViewController.h"
+#import "RCStrings.h"
 #import "RCSetupShortcuts.h"
 #import "RCWhatsNew.h"
 #import "RCScreenActions.h"
@@ -103,7 +104,7 @@
         self.title = self.groupTitle ?: @"Actions";
         self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     } else {
-        self.title = @"Select Action";
+        self.title = RCLocalized(@"Select Action");
     }
     
     // The cells and titles first: attaching the category bar lays the grid out, and on iOS 14 that
@@ -133,7 +134,7 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Actions";
+    self.searchController.searchBar.placeholder = RCLocalized(@"Search Actions");
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -738,8 +739,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
         return [UIMenu menuWithTitle:@"" children:@[
-            [UIAction actionWithTitle:@"Dismiss" image:[UIImage systemImageNamed:@"xmark"] identifier:nil handler:^(__kindof UIAction *action) { [RCWhatsNew dismissAction:command]; }],
-            [UIAction actionWithTitle:@"Dismiss All" image:[UIImage systemImageNamed:@"xmark.circle"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissAllNew]; }],
+            [UIAction actionWithTitle:RCLocalized(@"Dismiss") image:[UIImage systemImageNamed:@"xmark"] identifier:nil handler:^(__kindof UIAction *action) { [RCWhatsNew dismissAction:command]; }],
+            [UIAction actionWithTitle:RCLocalized(@"Dismiss All") image:[UIImage systemImageNamed:@"xmark.circle"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf dismissAllNew]; }],
         ]];
     }];
 }
@@ -1090,7 +1091,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }]];
     }
     
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     
     sheet.popoverPresentationController.sourceView = self.view;
     sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height/2, 1, 1);
@@ -1112,7 +1113,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         tf.placeholder = placeholder;
     }];
     
-    UIAlertAction *ok = [UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    UIAlertAction *ok = [UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         self.activeAlert = nil;
         self.isWaitingForTapRecord = NO;
         NSString *val = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -1128,13 +1129,13 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }
     }];
     
-    UIAlertAction *cancel = [UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+    UIAlertAction *cancel = [UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         self.activeAlert = nil;
         self.isWaitingForTapRecord = NO;
         [self deselectTiles];
     }];
     
-    UIAlertAction *record = [UIAlertAction actionWithTitle:@"Record Tap" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    UIAlertAction *record = [UIAlertAction actionWithTitle:RCLocalized(@"Record Tap") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         self.isWaitingForTapRecord = YES;
         [[RCServerClient sharedClient] executeCommand:@"taprecord" completion:^(NSString * _Nullable output, NSError * _Nullable error) {}];
         
@@ -1215,7 +1216,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         textField.textAlignment = NSTextAlignmentCenter;
     }];
     
-    UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"Set" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *okAction = [UIAlertAction actionWithTitle:RCLocalized(@"Set") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         UITextField *textField = alert.textFields.firstObject;
         NSString *value = textField.text;
         // Basic validation
@@ -1237,7 +1238,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }
     }];
     
-    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
         [self deselectTiles];
     }];
     
@@ -1291,12 +1292,12 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf deselectTiles];
-        UIAlertController *error = [UIAlertController alertControllerWithTitle:@"Passcode Not Changed" message:message preferredStyle:UIAlertControllerStyleAlert];
-        [error addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *error = [UIAlertController alertControllerWithTitle:RCLocalized(@"Passcode Not Changed") message:message preferredStyle:UIAlertControllerStyleAlert];
+        [error addAction:[UIAlertAction actionWithTitle:RCLocalized(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [strongSelf presentViewController:error animated:YES completion:nil];
     };
     
-    UIAlertAction *saveWithPasscode = [UIAlertAction actionWithTitle:@"Use Saved Passcode" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *saveWithPasscode = [UIAlertAction actionWithTitle:RCLocalized(@"Use Saved Passcode") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         NSString *pin = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (!pin.length) {
             if (saved) choose(savedCommand);
@@ -1314,14 +1315,14 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     }];
     
     // Deletes it from the Keychain for every action; this one then goes without
-    UIAlertAction *removePasscode = [UIAlertAction actionWithTitle:@"Forget Saved Passcode" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *removePasscode = [UIAlertAction actionWithTitle:RCLocalized(@"Forget Saved Passcode") style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [RCConfigManager forgetUnlockPasscode:^(NSString *error) {
             if (error) fail(error);
             else choose(base);
         }];
     }];
     
-    UIAlertAction *cancel = [UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
+    UIAlertAction *cancel = [UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
         [weakSelf deselectTiles];
     }];
     
@@ -1373,7 +1374,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)
 - (void)handleFocus {
-    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:@"Set Focus" fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];
+    RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:RCLocalized(@"Set Focus") fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];
     picker.buildsCommand = YES;
     __weak typeof(self) weakSelf = self;
     picker.onSelected = ^(NSDictionary *row) {
@@ -1395,7 +1396,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 // The screen turns to the mode picked and holds while Rotation Lock is on; otherwise the phone takes over
 - (void)handleSetOrientation {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Set Orientation"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Set Orientation")
                                                                    message:@"Turns the whole screen once and holds it while Rotation Lock is on; otherwise the phone takes over."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSArray<NSString *> *> *choices = @[
@@ -1413,7 +1414,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
             [strongSelf finishWithFocusCommand:[NSString stringWithFormat:@"orientation set %@", choice[1]]];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction * _Nonnull action) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction * _Nonnull action) {
         [weakSelf deselectTiles];
     }]];
     sheet.popoverPresentationController.sourceView = self.view;
@@ -1422,7 +1423,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 }
 
 - (void)handleSafariClearHistory {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Clear Safari History"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Clear Safari History")
                                                                    message:@"Choose how far back to clear browsing history and website data."
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSArray<NSString *> *> *choices = @[
@@ -1439,7 +1440,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
             [strongSelf finishWithFocusCommand:[NSString stringWithFormat:@"safari clear-history %@", choice[1]]];
         }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction * _Nonnull action) {
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction * _Nonnull action) {
         [weakSelf deselectTiles];
     }]];
     sheet.popoverPresentationController.sourceView = self.view;
@@ -1521,25 +1522,25 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSString *defaultTopic = cm.mqttTopicPrefix.length ? [NSString stringWithFormat:@"%@/action", cm.mqttTopicPrefix] : @"remotecompanion/action";
     
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"MQTT: Publish Topic"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"MQTT: Publish Topic")
                                                                    message:@"Enter the MQTT topic and payload to publish:"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Topic (e.g. home/livingroom/light/set)";
+        tf.placeholder = RCLocalized(@"Topic (e.g. home/livingroom/light/set)");
         tf.text = defaultTopic;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Payload (e.g. ON, TOGGLE, 1, or JSON)";
+        tf.placeholder = RCLocalized(@"Payload (e.g. ON, TOGGLE, 1, or JSON)");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *topic = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSString *payload = [alert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         
@@ -1585,7 +1586,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
     
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Select SSH Host"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Select SSH Host")
                                                                    message:@"Choose a target host for this remote command"
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
@@ -1598,7 +1599,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }]];
     }
     [sheet addAction:RCSetupAddAction(self, RCSetupKindSSHHost, ^(NSDictionary *host) { [weakSelf promptForSSHCommandWithHost:host]; })];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
@@ -1692,7 +1693,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Remote RC Client"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote RC Client")
                                                                    message:@"Choose the device this command runs on"
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
@@ -1709,11 +1710,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     }
     [sheet addAction:RCSetupAddAction(self, RCSetupKindRemoteRC, ^(NSDictionary *client) { [weakSelf enterRemoteModeWithClient:client]; })];
     if (alreadyRemote) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Back to Local Actions" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Back to Local Actions") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
             [weakSelf leaveRemoteMode];
         }]];
     } else {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [sheet addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     }
     sheet.popoverPresentationController.sourceView = self.view;
     sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2, 1, 1);
@@ -1752,7 +1753,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationItem.prompt = [NSString stringWithFormat:@"Running on %@", self.remoteClientName];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Client"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:RCLocalized(@"Client")
                                                                               style:UIBarButtonItemStylePlain
                                                                              target:self
                                                                              action:@selector(changeRemoteClientTapped)];
@@ -1798,15 +1799,15 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 }
 
 - (void)handleRemoteShortcut {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Run Shortcut"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Run Shortcut")
                                                                    message:@"Enter the shortcut name on the other device."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Shortcut Name";
+        tf.placeholder = RCLocalized(@"Shortcut Name");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (name.length == 0) return;
         [self finishWithFocusCommand:[RCConfigManager shortcutActionWithName:name silent:NO input:nil]];
@@ -1815,16 +1816,16 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 }
 
 - (void)handleRemoteCustomCommand {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remote Command"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Remote Command")
                                                                    message:@"Enter any RC command to run on the other device."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"e.g. play, lock, volume 50";
+        tf.placeholder = RCLocalized(@"e.g. play, lock, volume 50");
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *command = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (command.length == 0) return;
         [self finishWithFocusCommand:command];
