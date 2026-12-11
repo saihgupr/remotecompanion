@@ -641,6 +641,220 @@ if [[ "$1" == "clear-notification" || "$1" == "clear-notifications" || ( "$1" ==
     exit 0
 fi
 
+# Smart Assistant: natural-language command execution, interactive chat, & settings
+if [[ "$1" == "ask" || "$1" == "chat" ]]; then
+    shift 1
+    print_ask_help() {
+        echo "Usage: rc ask [--dry-run] [--json] [phrase]"
+        echo "       rc chat [--dry-run] [--json]"
+        echo ""
+        echo "Omit <phrase> to enter interactive chat mode (type commands without 'rc ask')."
+        echo ""
+        echo "Examples:"
+        echo "  rc ask                              # Start interactive chat mode"
+        echo "  rc chat --dry-run                   # Chat mode with dry-run enabled"
+        echo "  rc ask \"turn on flashlight\"         # Single command"
+        echo "  rc ask --dry-run \"turn off lpm\""
+        echo "  rc ask --json \"open spotify\""
+    }
+
+    ASK_DRY_RUN=0
+    ASK_JSON=0
+    ASK_PHRASE=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --help|-h)
+                print_ask_help
+                exit 0
+                ;;
+            --dry-run)
+                if [ -z "$ASK_PHRASE" ]; then
+                    ASK_DRY_RUN=1
+                    shift
+                else
+                    ASK_PHRASE="${ASK_PHRASE:+$ASK_PHRASE }$1"
+                    shift
+                fi
+                ;;
+            --json)
+                if [ -z "$ASK_PHRASE" ]; then
+                    ASK_JSON=1
+                    shift
+                else
+                    ASK_PHRASE="${ASK_PHRASE:+$ASK_PHRASE }$1"
+                    shift
+                fi
+                ;;
+            *)
+                ASK_PHRASE="${ASK_PHRASE:+$ASK_PHRASE }$1"
+                shift
+                ;;
+        esac
+    done
+
+    rc_ask_build_flags() {
+        local flags=""
+        [ "$ASK_DRY_RUN" -eq 1 ] && flags="--dry-run"
+        [ "$ASK_JSON" -eq 1 ] && flags="${flags:+$flags }--json"
+        printf '%s' "$flags"
+    }
+
+    if [ -z "$ASK_PHRASE" ]; then
+        IS_TTY=0
+        if [ -t 0 ]; then
+            IS_TTY=1
+            echo "RemoteCompanion Assistant (type a command, 'dry-run', 'status', 'help', or 'exit')"
+        fi
+
+        while true; do
+            LINE=""
+            if [ "$IS_TTY" -eq 1 ]; then
+                PROMPT="rc> "
+                [ "$ASK_DRY_RUN" -eq 1 ] && PROMPT="rc (dry-run)> "
+                if ! IFS= read -r -e -p "$PROMPT" LINE; then
+                    echo ""
+                    break
+                fi
+            else
+                if ! IFS= read -r LINE; then
+                    break
+                fi
+            fi
+
+            LINE="${LINE#"${LINE%%[![:space:]]*}"}"
+            LINE="${LINE%"${LINE##*[![:space:]]}"}"
+            [ -z "$LINE" ] && continue
+
+            if [ "$IS_TTY" -eq 1 ]; then
+                history -s "$LINE" 2>/dev/null || true
+            fi
+
+            LOW_LINE="$(printf '%s' "$LINE" | tr '[:upper:]' '[:lower:]')"
+            case "$LOW_LINE" in
+                exit|quit|:q|/exit|/quit)
+                    break
+                    ;;
+                help|/help|\?)
+                    echo "Chat commands: dry-run (toggle preview), json (toggle JSON), status, help, exit"
+                    echo "Examples: turn on flashlight | turn off lpm | open spotify | set timer 5m"
+                    continue
+                    ;;
+                dry-run|/dry-run)
+                    if [ "$ASK_DRY_RUN" -eq 1 ]; then
+                        ASK_DRY_RUN=0
+                        echo "Dry-run mode: OFF"
+                    else
+                        ASK_DRY_RUN=1
+                        echo "Dry-run mode: ON"
+                    fi
+                    continue
+                    ;;
+                json|/json)
+                    if [ "$ASK_JSON" -eq 1 ]; then
+                        ASK_JSON=0
+                        echo "JSON output: OFF"
+                    else
+                        ASK_JSON=1
+                        echo "JSON output: ON"
+                    fi
+                    continue
+                    ;;
+                status|/status)
+                    RESPONSE="$(rc_send_command "assistant status")"
+                    if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+                        echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+                        [ "$IS_TTY" -eq 0 ] && exit 1
+                    else
+                        echo "$RESPONSE"
+                    fi
+                    continue
+                    ;;
+            esac
+
+            FLAGS="$(rc_ask_build_flags)"
+            ASK_CMD="ask${FLAGS:+ $FLAGS} $LINE"
+            RESPONSE="$(rc_send_command "$ASK_CMD")"
+            if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+                echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+                [ "$IS_TTY" -eq 0 ] && exit 1
+                continue
+            fi
+            echo "$RESPONSE"
+        done
+        exit 0
+    fi
+
+    FLAGS="$(rc_ask_build_flags)"
+    ASK_CMD="ask${FLAGS:+ $FLAGS} $ASK_PHRASE"
+    RESPONSE="$(rc_send_command "$ASK_CMD")"
+    if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+        echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+        exit 1
+    fi
+    echo "$RESPONSE"
+    case "$RESPONSE" in Error*) exit 1 ;; esac
+    exit 0
+fi
+
+if [[ "$1" == "assistant" ]]; then
+    shift 1
+    print_assistant_help() {
+        echo "Usage:"
+        echo "  rc assistant status"
+        echo "  rc assistant allow-unlock <on|off>"
+        echo "  rc assistant alias list"
+        echo "  rc assistant alias set \"<phrase>\" \"<command>\""
+        echo "  rc assistant alias remove \"<phrase>\""
+    }
+
+    if [ "$#" -eq 0 ] || [[ "$1" == "status" ]]; then
+        RESPONSE="$(rc_send_command "assistant status")"
+    elif [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
+        print_assistant_help
+        exit 0
+    elif [[ "$1" == "allow-unlock" ]]; then
+        if [ -z "${2:-}" ]; then
+            print_assistant_help
+            exit 1
+        fi
+        RESPONSE="$(rc_send_command "assistant allow-unlock $2")"
+    elif [[ "$1" == "alias" ]]; then
+        shift 1
+        if [ "$#" -eq 0 ] || [[ "$1" == "list" ]]; then
+            RESPONSE="$(rc_send_command "assistant alias list")"
+        elif [[ "$1" == "set" ]]; then
+            if [ -z "${2:-}" ] || [ -z "${3:-}" ]; then
+                echo "Usage: rc assistant alias set \"<phrase>\" \"<command>\"" >&2
+                exit 1
+            fi
+            PHRASE_JSON="$(rc_json_escape "$2")"
+            CMD_JSON="$(rc_json_escape "$3")"
+            RESPONSE="$(rc_send_command "assistant alias-set {\"phrase\":$PHRASE_JSON,\"command\":$CMD_JSON}")"
+        elif [[ "$1" == "remove" || "$1" == "rm" || "$1" == "delete" ]]; then
+            if [ -z "${2:-}" ]; then
+                echo "Usage: rc assistant alias remove \"<phrase>\"" >&2
+                exit 1
+            fi
+            PHRASE_JSON="$(rc_json_escape "$2")"
+            RESPONSE="$(rc_send_command "assistant alias-remove {\"phrase\":$PHRASE_JSON}")"
+        else
+            print_assistant_help
+            exit 1
+        fi
+    else
+        print_assistant_help
+        exit 1
+    fi
+
+    if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+        echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+        exit 1
+    fi
+    echo "$RESPONSE"
+    case "$RESPONSE" in Error*) exit 1 ;; esac
+    exit 0
+fi
+
 # Construct the command string
 _CMD=""
 if [ "$#" -eq 1 ]; then
