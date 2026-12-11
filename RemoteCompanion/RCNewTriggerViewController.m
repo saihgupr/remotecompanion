@@ -83,6 +83,13 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
             if (!groups[section]) { groups[section] = [NSMutableArray array]; [titles addObject:section]; }
             [groups[section] addObject:item];
         }
+        // Alphabetical, like the Triggers list, so the chips and the letter rail
+        // agree on where a section is and sections sharing an initial sit
+        // together under one rail entry. The New section is added at display
+        // time ahead of these, the way Favorites is pinned on Triggers.
+        [titles sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            return [a localizedCaseInsensitiveCompare:b];
+        }];
         NSMutableArray *sections = [NSMutableArray array];
         for (NSString *section in titles) [sections addObject:groups[section]];
         _allSectionTitles = titles;
