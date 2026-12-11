@@ -640,9 +640,12 @@ static NSString *RCStripLeadingPrefixes(NSString *s) {
         @"hey remote companion", @"remote companion", @"remotecompanion",
         @"hey rc", @"rc",
         @"hey phone", @"hey iphone", @"hey ipad", @"hey siri",
+        @"all right", @"alright", @"okay", @"ok",
+        @"hello", @"hey", @"hi", @"yo",
+        @"um", @"uh", @"well", @"so", @"actually", @"wait", @"now",
         @"please", @"could you", @"can you", @"would you", @"will you",
         @"go ahead and", @"go ahead", @"i want to", @"i would like to",
-        @"i want you to", @"just", @"yo"
+        @"i want you to", @"just"
     ];
 
     NSString *cur = s;
@@ -652,7 +655,12 @@ static NSString *RCStripLeadingPrefixes(NSString *s) {
         for (NSString *p in prefixes) {
             NSString *withSpace = [p stringByAppendingString:@" "];
             if ([cur hasPrefix:withSpace]) {
-                cur = RCTrimmed([cur substringFromIndex:withSpace.length]);
+                NSString *candidate = RCTrimmed([cur substringFromIndex:withSpace.length]);
+                // Preserve "now playing" so media info queries are not truncated to "playing".
+                if ([p isEqualToString:@"now"] && [candidate hasPrefix:@"playing"]) {
+                    continue;
+                }
+                cur = candidate;
                 changed = YES;
                 break;
             }
@@ -664,7 +672,11 @@ static NSString *RCStripLeadingPrefixes(NSString *s) {
 static NSString *RCStripTrailingFiller(NSString *s) {
     NSArray<NSString *> *suffixes = @[
         @"thank you very much", @"thank you", @"thanks",
-        @"for me please", @"for me", @"please", @"right now",
+        @"for me please", @"for me", @"please",
+        @"right now", @"now", @"already",
+        @"really quick", @"real quick", @"for a second", @"for a sec",
+        @"if you could", @"if you can",
+        @"okay", @"ok", @"buddy", @"bro", @"man",
         @"on my iphone", @"on the iphone", @"on my phone", @"on the phone",
         @"on my ipad", @"on the ipad", @"on this phone", @"on this device",
         @"my iphone", @"the iphone"
@@ -725,9 +737,12 @@ NSString *RCAssistantNormalizeUtterance(NSString *raw) {
 
     s = RCConvertSpokenNumbers(s);
     s = [s stringByReplacingOccurrencesOfString:@" percent" withString:@"%"];
-    s = RCStripLeadingPrefixes(s);
-    s = RCStripTrailingFiller(s);
-    s = RCStripLeadingPrefixes(s);
+    for (int i = 0; i < 3; i++) {
+        NSString *before = s;
+        s = RCStripLeadingPrefixes(s);
+        s = RCStripTrailingFiller(s);
+        if ([s isEqualToString:before]) break;
+    }
     return RCCollapseSpaces(s);
 }
 
@@ -1184,8 +1199,19 @@ static RCAssistantStep * _Nullable RCTryFlashlight(NSString *clause, RCAssistant
             : RCStep(@"dance_party", [@"dance party" stringByAppendingString:sub], @"Toggle flashlight dance party", 0.96);
     }
 
+    NSString *flashTarget = target;
+    for (NSString *suffix in @[@" brightness", @" level", @" light"]) {
+        if ([flashTarget hasSuffix:suffix] && flashTarget.length > suffix.length) {
+            NSString *prefix = RCTrimmed([flashTarget substringToIndex:flashTarget.length - suffix.length]);
+            if ([@[@"flashlight", @"flash", @"torch", @"flashlite"] containsObject:prefix]) {
+                flashTarget = prefix;
+                break;
+            }
+        }
+    }
+
     NSArray<NSString *> *syns = @[@"flashlight", @"flash light", @"flashlite", @"torch", @"flash", @"phone light", @"camera light", @"led"];
-    double score = RCBestSynonymScore(target, syns);
+    double score = RCBestSynonymScore(flashTarget, syns);
 
     // Handle "brighter flashlight" / "dim flashlight" / "flashlight max" / "set flashlight to 50%"
     if (score < 0.80) {
@@ -1212,6 +1238,12 @@ static RCAssistantStep * _Nullable RCTryFlashlight(NSString *clause, RCAssistant
     }
     if (verb == RCAssistantVerbSet && value.length > 0) {
         NSString *lowVal = [value lowercaseString];
+        if ([@[@"dimmer", @"darker", @"lower", @"less", @"down", @"softer"] containsObject:lowVal]) {
+            return RCStep(@"flashlight_down", @"flashlight down", @"Decrease flashlight brightness", score);
+        }
+        if ([@[@"brighter", @"higher", @"stronger", @"more", @"up"] containsObject:lowVal]) {
+            return RCStep(@"flashlight_up", @"flashlight up", @"Increase flashlight brightness", score);
+        }
         if ([@[@"low", @"medium", @"high", @"max"] containsObject:lowVal]) {
             return RCStep(@"flashlight_level",
                           [NSString stringWithFormat:@"flashlight %@", lowVal],
@@ -1329,11 +1361,18 @@ static RCAssistantStep * _Nullable RCTryVolumeBrightnessAudio(NSString *clause, 
     }
 
     // Volume
-    double volScore = RCBestSynonymScore(target, @[@"volume", @"vol", @"sound", @"media volume"]);
+    double volScore = RCBestSynonymScore(target, @[@"volume", @"vol", @"sound", @"media volume", @"volume level", @"sound level", @"audio level"]);
     if (volScore >= 0.80) {
         if (verb == RCAssistantVerbUp) return RCStep(@"volume_up", @"vol up", @"Increase volume", volScore);
         if (verb == RCAssistantVerbDown) return RCStep(@"volume_down", @"vol down", @"Decrease volume", volScore);
         if (verb == RCAssistantVerbSet && value.length > 0) {
+            NSString *lowVal = [value lowercaseString];
+            if ([@[@"louder", @"higher", @"up", @"more"] containsObject:lowVal]) {
+                return RCStep(@"volume_up", @"vol up", @"Increase volume", volScore);
+            }
+            if ([@[@"quieter", @"softer", @"lower", @"down", @"less"] containsObject:lowVal]) {
+                return RCStep(@"volume_down", @"vol down", @"Decrease volume", volScore);
+            }
             NSInteger pct = RCParsePercentValue(value);
             if (pct >= 0) {
                 return RCStep(@"volume_set",
@@ -1345,12 +1384,27 @@ static RCAssistantStep * _Nullable RCTryVolumeBrightnessAudio(NSString *clause, 
     }
 
     // Brightness
-    double briScore = RCBestSynonymScore(target, @[@"brightness", @"screen brightness", @"display brightness", @"backlight"]);
+    double briScore = RCBestSynonymScore(target, @[@"brightness", @"screen brightness", @"display brightness", @"backlight",
+                                                   @"brightness level", @"screen brightness level", @"screen light"]);
+    if (briScore < 0.80 && verb == RCAssistantVerbSet && value.length > 0 &&
+        ([target isEqualToString:@"screen"] || [target isEqualToString:@"display"])) {
+        NSString *lowVal = [value lowercaseString];
+        if ([@[@"brighter", @"higher", @"up", @"more", @"dimmer", @"darker", @"lower", @"down", @"less"] containsObject:lowVal]) {
+            briScore = 0.92;
+        }
+    }
     if (briScore >= 0.80) {
         if (verb == RCAssistantVerbStatus) return RCQueryStep(@"brightness_status", @"brightness status", @"Check screen brightness", briScore);
         if (verb == RCAssistantVerbUp) return RCStep(@"brightness_up", @"brightness up", @"Increase screen brightness", briScore);
         if (verb == RCAssistantVerbDown) return RCStep(@"brightness_down", @"brightness down", @"Decrease screen brightness", briScore);
         if (verb == RCAssistantVerbSet && value.length > 0) {
+            NSString *lowVal = [value lowercaseString];
+            if ([@[@"brighter", @"higher", @"up", @"more"] containsObject:lowVal]) {
+                return RCStep(@"brightness_up", @"brightness up", @"Increase screen brightness", briScore);
+            }
+            if ([@[@"dimmer", @"darker", @"lower", @"down", @"less"] containsObject:lowVal]) {
+                return RCStep(@"brightness_down", @"brightness down", @"Decrease screen brightness", briScore);
+            }
             NSInteger pct = RCParsePercentValue(value);
             if (pct >= 0) {
                 return RCStep(@"brightness_set",
@@ -2290,6 +2344,38 @@ RCAssistantPlan *RCAssistantParse(NSString *utterance,
     RCAssistantPlan *single = RCParseSingleClause(norm, memo, pol);
     if (single.matched || ![single.code isEqualToString:@"no_match"]) {
         return single;
+    }
+
+    // 4b. Verb-anchor fallback scan for conversational chatter before a command
+    //     (e.g. "i'm done, turn off the flashlight real quick").
+    NSArray<NSString *> *normWords = [norm componentsSeparatedByString:@" "];
+    if (normWords.count >= 4) {
+        NSArray<NSString *> *verbAnchors = @[
+            @"turn on ", @"turn off ", @"switch on ", @"switch off ",
+            @"enable ", @"disable ", @"toggle ", @"set ", @"make ",
+            @"lower ", @"raise ", @"increase ", @"decrease ", @"dim ", @"brighten ",
+            @"open ", @"launch ", @"close ", @"unlock ", @"lock ", @"wake ",
+            @"pause ", @"play ", @"resume ", @"start ", @"stop ",
+            @"connect ", @"disconnect "
+        ];
+        NSUInteger earliestLoc = NSNotFound;
+        for (NSString *anchor in verbAnchors) {
+            NSString *needle = [@" " stringByAppendingString:anchor];
+            NSRange r = [norm rangeOfString:needle];
+            if (r.location != NSNotFound && (earliestLoc == NSNotFound || r.location < earliestLoc)) {
+                earliestLoc = r.location;
+            }
+        }
+        if (earliestLoc != NSNotFound) {
+            NSString *tail = RCStripTrailingFiller(RCTrimmed([norm substringFromIndex:earliestLoc + 1]));
+            if (tail.length > 0 && ![tail isEqualToString:norm]) {
+                RCAssistantPlan *anchored = RCParseSingleClause(tail, memo, pol);
+                if (anchored.matched || ![anchored.code isEqualToString:@"no_match"]) {
+                    anchored.normalizedText = norm;
+                    return anchored;
+                }
+            }
+        }
     }
 
     // 5. Optional LLM fallback seam (disabled in v1 unless caller supplies fallbackResolver).

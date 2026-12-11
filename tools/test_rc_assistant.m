@@ -251,6 +251,19 @@ int main(void) {
         check(!RCAssistantValidateAliasTarget(@"url javascript:alert(1)", NULL, &reject), @"validate_alias_rejects_js_url", @"Should reject non-http URL");
         check(RCAssistantValidateAliasTarget(@"dnd on; brightness 20", NULL, &reject), @"validate_alias_allows_safe_chain", @"Should allow safe chain");
 
+        // 14. Edge filler stripping, verb-anchor fallback, and comparative phrasing
+        assertStepCmd(@"ok turn off the flashlight now", ctx, pol, @"flashlight off", @"filler_ok_now");
+        assertStepCmd(@"alright turn on the flashlight please", ctx, pol, @"flashlight on", @"filler_alright_please");
+        assertStepCmd(@"hey man, i'm done, turn off the flashlight real quick", ctx, pol, @"flashlight off", @"verb_anchor_chatter");
+        assertStepCmd(@"now playing", ctx, pol, @"player info", @"now_playing_preserved");
+        assertStepCmd(@"lower the flashlight light", ctx, pol, @"flashlight down", @"lower_flashlight_light");
+        assertStepCmd(@"lower the flashlight", ctx, pol, @"flashlight down", @"lower_flashlight");
+        assertStepCmd(@"turn down the flashlight brightness", ctx, pol, @"flashlight down", @"turn_down_flashlight_brightness");
+        assertStepCmd(@"make the flashlight brighter", ctx, pol, @"flashlight up", @"make_flashlight_brighter");
+        assertStepCmd(@"make the flashlight dimmer", ctx, pol, @"flashlight down", @"make_flashlight_dimmer");
+        assertStepCmd(@"make the screen darker", ctx, pol, @"brightness down", @"make_screen_darker");
+        assertStepCmd(@"make the volume louder", ctx, pol, @"vol up", @"make_volume_louder");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }
