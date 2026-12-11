@@ -1707,7 +1707,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         currentTitle = @"Ignore";
     }
 
-    NSString *displayTitle = [NSString stringWithFormat:@"When Triggered: %@", currentTitle];
+    NSString *displayTitle = [NSString stringWithFormat:RCLocalized(@"When Triggered: %@"), currentTitle];
     UIAction *whenFiredAction = [UIAction actionWithTitle:displayTitle image:[UIImage systemImageNamed:@"repeat"] identifier:nil handler:^(__kindof UIAction *a) {
         [weakSelf presentWhenTriggeredAgainPicker];
     }];
@@ -4382,7 +4382,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
 
     NSArray *values = condition[@"values"] ?: @[];
-    NSString *title = [NSString stringWithFormat:@"%@ is...", condition[@"title"] ?: @"Condition"];
+    NSString *title = [NSString stringWithFormat:RCLocalized(@"%@ is..."), condition[@"title"] ?: @"Condition"];
     UIAlertController *picker = [UIAlertController alertControllerWithTitle:title
                                                                      message:nil
                                                               preferredStyle:UIAlertControllerStyleActionSheet];
@@ -6993,7 +6993,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 NSString *method = components[@"method"] ?: @"GET";
                 NSString *url = components[@"url"] ?: @"";
                 cell.textLabel.text = url.length ? url : action;
-                subtitle = [NSString stringWithFormat:@"REST API Call · %@", method];
+                subtitle = [NSString stringWithFormat:RCLocalized(@"REST API Call · %@"), method];
             } else if ([RCDevAnnotateAction isDevAnnotateCommand:action]) {
                 NSDictionary *comp = [RCDevAnnotateAction componentsFromActionString:action];
                 NSDictionary *host = comp[@"hostId"] ? [[RCConfigManager sharedManager] sshHostForId:comp[@"hostId"]] : nil;
@@ -7008,7 +7008,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                     NSString *remoteCmd = [payload substringFromIndex:firstSpace.location + 1];
                     NSDictionary *host = [[RCConfigManager sharedManager] sshHostForId:hostId];
                     cell.textLabel.text = remoteCmd;
-                    subtitle = [NSString stringWithFormat:@"SSH: %@", host[@"name"] ?: host[@"host"] ?: @"Remote Host"];
+                    subtitle = [NSString stringWithFormat:RCLocalized(@"SSH: %@"), host[@"name"] ?: host[@"host"] ?: @"Remote Host"];
                 } else {
                     cell.textLabel.text = payload;
                     subtitle = @"SSH Command";
@@ -7022,7 +7022,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                     NSDictionary *client = [[RCConfigManager sharedManager] rcClientForId:clientId];
                     NSString *remoteName = [[RCConfigManager sharedManager] nameForCommand:remoteCmd truncate:NO];
                     cell.textLabel.text = remoteName.length > 0 ? remoteName : remoteCmd;
-                    subtitle = [NSString stringWithFormat:@"Remote: %@", client[@"name"] ?: client[@"host"] ?: @"Missing Client"];
+                    subtitle = [NSString stringWithFormat:RCLocalized(@"Remote: %@"), client[@"name"] ?: client[@"host"] ?: @"Missing Client"];
                 } else {
                     cell.textLabel.text = payload;
                     subtitle = @"Remote Command";
@@ -7071,7 +7071,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
 
     if (remoteParts) {
-        subtitle = [NSString stringWithFormat:@"Remote: %@", [self remoteClientNameForId:remoteParts[@"clientId"]]];
+        subtitle = [NSString stringWithFormat:RCLocalized(@"Remote: %@"), [self remoteClientNameForId:remoteParts[@"clientId"]]];
     }
 
     if (subtitle) {

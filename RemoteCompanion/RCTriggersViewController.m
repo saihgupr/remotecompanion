@@ -1394,7 +1394,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
         NSString *key = RCMultiFingerKey(kind, fingers);
         BOOL added = [config triggerDataForKey:key] != nil;
-        NSString *title = [NSString stringWithFormat:@"%ld Fingers%@", (long)fingers, added ? @" — Added" : @""];
+        NSString *title = [NSString stringWithFormat:RCLocalized(@"%ld Fingers%@"), (long)fingers, added ? @" — Added" : @""];
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             // A new trigger starts enabled, so it is ready as soon as an action is added
             if (![config triggerDataForKey:key]) {

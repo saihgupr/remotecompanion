@@ -300,7 +300,7 @@ static NSString *RCSuiteIcon(NSString *suite) {
 
 + (NSString *)keepForTitle:(NSInteger)m {
     if (m < 0) return RCLocalized(@"Forever");
-    return m < 60 ? [NSString stringWithFormat:@"%ld Minutes", (long)m] : [NSString stringWithFormat:@"%ld Hour%@", (long)(m / 60), m / 60 == 1 ? @"" : @"s"];
+    return m < 60 ? [NSString stringWithFormat:RCLocalized(@"%ld Minutes"), (long)m] : [NSString stringWithFormat:RCLocalized(@"%ld Hour%@"), (long)(m / 60), m / 60 == 1 ? @"" : @"s"];
 }
 
 - (NSString *)keepForDetail {

@@ -137,7 +137,7 @@ static NSString *RCDevTrimmed(NSString *text) {
     NSDictionary *comp = [self componentsFromActionString:action];
     if (!comp) return RCLocalized(@"Annotate & Send to Editor");
     NSString *editorName = [self editorDisplayNameForComponents:comp];
-    return [NSString stringWithFormat:@"Annotate \u2192 %@", editorName];
+    return [NSString stringWithFormat:RCLocalized(@"Annotate \u2192 %@"), editorName];
 }
 
 + (NSString *)displaySubtitleForActionString:(nullable NSString *)action
@@ -148,7 +148,7 @@ static NSString *RCDevTrimmed(NSString *text) {
     NSString *mode = autoSend ? @"Auto-send" : @"Paste only";
     NSString *cleanHost = RCDevTrimmed(hostName ?: @"");
     if (cleanHost.length > 0) {
-        return [NSString stringWithFormat:@"%@ \u00b7 %@", cleanHost, mode];
+        return [NSString stringWithFormat:RCLocalized(@"%@ \u00b7 %@"), cleanHost, mode];
     }
     return mode;
 }

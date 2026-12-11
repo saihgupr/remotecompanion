@@ -314,7 +314,7 @@
     }
 
     NSDictionary *backup = self.backups[indexPath.row];
-    NSString *message = [NSString stringWithFormat:@"%@\n%@\n\n%@",
+    NSString *message = [NSString stringWithFormat:RCLocalized(@"%@\n%@\n\n%@"),
         [self sizeText:backup[@"size"]], [self dateText:backup[@"date"]], backup[@"path"]];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:backup[@"name"]
                                                                    message:message

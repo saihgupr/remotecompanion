@@ -605,7 +605,7 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
 }
 
 + (NSString *)whatsNewTitle {
-    return [NSString stringWithFormat:@"What's New in %@", [self currentRelease]];
+    return [NSString stringWithFormat:RCLocalized(@"What's New in %@"), [self currentRelease]];
 }
 
 + (BOOL)hasWhatsNew {

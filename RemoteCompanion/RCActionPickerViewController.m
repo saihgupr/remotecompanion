@@ -693,7 +693,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 
 - (NSString *)displayTitleForSection:(NSInteger)section {
     if ([self showsOneSection]) return @"";
-    if ([self isSearching]) return [self hasCategory] ? [NSString stringWithFormat:@"%@ Results", _sectionTitles[self.selectedCategory]] : @"Search Results";
+    if ([self isSearching]) return [self hasCategory] ? [NSString stringWithFormat:RCLocalized(@"%@ Results"), _sectionTitles[self.selectedCategory]] : @"Search Results";
     if ([self hasCategory]) return _sectionTitles[self.selectedCategory];
     if ([self newActions].count) return section == 0 ? @"New" : _sectionTitles[section - 1];
     return _sectionTitles[section];

@@ -280,7 +280,7 @@ static NSString *RCNormalizeAppToken(NSString *value) {
                 [self resolvedNameForBundleId:self.apps[0] resolver:resolver],
                 [self resolvedNameForBundleId:self.apps[1] resolver:resolver]];
     }
-    return [NSString stringWithFormat:@"%lu Apps", (unsigned long)self.apps.count];
+    return [NSString stringWithFormat:RCLocalized(@"%lu Apps"), (unsigned long)self.apps.count];
 }
 
 - (NSString *)actionAccentTextWithResolver:(NSString * _Nullable (^)(NSString *))resolver {
@@ -314,15 +314,15 @@ static NSString *RCNormalizeAppToken(NSString *value) {
         return @"Clear Notifications (All)";
     }
     if (self.apps.count > 0 && self.texts.count == 0) {
-        return [NSString stringWithFormat:@"Clear Notifications (%@)", [self appsSummaryWithResolver:resolver]];
+        return [NSString stringWithFormat:RCLocalized(@"Clear Notifications (%@)"), [self appsSummaryWithResolver:resolver]];
     }
     NSString *textDesc = self.texts.count == 1
         ? [NSString stringWithFormat:@"\"%@\"", self.texts[0]]
         : [NSString stringWithFormat:@"%lu Filters", (unsigned long)self.texts.count];
     if (self.apps.count == 0) {
-        return [NSString stringWithFormat:@"Clear Notifications (%@)", textDesc];
+        return [NSString stringWithFormat:RCLocalized(@"Clear Notifications (%@)"), textDesc];
     }
-    return [NSString stringWithFormat:@"Clear Notifications (%@ · %@)",
+    return [NSString stringWithFormat:RCLocalized(@"Clear Notifications (%@ · %@)"),
             [self appsSummaryWithResolver:resolver], textDesc];
 }
 

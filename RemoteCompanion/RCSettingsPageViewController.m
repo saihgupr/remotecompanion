@@ -833,7 +833,7 @@ static const double kRCNFCDefaultWindow = 120.0;
     if (seconds <= 0) return RCLocalized(@"Off");
     if (seconds < 60) return [NSString stringWithFormat:@"%.0f s", seconds];
     NSInteger minutes = (NSInteger)lround(seconds / 60.0);
-    return minutes == 1 ? @"1 min" : [NSString stringWithFormat:@"%ld min", (long)minutes];
+    return minutes == 1 ? @"1 min" : [NSString stringWithFormat:RCLocalized(@"%ld min"), (long)minutes];
 }
 
 - (void)chooseNFCWindowFromView:(UIView *)sourceView {

@@ -360,10 +360,10 @@ static BOOL rc_timer_parse_nonneg_double(NSString *s, double *outVal) {
     if (self.action == RCTimerActionStart) {
         NSString *dur = [self displayDuration];
         if (dur.length > 0 && self.label.length > 0) {
-            return [NSString stringWithFormat:@"Start Timer %@ (%@)", dur, self.label];
+            return [NSString stringWithFormat:RCLocalized(@"Start Timer %@ (%@)"), dur, self.label];
         }
         if (dur.length > 0) {
-            return [NSString stringWithFormat:@"Start Timer %@", dur];
+            return [NSString stringWithFormat:RCLocalized(@"Start Timer %@"), dur];
         }
         return @"Start Timer";
     }

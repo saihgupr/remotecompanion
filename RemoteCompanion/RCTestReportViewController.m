@@ -130,7 +130,7 @@ static NSString *RCCountsLine(NSDictionary *report) {
 // The readable summary that goes with a shared report: what failed and was skipped, and why
 static NSString *RCShareText(NSDictionary *report) {
     NSString *suite = report[@"suite"];
-    NSMutableString *text = [NSMutableString stringWithFormat:@"RemoteCompanion test report: %@\n%@\n%@\n%@\n",
+    NSMutableString *text = [NSMutableString stringWithFormat:RCLocalized(@"RemoteCompanion test report: %@\n%@\n%@\n%@\n"),
                              [RCTestKitViewController displayNameForSuite:suite], RCCountsLine(report), RCDeviceLine(report), RCWhenLine(report)];
     for (NSString *status in @[@"fail", @"skip"]) {
         NSMutableArray *lines = [NSMutableArray array];

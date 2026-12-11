@@ -388,7 +388,7 @@ static BOOL rcao_is_text(id value) {
         [self sendRoot:NO toggle:toggle];
         return;
     }
-    NSString *message = [NSString stringWithFormat:@"%@ will be able to run programs with full access to the device. Allow this only for add-ons you trust.", self.addOn[@"name"]];
+    NSString *message = [NSString stringWithFormat:RCLocalized(@"%@ will be able to run programs with full access to the device. Allow this only for add-ons you trust."), self.addOn[@"name"]];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:RCLocalized(@"Run as Root?") message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:RCLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         [toggle setOn:NO animated:YES];

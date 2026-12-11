@@ -77,7 +77,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 }
 
 + (NSString *)titleForSpeed:(double)speed {
-    return [NSString stringWithFormat:@"%g\u00D7", speed];
+    return [NSString stringWithFormat:RCLocalized(@"%g\u00D7"), speed];
 }
 
 // The speeds a Play Gesture action offers
@@ -668,7 +668,7 @@ typedef NS_ENUM(NSInteger, RCGestureSection) {
 #pragma mark - Show Stop After
 
 - (NSString *)idleStopTitle:(double)seconds {
-    return seconds <= 0 ? @"Never" : [NSString stringWithFormat:@"%.0f Seconds", seconds];
+    return seconds <= 0 ? @"Never" : [NSString stringWithFormat:RCLocalized(@"%.0f Seconds"), seconds];
 }
 
 - (void)chooseIdleStopFromView:(UIView *)source {
