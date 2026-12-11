@@ -2794,6 +2794,11 @@
         <div class="action-row-text" style="flex:1">Web UI</div>
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
+      <div class="action-list-row" onclick="openSettingsPage('assistant')">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">sparkles</i></div>
+        <div class="action-row-text" style="flex:1">Smart Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
+        <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
+      </div>
       <div class="action-list-row" onclick="openIntegrationsPanel()">
         <div class="action-row-icon icon-indigo"><i class="f7-icons">globe</i></div>
         <div class="action-row-text" style="flex:1">Integrations<br><span id="setting-integrations-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Disabled</span></div>
@@ -3114,6 +3119,43 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Which networks can open the Web UI, and the password it asks for.</div>
+    </div>
+
+    <div class="settings-page-section" data-page="assistant">
+    <div class="action-list-header" style="margin-top:28px">Default Music Player</div>
+    <div class="action-list-card" id="assistant-player-card">
+      <div class="action-list-row" onclick="setAssistantMusicPlayer('auto')">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">sparkles</i></div>
+        <div class="action-row-text" style="flex:1">Auto</div>
+        <i class="f7-icons assistant-player-check" data-player="auto" style="color:var(--rc-blue);font-size:18px;">checkmark_alt</i>
+      </div>
+      <div class="action-list-row" onclick="setAssistantMusicPlayer('spotify')">
+        <div class="action-row-icon icon-green"><i class="f7-icons">music_note</i></div>
+        <div class="action-row-text" style="flex:1">Spotify</div>
+        <i class="f7-icons assistant-player-check" data-player="spotify" style="color:var(--rc-blue);font-size:18px;">checkmark_alt</i>
+      </div>
+      <div class="action-list-row" onclick="setAssistantMusicPlayer('music')">
+        <div class="action-row-icon icon-pink"><i class="f7-icons">music_note_list</i></div>
+        <div class="action-row-text" style="flex:1">Music</div>
+        <i class="f7-icons assistant-player-check" data-player="music" style="color:var(--rc-blue);font-size:18px;">checkmark_alt</i>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Used when you say “play &lt;name&gt;” without naming an app. Auto picks the installed music add-on if only one is present.</div>
+
+    <div class="action-list-header">Security</div>
+    <div class="action-list-card">
+      <div class="settings-row">
+        <span class="settings-label">Allow Unlock</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-assistant-unlock" onchange="onAssistantAllowUnlockChange(this.checked)">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Allows Smart Assistant commands to unlock the device using the passcode saved on the phone. Changing it from another device needs the API Token.</div>
+
+    <div class="action-list-header">Routines</div>
+    <div class="action-list-card" id="assistant-routines-card"></div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Map custom phrases to allowed RemoteCompanion commands, for example “goodnight” → “dnd on; brightness 15; lock”. Tap a routine to change or remove it.</div>
     </div>
 
     <div class="settings-page-section" data-page="backup">
@@ -12032,6 +12074,7 @@ function openSettings() {
   updateBannersCount();
   updateIntegrationsStatus();
   populateTimingSelects();
+  renderAssistantSettings();
 
   const haToggle = document.getElementById('setting-ha');
   if (haToggle) {
@@ -12130,7 +12173,108 @@ function openAdvancedPanel() {
   updateNFCFooter();
   updateBannersCount();
   populateTimingSelects();
+  renderAssistantSettings();
   document.getElementById('advanced-panel').classList.add('active');
+}
+
+// ── Settings > Smart Assistant (parity with the app's RCAssistantSettingsViewController) ──
+const ASSISTANT_MUSIC_PLAYERS = ['auto', 'spotify', 'music'];
+const ASSISTANT_MUSIC_PLAYER_NAMES = { auto: 'Auto', spotify: 'Spotify', music: 'Music' };
+
+function assistantMusicPlayer() {
+  const raw = typeof config.assistantDefaultMusicPlayer === 'string' ? config.assistantDefaultMusicPlayer.toLowerCase() : '';
+  return ASSISTANT_MUSIC_PLAYERS.includes(raw) ? raw : 'auto';
+}
+
+function assistantRoutines() {
+  return (config.assistantRoutines && typeof config.assistantRoutines === 'object' && !Array.isArray(config.assistantRoutines)) ? config.assistantRoutines : {};
+}
+
+function renderAssistantSettings() {
+  const current = assistantMusicPlayer();
+  document.querySelectorAll('#assistant-player-card .assistant-player-check').forEach(el => {
+    el.style.display = el.dataset.player === current ? '' : 'none';
+  });
+  const unlockEl = document.getElementById('setting-assistant-unlock');
+  if (unlockEl) unlockEl.checked = !!config.assistantAllowUnlock;
+  renderAssistantRoutines();
+  updateAssistantSettingsStatus();
+}
+
+function updateAssistantSettingsStatus() {
+  const el = document.getElementById('setting-assistant-status');
+  if (!el) return;
+  const count = Object.keys(assistantRoutines()).length;
+  const parts = [ASSISTANT_MUSIC_PLAYER_NAMES[assistantMusicPlayer()]];
+  if (config.assistantAllowUnlock) parts.push('Unlock Allowed');
+  if (count) parts.push(count + (count === 1 ? ' Routine' : ' Routines'));
+  el.textContent = parts.join(' • ');
+}
+
+function renderAssistantRoutines() {
+  const card = document.getElementById('assistant-routines-card');
+  if (!card) return;
+  card.innerHTML = '';
+  const routines = assistantRoutines();
+  const icon = '<div class="action-row-icon icon-blue"><i class="f7-icons">list_bullet</i></div>';
+  const phrases = Object.keys(routines).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  phrases.forEach(phrase => card.appendChild(rcListRow(icon, phrase, String(routines[phrase] ?? ''), () => assistantRoutineSheet(phrase))));
+  if (!phrases.length) card.appendChild(rcPlaceholderRow('No Routines'));
+  const add = document.createElement('div');
+  add.className = 'action-list-row';
+  add.onclick = () => promptAssistantRoutine();
+  add.innerHTML = '<div class="action-row-icon icon-blue"><i class="f7-icons">plus</i></div><div class="action-row-text" style="flex:1;color:var(--rc-blue)">Add Routine</div>';
+  card.appendChild(add);
+}
+
+async function setAssistantMusicPlayer(value) {
+  const choice = ASSISTANT_MUSIC_PLAYERS.includes(value) ? value : 'auto';
+  if (choice === 'auto') delete config.assistantDefaultMusicPlayer;
+  else config.assistantDefaultMusicPlayer = choice;
+  await saveConfig();
+  renderAssistantSettings();
+}
+
+function onAssistantAllowUnlockChange(enabled) {
+  config.assistantAllowUnlock = !!enabled;
+  saveConfig();
+  updateAssistantSettingsStatus();
+}
+
+function assistantRoutineSheet(phrase) {
+  showSheet(phrase, [
+    { label: 'Edit Routine', action() { setTimeout(() => promptAssistantRoutine(phrase), 250); } },
+    { label: 'Delete', destructive: true, action() {
+      setTimeout(() => showConfirm('Delete Routine?', `Saying “${phrase}” stops running it.`, async () => {
+        const routines = assistantRoutines();
+        delete routines[phrase];
+        config.assistantRoutines = routines;
+        await saveConfig();
+        renderAssistantSettings();
+      }, 'Delete'), 250);
+    } },
+  ]);
+}
+
+function promptAssistantRoutine(existingPhrase) {
+  const isEdit = typeof existingPhrase === 'string';
+  const routines = assistantRoutines();
+  const existingCommand = isEdit ? String(routines[existingPhrase] ?? '') : '';
+  showDialog(isEdit ? 'Edit Routine' : 'Add Routine', 'Phrase to recognize, for example “goodnight”.', isEdit ? existingPhrase : '', 'Next', entered => {
+    const phrase = String(entered || '').trim().toLowerCase();
+    if (!phrase) { showToast('⚠ Enter a phrase'); return; }
+    setTimeout(() => {
+      showDialog('Routine Command', `Command to run when you say “${phrase}”. Separate steps with a semicolon, for example dnd on; brightness 15; lock.`, existingCommand, isEdit ? 'Save' : 'Add', async command => {
+        const clean = String(command || '').trim();
+        if (!clean) { showToast('⚠ Enter a command'); return; }
+        if (isEdit && phrase !== existingPhrase) delete routines[existingPhrase];
+        routines[phrase] = clean;
+        config.assistantRoutines = routines;
+        await saveConfig();
+        renderAssistantSettings();
+      });
+    }, 250);
+  });
 }
 
 // ── Advanced > NFC (parity with iOS RCAdvancedSettingsViewController) ────────
@@ -12746,7 +12890,7 @@ function renderSettingsChips() {
 }
 
 // Settings > Layout, Buttons, Swipe Triggers, NFC, Web UI, Backup, Security or Diagnostics: one panel, showing that page's sections
-const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', backup: 'Backup' };
+const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'Smart Assistant', backup: 'Backup' };
 function openSettingsPage(page) {
   if (page === 'backup') updateExportSecretsFooter();
   document.getElementById('settings-page-title').textContent = SETTINGS_PAGE_TITLES[page] || 'Settings';
