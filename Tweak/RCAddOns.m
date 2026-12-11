@@ -1290,7 +1290,14 @@ static NSString *rcao_run_steps(NSArray<NSDictionary *> *steps, NSMutableDiction
                 [output appendString:result];
             }
             if (status != 0 && [step[@"stopOnError"] boolValue]) {
-                if (result) [output appendFormat:@"Error: %@ %@\n", args.firstObject, status == -1 ? @"was stopped" : [NSString stringWithFormat:@"exited with %d", status]];
+                NSString *trimmedErr = [errors isKindOfClass:[NSString class]]
+                    ? [errors stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                    : @"";
+                if (trimmedErr.length > 0) {
+                    [output appendFormat:@"Error: %@\n", trimmedErr];
+                } else if (result) {
+                    [output appendFormat:@"Error: %@ %@\n", args.firstObject, status == -1 ? @"was stopped" : [NSString stringWithFormat:@"exited with %d", status]];
+                }
                 if (trace) [trace addObject:@"   stopOnError: the action stops here"];
                 if (failed) *failed = YES;
                 break;
@@ -1556,14 +1563,17 @@ static NSString *rcao_run_action(NSDictionary *addOn, NSDictionary *action, NSAr
         else if (banner[@"await"]) [trace addObject:[NSString stringWithFormat:@"Banner: waiting up to %.0f s for %@", MIN(MAX([banner[@"timeout"] doubleValue] ?: 8.0, 1.0), 30.0), rcao_fill(banner[@"await"], vars) ?: banner[@"await"]]];
     }
 
+    NSString *subtitle = (!banner[@"await"] && banner[@"subtitle"]) ? rcao_fill(banner[@"subtitle"], vars) : nil;
     if (showBanner && !banner[@"await"]) {
-        NSString *subtitle = banner[@"subtitle"] ? rcao_fill(banner[@"subtitle"], vars) : nil;
         // The title can use variables too (an unset one falls back to the add-on's name)
         NSString *filledTitle = banner[@"title"] ? rcao_fill(banner[@"title"], vars) : nil;
         RCShowBanner(filledTitle ?: title, subtitle ?: action[@"name"], icon, [banner[@"hold"] doubleValue] ?: 2.0);
         if (trace) [trace addObject:[NSString stringWithFormat:@"Banner: %@ / %@", filledTitle ?: title, subtitle ?: action[@"name"]]];
     }
     if (output.length) return [output hasSuffix:@"\n"] ? output : [output stringByAppendingString:@"\n"];
+    if (subtitle.length && [banner[@"subtitle"] isKindOfClass:[NSString class]] && [banner[@"subtitle"] containsString:@"{"]) {
+        return [subtitle hasSuffix:@"\n"] ? subtitle : [subtitle stringByAppendingString:@"\n"];
+    }
     return [NSString stringWithFormat:@"%@: %@\n", addOn[@"name"], action[@"name"]];
 }
 
