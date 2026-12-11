@@ -19,6 +19,11 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
+# iOS 14 can't read the signed class data pointers that newer Xcode compilers add to arm64e builds:
+# libobjc crashes loading the binary on A12 and later (SpringBoard respring loop with RemoteCommand
+# or the Control Center provider). Leave them unsigned, as iOS 15 and later also accept.
+ADDITIONAL_CFLAGS += -fno-ptrauth-objc-class-ro
+
 TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix
 
 # Lua source files
