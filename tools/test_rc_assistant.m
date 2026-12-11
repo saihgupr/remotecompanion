@@ -613,6 +613,50 @@ int main(void) {
                 [nonMixerBrightness.steps[0].command hasPrefix:@"mixer "]),
               @"nonreg_brightness_not_mixer", @"turn brightness down by 20%% must not route to mixer");
 
+        // Unlike / dislike / unlove song phrases
+        assertStepCmd(@"unlike the song", ctx, pol, @"player unlike", @"unlike_the_song");
+        assertStepCmd(@"dislike the song", ctx, pol, @"player unlike", @"dislike_the_song");
+        assertStepCmd(@"unlike this song", ctx, pol, @"player unlike", @"unlike_this_song");
+        assertStepCmd(@"dislike this track", ctx, pol, @"player unlike", @"dislike_this_track");
+        assertStepCmd(@"unlike", ctx, pol, @"player unlike", @"unlike_bare");
+        assertStepCmd(@"dislike", ctx, pol, @"player unlike", @"dislike_bare");
+        assertStepCmd(@"unlove the song", ctx, pol, @"player unlike", @"unlove_the_song");
+        RCAssistantPlan *unlikePlan = RCAssistantParse(@"unlike the song", ctx, pol);
+        check(unlikePlan.ok && unlikePlan.steps.count == 1 && unlikePlan.steps[0].runsOffMainThread,
+              @"unlike_runs_off_main", @"Expected player unlike to set runsOffMainThread == YES");
+
+        assertStepCmd(@"dislike this song on spotify", ctx, pol, @"zefy like unlike", @"spotify_dislike_song");
+        assertStepCmd(@"spotify dislike", ctx, pol, @"zefy like unlike", @"spotify_dislike_bare");
+        assertStepCmd(@"unlike this song on music", ctx, pol, @"music love", @"music_unlike_song");
+        assertStepCmd(@"dislike the track on apple music", ctx, pol, @"music love", @"music_dislike_track");
+
+        check(RCAssistantValidateCommand(@"player unlike", NULL, NULL, NULL), @"allow_player_unlike", @"Should allow player unlike");
+        check(RCAssistantValidateCommand(@"player dislike", NULL, NULL, NULL), @"allow_player_dislike", @"Should allow player dislike");
+        check(RCAssistantValidateCommand(@"player unlove", NULL, NULL, NULL), @"allow_player_unlove", @"Should allow player unlove");
+
+        // Bare app / web clip opens & strict non-fragment checks
+        assertStepCmd(@"spotify", ctx, pol, @"open com.spotify.client", @"bare_app_spotify");
+        assertStepCmd(@"youtube", ctx, pol, @"open com.google.ios.youtube", @"bare_app_youtube");
+        assertStepCmd(@"yt", ctx, pol, @"open com.google.ios.youtube", @"bare_app_yt");
+        assertStepCmd(@"podcast this", ctx, pol, @"open com.saihgupr.podcastthis", @"bare_app_podcast_this");
+        assertStepCmd(@"podcastthis", ctx, pol, @"open com.saihgupr.podcastthis", @"bare_app_podcastthis");
+        assertStepCmd(@"frigate events", ctx, pol, @"url http://192.168.1.10:5000/events", @"bare_webclip_frigate_events");
+        assertStepCmd(@"music", ctx, pol, @"open com.apple.Music", @"bare_app_music");
+
+        RCAssistantContext *emptyAppsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        emptyAppsCtx.appsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
+        assertStepCmd(@"spotify", emptyAppsCtx, pol, @"open spotify", @"bare_app_empty_apps_scheme_fallback");
+
+        assertCode(@"you", ctx, pol, @"no_match", @"bare_app_reject_prefix_you");
+        assertCode(@"musi", ctx, pol, @"no_match", @"bare_app_reject_prefix_musi");
+        assertCode(@"spot", ctx, pol, @"no_match", @"bare_app_reject_prefix_spot");
+        assertCode(@"spotfy", ctx, pol, @"no_match", @"bare_app_reject_typo_spotfy");
+        assertCode(@"client", ctx, pol, @"no_match", @"bare_app_reject_bundle_tail_client");
+        assertCode(@"the spotify", ctx, pol, @"no_match", @"bare_app_reject_the_spotify");
+        assertCode(@"my settings", ctx, pol, @"no_match", @"bare_app_reject_my_settings");
+        assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"nonreg_bare_trigger_desk_lamp");
+        assertStepCmd(@"open spotfy", ctx, pol, @"open com.spotify.client", @"nonreg_open_typo_spotify");
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }

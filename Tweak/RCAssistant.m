@@ -323,7 +323,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
 
     NSArray<NSString *> *safePrefixes = @[
         @"flashlight", @"dance party",
-        @"player info", @"player like", @"player love", @"player queue ", @"player seek ",
+        @"player info", @"player like", @"player love", @"player unlike", @"player dislike", @"player unlove", @"player queue ", @"player seek ",
         @"player transfer ", @"player pull ", @"player handoff ",
         @"volume", @"vol ", @"mute", @"ringer",
         @"brightness", @"timer", @"autolock",
@@ -1361,13 +1361,28 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
         return RCQueryStep(@"media_info", @"player info", @"Check what is playing", 0.98);
     }
     if ([@[
-        @"like", @"like song", @"like this song", @"like the song", @"like current song",
-        @"like track", @"like this track", @"like the track",
-        @"love", @"love song", @"love this song", @"love the song", @"love current song",
-        @"love track", @"love this track", @"love the track",
+        @"like", @"like song", @"like this song", @"like the song", @"like current song", @"like the current song",
+        @"like track", @"like this track", @"like the track", @"like current track", @"like the current track",
+        @"love", @"love song", @"love this song", @"love the song", @"love current song", @"love the current song",
+        @"love track", @"love this track", @"love the track", @"love current track", @"love the current track",
         @"favorite this song", @"favorite the song", @"heart this song", @"heart the song"
     ] containsObject:clause]) {
         return RCAddOnStep(@"media_like", @"player like", @"Like the current song", 0.96);
+    }
+    if ([@[
+        @"unlike", @"unlike song", @"unlike this song", @"unlike the song", @"unlike current song", @"unlike the current song",
+        @"unlike track", @"unlike this track", @"unlike the track", @"unlike current track", @"unlike the current track",
+        @"dislike", @"dislike song", @"dislike this song", @"dislike the song", @"dislike current song", @"dislike the current song",
+        @"dislike track", @"dislike this track", @"dislike the track", @"dislike current track", @"dislike the current track",
+        @"unlove", @"unlove song", @"unlove this song", @"unlove the song", @"unlove current song", @"unlove the current song",
+        @"unlove track", @"unlove this track", @"unlove the track", @"unlove current track", @"unlove the current track",
+        @"unfavorite", @"unfavorite song", @"unfavorite this song", @"unfavorite the song",
+        @"unfavorite track", @"unfavorite this track", @"unfavorite the track",
+        @"unheart", @"unheart song", @"unheart this song", @"unheart the song",
+        @"unheart track", @"unheart this track", @"unheart the track",
+        @"remove like", @"remove heart"
+    ] containsObject:clause]) {
+        return RCAddOnStep(@"media_unlike", @"player unlike", @"Unlike the current song", 0.96);
     }
     if ([@[@"queue album", @"queue this album", @"queue the album", @"queue current album"] containsObject:clause]) {
         return RCAddOnStep(@"media_queue_album", @"player queue album", @"Queue the current album", 0.96);
@@ -2237,16 +2252,17 @@ static double RCScoreAppEntry(NSString *query, NSDictionary<NSString *, id> *app
     return best;
 }
 
-static void RCResolveAppTarget(NSString *rawTarget,
-                               RCAssistantMemoContext *memo,
-                               RCAssistantPolicy *policy,
-                               BOOL includeWebClips,
-                               BOOL allowCloseWebClipSkip,
-                               NSDictionary<NSString *, id> * _Nullable * _Nullable outBest,
-                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outAlternatives,
-                               BOOL *outAmbiguous,
-                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outApps) {
-    NSString *cleanTarget = RCStripLeadingArticle(rawTarget);
+static void RCResolveAppTargetWithMinScore(NSString *rawTarget,
+                                           RCAssistantMemoContext *memo,
+                                           double minScore,
+                                           BOOL includeWebClips,
+                                           BOOL allowCloseWebClipSkip,
+                                           BOOL stripLeadingArticle,
+                                           NSDictionary<NSString *, id> * _Nullable * _Nullable outBest,
+                                           NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outAlternatives,
+                                           BOOL *outAmbiguous,
+                                           NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outApps) {
+    NSString *cleanTarget = stripLeadingArticle ? RCStripLeadingArticle(rawTarget) : RCTrimmed(rawTarget);
     if (outBest) *outBest = nil;
     if (outAlternatives) *outAlternatives = @[];
     if (outAmbiguous) *outAmbiguous = NO;
@@ -2269,7 +2285,7 @@ static void RCResolveAppTarget(NSString *rawTarget,
         [seenIds addObject:uniqueKey];
 
         double score = RCScoreAppEntry(cleanTarget, app);
-        if (score >= policy.minAppScore - 0.08) {
+        if (score >= minScore - 0.08) {
             if (isWebClip) {
                 if (allowCloseWebClipSkip) continue;
                 [scored addObject:@{
@@ -2291,25 +2307,30 @@ static void RCResolveAppTarget(NSString *rawTarget,
         }
     }
 
-    RCFinishRankedMatch(scored, policy.minAppScore, outBest, outAlternatives, outAmbiguous);
+    RCFinishRankedMatch(scored, minScore, outBest, outAlternatives, outAmbiguous);
 }
 
-static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
-                                                   NSString *target,
-                                                   RCAssistantMemoContext *memo,
-                                                   RCAssistantPolicy *policy,
-                                                   NSString *norm) {
-    if (verb != RCAssistantVerbOpen && verb != RCAssistantVerbClose) return nil;
-    NSString *cleanTarget = RCStripLeadingArticle(target);
-    if (!cleanTarget.length) return nil;
+static void RCResolveAppTarget(NSString *rawTarget,
+                               RCAssistantMemoContext *memo,
+                               RCAssistantPolicy *policy,
+                               BOOL includeWebClips,
+                               BOOL allowCloseWebClipSkip,
+                               NSDictionary<NSString *, id> * _Nullable * _Nullable outBest,
+                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outAlternatives,
+                               BOOL *outAmbiguous,
+                               NSArray<NSDictionary<NSString *, id> *> * _Nullable * _Nullable outApps) {
+    RCResolveAppTargetWithMinScore(rawTarget, memo, policy.minAppScore,
+                                   includeWebClips, allowCloseWebClipSkip, YES,
+                                   outBest, outAlternatives, outAmbiguous, outApps);
+}
 
-    NSDictionary<NSString *, id> *best = nil;
-    NSArray<NSDictionary<NSString *, id> *> *alts = nil;
-    BOOL ambiguous = NO;
-    NSArray<NSDictionary<NSString *, id> *> *apps = nil;
-    RCResolveAppTarget(cleanTarget, memo, policy, YES, (verb == RCAssistantVerbClose),
-                       &best, &alts, &ambiguous, &apps);
-
+static RCAssistantPlan * _Nullable RCBuildAppPlan(RCAssistantVerb verb,
+                                                  NSString *cleanTarget,
+                                                  NSDictionary<NSString *, id> * _Nullable best,
+                                                  NSArray<NSDictionary<NSString *, id> *> * _Nullable alts,
+                                                  BOOL ambiguous,
+                                                  NSArray<NSDictionary<NSString *, id> *> * _Nullable apps,
+                                                  NSString *norm) {
     if (ambiguous) {
         NSMutableArray *altCmds = [NSMutableArray arrayWithCapacity:alts.count];
         NSMutableArray *names = [NSMutableArray array];
@@ -2381,6 +2402,43 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     }
 
     return nil;
+}
+
+static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
+                                                   NSString *target,
+                                                   RCAssistantMemoContext *memo,
+                                                   RCAssistantPolicy *policy,
+                                                   NSString *norm) {
+    if (verb != RCAssistantVerbOpen && verb != RCAssistantVerbClose) return nil;
+    NSString *cleanTarget = RCStripLeadingArticle(target);
+    if (!cleanTarget.length) return nil;
+
+    NSDictionary<NSString *, id> *best = nil;
+    NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+    BOOL ambiguous = NO;
+    NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+    RCResolveAppTarget(cleanTarget, memo, policy, YES, (verb == RCAssistantVerbClose),
+                       &best, &alts, &ambiguous, &apps);
+
+    return RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+}
+
+static RCAssistantPlan * _Nullable RCTryBareAppOpen(NSString *clause,
+                                                    RCAssistantMemoContext *memo,
+                                                    RCAssistantPolicy *policy) {
+    NSString *cleanTarget = RCTrimmed(clause);
+    if (!cleanTarget.length) return nil;
+
+    // Require near-exact name/alias/compact match so fragments like "you" or "musi" never trigger bare opens.
+    double minScore = MAX(policy.minAppScore, 0.97);
+    NSDictionary<NSString *, id> *best = nil;
+    NSArray<NSDictionary<NSString *, id> *> *alts = nil;
+    BOOL ambiguous = NO;
+    NSArray<NSDictionary<NSString *, id> *> *apps = nil;
+    RCResolveAppTargetWithMinScore(cleanTarget, memo, minScore, YES, NO, NO,
+                                   &best, &alts, &ambiguous, &apps);
+
+    return RCBuildAppPlan(RCAssistantVerbOpen, cleanTarget, best, alts, ambiguous, apps, clause);
 }
 
 static RCAssistantPlan * _Nullable RCTryTriggerMatch(NSString *query,
@@ -2992,8 +3050,8 @@ static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCA
         return RCPlanFromStep(RCAddOnStep(@"zefy_like", @"zefy like like", @"Like current song on Spotify", 0.97),
                               clause, @"Liked current song on Spotify");
     }
-    if (RCClauseMatchesRegex(clause, @"^(?:unlike|unlove|remove)\\s+(?:(?:this|the|current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
-        RCClauseMatchesRegex(clause, @"^spotify\\s+unlike(?:\\s+(?:this|the)\\s+(?:song|track))?$", nil)) {
+    if (RCClauseMatchesRegex(clause, @"^(?:unlike|dislike|unlove|unheart|unfavorite|remove)\\s+(?:(?:this|the|current|the\\s+current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+spotify$", nil) ||
+        RCClauseMatchesRegex(clause, @"^spotify\\s+(?:unlike|dislike|unlove)(?:\\s+(?:this|the|current|the\\s+current)\\s+(?:song|track))?$", nil)) {
         if (![memo hasAddOn:@"zefy" action:@"like"]) {
             return RCZefyMissingPlan(clause, @"unlike songs on Spotify");
         }
@@ -3071,6 +3129,14 @@ static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCA
         }
         return RCPlanFromStep(RCAddOnStep(@"music_love", @"music love", @"Love current song on Music", 0.97),
                               clause, @"Loved current song on Music");
+    }
+    if (RCClauseMatchesRegex(clause, @"^(?:unlike|dislike|unlove|unheart|unfavorite)\\s+(?:(?:this|the|current|the\\s+current)\\s+)?(?:song|track)\\s+(?:on|in)\\s+(?:apple\\s+)?music$", nil) ||
+        RCClauseMatchesRegex(clause, @"^(?:apple\\s+)?music\\s+(?:unlike|dislike|unlove)(?:\\s+(?:this|the|current|the\\s+current)\\s+(?:song|track))?$", nil)) {
+        if (![memo hasAddOn:@"music" action:@"love"]) {
+            return RCMusicMissingPlan(clause, @"unlike songs on Music");
+        }
+        return RCPlanFromStep(RCAddOnStep(@"music_unlove", @"music love", @"Unlike current song on Music", 0.97),
+                              clause, @"Unliked current song on Music");
     }
 
     return nil;
@@ -4024,6 +4090,12 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         NSString *fallbackQuery = (verb == RCAssistantVerbNone) ? clause : target;
         RCAssistantPlan *trigPlan = RCTryTriggerMatch(fallbackQuery, policy.minTriggerScore, memo, clause);
         if (trigPlan) return trigPlan;
+    }
+
+    // 18. Exact bare app / web clip open fallback (e.g. "spotify", "yt", "podcast this")
+    if (verb == RCAssistantVerbNone) {
+        RCAssistantPlan *bareAppPlan = RCTryBareAppOpen(clause, memo, policy);
+        if (bareAppPlan) return bareAppPlan;
     }
 
     return RCPlanError(@"no_match", NO, clause,

@@ -5906,6 +5906,7 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
                                          @"player queue album", @"player queue artist", @"player like", @"player love",
+                                         @"player unlike", @"player dislike", @"player unlove",
                                          @"player transfer", @"player pull"]];
     return [exact containsObject:cmd];
 }
@@ -13975,6 +13976,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"player queue album [--player <addon>]", @"Queue the playing app's album (music, zefy or audiostream)"],
             @[@"player queue artist [--player <addon>]", @"Queue the playing app's artist (music, zefy or audiostream)"],
             @[@"player like|love [--player <addon>]", @"Like or love the playing song (music or zefy)"],
+            @[@"player unlike|dislike [--player <addon>]", @"Unlike the playing song (music or zefy)"],
             @[@"player info [--raw]", @"What is playing, as JSON (--raw: every key MediaRemote reports)"],
             @[@"player handoff [--to <client>]", @"Check both devices before a transfer or pull (--raw: JSON)"],
             @[@"player transfer [--to <client>]", @"Hand off what is playing to another device"],
@@ -15587,32 +15589,32 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
 }
 
 // Each add-on's command for the heart, where it has one. AudioStream keeps no liked state.
-static NSString *rc_player_like_addon_command(NSString *addOnId) {
+static NSString *rc_player_like_addon_command(NSString *addOnId, BOOL unlike) {
     if ([addOnId isEqualToString:@"music"]) return @"music love";
-    if ([addOnId isEqualToString:@"zefy"]) return @"zefy like";
+    if ([addOnId isEqualToString:@"zefy"]) return unlike ? @"zefy like unlike" : @"zefy like";
     return nil;
 }
 
-// Likes or loves the now-playing song through the app's own add-on. MusicRemote toggles
-// the Music loved flag, Zefy toggles the Spotify heart.
-static NSString *rc_player_like_run(NSString *addOnId) {
+// Likes, loves, or unlikes the now-playing song through the app's own add-on. MusicRemote toggles
+// the Music loved flag, Zefy sets or toggles the Spotify heart.
+static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     if (!addOnId) {
         NSString *error = nil;
         addOnId = rc_player_playing_addon(&error);
         if (!addOnId) return error;
     }
     NSString *shown = rc_player_name_for(addOnId);
-    NSString *mapped = rc_player_like_addon_command(addOnId);
+    NSString *mapped = rc_player_like_addon_command(addOnId, unlike);
     if (!mapped) {
-        return [NSString stringWithFormat:@"Error: %@ has no like command (music and zefy only)\n", shown];
+        return [NSString stringWithFormat:@"Error: %@ has no %@ command (music and zefy only)\n", shown, unlike ? @"unlike" : @"like"];
     }
     NSString *reply = RCAddOnsHandleCommand(mapped);
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
-    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(@"player like")) {
-        rc_show_hud_toast(@"Liked", shown, @"heart.fill");
+    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(unlike ? @"player unlike" : @"player like")) {
+        rc_show_hud_toast(unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
     }
     return reply;
 }
@@ -16816,20 +16818,21 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
 // Other "player ..." shapes get the usage line rather than falling through to add-ons, so
 // a typo doesn't run something unrelated.
 static NSString *rc_handle_player_command(NSString *cmd) {
-    static NSString *const usage = @"Usage: player queue album|artist | player like|love [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
+    static NSString *const usage = @"Usage: player queue album|artist | player like|love|unlike|dislike [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [cmd.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
         if (word.length > 0) [words addObject:word];
     }
     if (words.count < 2 || ![words[0] isEqualToString:@"player"]) return usage;
     BOOL like = [words[1] isEqualToString:@"like"] || [words[1] isEqualToString:@"love"];
+    BOOL unlike = [words[1] isEqualToString:@"unlike"] || [words[1] isEqualToString:@"dislike"] || [words[1] isEqualToString:@"unlove"];
     BOOL queue = [words[1] isEqualToString:@"queue"];
     BOOL info = [words[1] isEqualToString:@"info"];
     BOOL handoff = [words[1] isEqualToString:@"handoff"];
     BOOL transfer = [words[1] isEqualToString:@"transfer"];
     BOOL pull = [words[1] isEqualToString:@"pull"];
     BOOL seek = [words[1] isEqualToString:@"seek"];
-    if (!like && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
+    if (!like && !unlike && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
 
     if (seek) {
         double position = -1;
@@ -16943,17 +16946,18 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     // can't hold or deadlock SpringBoard's main queue.
     if ([NSThread isMainThread]) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            if (like) rc_player_like_run(addOnId);
+            if (like || unlike) rc_player_like_run(addOnId, unlike);
             else rc_player_queue_run(addOnId, album);
         });
-        if (like) {
-            return [NSString stringWithFormat:@"Liking on %@\n",
+        if (like || unlike) {
+            return [NSString stringWithFormat:@"%@ on %@\n",
+                    unlike ? @"Unliking" : @"Liking",
                     addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
         }
         return [NSString stringWithFormat:@"Queueing %@ on %@\n", album ? @"album" : @"artist",
                 addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
     }
-    return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
+    return (like || unlike) ? rc_player_like_run(addOnId, unlike) : rc_player_queue_run(addOnId, album);
 }
 
 // The text Command rules match on. Commands carrying a secret are matched on their redacted form
@@ -17232,7 +17236,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
         NSString *norm = plan.normalizedText ?: @"";
         if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "] ||
             [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"] ||
-            [norm hasPrefix:@"pause "] || [norm hasPrefix:@"resume "] || [norm hasPrefix:@"unpause "]) {
+            [norm hasPrefix:@"pause "] || [norm hasPrefix:@"resume "] || [norm hasPrefix:@"unpause "] ||
+            (norm.length > 0 && [[norm componentsSeparatedByString:@" "] count] <= 3)) {
             RCAssistantContext *freshCtx = rc_build_assistant_context(YES, NULL);
             plan = RCAssistantParse(utterance ?: @"", freshCtx, policy);
         }
