@@ -127,7 +127,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc dance party [on|off|status]` - Run the torch in time with the music playing in the room. Bare `rc dance party` toggles it, `on` starts it and `off` stops it. It follows the bass through the microphone, so headphones or Bluetooth mean nothing to follow, and it stops after about 15 seconds of quiet or a 15 minute timeout.
 - `rc rotate [lock|unlock|toggle]` - Orientation lock control.
 - `rc orientation rotate <clockwise|counterclockwise>` - Turn the screen a quarter turn from where it is now, in the direction you choose. It holds the same way `orientation set` does.
-- `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved.
+- `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved. *(First done on iOS by ichitaso's UIRotation for Activator.)*
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
@@ -139,6 +139,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc control-center` - Opens the system Control Center.
 - `rc notification-center` - Opens Notification Center, or closes it when it is open.
 - `rc switcher` - Opens/toggles the App Switcher.
+- `rc spotlight [toggle|open|close]` - Open or close Spotlight.
+- `rc reachability [toggle|on|off|status]` - Slide the screen down within reach.
 - `rc previous app` / `rc last app` - Returns to the previously active application.
 - `rc vibration [silent-toggle|ring-toggle]` - System "Vibrate on Silent/Ring" settings.
 
@@ -160,6 +162,8 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc kill current` - Force close the currently focused app.
 - `rc shortcut -r "Name" [-i] [-p "Input"]` - Run any Shortcut (`-i`: silently, without the Shortcuts progress on screen).
 - `rc url "https://google.com"` - Open any link (with smart unlock).
+- `rc safari close-tabs` - Close all Safari tabs.
+- `rc safari clear-history <last-hour|today|today-and-yesterday|all-time>` - Clear Safari browsing history for that range.
 - `rc spotify <playlist|album|artist> <id>` - Play specific Spotify content.
 - `rc spotify play` - Resume Spotify playback.
 
@@ -194,6 +198,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc orientation status` - Returns `PORTRAIT` or `LANDSCAPE`.
 - `rc control center status` - Returns `OPEN` or `CLOSED`.
 - `rc notification center status` - Returns `OPEN` or `CLOSED` (`CLOSED` on the lock screen).
+- `rc island` - Show what is currently in the Dynamic Island.
 - `rc rotate status` - Returns orientation lock state.
 - `rc dnd status` - Returns Do Not Disturb state.
 - `rc lpm status` - Returns Low Power Mode state.
