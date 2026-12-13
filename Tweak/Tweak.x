@@ -9399,17 +9399,38 @@ static BOOL rc_auth_prompt_service(NSString *service) {
     return [name containsString:@"coreauthui"] || [name containsString:@"localauthentication"];
 }
 
-// The view service exists only while its sheet does. FrontBoard tracks it; RunningBoard answers
-// as well when FrontBoard's list doesn't have it.
+// An integer getter's value read at its declared width (task states are small enums whose type
+// differs between FrontBoard and RunningBoard). NO when there is no such getter.
+static BOOL rc_auth_integer_getter(id object, SEL sel, long long *value) {
+    if (!object || ![object respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [object methodSignatureForSelector:sel];
+    if (!signature || signature.numberOfArguments != 2) return NO;
+    switch (signature.methodReturnType[0]) {
+        case 'c': case 'C': case 'B': *value = ((unsigned char (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 's': case 'S': *value = ((unsigned short (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'i': case 'I': *value = ((int (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'l': case 'L': case 'q': case 'Q': *value = ((long long (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        default: return NO;
+    }
+}
+
+// The view service runs while its sheet is up. Once the sheet closes iOS keeps the process around,
+// suspended, often for many minutes: a suspended one has no prompt. FrontBoard tracks it;
+// RunningBoard answers as well when FrontBoard's list doesn't have it.
 static BOOL rc_auth_prompt_process(NSString *bundle) {
     Class managerClass = objc_getClass("FBProcessManager");
     id manager = [managerClass respondsToSelector:@selector(sharedInstance)] ? ((id (*)(Class, SEL))objc_msgSend)(managerClass, @selector(sharedInstance)) : nil;
     SEL processesSel = NSSelectorFromString(@"processesForBundleIdentifier:"), runningSel = NSSelectorFromString(@"isRunning");
+    SEL taskStateSel = NSSelectorFromString(@"taskState");
     if ([manager respondsToSelector:processesSel]) {
         id processes = ((id (*)(id, SEL, id))objc_msgSend)(manager, processesSel, bundle);
         if ([processes isKindOfClass:[NSArray class]] || [processes isKindOfClass:[NSSet class]]) {
             for (id process in processes) {
-                if ([process respondsToSelector:runningSel] && ((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) return YES;
+                if (![process respondsToSelector:runningSel] || !((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) continue;
+                // FBProcessTaskState: 2 running, 3 suspended
+                long long taskState = 0;
+                if (rc_auth_integer_getter(process, taskStateSel, &taskState) && taskState == 3) continue;
+                return YES;
             }
         }
     }
@@ -9419,7 +9440,13 @@ static BOOL rc_auth_prompt_process(NSString *bundle) {
     if ([predicateClass respondsToSelector:predicateSel] && [handleClass respondsToSelector:handleSel]) {
         id predicate = ((id (*)(Class, SEL, id))objc_msgSend)(predicateClass, predicateSel, bundle);
         id handle = ((id (*)(Class, SEL, id, void *))objc_msgSend)(handleClass, handleSel, predicate, NULL);
-        if (handle) return YES;
+        if (!handle) return NO;
+        // RBSTaskState: 3 running but suspended
+        SEL stateSel = NSSelectorFromString(@"currentState");
+        id state = [handle respondsToSelector:stateSel] ? ((id (*)(id, SEL))objc_msgSend)(handle, stateSel) : nil;
+        long long taskState = 0;
+        if (rc_auth_integer_getter(state, taskStateSel, &taskState) && taskState == 3) return NO;
+        return YES;
     }
     return NO;
 }
