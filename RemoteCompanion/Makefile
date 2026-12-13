@@ -8,7 +8,7 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = RemoteCompanion
 
-RemoteCompanion_FILES = main.m RCAppDelegate.m RCConfigManager.m RCTriggersViewController.m RCActionsViewController.m RCActionPickerViewController.m RCSettingsViewController.m RCBackup.m RCBannersViewController.m RCIntegrationsViewController.m RCHASettingsViewController.m RCKMSettingsViewController.m RCMQTTSettingsViewController.m RCAudioStreamSettingsViewController.m RCMQTTClient.m RCMQTTTriggerViewController.m RCNFCTriggerViewController.m RCShortcutPickerViewController.m RCTextInputViewController.m RCAppPickerViewController.m RCServerClient.m RCWiFiTriggerViewController.m RCBluetoothTriggerViewController.m RCAudioOutputTriggerViewController.m RCUITweaker.m RCNotificationTriggerViewController.m RCScheduledTriggerViewController.m RCHAEntityPickerViewController.m RCKMMacroPickerViewController.m
+RemoteCompanion_FILES = main.m RCAppDelegate.m RCConfigManager.m RCTriggersViewController.m RCActionsViewController.m RCActionPickerViewController.m RCSettingsViewController.m RCBackup.m RCBannersViewController.m RCIntegrationsViewController.m RCHASettingsViewController.m RCKMSettingsViewController.m RCMQTTSettingsViewController.m RCAudioStreamSettingsViewController.m RCMQTTClient.m RCMQTTTriggerViewController.m RCNFCTriggerViewController.m RCShortcutPickerViewController.m RCTextInputViewController.m RCAppPickerViewController.m RCServerClient.m RCWiFiTriggerViewController.m RCBluetoothTriggerViewController.m RCAudioOutputTriggerViewController.m RCUITweaker.m RCNotificationTriggerViewController.m RCScheduledTriggerViewController.m RCChainTriggerViewController.m RCHAEntityPickerViewController.m RCKMMacroPickerViewController.m
 RemoteCompanion_FRAMEWORKS = UIKit Foundation UserNotifications CoreNFC MobileCoreServices LocalAuthentication JavaScriptCore
 RemoteCompanion_CFLAGS = -fobjc-arc
 RemoteCompanion_FILES += RCNewTriggerViewController.m RCNotificationTapTriggerViewController.m RCNotificationEditorViewController.m RCNotifyCommand.m
@@ -19,17 +19,20 @@ RemoteCompanion_LDFLAGS = -lc++
 RemoteCompanion_CODESIGN_FLAGS = -SEntitlements.plist
 RemoteCompanion_FILES += RCConditionPickerViewController.m
 RemoteCompanion_FILES += RCGesturesViewController.m RCPlayGestureViewController.m RCGestureDetailViewController.m
+RemoteCompanion_FILES += RCMenuEditorViewController.m
 RemoteCompanion_FILES += RCScreenActions.m
-RemoteCompanion_RESOURCE_FILES = Info.plist Icon.png AppIcon60x60@2x.png AppIcon60x60@3x.png Entitlements.plist
+RemoteCompanion_RESOURCE_FILES = Info.plist Icon.png AppIcon60x60@2x.png AppIcon60x60@3x.png Entitlements.plist HolidayPresent@2x.png HolidayPresent@3x.png
 RemoteCompanion_INSTALL_PATH = /Applications
 RemoteCompanion_FILES += RCDevicePickerViewController.m
 RemoteCompanion_FILES += RCBatteryTriggerViewController.m
-RemoteCompanion_FILES += RCTestKitViewController.m RCTestReportViewController.m RCTestKitSetupViewController.m
+RemoteCompanion_FILES += RCTestKitViewController.m RCTestReportViewController.m RCTestKitSetupViewController.m RCTestKitCoverageViewController.m
 
 # Shared UI components
 RemoteCompanion_FILES += RCCategoryBar.m RCActionTile.m RCTriggersGrid.m RCTriggerIcons.m
+RemoteCompanion_FILES += RCSectionIndexBar.m
 RemoteCompanion_FILES += RCToastPill.m
 RemoteCompanion_FILES += RCSectionCardView.m
+RemoteCompanion_FILES += RCHolidayMode.m RCSnowfallView.m
 RemoteCompanion_FILES += RCActionsViewController+Selection.m
 RemoteCompanion_FILES += RCFocusPickerViewController.m
 RemoteCompanion_FILES += RCWebUIAccessViewController.m
@@ -41,7 +44,7 @@ RemoteCompanion_FILES += RCSequenceEditedTriggerViewController.m
 RemoteCompanion_FILES += RCInlineRowItem.m RCInlineRowChip.m RCInlineRowEditor.m RCInlineRowSequenceView.m
 
 # Reorganized Settings submenus
-RemoteCompanion_FILES += RCAdvancedSettingsViewController.m
+RemoteCompanion_FILES += RCSettingsPageViewController.m RCSliderCell.m RCLayoutPreview.m
 RemoteCompanion_FILES += RCTweaksViewController.m
 RemoteCompanion_FILES += RCFocusTriggerViewController.m
 RemoteCompanion_FILES += RCControlCenterTriggerViewController.m
@@ -57,5 +60,6 @@ RemoteCompanion_FILES += RCDevAnnotateAction.m RCDevAnnotateEditorViewController
 RemoteCompanion_FILES += RCClearNotificationsCommand.m RCClearNotificationsEditorViewController.m
 RemoteCompanion_FILES += RCTimerCommand.m RCTimerEditorViewController.m RCTimerEditorVariants.m
 RemoteCompanion_FILES += RCConfigManager+AppExclusions.m RCExcludedAppsViewController.m
+RemoteCompanion_FILES += RCSetupShortcuts.m
 
 include $(THEOS_MAKE_PATH)/application.mk

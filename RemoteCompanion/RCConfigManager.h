@@ -25,6 +25,10 @@
 // how close to the side a side-edge swipe has to start) under its config key. Setting the default
 // removes the key, so the tweak keeps its own default.
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue;
+// Settings locked against changes by accident (the slider's lock, held): their config keys, in
+// "lockedSettings". The app, the Web UI and Adjust on Screen all leave a locked value alone.
+- (BOOL)isSettingLocked:(NSString *)key;
+- (void)setSetting:(NSString *)key locked:(BOOL)locked;
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue;
 // Seconds after a volume press within which the other volume button completes an Up then Down
 // (or Down then Up) sequence: 0.15 to 0.8, default 0.38
@@ -38,15 +42,28 @@
 @property (nonatomic, assign) double volumeHoldTime;
 // Seconds a Power press is held before it counts as a long press: 0.3 to 0.75, default 0.5
 @property (nonatomic, assign) double powerHoldTime;
+// Seconds a finger rests on the Touch ID sensor before it counts as a Hold rather than a Tap:
+// 0.2 to 0.8, default 0.35
+@property (nonatomic, assign) double touchIdHoldTime;
+// Seconds a touch on the status bar is held before it counts as a hold: 0.2 to 0.8, default 0.3
+@property (nonatomic, assign) double statusBarHoldTime;
+// Seconds a second status bar tap can follow the first and still count as a double tap; single
+// taps and the system's scroll to top wait this long where a double tap trigger is set: 0.2 to 0.8, default 0.35
+@property (nonatomic, assign) double statusBarDoubleTapWindow;
 // Settings > Banners: actions that show a banner when a trigger runs them (built by RCBannersViewController)
 @property (nonatomic, copy) NSArray<NSDictionary *> *bannerActions;
 // Actions with a banner of their own that have been switched off in Settings > Banners
 @property (nonatomic, copy) NSArray<NSString *> *bannerOptOut;
-// A banner that comes while the screen is off turns it on (off: the banner waits for the screen to turn on)
+// A notification banner that comes while the screen is off turns the display on
 @property (nonatomic, assign) BOOL toastsWakeScreen;
+// A notification banner that comes while the screen is off is saved and shown when the screen turns on (on by default)
+@property (nonatomic, assign) BOOL bannersWaitForScreenOn;
 // Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as
-// in a pocket. Off by default (Settings > Advanced Settings > Options).
+// in a pocket. Off by default (Settings > Security).
 @property (nonatomic, assign) BOOL onlyUnlockOutOfPocket;
+// Show a slow snowfall in the app and Web UI. Off by default
+// (Settings > Advanced Settings > Options, Settings > Holiday Mode, and the Web UI).
+@property (nonatomic, assign) BOOL holidayModeEnabled;
 @property (nonatomic, assign) BOOL nfcEnabled;
 // Seconds the NFC scan keeps going after the screen turns off (0: only while the screen is on)
 @property (nonatomic, assign) double nfcScreenOffSeconds;
@@ -60,20 +77,20 @@
 // scripts, terminals and other tools call it directly. Off by default (Settings > Advanced
 // Settings > Security).
 @property (nonatomic, assign) BOOL allowDirectRootHelper;
-// Unlocks Developer Mode actions in the action picker (Settings > Advanced Settings > Developer).
+// Unlocks Developer Mode actions in the action picker (Settings > Diagnostics).
 // Off by default.
 @property (nonatomic, assign) BOOL developerMode;
 // Prevent the display from waking when external power connects or disconnects while the
-// screen is off or dimmed. Off by default (Settings > Tweaks).
+// screen is off or dimmed. Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL disableWakeOnPower;
 // Stop iOS from playing the charging haptic/chime when external power connects.
-// Off by default (Settings > Tweaks).
+// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL disablePowerConnectedHaptics;
 // Turn off notification vibration while the device is unlocked (banners and sounds still work).
-// Off by default (Settings > Tweaks).
+// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL disableUnlockedNotificationVibration;
 // Forward notifications to a paired Apple Watch even while the iPhone is unlocked.
-// Off by default (Settings > Tweaks).
+// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
 @property (nonatomic, assign) BOOL sendNotificationsToWatchWhenUnlocked;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
@@ -116,6 +133,10 @@
 // A name the user gave a trigger, or nil; setting nil or "" goes back to its default
 - (NSString *)customNameForTrigger:(NSString *)triggerKey;
 - (void)setCustomName:(NSString *)name forTrigger:(NSString *)triggerKey;
+// A letter tag of the user's own (one letter or digit, shown on the trigger's icon), or nil
+- (NSString *)letterTagForTrigger:(NSString *)triggerKey;
+// Saves one (uppercased; only its first letter or digit is kept), or takes it off when empty
+- (void)setLetterTag:(NSString *)tag forTrigger:(NSString *)triggerKey;
 - (NSString *)defaultNameForTrigger:(NSString *)triggerKey;
 - (BOOL)isTriggerEnabled:(NSString *)triggerKey;
 - (void)setTriggerEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
@@ -192,6 +213,13 @@
 // Vibration settings, the way this iOS version's Settings shows them: one Haptics menu from
 // iOS 17 (over the same two on/off values), the two switches by their names before that
 + (BOOL)hasHomeButton;
+// Whether a trigger can be a step of a Chained Trigger: quick, deliberate ones (buttons, screen
+// gestures, NFC tags...), never states or times. The tweak has the same rule (RCChainStepAllowed).
++ (BOOL)canBeChainStep:(NSString *)triggerKey;
+// A step of a Chained Trigger with no actions of its own (not listed on the Triggers screen)
+- (BOOL)isChainStepOnly:(NSString *)triggerKey;
+// Whether this phone has the Dynamic Island (for its condition)
++ (BOOL)hasDynamicIsland;
 + (NSArray<NSString *> *)bottomBarTriggerKeys;
 // Whether the Apple Watch app is installed, so Watch features make sense on this device
 + (BOOL)watchFeaturesAvailable;

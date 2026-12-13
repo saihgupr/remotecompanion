@@ -407,6 +407,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add holidayModeEnabled (default to NO: snowfall is off until enabled)
+        if (_config[@"holidayModeEnabled"] == nil) {
+            _config[@"holidayModeEnabled"] = @NO;
+            [self saveConfig];
+        }
+
         // Auto-add developerMode (default to NO: developer actions hidden until enabled)
         if (_config[@"developerMode"] == nil) {
             _config[@"developerMode"] = @NO;
@@ -447,6 +453,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"freezeListsDuringGestures": @YES,
             @"allowDirectRootHelper": @NO,
             @"onlyUnlockOutOfPocket": @NO,
+            @"holidayModeEnabled": @NO,
             @"developerMode": @NO,
             @"disableWakeOnPower": @NO,
             @"disablePowerConnectedHaptics": @NO,
@@ -496,7 +503,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"power_volume_up", @"power_volume_down", @"power_long_press",
             // Status Bar
             @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold",
-            @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap",
+            @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right",
             @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right",
             @"trigger_statusbar_two_finger_swipe_down",
             // Edge Gestures
@@ -643,6 +650,16 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+// Missing means off: Holiday Mode snowfall is opt-in
+- (BOOL)holidayModeEnabled {
+    return [_config[@"holidayModeEnabled"] boolValue];
+}
+
+- (void)setHolidayModeEnabled:(BOOL)holidayModeEnabled {
+    _config[@"holidayModeEnabled"] = @(holidayModeEnabled);
+    [self saveConfig];
+}
+
 - (NSString *)logLevel {
     NSString *level = _config[@"logLevel"];
     return [@[@"off", @"minimal", @"full"] containsObject:level] ? level : @"minimal";
@@ -650,6 +667,22 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setLogLevel:(NSString *)logLevel {
     _config[@"logLevel"] = logLevel;
+    [self saveConfig];
+}
+
+- (BOOL)isSettingLocked:(NSString *)key {
+    id list = _config[@"lockedSettings"];
+    return key.length && [list isKindOfClass:[NSArray class]] && [list containsObject:key];
+}
+
+- (void)setSetting:(NSString *)key locked:(BOOL)locked {
+    if (!key.length) return;
+    id list = _config[@"lockedSettings"];
+    NSMutableArray *keys = [list isKindOfClass:[NSArray class]] ? [list mutableCopy] : [NSMutableArray array];
+    [keys removeObject:key];
+    if (locked) [keys addObject:key];
+    if (keys.count) _config[@"lockedSettings"] = keys;
+    else [_config removeObjectForKey:@"lockedSettings"];
     [self saveConfig];
 }
 
@@ -700,6 +733,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (void)setVolumeHoldTime:(double)seconds { _config[@"volumeHoldTime"] = @(seconds); [self saveConfig]; }
 - (double)powerHoldTime { return [self timingForKey:@"powerHoldTime" fallback:0.5 min:0.3 max:0.75]; }
 - (void)setPowerHoldTime:(double)seconds { _config[@"powerHoldTime"] = @(seconds); [self saveConfig]; }
+- (double)touchIdHoldTime { return [self timingForKey:@"touchIdHoldTime" fallback:0.35 min:0.2 max:0.8]; }
+- (void)setTouchIdHoldTime:(double)seconds { _config[@"touchIdHoldTime"] = @(seconds); [self saveConfig]; }
+- (double)statusBarHoldTime { return [self timingForKey:@"statusBarHoldTime" fallback:0.3 min:0.2 max:0.8]; }
+- (void)setStatusBarHoldTime:(double)seconds { _config[@"statusBarHoldTime"] = @(seconds); [self saveConfig]; }
+- (double)statusBarDoubleTapWindow { return [self timingForKey:@"statusBarDoubleTapWindow" fallback:0.35 min:0.2 max:0.8]; }
+- (void)setStatusBarDoubleTapWindow:(double)seconds { _config[@"statusBarDoubleTapWindow"] = @(seconds); [self saveConfig]; }
 
 - (NSArray<NSDictionary *> *)bannerActions {
     id list = _config[@"bannerActions"];
@@ -858,6 +897,18 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setToastsWakeScreen:(BOOL)toastsWakeScreen {
     _config[@"toastsWakeScreen"] = @(toastsWakeScreen);
+    [self saveConfig];
+}
+
+- (BOOL)bannersWaitForScreenOn {
+    if (!_config[@"bannersWaitForScreenOn"]) {
+        return YES;
+    }
+    return [_config[@"bannersWaitForScreenOn"] boolValue];
+}
+
+- (void)setBannersWaitForScreenOn:(BOOL)bannersWaitForScreenOn {
+    _config[@"bannersWaitForScreenOn"] = @(bannersWaitForScreenOn);
     [self saveConfig];
 }
 
@@ -1319,10 +1370,33 @@ static NSString *RCActionCommand(id item) {
 // topic) can have a name of their own; the built-in ones (Power Double Click...) keep theirs, so
 // they always say what they are
 + (BOOL)canRenameTrigger:(NSString *)triggerKey {
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"app_launch_", @"app_exit_", @"app_hold_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"trigger_cc_button_", @"trigger_watch_face_", @"chain_"]) {
         if ([triggerKey hasPrefix:prefix]) return YES;
     }
     return NO;
+}
+
+- (BOOL)isChainStepOnly:(NSString *)key {
+    NSDictionary *triggers = [_config[@"triggers"] isKindOfClass:[NSDictionary class]] ? _config[@"triggers"] : nil;
+    NSArray *own = triggers[key][@"actions"];
+    if ([own isKindOfClass:[NSArray class]] && own.count > 0) return NO;
+    for (NSString *chainKey in triggers) {
+        if (![chainKey hasPrefix:@"chain_"]) continue;
+        NSDictionary *chain = triggers[chainKey][@"chain"];
+        if ([chain isKindOfClass:[NSDictionary class]] && [chain[@"steps"] isKindOfClass:[NSArray class]] && [chain[@"steps"] containsObject:key]) return YES;
+    }
+    return NO;
+}
+
++ (BOOL)canBeChainStep:(NSString *)key {
+    if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
+    for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
+                               @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
+                               @"trigger_ringer_", @"trigger_two_finger_",
+                               @"nfc_", @"trigger_cc_button_"]) {
+        if ([key hasPrefix:prefix]) return YES;
+    }
+    return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
 }
 
 // A name the user gave a trigger ("Desk", "Car Dock"), or nil. Kept apart from the name a
@@ -1351,6 +1425,25 @@ static NSString *RCActionCommand(id item) {
         [trigger removeObjectForKey:@"customName"];
         if ([triggerKey hasPrefix:@"trigger_cc_button_"]) trigger[@"name"] = [self defaultNameForTrigger:triggerKey];
     }
+    [self saveConfig];
+}
+
+- (NSString *)letterTagForTrigger:(NSString *)triggerKey {
+    NSDictionary *trigger = _config[@"triggers"][triggerKey ?: @""];
+    id tag = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"letterTag"] : nil;
+    return [tag isKindOfClass:[NSString class]] && [tag length] ? tag : nil;
+}
+
+- (void)setLetterTag:(NSString *)tag forTrigger:(NSString *)triggerKey {
+    NSString *letter = nil;
+    for (NSUInteger i = 0; i < tag.length; i++) {
+        if ([[NSCharacterSet alphanumericCharacterSet] characterIsMember:[tag characterAtIndex:i]]) {
+            letter = [[tag substringWithRange:NSMakeRange(i, 1)] uppercaseString];
+            break;
+        }
+    }
+    NSMutableDictionary *trigger = [self triggerDict:triggerKey];
+    if (letter) trigger[@"letterTag"] = letter; else [trigger removeObjectForKey:@"letterTag"];
     [self saveConfig];
 }
 
@@ -1397,6 +1490,18 @@ static NSString *RCActionCommand(id item) {
         @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
         @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
         @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
+        @"trigger_statusbar_left_tap": @"Status Bar Tap (Left)",
+        @"trigger_statusbar_center_tap": @"Status Bar Tap (Center)",
+        @"trigger_statusbar_right_tap": @"Status Bar Tap (Right)",
+        @"trigger_statusbar_left_double_tap": @"Status Bar Double Tap (Left)",
+        @"trigger_statusbar_center_double_tap": @"Status Bar Double Tap (Center)",
+        @"trigger_statusbar_right_double_tap": @"Status Bar Double Tap (Right)",
+        @"trigger_statusbar_left_swipe_left": @"Status Bar Swipe Left (Left)",
+        @"trigger_statusbar_left_swipe_right": @"Status Bar Swipe Right (Left)",
+        @"trigger_statusbar_center_swipe_left": @"Status Bar Swipe Left (Center)",
+        @"trigger_statusbar_center_swipe_right": @"Status Bar Swipe Right (Center)",
+        @"trigger_statusbar_right_swipe_left": @"Status Bar Swipe Left (Right)",
+        @"trigger_statusbar_right_swipe_right": @"Status Bar Swipe Right (Right)",
         @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
         @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
         @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
@@ -1475,6 +1580,10 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }
+    // A chained trigger: named after its steps when it was saved
+    if ([triggerKey hasPrefix:@"chain_"]) {
+        return _config[@"triggers"][triggerKey][@"name"] ?: @"Chained Trigger";
+    }
 
     if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
@@ -1541,6 +1650,8 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
+    if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
+    if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }
@@ -1939,6 +2050,17 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             return [NSString stringWithFormat:@"Repeat While %@ is %@", conditionTitle, expectedTitle];
         } else if ([type isEqualToString:@"end_repeat"]) {
             return @"End Repeat";
+        } else if ([type isEqualToString:@"menu"]) {
+            // Choose from Menu: its title, and how long it waits (0: until a pick)
+            NSString *title = [dict[@"title"] description] ?: @"";
+            double timeout = dict[@"timeout"] ? [dict[@"timeout"] doubleValue] : 10;
+            NSString *wait = timeout > 0 ? [NSString stringWithFormat:@" (%.0f s)", timeout] : @"";
+            return title.length ? [NSString stringWithFormat:@"Choose from Menu: %@%@", title, wait] : [@"Choose from Menu" stringByAppendingString:wait];
+        } else if ([type isEqualToString:@"menu_option"]) {
+            NSString *name = [dict[@"name"] description] ?: @"";
+            return name.length ? name : @"Option";
+        } else if ([type isEqualToString:@"end_menu"]) {
+            return @"End Menu";
         } else if ([type isEqualToString:@"exit_repeat"]) {
             return @"Exit Repeat";
         } else if ([type isEqualToString:@"set_variable"]) {
@@ -2006,6 +2128,18 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"orientation set portrait upside down": @"Orientation: Upside Down",
         @"orientation set upside down": @"Orientation: Upside Down",
         @"orientation set auto": @"Orientation: Auto",
+        @"orientation rotate clockwise": @"Rotate Screen Clockwise",
+        @"orientation rotate cw": @"Rotate Screen Clockwise",
+        @"orientation rotate counterclockwise": @"Rotate Screen Counterclockwise",
+        @"orientation rotate ccw": @"Rotate Screen Counterclockwise",
+        @"safari close-tabs": @"Safari: Close All Tabs",
+        @"safari close tabs": @"Safari: Close All Tabs",
+        @"safari close all tabs": @"Safari: Close All Tabs",
+        @"safari close-all-tabs": @"Safari: Close All Tabs",
+        @"safari clear-history last-hour": @"Safari: Clear History (Last Hour)",
+        @"safari clear-history today": @"Safari: Clear History (Today)",
+        @"safari clear-history today-and-yesterday": @"Safari: Clear History (Today and Yesterday)",
+        @"safari clear-history all-time": @"Safari: Clear History (All Time)",
         @"wifi on": @"WiFi On",
         @"wifi off": @"WiFi Off",
         @"wifi toggle": @"WiFi Toggle",
@@ -2124,6 +2258,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"accessibility shortcut": @"Accessibility Shortcut",
         @"home": @"Home Button",
         @"open control center": @"Open Control Center",
+        @"spotlight": @"Spotlight",
+        @"reachability": @"Reachability",
         @"control center": @"Open Control Center",
         @"open notification center": @"Open Notification Center",
         @"notification center": @"Open Notification Center",
@@ -2161,6 +2297,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"queue album": @"Queue Current Album",
         @"queueartist": @"Queue Artist",
         @"queue artist": @"Queue Artist",
+        @"player queue album": @"Queue Album (Playing App)",
+        @"player queue artist": @"Queue Artist (Playing App)",
+        @"player like": @"Like Song (Playing App)",
+        @"player love": @"Like Song (Playing App)",
         @"shuffleall": @"Shuffle All Songs",
         @"shuffle all songs": @"Shuffle All Songs",
         @"suffle all songs": @"Shuffle All Songs",
@@ -2354,9 +2494,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }
             firstArg = [firstArg stringByReplacingOccurrencesOfString:@"\\\"" withString:@"\""];
             if (firstArg.length > 0) {
-                result = [NSString stringWithFormat:@"Toast %@", firstArg];
+                result = [NSString stringWithFormat:@"Notification Banner %@", firstArg];
             } else {
-                result = @"Toast";
+                result = @"Notification Banner";
             }
         } else if ([cmd hasPrefix:@"snapper "] || [cmd isEqualToString:@"snapper"]) {
             NSString *sub = [cmd hasPrefix:@"snapper "] ? [cmd substringFromIndex:8] : @"";
@@ -2605,8 +2745,13 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             return @"arrow.triangle.branch";
         } else if ([type isEqualToString:@"repeat"] || [type isEqualToString:@"repeat_while"]) {
             return @"repeat";
-        } else if ([type isEqualToString:@"end"] || [type isEqualToString:@"end_if"] || [type isEqualToString:@"end_repeat"]) {
+        } else if ([type isEqualToString:@"end"] || [type isEqualToString:@"end_if"] || [type isEqualToString:@"end_repeat"] || [type isEqualToString:@"end_menu"]) {
             return @"arrow.turn.up.left";
+        } else if ([type isEqualToString:@"menu"]) {
+            return @"list.bullet.rectangle";
+        } else if ([type isEqualToString:@"menu_option"]) {
+            NSString *icon = [dict[@"icon"] description];
+            return icon.length && [UIImage systemImageNamed:icon] ? icon : @"smallcircle.fill.circle";
         } else if ([type isEqualToString:@"exit_repeat"]) {
             return @"arrow.right.to.line";
         } else if ([type isEqualToString:@"set_variable"]) {
@@ -2679,11 +2824,18 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness "]) return @"sun.max.fill";
+    if ([cmd hasPrefix:@"orientation rotate "]) {
+        BOOL ccw = [cmd containsString:@"counter"] || [cmd hasSuffix:@"ccw"] || [cmd containsString:@"anti"];
+        NSString *name = ccw ? @"rotate.left" : @"rotate.right";
+        return [UIImage systemImageNamed:name] ? name : @"rotate.right";
+    }
     if ([cmd hasPrefix:@"orientation set "]) {
         if ([cmd containsString:@"landscape"]) return ([UIImage systemImageNamed:@"rectangle.landscape.rotate"] ? @"rectangle.landscape.rotate" : @"rotate.right");
         if ([cmd containsString:@"auto"]) return ([UIImage systemImageNamed:@"gyroscope"] ? @"gyroscope" : @"rotate.right");
         return ([UIImage systemImageNamed:@"rectangle.portrait.rotate"] ? @"rectangle.portrait.rotate" : @"rotate.right");
     }
+    if ([cmd hasPrefix:@"safari clear-history"] || [cmd hasPrefix:@"safari clear history"]) return @"clock.arrow.circlepath";
+    if ([cmd hasPrefix:@"safari "]) return @"safari.fill";
     if ([cmd isEqualToString:@"dance party off"]) return @"flashlight.off.fill";
     if ([cmd hasPrefix:@"dance party"]) return @"flashlight.on.fill";
     if ([cmd hasPrefix:@"flashlight "] || [cmd hasPrefix:@"flash "]) return @"flashlight.on.fill";
@@ -2830,6 +2982,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"siri": @"mic.circle.fill",
         @"accessibility shortcut": ([UIImage systemImageNamed:@"accessibility"] ? @"accessibility" : @"figure.stand"), // "accessibility" is iOS 15+
         @"open control center": @"switch.2",
+        @"spotlight": @"magnifyingglass",
+        @"reachability": @"arrow.down.to.line",
         @"control center": @"switch.2",
         @"open notification center": @"bell.badge",
         @"notification center": @"bell.badge",
@@ -2857,6 +3011,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"queue album": @"music.note.list",
         @"queueartist": @"music.mic",
         @"queue artist": @"music.mic",
+        @"player queue album": @"music.note.list",
+        @"player queue artist": @"music.mic",
+        @"player like": @"heart.fill",
+        @"player love": @"heart.fill",
         @"shuffleall": @"shuffle",
         @"shuffle all songs": @"shuffle",
         @"deletesong": @"trash",
@@ -2901,6 +3059,22 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     NSMutableArray *keys = [@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"] mutableCopy];
     if (![self hasHomeButton]) [keys addObjectsFromArray:@[@"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"]];
     return keys;
+}
+
+// Phones with the Dynamic Island, by model: the 14 Pro on, except the 16e (iPhone17,5), which
+// has a notch
++ (BOOL)hasDynamicIsland {
+    static BOOL has;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        char model[32] = {0};
+        size_t size = sizeof(model) - 1;
+        if (sysctlbyname("hw.machine", model, &size, NULL, 0) != 0 || strncmp(model, "iPhone", 6) != 0) return;
+        int major = 0, minor = 0;
+        if (sscanf(model + 6, "%d,%d", &major, &minor) != 2) return;
+        has = (major == 15 && minor >= 2) || major == 16 || (major == 17 && minor != 5) || major >= 18;
+    });
+    return has;
 }
 
 + (BOOL)hasHomeButton {

@@ -34,6 +34,140 @@
 @end
 
 static NSString *const RCBannersEnabledTitle = @"Enabled";
+static NSString *const RCBannersWakeNote = @"Wake Screen turns the display on when a banner arrives while the screen is off. Wait Until Screen Turns On saves banners that arrive while the screen is off and shows them when it wakes.";
+static const CGFloat RCBannersWakeCardHeight = 52;
+static const CGFloat RCBannersGridSide = 16; // the grid's side space (RCActionTile)
+
+// The first section's header on All: the Wake Screen switch in its own card, its note, then the
+// section's title, as the switches sit above the list in Select Shortcut
+@interface RCBannersTopHeader : RCActionGridHeader
+@property (nonatomic, strong) UISwitch *wakeSwitch;
+@property (nonatomic, strong) UISwitch *waitSwitch;
+@property (nonatomic, strong) UIView *card;
+@property (nonatomic, strong) UIView *waitCard;
+@property (nonatomic, strong) UILabel *note;
+@end
+
+@implementation RCBannersTopHeader
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        RCConfigManager *cm = [RCConfigManager sharedManager];
+        _card = [[UIView alloc] init];
+        _card.translatesAutoresizingMaskIntoConstraints = NO;
+        _card.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+        _card.layer.cornerRadius = 10;
+        _card.layer.borderWidth = 1.0;
+        _card.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
+        [self addSubview:_card];
+
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sun.max.fill"]];
+        icon.tintColor = [UIColor systemYellowColor];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        [_card addSubview:icon];
+
+        UILabel *label = [[UILabel alloc] init];
+        label.text = @"Wake Screen";
+        label.font = [UIFont systemFontOfSize:17];
+        label.textColor = [UIColor labelColor];
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        [_card addSubview:label];
+
+        _wakeSwitch = [[UISwitch alloc] init];
+        _wakeSwitch.translatesAutoresizingMaskIntoConstraints = NO;
+        [_wakeSwitch addTarget:self action:@selector(wakeChanged:) forControlEvents:UIControlEventValueChanged];
+        [_card addSubview:_wakeSwitch];
+
+        _waitCard = [[UIView alloc] init];
+        _waitCard.translatesAutoresizingMaskIntoConstraints = NO;
+        _waitCard.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+        _waitCard.layer.cornerRadius = 10;
+        _waitCard.layer.borderWidth = 1.0;
+        _waitCard.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
+        [self addSubview:_waitCard];
+
+        UIImageView *waitIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"clock.fill"]];
+        waitIcon.tintColor = [UIColor systemBlueColor];
+        waitIcon.contentMode = UIViewContentModeScaleAspectFit;
+        waitIcon.translatesAutoresizingMaskIntoConstraints = NO;
+        [_waitCard addSubview:waitIcon];
+
+        UILabel *waitLabel = [[UILabel alloc] init];
+        waitLabel.text = @"Wait Until Screen Turns On";
+        waitLabel.font = [UIFont systemFontOfSize:17];
+        waitLabel.textColor = [UIColor labelColor];
+        waitLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        [_waitCard addSubview:waitLabel];
+
+        _waitSwitch = [[UISwitch alloc] init];
+        _waitSwitch.translatesAutoresizingMaskIntoConstraints = NO;
+        [_waitSwitch addTarget:self action:@selector(waitChanged:) forControlEvents:UIControlEventValueChanged];
+        [_waitCard addSubview:_waitSwitch];
+
+        _note = [[UILabel alloc] init];
+        _note.text = RCBannersWakeNote;
+        _note.font = [UIFont systemFontOfSize:13];
+        _note.textColor = [UIColor secondaryLabelColor];
+        _note.numberOfLines = 0;
+        _note.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_note];
+
+        UILayoutGuide *safe = self.safeAreaLayoutGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [_card.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:RCBannersGridSide],
+            [_card.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-RCBannersGridSide],
+            [_card.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
+            [_card.heightAnchor constraintEqualToConstant:RCBannersWakeCardHeight],
+            [icon.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor constant:16],
+            [icon.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
+            [icon.widthAnchor constraintEqualToConstant:24],
+            [label.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:12],
+            [label.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
+            [_wakeSwitch.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor constant:-16],
+            [_wakeSwitch.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
+            [label.trailingAnchor constraintLessThanOrEqualToAnchor:_wakeSwitch.leadingAnchor constant:-8],
+            [_note.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:RCBannersGridSide + 4],
+            [_note.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-(RCBannersGridSide + 4)],
+            [_waitCard.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor],
+            [_waitCard.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor],
+            [_waitCard.topAnchor constraintEqualToAnchor:_card.bottomAnchor constant:8],
+            [_waitCard.heightAnchor constraintEqualToConstant:RCBannersWakeCardHeight],
+            [waitIcon.leadingAnchor constraintEqualToAnchor:_waitCard.leadingAnchor constant:16],
+            [waitIcon.centerYAnchor constraintEqualToAnchor:_waitCard.centerYAnchor],
+            [waitIcon.widthAnchor constraintEqualToConstant:24],
+            [waitLabel.leadingAnchor constraintEqualToAnchor:waitIcon.trailingAnchor constant:12],
+            [waitLabel.centerYAnchor constraintEqualToAnchor:_waitCard.centerYAnchor],
+            [_waitSwitch.trailingAnchor constraintEqualToAnchor:_waitCard.trailingAnchor constant:-16],
+            [_waitSwitch.centerYAnchor constraintEqualToAnchor:_waitCard.centerYAnchor],
+            [waitLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_waitSwitch.leadingAnchor constant:-8],
+            [_note.topAnchor constraintEqualToAnchor:_waitCard.bottomAnchor constant:7],
+        ]];
+    }
+    return self;
+}
+
+- (void)setTitle:(NSString *)title icon:(UIImage *)icon {
+    [super setTitle:title icon:icon];
+    self.wakeSwitch.on = [RCConfigManager sharedManager].toastsWakeScreen;
+    self.waitSwitch.on = [RCConfigManager sharedManager].bannersWaitForScreenOn;
+}
+
+- (void)wakeChanged:(UISwitch *)sender {
+    [RCConfigManager sharedManager].toastsWakeScreen = sender.on;
+}
+
+- (void)waitChanged:(UISwitch *)sender {
+    [RCConfigManager sharedManager].bannersWaitForScreenOn = sender.on;
+}
+
+// The two cards, note and gap above the title
++ (CGFloat)extraHeightForWidth:(CGFloat)width {
+    return 8 + RCBannersWakeCardHeight + 8 + RCBannersWakeCardHeight + RCActionGridNoteHeight(RCBannersWakeNote, width) + 4;
+}
+
+@end
 
 // Catalog commands of the actions that show a banner of their own (the ids the tweak checks)
 static NSSet<NSString *> *RCOwnBannerIds(void) {
@@ -43,7 +177,9 @@ static NSSet<NSString *> *RCOwnBannerIds(void) {
         ids = [NSSet setWithArray:@[@"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"camera record",
                                     @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"audiomix toggle",
                                     @"sneakycam photo", @"sneakycam video",
-                                    @"queue album", @"queue artist", @"shuffle all songs", @"delete current song"]];
+                                    @"queue album", @"queue artist", @"shuffle all songs", @"delete current song",
+                                    @"player queue album", @"player queue artist",
+                                    @"player like", @"player love"]];
     });
     return ids;
 }
@@ -57,7 +193,7 @@ static BOOL RCHasOwnBanner(NSString *command) {
 
 // The picker's catalog, minus entries that don't run an action of their own
 static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> **titlesOut) {
-    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect", @"__DEV_ANNOTATE__"]];
+    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__CHOOSE_MENU__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect", @"__DEV_ANNOTATE__"]];
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     NSArray *catalog = [picker catalogSections];
     NSArray *titles = [picker catalogSectionTitles];
@@ -90,7 +226,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Banners";
+    self.title = @"Notification Banners";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -104,6 +240,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutChanged:) name:RCLayoutChangedNotification object:nil];
     [self.collectionView registerClass:[RCActionGridHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"Header"];
     [self.collectionView registerClass:[RCActionGridHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionFooter withReuseIdentifier:@"Footer"];
+    [self.collectionView registerClass:[RCBannersTopHeader class] forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"TopHeader"];
 
     NSArray *titles = nil;
     self.sections = RCBannerCatalog(&titles);
@@ -119,7 +256,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
     [self buildDisplaySections];
 
     // Category bar over the grid, as in Select Action. A chip shows only its actions.
-    self.categoryBar = [[RCCategoryBar alloc] initWithWidth:self.view.bounds.size.width];
+    self.categoryBar = [[RCCategoryBar alloc] initWithWidth:self.view.bounds.size.width screen:RCLayoutBanners];
     NSArray *chips = [@[RCBannersEnabledTitle] arrayByAddingObjectsFromArray:self.sectionTitles];
     NSMutableArray *chipIcons = [NSMutableArray array];
     for (NSString *title in chips) [chipIcons addObject:[self chipIconForCategory:title]];
@@ -191,6 +328,14 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
         [titles insertObject:RCBannersEnabledTitle atIndex:0];
         [sections insertObject:enabled atIndex:0];
     }
+    // Section Headings: Hide (Compact) - every action in one grid, the checked ones first, without headings
+    if ([self compact] && RCLayoutSectionsHidden(RCLayoutBanners)) {
+        NSMutableArray *all = [NSMutableArray array];
+        for (NSArray *section in sections) [all addObjectsFromArray:section];
+        self.displayTitles = @[@""];
+        self.displaySections = @[all];
+        return;
+    }
     self.displayTitles = titles;
     self.displaySections = sections;
 }
@@ -227,6 +372,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__SET_RINGER_VOLUME__": @[@"ringer volume "],
             @"__SET_BRIGHTNESS__": @[@"brightness "],
             @"__SET_ORIENTATION__": @[@"orientation set "],
+            @"__SAFARI_CLEAR_HISTORY__": @[@"safari clear-history ", @"safari clear history "],
             @"__CAMERA_PICKER__": @[@"camera ", @"open camera ", @"camera", @"open camera"],
             @"__CAMERA_VIDEO_PICKER__": @[@"camera video ", @"open camera video ", @"camera video", @"open camera video", @"camera 2x"],
             @"__BT_CONNECT__": @[@"bt connect ", @"bluetooth connect "],
@@ -328,11 +474,17 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
     return self.displaySections[section].count;
 }
 
+// Wake Screen sits above the list on All (not over one chip's actions)
+- (BOOL)showsWakeCardInSection:(NSInteger)section {
+    return section == 0 && !self.selectedCategory;
+}
+
 - (BOOL)compact {
     return RCLayoutIsCompact(RCLayoutBanners);
 }
 
 - (void)layoutChanged:(NSNotification *)note {
+    if ([note.object isEqual:RCLayoutBanners]) [self buildDisplaySections]; // Section Headings, or List / Compact
     [self.collectionView.collectionViewLayout invalidateLayout];
     [self.collectionView reloadData];
 }
@@ -340,7 +492,9 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 // An add-on's banner under its own add-on's heading shows the action's name alone, without the
 // add-on's name in front; the Enabled section mixes add-ons, so it keeps the full name
 - (NSString *)nameForItem:(NSDictionary *)item inSection:(NSInteger)section {
-    BOOL mixed = section < (NSInteger)self.displayTitles.count && [self.displayTitles[section] isEqualToString:@"Enabled"];
+    // (one grid without headings mixes them too)
+    BOOL mixed = section < (NSInteger)self.displayTitles.count &&
+                 ([self.displayTitles[section] isEqualToString:@"Enabled"] || ![self.displayTitles[section] length]);
     NSString *shortName = item[@"shortName"];
     return !mixed && [shortName isKindOfClass:[NSString class]] && shortName.length ? shortName : item[@"name"];
 }
@@ -358,6 +512,7 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
         return row;
     }
     RCActionTileCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"Tile" forIndexPath:indexPath];
+    cell.iconOnly = RCLayoutNamesHidden(RCLayoutBanners);
     [cell setName:name icon:item[@"icon"]];
     cell.checked = [self isChecked:item[@"command"]];
     cell.plainChecked = YES;
@@ -367,14 +522,20 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 // A title over each section; the explanation under the first
 - (UICollectionReusableView *)collectionView:(UICollectionView *)collectionView viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)indexPath {
     BOOL footer = [kind isEqualToString:UICollectionElementKindSectionFooter];
-    RCActionGridHeader *view = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:footer ? @"Footer" : @"Header" forIndexPath:indexPath];
-    if (footer) [view setNote:indexPath.section == 0 ? RCBannersNote : nil];
-    else [view setTitle:self.displayTitles[indexPath.section]];
+    NSString *identifier = footer ? @"Footer" : ([self showsWakeCardInSection:indexPath.section] ? @"TopHeader" : @"Header");
+    RCActionGridHeader *view = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:identifier forIndexPath:indexPath];
+    if (footer) {
+        [view setNote:indexPath.section == 0 ? RCBannersNote : nil];
+    } else {
+        NSString *title = self.displayTitles[indexPath.section];
+        id icon = [self chipIconForCategory:title];
+        [view setTitle:title icon:[icon isKindOfClass:[UIImage class]] ? icon : nil];
+    }
     return view;
 }
 
 - (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
-    return [self compact] ? RCActionTileSize(RCGridWidth(collectionView)) : RCActionRowSize(RCGridWidth(collectionView), 48);
+    return [self compact] ? RCActionTileSizeForScreen(RCGridWidth(collectionView), RCLayoutBanners) : RCActionRowSize(RCGridWidth(collectionView), 48);
 }
 
 - (CGFloat)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout minimumLineSpacingForSectionAtIndex:(NSInteger)section {
@@ -382,7 +543,11 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
 }
 
 - (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout referenceSizeForHeaderInSection:(NSInteger)section {
-    return CGSizeMake(collectionView.bounds.size.width, section == 0 ? 34 : 38);
+    CGFloat width = collectionView.bounds.size.width;
+    CGFloat height = section == 0 ? 34 : 38;
+    if (![self.displayTitles[section] length]) height = 8; // one grid, no heading
+    if ([self showsWakeCardInSection:section]) height += [RCBannersTopHeader extraHeightForWidth:width];
+    return CGSizeMake(width, height);
 }
 
 - (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout referenceSizeForFooterInSection:(NSInteger)section {

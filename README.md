@@ -3,15 +3,14 @@
 RemoteCompanion provides fast, scriptable system control for rootless, rootful and roothide jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What's New in v4.7.0**
-> - **Apple Watch actions and triggers**: Theater, Silent, Water Lock, Always On and face switching, with Connected, Disconnected and Face Changed triggers, plus Watch Only notifications.
-> - **Swipe Down triggers**: three-zone swipes down from the top edge and from the bottom bar, where they would pull Notification Center or Reachability.
-> - **New triggers and actions**: Long Press App Icon, Open Notification Center, and Control Center or Notification Center conditions.
-> - **iOS Tweaks**: switches for charging, unlocked vibration and Watch notifications, set from the app, the Web UI or `rc tweaks`.
-> - **Add-ons and full backup**: one JSON file per add-on, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
-> - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
-> - **Flashlight levels and Dance Party**: set the torch by level or percentage, step it up or down, or let it follow the music.
-> - **Smaller changes**: Swipe Triggers settings for the edge strip and swipe distances, `rc previous`, and plainer action names for Home Assistant and SSH.
+> **What's New in v4.8.0**
+> - **Chained Triggers**: run actions when quick triggers happen one after another within a set window, with live step icons and an Edit Steps picker.
+> - **Choose from Menu**: show an interactive menu over any app or the lock screen (`{menu}` holds the choice, with optional icons, nesting, and a timeout).
+> - **New Settings & screen-by-screen Layout**: iOS-style grouped Settings with search, a miniature live Layout preview across Triggers, New Trigger, Select Action, Banners and Icons, and slider controls with Reset, Undo and Lock.
+> - **Navigation & Triggers**: sliding letter index along the left edge of Triggers, alphabetical sections, multi-app App Launch / App Exit triggers, and Letter Tags on any trigger.
+> - **New actions**: Spotlight, Reachability, Rotate Screen Clockwise/Counterclockwise, Safari Close All Tabs and Clear History, Record Gesture from Play Gesture, Queue Playing Album/Artist, and Like/Love Playing Song.
+> - **Dynamic Island, Backup & Holiday Mode**: Dynamic Island Live Activity / expanded condition (`rc island`), Export without passwords or tokens (`rc backup config no-secrets`), and a Holiday Mode snowfall switch in Settings and the Web UI.
+> - **Fixes**: iOS 14 `arm64e` respring loop (#262), reliable status bar double taps with scroll-to-top hold (#254, #259), Web UI token reload fix (#251), BLE `bt connect`/`disconnect`, and side/bottom gesture interference (#189).
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -22,6 +21,14 @@ RemoteCompanion provides fast, scriptable system control for rootless, rootful a
   <a href="#installation--setup">Installation</a> •
   <a href="#developer-tools--apis">Developer Tools</a> •
   <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/4.8.0/01-whats-new.png" width="160" alt="What's New in 4.8" />
+  <img src="docs/images/4.8.0/04-chained-steps.png" width="160" alt="Chained Triggers step editor" />
+  <img src="docs/images/4.8.0/06-choose-menu-card.png" width="160" alt="Choose from Menu overlay" />
+  <img src="docs/images/4.8.0/10-holiday-snowfall.png" width="160" alt="Holiday Mode snowfall" />
+  <img src="docs/images/4.8.0/11-backup-no-secrets.png" width="160" alt="Backup without passwords or tokens" />
 </p>
 
 ## Features
@@ -88,6 +95,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ### Media, Sound & Volume
 - `rc play` / `rc pause` / `rc playpause` / `rc next` / `rc prev` (or `rc previous`) - Control media playback.
+- `rc player queue album` / `rc player queue artist` - Queue the album or artist of whatever is playing through its add-on (Music, Spotify via Zefy Reborn, or AudioStream). Add `--player music|zefy|audiostream` to pick the app.
+- `rc player like` (or `rc player love`) - Like or love the playing song through its add-on (Music or Spotify). Add `--player music|zefy` to pick the app.
 - `rc volume 0-100` - Set volume level.
 - `rc volume up [N]` / `rc volume down [N]` - Step volume up or down by N percent (default is 1 native step) and return the resulting volume percentage (e.g. `Volume: 45%`).
 - `rc mute [on|off|toggle|status]` - Control media mute state.
@@ -107,7 +116,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc flashlight [on|off|toggle|status] [level]` - Control the torch. A level is 0-100, a fraction like 0.5, or `low`, `medium`, `high`, `max`; `up [N]` and `down [N]` step it from the current level (25 by default). `torch` and `flash` take the same options.
 - `rc dance party [on|off|status]` - Run the torch in time with the music playing in the room. Bare `rc dance party` toggles it, `on` starts it and `off` stops it. It follows the bass through the microphone, so headphones or Bluetooth mean nothing to follow, and it stops after about 15 seconds of quiet or a 15 minute timeout.
 - `rc rotate [lock|unlock|toggle]` - Orientation lock control.
-- `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved.
+- `rc orientation rotate <clockwise|counterclockwise>` - Turn the screen a quarter turn in that direction; holds the same way `orientation set` does.
+- `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved. *(First done by ichitaso's UIRotation for Activator.)*
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
@@ -119,6 +129,8 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc control-center` - Opens the system Control Center.
 - `rc notification-center` - Opens Notification Center, or closes it when it is open.
 - `rc switcher` - Opens/toggles the App Switcher.
+- `rc spotlight [toggle|open|close]` - Open or close Spotlight.
+- `rc reachability [toggle|on|off|status]` - Slide the screen down within reach.
 - `rc previous app` / `rc last app` - Returns to the previously active application.
 - `rc vibration [silent-toggle|ring-toggle]` - System "Vibrate on Silent/Ring" settings.
 
@@ -138,6 +150,8 @@ The switches in Settings > Advanced Settings > Tweaks, also on the Web UI's Twea
 - `rc kill current` - Force close the currently focused app.
 - `rc shortcut -r "Name" [-i] [-p "Input"]` - Run any Shortcut (`-i`: silently, without the Shortcuts progress on screen).
 - `rc url "https://google.com"` - Open any link (with smart unlock).
+- `rc safari close-tabs` - Close all Safari tabs.
+- `rc safari clear-history <last-hour|today|today-and-yesterday|all-time>` - Clear Safari browsing history for that range.
 - `rc spotify <playlist|album|artist> <id>` - Play specific Spotify content.
 - `rc spotify play` - Resume Spotify playback.
 
@@ -171,6 +185,7 @@ The switches in Settings > Advanced Settings > Tweaks, also on the Web UI's Twea
 - `rc orientation status` - Returns `PORTRAIT` or `LANDSCAPE`.
 - `rc control center status` - Returns `OPEN` or `CLOSED`.
 - `rc notification center status` - Returns `OPEN` or `CLOSED` (`CLOSED` on the lock screen).
+- `rc island` - Show what is currently in the Dynamic Island.
 - `rc rotate status` - Returns orientation lock state.
 - `rc dnd status` - Returns Do Not Disturb state.
 - `rc lpm status` - Returns Low Power Mode state.

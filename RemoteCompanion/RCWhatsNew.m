@@ -13,6 +13,26 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"4.8": @{
+            @"features": @[
+                @{ @"symbols": @[@"link.circle.fill", @"link"], @"color": @"indigo",
+                   @"title": @"Chained Triggers", @"text": @"Run actions when other triggers happen one after another." },
+                @{ @"drawn": @"island", @"symbols": @[@"capsule.fill"], @"color": @"purple",
+                   @"title": @"Dynamic Island", @"text": @"Run actions only while a Live Activity is in the island." },
+                @{ @"symbols": @[@"list.bullet.rectangle.fill", @"list.bullet.rectangle"], @"color": @"blue",
+                   @"title": @"Choose from Menu", @"text": @"Pick from a menu of options while a trigger runs." },
+                @{ @"symbols": @[@"a.circle.fill", @"tag.fill"], @"color": @"orange",
+                   @"title": @"Letter Tags", @"text": @"Put a letter on any trigger's icon to tell it apart." },
+                @{ @"symbols": @[@"bolt.circle.fill", @"bolt.fill"], @"color": @"teal",
+                   @"title": @"New Actions", @"text": @"Spotlight, Reachability, Rotate Screen, Safari tabs & history, Play Gesture recording, and queue or like in the playing music app." },
+                @{ @"symbols": @[@"gearshape.2.fill", @"gearshape.fill"], @"color": @"green",
+                   @"title": @"New Settings", @"text": @"Settings laid out like iOS, and Layout set screen by screen." },
+                @{ @"symbols": @[@"gift.fill"], @"color": @"red",
+                   @"title": @"Holiday Mode", @"text": @"Turn on slow snowfall across the app and Web UI from Settings." },
+            ],
+            @"triggers": @[@"Chained Trigger"],
+            @"actions": @[@"__CHOOSE_MENU__", @"spotlight", @"reachability", @"orientation rotate clockwise", @"orientation rotate counterclockwise", @"safari close-tabs", @"__SAFARI_CLEAR_HISTORY__", @"player queue album", @"player queue artist", @"player like"],
+        },
         @"4.7": @{
             @"features": @[
                 @{ @"symbols": @[@"applewatch"], @"color": @"blue",

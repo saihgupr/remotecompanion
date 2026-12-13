@@ -296,7 +296,7 @@ for a number keyboard.
 
 Typed text stays text even if it happens to contain one of the action's choice words. If it
 starts with one, the app quietly puts `--` in front so it's still read as text. This example
-uses a `command` step, which runs any RemoteCompanion command; here it shows a toast.
+uses a `command` step, which runs any RemoteCompanion command; here it shows a notification banner.
 
 ### Wait for your tweak to confirm
 
@@ -441,7 +441,7 @@ turn out to be one of these:
 | Nothing from your add-on works | Check that it isn't switched off on its page in Settings > Add-ons. |
 
 RemoteCompanion's log records every file with a problem and every program that couldn't start or
-ran too long, as lines starting with `[AddOns]`. If you set Settings > Advanced Settings > Logging
+ran too long, as lines starting with `[AddOns]`. If you set Settings > Diagnostics > Logging
 to Full, it also records each time the add-ons load and each action that runs, with its
 variables. The log is at `/var/jb/tmp/remotecommand.log` on rootless and `/tmp/remotecommand.log`
 on rootful.

@@ -34,6 +34,18 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"trigger_statusbar_swipe_left":  @{ @"zone": @"top", @"arrow": @"left" },
             @"trigger_statusbar_swipe_right": @{ @"zone": @"top", @"arrow": @"right" },
             @"trigger_statusbar_double_tap":  @{ @"zone": @"top", @"mark": @"2×" },
+            @"trigger_statusbar_left_tap":        @{ @"zone": @"top", @"dot": @"L", @"mark": @"1×" },
+            @"trigger_statusbar_left_double_tap": @{ @"zone": @"top", @"dot": @"L", @"mark": @"2×" },
+            @"trigger_statusbar_left_swipe_left":  @{ @"zone": @"top", @"arrow": @"left", @"mark": @"L" },
+            @"trigger_statusbar_left_swipe_right": @{ @"zone": @"top", @"arrow": @"right", @"mark": @"L" },
+            @"trigger_statusbar_center_tap":        @{ @"zone": @"top", @"dot": @"C", @"mark": @"1×" },
+            @"trigger_statusbar_center_double_tap": @{ @"zone": @"top", @"dot": @"C", @"mark": @"2×" },
+            @"trigger_statusbar_center_swipe_left":  @{ @"zone": @"top", @"arrow": @"left", @"mark": @"C" },
+            @"trigger_statusbar_center_swipe_right": @{ @"zone": @"top", @"arrow": @"right", @"mark": @"C" },
+            @"trigger_statusbar_right_tap":        @{ @"zone": @"top", @"dot": @"R", @"mark": @"1×" },
+            @"trigger_statusbar_right_double_tap": @{ @"zone": @"top", @"dot": @"R", @"mark": @"2×" },
+            @"trigger_statusbar_right_swipe_left":  @{ @"zone": @"top", @"arrow": @"left", @"mark": @"R" },
+            @"trigger_statusbar_right_swipe_right": @{ @"zone": @"top", @"arrow": @"right", @"mark": @"R" },
             @"trigger_statusbar_swipe_down_left":   @{ @"arrowDownAt": @"L" },
             @"trigger_statusbar_swipe_down_center": @{ @"arrowDownAt": @"C" },
             @"trigger_statusbar_swipe_down_right":  @{ @"arrowDownAt": @"R" },
@@ -402,6 +414,36 @@ UIImage *RCTriggerIconImage(NSString *triggerKey, CGFloat pointSize) {
     return icon;
 }
 
+UIImage *RCTriggerIconImageWithLetter(NSString *triggerKey, NSString *letter, CGFloat pointSize) {
+    UIImage *base = RCTriggerIconImage(triggerKey, pointSize);
+    if (!base || !letter.length) return base;
+    NSString *cacheKey = [NSString stringWithFormat:@"tag:%@:%@@%.1f", triggerKey, letter, pointSize];
+    UIImage *cached = [RCIconCache() objectForKey:cacheKey];
+    if (cached) return cached;
+    CGFloat side = base.size.width;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:base.size];
+    UIImage *tagged = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+        CGContextRef context = rendererContext.CGContext;
+        CGFloat k = side / 40.0;
+        CGRect (^R)(CGFloat, CGFloat, CGFloat, CGFloat) = ^CGRect(CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
+            return CGRectMake(x * k, y * k, w * k, h * k);
+        };
+        [base drawInRect:CGRectMake(0, 0, base.size.width, base.size.height)];
+        [[UIColor blackColor] setFill];
+        // As a created trigger's letter: a gap around a filled circle with the letter cut out of it
+        CGContextSetBlendMode(context, kCGBlendModeClear);
+        CGContextFillEllipseInRect(context, R(23, 23, 17, 17));
+        CGContextSetBlendMode(context, kCGBlendModeNormal);
+        CGContextFillEllipseInRect(context, R(24.5, 24.5, 14, 14));
+        CGContextSetBlendMode(context, kCGBlendModeClear);
+        RCDrawText(letter, R(24.5, 24.5, 14, 14), 9.5 * k);
+        CGContextSetBlendMode(context, kCGBlendModeNormal);
+    }];
+    tagged = [tagged imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [RCIconCache() setObject:tagged forKey:cacheKey];
+    return tagged;
+}
+
 UIImage *RCTriggerLetterImage(NSString *symbolName, NSString *letter, CGFloat pointSize) {
     if (!letter.length) return RCTriggerSymbolImage(symbolName, pointSize);
     if (!symbolName.length) return nil;
@@ -473,6 +515,8 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle) {
             // A held icon: the hand that does the holding
             @"App Long Press Triggers": @[@"hand.tap.fill", @"hand.tap"],
             @"Scheduled Triggers": @[@"clock.fill"],
+            @"Chained Triggers": @[@"link"],
+            @"Combinations": @[@"link"],
             @"MQTT Subscription Triggers": @[@"antenna.radiowaves.left.and.right"],
             @"Configuration": @[@"square.and.pencil", @"pencil"],
             @"Add-on Triggers": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"],
@@ -519,4 +563,33 @@ UIImage *RCActionCategoryIcon(NSString *sectionTitle) {
         if (image) return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     }
     return nil;
+}
+
+void RCTriggerDrawLetterBadge(CGContextRef context, CGRect square, NSString *letter) {
+    if (!letter.length) return;
+    CGFloat k = square.size.width / 40.0;
+    CGRect (^R)(CGFloat, CGFloat, CGFloat, CGFloat) = ^CGRect(CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
+        return CGRectMake(square.origin.x + x * k, square.origin.y + y * k, w * k, h * k);
+    };
+    [[UIColor blackColor] setFill];
+    CGContextSetBlendMode(context, kCGBlendModeClear);
+    CGContextFillEllipseInRect(context, R(23, 23, 17, 17));
+    CGContextSetBlendMode(context, kCGBlendModeNormal);
+    CGContextFillEllipseInRect(context, R(24.5, 24.5, 14, 14));
+    CGContextSetBlendMode(context, kCGBlendModeClear);
+    RCDrawText(letter, R(24.5, 24.5, 14, 14), 9.5 * k);
+    CGContextSetBlendMode(context, kCGBlendModeNormal);
+}
+
+UIImage *RCTriggerImageAddingLetter(UIImage *base, NSString *letter) {
+    if (!base || !letter.length) return base;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = base.scale;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:base.size format:format];
+    UIImage *tagged = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+        [base drawInRect:CGRectMake(0, 0, base.size.width, base.size.height)];
+        CGFloat side = MIN(base.size.width, base.size.height);
+        RCTriggerDrawLetterBadge(rendererContext.CGContext, CGRectMake(base.size.width - side, base.size.height - side, side, side), letter);
+    }];
+    return [tagged imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }

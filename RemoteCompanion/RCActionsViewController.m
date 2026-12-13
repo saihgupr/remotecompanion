@@ -1,4 +1,9 @@
 #import "RCActionsViewController.h"
+#import "RCSettingsPageViewController.h"
+#import "RCTriggerAppExclusions.h"
+#import "RCConfigManager+AppExclusions.h"
+#import "RCSetupShortcuts.h"
+#import "RCMenuEditorViewController.h"
 #import "RCScreenActions.h"
 #import "RCAddOnCatalog.h"
 #import "RCAppDelegate.h"
@@ -37,6 +42,7 @@
 #import "RCRunningViewController.h"
 #import "RCRunHistoryViewController.h"
 #import "RCScheduledTriggerViewController.h"
+#import "RCChainTriggerViewController.h"
 #import "RCNotificationTriggerViewController.h"
 #import "RCWiFiTriggerViewController.h"
 #import "RCActionsViewController+Selection.h"
@@ -876,8 +882,17 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 // opened for, its panel (kept here so scrolling away and back doesn't lose what was typed), and
 // the height of the row above the panel
 @property (nonatomic, assign) NSInteger inlineEditorIndex;
+// Add Action Here: where the next action added goes (NSNotFound: the end), and how many rows there
+// were when the picker opened (what's added past them is moved there when it's saved)
+@property (nonatomic, assign) NSInteger pendingInsertIndex;
+@property (nonatomic, assign) NSUInteger pendingInsertBase;
 @property (nonatomic, copy) NSString *inlineEditorCommand;
 @property (nonatomic, assign) CGFloat inlineEditorRowHeight;
+// Each row's height as last shown, by row: with Wrap Long Names the rows size themselves, and the
+// table places the ones it hasn't measured at an estimate. When a row opens or folds, every row is
+// placed again from those estimates, so off by even a little, the whole list jumped away and slid
+// back. Measured heights keep it in place.
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *rowHeightCache;
 // A choice or a text row's editor, open in place the same way: its value (kept here so scrolling
 // away and back doesn't lose what was typed) and whether a fold is already storing it
 @property (nonatomic, strong) RCInlineRowItem *inlineRowItem;
@@ -965,7 +980,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Toast" : @"Edit Toast";
+    self.title = _isNew ? @"New Notification Banner" : @"Edit Notification Banner";
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
@@ -1254,8 +1269,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 1) return @"Shows as a popup on this device.";
-    if (section == 2) return @"Optional. Adds a small picture to the popup.";
+    if (section == 1) return @"Shows as a notification banner on this device.";
+    if (section == 2) return @"Optional. Adds a small picture to the notification banner.";
     return nil;
 }
 
@@ -1502,7 +1517,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         baseText = @"Toggle ";
         paramText = [cmd substringFromIndex:13];
     } else if ([lower hasPrefix:@"toast "]) {
-        baseText = @"Toast ";
+        baseText = @"Notification Banner ";
         NSString *argString = [cmd substringFromIndex:6];
         NSString *firstArg = nil;
         if ([argString hasPrefix:@"\""]) {
@@ -1533,6 +1548,18 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         if (accent.length > 0) {
             baseText = [NSString stringWithFormat:@"%@ ", timerCmd.actionTitle];
             paramText = accent;
+        }
+    } else if ([lower hasPrefix:@"safari clear-history "] || [lower hasPrefix:@"safari clear history "]) {
+        NSString *range = [[lower substringFromIndex:21] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        baseText = @"Safari: Clear History ";
+        if ([range isEqualToString:@"last-hour"] || [range isEqualToString:@"last hour"] || [range isEqualToString:@"hour"] || [range isEqualToString:@"1h"]) {
+            paramText = @"(Last Hour)";
+        } else if ([range isEqualToString:@"today"]) {
+            paramText = @"(Today)";
+        } else if ([range isEqualToString:@"today-and-yesterday"] || [range isEqualToString:@"today and yesterday"] || [range isEqualToString:@"yesterday"]) {
+            paramText = @"(Today and Yesterday)";
+        } else {
+            paramText = @"(All Time)";
         }
     } else if ([lower hasPrefix:@"notify "]) {
         baseText = @"Notification ";
@@ -1698,11 +1725,15 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 
     BOOL toastsOn = [self isToastsEnabledForTrigger];
     UIImage *toastImg = [UIImage systemImageNamed:@"text.bubble"] ?: [UIImage systemImageNamed:@"capsule"];
-    UIAction *toastAction = [UIAction actionWithTitle:@"Toast Notifications" image:toastImg identifier:nil handler:^(__kindof UIAction *a) {
+    UIAction *toastAction = [UIAction actionWithTitle:@"Notification Banners" image:toastImg identifier:nil handler:^(__kindof UIAction *a) {
         [weakSelf setToastsEnabledForTrigger:!toastsOn];
     }];
     toastAction.state = toastsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
     [menuActions addObject:toastAction];
+
+    // Settings that are about this kind of trigger, right here
+    NSArray *shortcuts = [self settingsShortcutsForTrigger];
+    if (shortcuts.count) [menuActions addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:shortcuts]];
 
     [menuActions addObject:[UIAction actionWithTitle:@"Run History" image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] identifier:nil handler:^(__unused UIAction *a) {
         [weakSelf.navigationController pushViewController:[[RCRunHistoryViewController alloc] initWithTriggerKey:weakSelf.triggerKey] animated:YES];
@@ -1719,6 +1750,21 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }];
     clearAction.attributes = UIMenuElementAttributesDestructive;
     [menuActions addObject:clearAction];
+    // The trigger itself, once it's saved (asks first, like Clear All Actions)
+    if ([[[RCConfigManager sharedManager] triggerDataForKey:self.triggerKey] isKindOfClass:[NSDictionary class]]) {
+        UIAction *deleteTrigger = [UIAction actionWithTitle:@"Delete Trigger" image:[UIImage systemImageNamed:@"trash.fill"] identifier:nil handler:^(__kindof UIAction *a) {
+            [weakSelf confirmDeleteTrigger];
+        }];
+        deleteTrigger.attributes = UIMenuElementAttributesDestructive;
+        [menuActions addObject:deleteTrigger];
+    }
+    // A letter on its icon, as NFC tags and other created triggers have one (first in the menu, after Rename)
+    NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:self.triggerKey];
+    UIAction *tagAction = [UIAction actionWithTitle:@"Letter Tag" image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(__kindof UIAction *a) {
+        [weakSelf editLetterTag];
+    }];
+    if (@available(iOS 15.0, *)) tagAction.subtitle = tag ?: @"None";
+    [menuActions insertObject:tagAction atIndex:0];
     // A name of the user's own, or back to the default (first in the menu)
     if ([RCConfigManager canRenameTrigger:self.triggerKey]) {
         [menuActions insertObject:[UIAction actionWithTitle:@"Rename" image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(__kindof UIAction *a) {
@@ -1726,6 +1772,71 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         }] atIndex:0];
     }
     return [UIMenu menuWithTitle:@"" children:menuActions];
+}
+
+// The More menu's settings for this trigger: its Excluded Apps, and for a swipe, button or NFC
+// trigger the settings of that kind (Adjust on Screen, Button Timing, NFC Scanning), so they don't
+// need a trip to Settings
+- (void)refreshMoreMenu {
+    self.moreButton.menu = [self moreMenu];
+}
+
+- (NSArray<UIMenuElement *> *)settingsShortcutsForTrigger {
+    __weak typeof(self) weakSelf = self;
+    NSString *key = self.triggerKey;
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    NSMutableArray *items = [NSMutableArray array];
+
+    // Excluded Apps: once the trigger is saved (a new one has nothing to keep them on yet)
+    if (RCTriggerSupportsAppExclusions(key) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
+        NSUInteger count = [cm excludedAppsForTrigger:key].count;
+        UIAction *excluded = [UIAction actionWithTitle:@"Excluded Apps" image:[UIImage systemImageNamed:@"nosign"] identifier:nil handler:^(__unused UIAction *a) {
+            [weakSelf chooseExcludedApps];
+        }];
+        NSString *detail = count ? [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? @"app" : @"apps"] : @"None";
+        if (@available(iOS 15.0, *)) excluded.subtitle = detail;
+        else excluded.title = [NSString stringWithFormat:@"Excluded Apps: %@", detail];
+        [items addObject:excluded];
+    }
+
+    BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
+    if (swipe) {
+        [items addObject:[UIAction actionWithTitle:@"Adjust Zones" image:[UIImage systemImageNamed:@"hand.point.up.left.fill"] identifier:nil handler:^(__unused UIAction *a) {
+            notify_post("com.pizzaman.rc.swipe_zones.show"); // SpringBoard draws it over every app
+        }]];
+    }
+    BOOL button = [key hasPrefix:@"volume_"] || [key hasPrefix:@"power_"] || [key hasPrefix:@"trigger_home_"];
+    if (button) {
+        [items addObject:[UIAction actionWithTitle:@"Button Timing" image:[UIImage systemImageNamed:@"timer"] identifier:nil handler:^(__unused UIAction *a) {
+            [weakSelf.navigationController pushViewController:[RCSettingsPageViewController viewControllerForPage:RCSettingsPageButtons highlightRowID:nil] animated:YES];
+        }]];
+    }
+    if ([key hasPrefix:@"nfc_"]) {
+        BOOL on = cm.nfcEnabled;
+        UIAction *nfc = [UIAction actionWithTitle:@"NFC Scanning" image:[UIImage systemImageNamed:@"wave.3.right"] identifier:nil handler:^(__unused UIAction *a) {
+            [RCConfigManager sharedManager].nfcEnabled = !on;
+            [weakSelf refreshMoreMenu];
+        }];
+        nfc.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [items addObject:nfc];
+    }
+    return items;
+}
+
+- (void)chooseExcludedApps {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    NSString *key = self.triggerKey;
+    RCAppPickerViewController *picker = [[RCAppPickerViewController alloc] init];
+    picker.title = @"Excluded Apps";
+    picker.allowsMultipleApps = YES;
+    picker.allowsEmptySelection = YES;
+    picker.selectedBundleIds = [cm excludedAppsForTrigger:key];
+    __weak typeof(self) weakSelf = self;
+    picker.onAppsSelected = ^(NSArray<NSString *> *names, NSArray<NSString *> *bundleIDs) {
+        [[RCConfigManager sharedManager] setExcludedApps:bundleIDs forTrigger:key];
+        [weakSelf refreshMoreMenu];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 // Picks a trigger for a "stop trigger" action (current: the one it names now, or nil); done gets
@@ -1757,6 +1868,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         _triggerKey = triggerKey;
         _runningIndex = NSNotFound;
         _inlineEditorIndex = NSNotFound;
+        _pendingInsertIndex = NSNotFound;
     }
     return self;
 }
@@ -1885,6 +1997,18 @@ static void RCSetRunWatching(BOOL watching) {
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    // Going back to a large title, the bar takes its full height as soon as the swipe starts, and
+    // in its own color it covered the top of this screen's wrapped name until the swipe ended. It's
+    // see-through for the length of the swipe (the list behind it is the same color), then itself again.
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    if (self.titleInHeader && self.isMovingFromParentViewController && bar && coordinator) {
+        UIColor *barColor = bar.backgroundColor;
+        bar.backgroundColor = [UIColor clearColor];
+        [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            bar.backgroundColor = barColor;
+        }];
+    }
     // Leaving the screen with a value editor open keeps what it shows
     if (self.isMovingFromParentViewController || self.isBeingDismissed) [self commitInlineRowEditor];
     [self stopRunWatch];
@@ -2245,6 +2369,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     NSMutableArray *rightItems = [NSMutableArray arrayWithArray:@[moreButton, plusButton]];
     
     BOOL isConfigurable = [_triggerKey hasPrefix:@"sched_"] ||
+                          [_triggerKey hasPrefix:@"chain_"] ||
                           [_triggerKey hasPrefix:@"notif_"] ||
                           [_triggerKey hasPrefix:@"notify_"] ||
                           [_triggerKey hasPrefix:@"trigger_device_focus_"] ||
@@ -2539,7 +2664,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         return;
     }
     
-    if ([_triggerKey hasPrefix:@"sched_"]) {
+    if ([_triggerKey hasPrefix:@"chain_"]) {
+        vc = [[RCChainTriggerViewController alloc] initWithTriggerKey:_triggerKey];
+    } else if ([_triggerKey hasPrefix:@"sched_"]) {
         vc = [[RCScheduledTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"notif_"] || [_triggerKey hasPrefix:@"notify_"]) {
         vc = [[RCNotificationTriggerViewController alloc] initWithTriggerKey:_triggerKey];
@@ -2596,6 +2723,35 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 }
 
 // Any trigger can have a name of its own; left empty, it goes back to its default
+// One letter or digit on the trigger's icon; empty goes back to none (or, on a created trigger, the
+// letter its name gives)
+- (void)editLetterTag {
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Letter Tag"
+                                                                   message:@"One letter or digit, shown on the trigger's icon. Leave empty for none."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"A";
+        textField.text = [config letterTagForTrigger:self.triggerKey];
+        textField.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+        textField.returnKeyType = UIReturnKeyDone;
+        textField.textAlignment = NSTextAlignmentCenter;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [config setLetterTag:alert.textFields.firstObject.text forTrigger:strongSelf.triggerKey];
+        strongSelf.moreButton.menu = [strongSelf moreMenu];
+    }];
+    [alert addAction:save];
+    alert.preferredAction = save;
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)renameTrigger {
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *defaultName = [config defaultNameForTrigger:self.triggerKey];
@@ -2736,6 +2892,26 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+// Deletes this trigger and its actions, then goes back to Triggers
+- (void)confirmDeleteTrigger {
+    NSString *name = [[RCConfigManager sharedManager] displayNameForTrigger:self.triggerKey];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Delete “%@”?", name]
+                                                                   message:@"Its actions are deleted too."
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Delete Trigger" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        // An open value editor saves first, so it can't put the trigger back as the screen closes
+        [strongSelf commitInlineRowEditor];
+        [[RCConfigManager sharedManager] removeTrigger:strongSelf.triggerKey];
+        [strongSelf.navigationController popViewControllerAnimated:YES];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    alert.popoverPresentationController.barButtonItem = self.moreButton ?: self.navigationItem.rightBarButtonItems.firstObject;
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)clearAllActions {
     if (self.actions.count == 0) return;
     
@@ -2774,8 +2950,30 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     return defaults[action];
 }
 
+// The picker, with what it adds going to index rather than the end (under a menu's option, say)
+- (void)addActionAtIndex:(NSInteger)index {
+    [self addAction];
+    if (index >= 0 && index <= (NSInteger)self.actions.count) {
+        self.pendingInsertIndex = index;
+        self.pendingInsertBase = self.actions.count;
+    }
+}
+
+// Where the next action added to the option at row goes: after its last action
+- (NSInteger)endOfMenuOptionAtRow:(NSInteger)row {
+    NSInteger depth = 0;
+    for (NSInteger i = row + 1; i < (NSInteger)self.actions.count; i++) {
+        id item = self.actions[i];
+        if (depth == 0 && ([self isMenuOptionActionItem:item] || [self isEndMenuActionItem:item])) return i;
+        if ([self isBlockStartItem:item]) depth++;
+        else if ([self isBlockEndItem:item]) depth--;
+    }
+    return self.actions.count;
+}
+
 - (void)addAction {
     if (self.inlineEditorIndex != NSNotFound) [self commitInlineRowEditor];
+    self.pendingInsertIndex = NSNotFound; // the end, unless Add Action Here set it
 
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     __weak typeof(self) weakSelf = self;
@@ -2981,6 +3179,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self presentRepeatCountForIndex:NSNotFound];
             });
+        } else if ([action isEqualToString:@"__CHOOSE_MENU__"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self presentMenuSettingsForIndex:NSNotFound];
+            });
         } else if ([action isEqualToString:@"__EXIT_REPEAT__"]) {
             [self.actions addObject:@{ @"type": @"exit_repeat" }];
             [self saveActions];
@@ -3101,6 +3303,14 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 }
 
 - (void)saveActions {
+    // Add Action Here: what was just added at the end goes where it was asked for
+    if (self.pendingInsertIndex != NSNotFound && self.actions.count > self.pendingInsertBase && self.pendingInsertIndex <= (NSInteger)self.pendingInsertBase) {
+        NSRange added = NSMakeRange(self.pendingInsertBase, self.actions.count - self.pendingInsertBase);
+        NSArray *items = [self.actions subarrayWithRange:added];
+        [self.actions removeObjectsInRange:added];
+        [self.actions insertObjects:items atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(self.pendingInsertIndex, items.count)]];
+        self.pendingInsertIndex = NSNotFound;
+    }
     // A Remote RC action edited as its inner command gets its client wrapper back
     [self finishPendingRemoteEdit];
     [self finishAdding]; // closes the picker once this save is done
@@ -3115,6 +3325,53 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         return nil;
     }
     return [[((NSDictionary *)item)[@"type"] description] lowercaseString];
+}
+
+#pragma mark - Choose from Menu
+
+// Choose from Menu's page (RCMenuEditorViewController): index is the menu's row, or NSNotFound
+// for a new one, added at the end of the list
+- (void)presentMenuSettingsForIndex:(NSInteger)index {
+    BOOL isNew = index == NSNotFound || index < 0 || index >= (NSInteger)self.actions.count;
+    NSRange range = NSMakeRange(self.actions.count, 0);
+    if (!isNew) {
+        NSInteger end = [self matchingEndIndexForIfAtIndex:index];
+        if (end == NSNotFound) return;
+        range = NSMakeRange(index, end - index + 1);
+    }
+    RCMenuEditorViewController *editor = [[RCMenuEditorViewController alloc] initWithBlock:isNew ? nil : [self.actions subarrayWithRange:range]];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSArray *block) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || NSMaxRange(range) > self.actions.count) return;
+        [self.actions replaceObjectsInRange:range withObjectsFromArray:block];
+        [self saveActions];
+        [self.tableView reloadData];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+// The menu a row of one belongs to (the menu row itself, an option or End Menu), or NSNotFound
+- (NSInteger)menuIndexForRow:(NSInteger)row {
+    id item = self.actions[row];
+    if ([self isMenuActionItem:item]) return row;
+    if ([self isEndMenuActionItem:item]) return [self matchingIfIndexForEndAtIndex:row];
+    if ([self isMenuOptionActionItem:item]) return [self blockStartForBranchRow:row];
+    return NSNotFound;
+}
+
+// The rows of a menu's own options (not a nested menu's), in order
+- (NSArray<NSNumber *> *)optionRowsForMenuAtIndex:(NSInteger)index {
+    NSMutableArray *rows = [NSMutableArray array];
+    NSInteger depth = 0;
+    for (NSInteger i = index + 1; i < (NSInteger)self.actions.count; i++) {
+        id item = self.actions[i];
+        if ([self isBlockStartItem:item]) depth++;
+        else if ([self isBlockEndItem:item]) { if (depth == 0) break; depth--; }
+        else if (depth == 0 && [self isMenuOptionActionItem:item]) [rows addObject:@(i)];
+    }
+    return rows;
 }
 
 - (BOOL)isIfActionItem:(id)item {
@@ -3148,13 +3405,47 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     return [[self actionTypeForItem:item] isEqualToString:@"end_repeat"];
 }
 
-// A block's first and last rows, If or Repeat: for nesting, moving and deleting whole blocks
+// Choose from Menu blocks: Choose from Menu ... an Option row per choice, each followed by its
+// actions ... End Menu. An Option row is a branch of its block, as Else is of an If.
+- (BOOL)isMenuActionItem:(id)item {
+    return [[self actionTypeForItem:item] isEqualToString:@"menu"];
+}
+
+- (BOOL)isMenuOptionActionItem:(id)item {
+    return [[self actionTypeForItem:item] isEqualToString:@"menu_option"];
+}
+
+- (BOOL)isEndMenuActionItem:(id)item {
+    return [[self actionTypeForItem:item] isEqualToString:@"end_menu"];
+}
+
+// Else, Else If or a menu's Option: a row that starts another branch of the block it's in
+- (BOOL)isBranchActionItem:(id)item {
+    return [self isElseActionItem:item] || [self isElseIfActionItem:item] || [self isMenuOptionActionItem:item];
+}
+
+// A block's first and last rows, If, Repeat or Choose from Menu: for nesting, moving and deleting
+// whole blocks
 - (BOOL)isBlockStartItem:(id)item {
-    return [self isIfActionItem:item] || [self isRepeatActionItem:item];
+    return [self isIfActionItem:item] || [self isRepeatActionItem:item] || [self isMenuActionItem:item];
 }
 
 - (BOOL)isBlockEndItem:(id)item {
-    return [self isEndIfActionItem:item] || [self isEndRepeatActionItem:item];
+    return [self isEndIfActionItem:item] || [self isEndRepeatActionItem:item] || [self isEndMenuActionItem:item];
+}
+
+// The start of the block a branch row (Else, Else If, Option) belongs to, or NSNotFound
+- (NSInteger)blockStartForBranchRow:(NSInteger)row {
+    NSInteger depth = 0;
+    for (NSInteger i = row - 1; i >= 0; i--) {
+        id check = self.actions[i];
+        if ([self isBlockEndItem:check]) depth++;
+        else if ([self isBlockStartItem:check]) {
+            if (depth == 0) return i;
+            depth--;
+        }
+    }
+    return NSNotFound;
 }
 
 - (NSInteger)matchingElseIndexForIfAtIndex:(NSInteger)startIndex {
@@ -3247,22 +3538,45 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     return NSMakeRange(index, 1);
 }
 
+// A row's nesting. A menu's Option rows sit one level inside it, and each option's actions one
+// further, so the options read as a list under the menu (an If's Else rows stay level with it).
 - (NSInteger)indentationLevelForRow:(NSInteger)row {
-    NSInteger depth = 0;
+    NSMutableArray<NSString *> *open = [NSMutableArray array]; // "block" or "option", innermost last
     for (NSInteger idx = 0; idx < row; idx++) {
         id item = self.actions[idx];
-        if ([self isBlockStartItem:item]) {
-            depth++;
+        if ([self isMenuOptionActionItem:item]) {
+            if ([open.lastObject isEqualToString:@"option"]) [open removeLastObject];
+            [open addObject:@"option"];
+        } else if ([self isBlockStartItem:item]) {
+            [open addObject:@"block"];
         } else if ([self isBlockEndItem:item]) {
-            depth = MAX(depth - 1, 0);
+            if ([self isEndMenuActionItem:item] && [open.lastObject isEqualToString:@"option"]) [open removeLastObject];
+            if (open.count) [open removeLastObject];
         }
     }
-    
+    NSInteger depth = open.count;
     id current = self.actions[row];
-    if ([self isBlockEndItem:current] || [self isElseActionItem:current] || [self isElseIfActionItem:current]) {
+    if ([self isMenuOptionActionItem:current]) {
+        return [open.lastObject isEqualToString:@"option"] ? depth - 1 : depth;
+    }
+    if ([self isEndMenuActionItem:current]) {
+        NSInteger d = [open.lastObject isEqualToString:@"option"] ? depth - 1 : depth;
+        return MAX(d - 1, 0);
+    }
+    if ([self isBlockEndItem:current] || [self isBranchActionItem:current]) {
         return MAX(depth - 1, 0);
     }
     return depth;
+}
+
+// An option's icon: its own, or its number in a circle (1 for the menu's first option)
+- (NSString *)iconForMenuOptionAtRow:(NSInteger)row {
+    NSString *icon = [self.actions[row][@"icon"] description];
+    if (icon.length && [UIImage systemImageNamed:icon]) return icon;
+    NSInteger menu = [self blockStartForBranchRow:row];
+    NSUInteger position = menu == NSNotFound ? NSNotFound : [[self optionRowsForMenuAtIndex:menu] indexOfObject:@(row)];
+    NSString *numbered = position != NSNotFound && position < 50 ? [NSString stringWithFormat:@"%lu.circle.fill", (unsigned long)position + 1] : nil;
+    return numbered && [UIImage systemImageNamed:numbered] ? numbered : @"circle.fill";
 }
 
 // The vibration conditions as this iOS version's Settings shows them: iOS 17's one Haptics
@@ -3527,6 +3841,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"island",
+            @"title": @"Dynamic Island",
+            @"icon": @"capsule.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ACTIVE", @"title": @"Live Activity Running" },
+                @{ @"value": @"NONE", @"title": @"No Live Activity" },
+                @{ @"value": @"EXPANDED", @"title": @"Expanded" },
+                @{ @"value": @"NOT_EXPANDED", @"title": @"Not Expanded" }
+            ]
+        },
+        @{
             @"key": @"notification_center",
             @"title": @"Notification Center",
             @"icon": @"bell.badge",
@@ -3661,6 +3987,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             [kept addObject:definition];
         }
         definitions = kept;
+    }
+    // The Dynamic Island condition only where there's an island
+    if (![RCConfigManager hasDynamicIsland]) {
+        definitions = [definitions filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"key != %@", @"island"]];
     }
     return RCAdaptVibrationConditions(definitions);
 }
@@ -4118,7 +4448,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 - (void)appendInlineActionWithCommand:(NSString *)command {
     if (!command.length) return;
     NSInteger index = (NSInteger)self.actions.count;
-    [self.actions addObject:command];
+    // Add Action Here: at its place, so the inline editor opens on the right row
+    if (self.pendingInsertIndex != NSNotFound && self.pendingInsertIndex <= index) {
+        index = self.pendingInsertIndex;
+        self.pendingInsertIndex = NSNotFound;
+    }
+    [self.actions insertObject:command atIndex:index];
     [self saveActions];
 
     RCInlineRowItem *item = [self inlineRowItemForCommand:command];
@@ -4177,16 +4512,20 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [cell rc_showInlinePanel:panel rowContentHeight:self.inlineEditorRowHeight];
     [self applySectionCardStyleToCell:cell atIndexPath:path];
     cell.inlinePanelContainer.alpha = 0.0;
-    void (^changes)(void) = ^{
-        [self.tableView beginUpdates];
-        [self.tableView endUpdates];
+    [UIView performWithoutAnimation:^{ [cell layoutIfNeeded]; }];
+    void (^fade)(void) = ^{
         cell.inlinePanelContainer.alpha = 1.0;
         [self updateInlineEditorDimming];
     };
     if (UIAccessibilityIsReduceMotionEnabled()) {
-        changes();
+        [UIView performWithoutAnimation:^{ [self.tableView performBatchUpdates:nil completion:nil]; }];
+        fade();
     } else {
-        [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:changes completion:nil];
+        // The table moves the rows below with its own animation (only the row's height changes, so
+        // they slide, rather than being placed again inside an animation of ours); the panel fades in
+        // alongside
+        [self.tableView performBatchUpdates:nil completion:nil];
+        [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:fade completion:nil];
     }
     [self.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:YES];
 }
@@ -4240,13 +4579,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     // come forward, and only then does the row take what the editor kept
     NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
     UIView *container = openCell.inlinePanelContainer;
-    void (^changes)(void) = ^{
-        [self.tableView beginUpdates];
-        [self.tableView endUpdates];
+    // As it opened: the table slides the rows below back up, and the panel fades alongside
+    [self.tableView performBatchUpdates:nil completion:nil];
+    [UIView animateWithDuration:0.26 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         container.alpha = 0.0;
         [self updateInlineEditorDimming];
-    };
-    [UIView animateWithDuration:0.26 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:changes completion:^(BOOL finished) {
+    } completion:^(BOOL finished) {
         [openCell rc_showInlinePanel:nil rowContentHeight:70.0];
         [openCell rc_setValueChipAccented:NO];
         [self applySectionCardStyleToCell:openCell atIndexPath:path];
@@ -4360,7 +4698,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     rc_parse_toast_cmd(command, &title, &subtitle, &icon);
     RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
     item.kind = RCInlineRowKindText;
-    item.name = @"Toast";
+    item.name = @"Notification Banner";
     item.caption = @"Message";
     item.textValue = title ?: @"";
     item.placeholder = @"Type a message";
@@ -4802,6 +5140,25 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }
         }
         
+        // Choose from Menu: its page, for any of its rows
+        if ([self isMenuActionItem:item] || [self isMenuOptionActionItem:item] || [self isEndMenuActionItem:item]) {
+            if ([self isMenuOptionActionItem:item]) {
+                [alert addAction:[UIAlertAction actionWithTitle:@"Add Action to This Option" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                    [self addActionAtIndex:[self endOfMenuOptionAtRow:indexPath.row]];
+                }]];
+            }
+            NSInteger menuIndex = [self menuIndexForRow:indexPath.row];
+            if (menuIndex != NSNotFound) {
+                [alert addAction:[UIAlertAction actionWithTitle:@"Edit Menu" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                    [self presentMenuSettingsForIndex:menuIndex];
+                }]];
+            }
+            [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                NSInteger insertIndex = [self isEndMenuActionItem:item] ? indexPath.row : indexPath.row + 1;
+                [self presentIfConditionPickerForIndex:NSNotFound insertIndex:insertIndex type:@"if"];
+            }]];
+        }
+
         // Wait Until: its condition and time limit
         if ([[self actionTypeForItem:item] isEqualToString:@"wait_until"]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Edit Condition" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
@@ -4829,7 +5186,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
         // Add Nested If option for regular items inside if blocks
         NSInteger currentIndent = [self indentationLevelForRow:indexPath.row];
-        if (currentIndent > 0 && ![self isBlockStartItem:item] && ![self isElseIfActionItem:item] && ![self isElseActionItem:item] && ![self isBlockEndItem:item]) {
+        if (currentIndent > 0 && ![self isBlockStartItem:item] && ![self isBranchActionItem:item] && ![self isBlockEndItem:item]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Add Nested If" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:indexPath.row type:@"if"];
             }]];
@@ -4858,16 +5215,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     id item = self.actions[index];
 
     NSInteger start = index;
-    if ([self isElseIfActionItem:item] || [self isElseActionItem:item]) {
-        NSInteger depth = 0;
-        for (NSInteger i = index - 1; i >= 0; i--) {
-            id check = self.actions[i];
-            if ([self isEndIfActionItem:check]) depth++;
-            else if ([self isIfActionItem:check]) {
-                if (depth == 0) { start = i; break; }
-                depth--;
-            }
-        }
+    if ([self isBranchActionItem:item]) {
+        NSInteger blockStart = [self blockStartForBranchRow:index];
+        if (blockStart != NSNotFound) start = blockStart;
     }
 
     NSRange range = [self ifBlockRangeForIndex:start];
@@ -4892,16 +5242,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (row < 0 || row >= (NSInteger)self.actions.count) return NSMakeRange(NSNotFound, 0);
     id item = self.actions[row];
     NSInteger start = row;
-    if ([self isElseIfActionItem:item] || [self isElseActionItem:item]) {
-        NSInteger depth = 0;
-        for (NSInteger i = row - 1; i >= 0; i--) {
-            id check = self.actions[i];
-            if ([self isEndIfActionItem:check]) depth++;
-            else if ([self isIfActionItem:check]) {
-                if (depth == 0) { start = i; break; }
-                depth--;
-            }
-        }
+    if ([self isBranchActionItem:item]) {
+        NSInteger blockStart = [self blockStartForBranchRow:row];
+        if (blockStart != NSNotFound) start = blockStart;
     }
     NSRange range = [self ifBlockRangeForIndex:start];
     if (range.location == NSNotFound || range.length == 0 || NSMaxRange(range) > self.actions.count) {
@@ -5115,6 +5458,26 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self presentRepeatCountForIndex:indexPath.row];
             } else if ([[self actionTypeForItem:actionData] isEqualToString:@"set_variable"]) {
                 [self presentSetVariable:actionData existingIndex:indexPath.row];
+            } else if ([self isMenuOptionActionItem:actionData]) {
+                // An option: what runs when it's picked goes under it
+                NSInteger row = indexPath.row;
+                NSString *name = [actionData[@"name"] description] ?: @"Option";
+                UIAlertController *sheet = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+                [sheet addAction:[UIAlertAction actionWithTitle:@"Add Action to This Option" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                    [self addActionAtIndex:[self endOfMenuOptionAtRow:row]];
+                }]];
+                [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Menu" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                    NSInteger menu = [self menuIndexForRow:row];
+                    if (menu != NSNotFound) [self presentMenuSettingsForIndex:menu];
+                }]];
+                [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+                UIView *source = [tableView cellForRowAtIndexPath:indexPath];
+                sheet.popoverPresentationController.sourceView = source;
+                sheet.popoverPresentationController.sourceRect = source.bounds;
+                [self presentViewController:sheet animated:YES completion:nil];
+            } else if ([self isMenuActionItem:actionData] || [self isEndMenuActionItem:actionData]) {
+                NSInteger menu = [self menuIndexForRow:indexPath.row];
+                if (menu != NSNotFound) [self presentMenuSettingsForIndex:menu];
             }
             return;
         }
@@ -5314,6 +5677,39 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:YES];
     } else if ([currentAction hasPrefix:@"focus on "] || [currentAction hasPrefix:@"focus toggle "] || [currentAction isEqualToString:@"focus off"]) {
         [self editFocusAtIndex:indexPath.row];
+    } else if ([[currentAction lowercaseString] hasPrefix:@"safari clear-history "] || [[currentAction lowercaseString] hasPrefix:@"safari clear history "]) {
+        NSArray<NSArray<NSString *> *> *choices = @[
+            @[ @"Last Hour", @"last-hour" ],
+            @[ @"Today", @"today" ],
+            @[ @"Today and Yesterday", @"today-and-yesterday" ],
+            @[ @"All Time", @"all-time" ]
+        ];
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Clear Safari History"
+                                                                       message:@"Choose how far back to clear browsing history and website data."
+                                                                preferredStyle:UIAlertControllerStyleActionSheet];
+        __weak typeof(self) weakSelf = self;
+        NSInteger row = indexPath.row;
+        for (NSArray<NSString *> *choice in choices) {
+            [sheet addAction:[UIAlertAction actionWithTitle:choice[0] style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                NSString *newCmd = [NSString stringWithFormat:@"safari clear-history %@", choice[1]];
+                if ([strongSelf.actions[row] isKindOfClass:[NSDictionary class]]) {
+                    NSMutableDictionary *d = [strongSelf.actions[row] mutableCopy];
+                    d[@"command"] = newCmd;
+                    strongSelf.actions[row] = d;
+                } else {
+                    strongSelf.actions[row] = newCmd;
+                }
+                [strongSelf saveActions];
+                [strongSelf.tableView reloadData];
+            }]];
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
+        sheet.popoverPresentationController.sourceView = cell ?: self.view;
+        sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2, 1, 1);
+        [self presentViewController:sheet animated:YES completion:nil];
     } else if ([currentAction hasPrefix:@"km "] || [currentAction isEqualToString:@"km"]) {
         NSString *macroName = @"";
         NSString *paramVal = @"";
@@ -5533,11 +5929,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
     NSArray<NSDictionary *> *hosts = [RCConfigManager sharedManager].sshHosts;
     if (hosts.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No SSH Hosts"
-            message:@"Add a server in Settings > Integrations > SSH Hosts first."
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
+        RCPresentSetupNeeded(self, RCSetupKindSSHHost, @"No Servers", @"This command runs on a server. Add one to pick it.", ^(NSDictionary *host) {
+            [self promptEditSSHRunActionAtIndex:index];
+        });
         return;
     }
 
@@ -5581,11 +5975,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
     NSArray<NSDictionary *> *clients = [RCConfigManager sharedManager].rcClients;
     if (clients.count == 0) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No Remote RC Clients"
-            message:@"Add a device in Settings > Integrations > Remote RC Clients first."
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
+        RCPresentSetupNeeded(self, RCSetupKindRemoteRC, @"No Devices", @"This command runs on another device with RemoteCompanion. Add one to pick it.", ^(NSDictionary *client) {
+            [self promptEditRemoteRunActionAtIndex:index];
+        });
         return;
     }
 
@@ -6231,7 +6623,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         cell.textLabel.textColor = isControl ? [UIColor secondaryLabelColor] : [UIColor labelColor];
         cell.detailTextLabel.text = nil;
         
-        NSString *stepIcon = [self iconForCommand:actionItem];
+        NSString *stepIcon = [self isMenuOptionActionItem:actionItem] ? [self iconForMenuOptionAtRow:indexPath.row] : [self iconForCommand:actionItem];
         if ([stepIcon isEqualToString:@"x.squareroot"]) {
             cell.imageView.image = RCVariableMenuIconActionSized(22);
         } else {
@@ -6460,7 +6852,17 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     return cell;
 }
 
+// A row's height as it was last shown, or the usual estimate for one not shown yet
+- (CGFloat)tableView:(UITableView *)tableView estimatedHeightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    NSNumber *height = indexPath.section == 0 ? self.rowHeightCache[@(indexPath.row)] : nil;
+    return height ? height.doubleValue : tableView.estimatedRowHeight;
+}
+
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0 && cell.bounds.size.height > 0) {
+        if (!self.rowHeightCache) self.rowHeightCache = [NSMutableDictionary dictionary];
+        self.rowHeightCache[@(indexPath.row)] = @(cell.bounds.size.height);
+    }
     [self applySectionCardStyleToCell:cell atIndexPath:indexPath];
     if ([self runShown]) cell.accessoryView.hidden = YES; // no drag handles while it runs
     else cell.accessoryView.hidden = NO;
@@ -6715,7 +7117,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     for (id item in actions) {
         if ([self isIfActionItem:item]) [open addObject:@"if"];
         else if ([self isRepeatActionItem:item]) [open addObject:@"repeat"];
-        else if ([self isElseActionItem:item] || [self isElseIfActionItem:item]) {
+        else if ([self isMenuActionItem:item]) [open addObject:@"menu"];
+        else if ([self isMenuOptionActionItem:item]) {
+            if (![open.lastObject isEqualToString:@"menu"]) return NO;
+        } else if ([self isEndMenuActionItem:item]) {
+            if (![open.lastObject isEqualToString:@"menu"]) return NO;
+            [open removeLastObject];
+        } else if ([self isElseActionItem:item] || [self isElseIfActionItem:item]) {
             if (![open.lastObject isEqualToString:@"if"]) return NO;
         } else if ([self isEndIfActionItem:item]) {
             if (![open.lastObject isEqualToString:@"if"]) return NO;
@@ -6948,7 +7356,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSInteger count = 0;
     for (NSUInteger i = range.location + 1; i + 1 < NSMaxRange(range); i++) {
         id item = self.actions[i];
-        if ([self isElseActionItem:item] || [self isElseIfActionItem:item] || [self isBlockEndItem:item]) continue;
+        if ([self isBranchActionItem:item] || [self isBlockEndItem:item]) continue;
         count++;
     }
     return count;
@@ -6994,7 +7402,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         id item = self.actions[i];
         if ([self isBlockStartItem:item]) depth++;
         else if ([self isBlockEndItem:item]) depth--;
-        else if (depth == 0 && ([self isElseActionItem:item] || [self isElseIfActionItem:item])) [remove addIndex:i];
+        else if (depth == 0 && [self isBranchActionItem:item]) [remove addIndex:i];
     }
     [self.actions removeObjectsAtIndexes:remove];
     [self adjustInlineEditorForRemovedIndexes:remove];

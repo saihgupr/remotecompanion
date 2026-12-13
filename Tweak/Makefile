@@ -19,6 +19,11 @@ THEOS_PACKAGE_SCHEME ?= rootless
 
 include $(THEOS)/makefiles/common.mk
 
+# iOS 14 can't read the signed class data pointers that newer Xcode compilers add to arm64e builds:
+# libobjc crashes loading the binary on A12 and later (SpringBoard respring loop with RemoteCommand
+# or the Control Center provider). Leave them unsigned, as iOS 15 and later also accept.
+ADDITIONAL_CFLAGS += -fno-ptrauth-objc-class-ro
+
 TWEAK_NAME = RemoteCommand RCShortcutsHelper RCNFCReader RCWatchPing RCWatchNotify RCFindMyPing RCIAmLazyFix
 
 # Lua source files
@@ -26,7 +31,8 @@ LUA_FILES = $(wildcard lua/*.c)
 
 RemoteCommand_FILES = Tweak.x RCNFCManager.x $(LUA_FILES)
 RemoteCommand_FILES += RCTestKit.x
-RemoteCommand_FILES += RCGestures.m
+RemoteCommand_FILES += RCGestures.m RCSwipeZones.m
+RemoteCommand_FILES += RCMenuPrompt.m
 RemoteCommand_FILES += RCScreen.m
 RemoteCommand_FILES += RCScreenSelect.m
 RemoteCommand_FILES += RCDevAnnotate.m
@@ -40,6 +46,7 @@ RemoteCommand_FILES += ../RemoteCompanion/RCTimerCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCDevAnnotateAction.m
 RemoteCommand_CFLAGS = -fobjc-arc -Ilua -I../RemoteCompanion -DLUA_USE_IOS -Wno-unused-function -Wno-unused-variable
 RemoteCommand_FRAMEWORKS = UIKit CoreNFC IOKit QuartzCore CoreLocation Security CoreMotion CoreBluetooth
+RemoteCommand_LIBRARIES = sqlite3
 RemoteCommand_PRIVATE_FRAMEWORKS = AppSupport MediaRemote MobileCoreServices FrontBoardServices BackBoardServices MediaPlayer DoNotDisturb BiometricKit AccessibilityUtilities
 RemoteCommand_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 

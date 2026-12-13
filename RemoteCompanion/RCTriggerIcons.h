@@ -12,6 +12,9 @@ UIImage *RCTriggerSymbolImage(NSString *symbolName, CGFloat pointSize);
 // The same, with a letter in a small badge at the bottom right: a created trigger's first letter,
 // so NFC tags, networks and devices of one kind are told apart. No letter: the plain symbol.
 UIImage *RCTriggerLetterImage(NSString *symbolName, NSString *letter, CGFloat pointSize);
+// A drawn trigger icon (RCTriggerIconImage's) with a letter tag at its bottom right, as created
+// triggers have; whatever badge it had there gives way to the letter
+UIImage *RCTriggerIconImageWithLetter(NSString *triggerKey, NSString *letter, CGFloat pointSize);
 
 // A name the two functions above take in place of a symbol's: the Bluetooth logo, drawn (there's
 // no symbol for it)
@@ -27,3 +30,9 @@ UIImage *RCTriggerCategoryIcon(NSString *sectionTitle);
 
 // The same for an action category ("Media", "Connectivity"...), and "Enabled". nil for an unknown one.
 UIImage *RCActionCategoryIcon(NSString *sectionTitle);
+
+// Any trigger icon (a template image) with a letter in the bottom-right corner, cut out of a filled
+// circle as a created trigger's letter is. The image as it is for no letter.
+UIImage *RCTriggerImageAddingLetter(UIImage *base, NSString *letter);
+// The same badge drawn into a context, in the bottom-right of a square (its icon's)
+void RCTriggerDrawLetterBadge(CGContextRef context, CGRect square, NSString *letter);

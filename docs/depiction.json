@@ -80,6 +80,22 @@
       "views": [
         {
           "class": "DepictionHeaderView",
+          "title": "Version 4.8.0",
+          "useBoldText": true
+        },
+        {
+          "class": "DepictionSubheaderView",
+          "title": "Released December 13, 2026"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "### Added\n* **Chained Triggers**: run actions when quick triggers happen one after another within a set window, with live step icons and an Edit Steps picker.\n* **Choose from Menu**: show an interactive menu over any app or the lock screen (`{menu}` holds the choice, with icons, nesting, and an optional timeout).\n* **Dynamic Island condition**: check whether a Live Activity is running or the island is expanded (`rc island`).\n* **Section index & Letter tags**: sliding letter rail down the left edge of Triggers, alphabetical sections, and Letter Tags on any trigger.\n* **Multi-app Launch & Exit triggers**: cover multiple apps in a single App Launch or App Exit trigger.\n* **New actions**: Spotlight, Reachability, Rotate Screen Clockwise/Counterclockwise, Safari Close All Tabs and Clear History, Record Gesture from Play Gesture, Queue Playing Album/Artist, and Like/Love Playing Song.\n* **Export without passwords and tokens**: `Include Passwords and Tokens` toggle (off by default) and `rc backup config no-secrets`.\n* **Holiday Mode & Test Kit Coverage**: snowfall toggle in Settings and Web UI, plus a Coverage checklist inside Test Kit.\n\n### Changed\n* **Settings & Layout redesign**: iOS-style grouped Settings with search, screen-by-screen Layout settings with a live preview (including Icons layout), and slider controls with Reset, Undo and Lock.\n* **Inline setup & timing**: add SSH/Annotate/Remote targets directly from action lists, jump straight to Excluded Apps or trigger timing from More, quicker Touch ID Hold (0.35s) and configurable Status Bar Hold.\n\n### Fixed\n* **iOS 14 `arm64e` respring loop (#262)**: built `arm64e` without signed class data pointers so A12+ devices on iOS 14 load cleanly.\n* **Status bar double taps (#254, #259)**: two real taps timed by touch timestamps, holding system scroll-to-top during the window, plus a Status Bar Double Tap setting.\n* **Web UI fixes (#251)**: API token changes save before reloading, script recovery, menu editor, fixed Settings subpages, and Control Center icon.\n* **BLE connect/disconnect & gestures (#189)**: `rc bluetooth list` and `bt connect`/`disconnect` for paired BLE devices, and non-blocking side/bottom gestures."
+        },
+        {
+          "class": "DepictionSeparatorView"
+        },
+        {
+          "class": "DepictionHeaderView",
           "title": "Version 4.7.0",
           "useBoldText": true
         },
