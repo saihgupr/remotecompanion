@@ -413,6 +413,11 @@ int main(void) {
         assertStepCmd(@"mute youtube", ctx, pol, @"mixer volume mute -- com.google.ios.youtube", @"mixer_mute_yt");
         assertStepCmd(@"unmute youtube", ctx, pol, @"mixer volume unmute -- com.google.ios.youtube", @"mixer_unmute_yt");
         assertStepCmd(@"lower volume of web audio", ctx, pol, @"mixer volume down -- web", @"mixer_lower_web");
+        assertStepCmd(@"lower volume spotify", ctx, pol, @"mixer volume down -- com.spotify.client", @"mixer_lower_volume_spotify_bare");
+        assertStepCmd(@"raise volume youtube", ctx, pol, @"mixer volume up -- com.google.ios.youtube", @"mixer_raise_volume_yt_bare");
+        assertStepCmd(@"lower volume spotify by 20%", ctx, pol, @"mixer volume -- com.spotify.client -20", @"mixer_lower_volume_spotify_by");
+        assertStepCmd(@"set volume spotify to 40", ctx, pol, @"mixer volume -- com.spotify.client 40", @"mixer_set_volume_spotify_bare");
+        assertStepCmd(@"what is volume spotify", ctx, pol, @"mixer volume -- com.spotify.client", @"mixer_query_volume_spotify_bare");
 
         // Non-regressions for AirPlay, playback, and system volume
         assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"nonreg_airplay_speaker");

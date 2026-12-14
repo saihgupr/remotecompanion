@@ -3406,11 +3406,23 @@ static RCAssistantPlan * _Nullable RCBuildMixerAppVolumePlan(NSString *clause,
     return RCPlanFromStep(step, clause, spokenForName(displayName));
 }
 
+// "volume spotify" -> "spotify" (bare word order without of/for/in/on)
+static NSString *RCStripLeadingVolumeWord(NSString *s) {
+    NSString *cur = RCStripLeadingArticle(s);
+    for (NSString *w in @[@"volume", @"vol", @"sound", @"audio"]) {
+        NSString *prefix = [w stringByAppendingString:@" "];
+        if ([cur hasPrefix:prefix] && cur.length > prefix.length) {
+            return RCTrimmed([cur substringFromIndex:prefix.length]);
+        }
+    }
+    return cur;
+}
+
 static RCAssistantPlan * _Nullable RCTryMixerAppVolumeQuery(NSString *clause,
                                                              RCAssistantMemoContext *memo,
                                                              RCAssistantPolicy *policy) {
     NSArray<NSString *> *patterns = @[
-        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$",
+        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+)$",
         @"^(?:what\\s+is|check|tell\\s+me)\\s+(.+?)\\s+(?:volume|vol|sound|audio)(?:\\s+level)?$",
         @"^(.+?)\\s+(?:volume|vol|sound|audio)\\s+status$",
     ];
@@ -3472,7 +3484,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
     // 2. "set|change|make|put|adjust [the|my] volume (of|for|in|on) <app> (to|at) <val>"
     if (!appQuery) {
         NSRegularExpression *reOfSet = [NSRegularExpression regularExpressionWithPattern:
-            @"^(?:set|change|make|put|adjust)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+(?:to|at)\\s+(\\S+)$"
+            @"^(?:set|change|make|put|adjust)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+?)\\s+(?:to|at)\\s+(\\S+)$"
             options:NSRegularExpressionCaseInsensitive error:nil];
         NSTextCheckingResult *m = [reOfSet firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
         if (m) {
@@ -3519,6 +3531,8 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
             NSArray<NSString *> *ofGrp = nil;
             if (RCClauseMatchesRegex(rawQ, @"^(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$", &ofGrp)) {
                 rawQ = ofGrp[0];
+            } else {
+                rawQ = RCStripLeadingVolumeWord(rawQ);
             }
             NSString *q = RCStripPossessiveS(RCStripLeadingArticle(rawQ));
             NSInteger n = [grp[1] integerValue];
@@ -3544,7 +3558,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
                 modeWord = dir;
             }
         } else {
-            NSString *trimmedTarget = RCStripLeadingArticle(target);
+            NSString *trimmedTarget = RCStripLeadingVolumeWord(target);
             for (NSString *suf in @[@" volume", @" vol", @" sound", @" audio"]) {
                 if ([trimmedTarget hasSuffix:suf] && trimmedTarget.length > suf.length) {
                     trimmedTarget = RCTrimmed([trimmedTarget substringToIndex:trimmedTarget.length - suf.length]);
