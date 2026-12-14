@@ -12,6 +12,7 @@ rc ask --dry-run "lower youtube volume by 20%"
 rc ask --json "what's playing on spotify"
 
 rc chat                 # Interactive REPL (also works as `rc ask` with no phrase)
+rc assistant            # Opens chat too (same as `rc chat`); `rc assistant status` unchanged
 rc chat --dry-run       # Preview parsed commands without running them
 ```
 
@@ -19,6 +20,7 @@ Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL bu
 - `dry-run` — toggle preview mode
 - `json` — toggle raw JSON responses
 - `status` — show RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
+- `clear` — clear the screen
 - `help` / `exit` — show help or quit
 
 ---
