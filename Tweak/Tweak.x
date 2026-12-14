@@ -6008,20 +6008,6 @@ static void rc_maybe_show_action_banner(NSString *action) {
     NSString *title = [entry[@"title"] isKindOfClass:[NSString class]] ? entry[@"title"] : action;
     NSString *icon = [entry[@"icon"] isKindOfClass:[NSString class]] ? entry[@"icon"] : nil;
 
-    BOOL audioHandoffSwitch = [cmd hasPrefix:@"audiohandoff enabled "] || [cmd hasPrefix:@"audiohandoff auto "];
-    if (audioHandoffSwitch) {
-        icon = @"headphones";
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            NSString *rootfulPath = @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
-            NSString *rootlessPath = @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
-            NSString *prefsPath = [[NSFileManager defaultManager] fileExistsAtPath:rootfulPath] ? rootfulPath : rootlessPath;
-            NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:prefsPath];
-            BOOL enabled = prefs[@"enabled"] ? [prefs[@"enabled"] boolValue] : YES;
-            rc_show_hud_toast([NSString stringWithFormat:@"Automatic Switching %@", enabled ? @"On" : @"Off"], nil, @"headphones");
-        });
-        return;
-    }
-
     if ([entry[@"toggle"] boolValue]) {
         rc_banner_show_toggle_state(cmd, title, icon);
         return;
@@ -13973,7 +13959,6 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"haptics <mode>", @"always, silent-only, ring-only, never"],
             @[@"anc [on|off|transparency]", @"Headphone ANC (requires Sonitus)"],
             @[@"audiomix [on|off|toggle]", @"AudioMix simultaneous playback"],
-            @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
             @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
@@ -17220,7 +17205,7 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         return RCAddOnsHasAction(addOnId, command);
     };
-<    // Remote RC Clients by id and name only: the assistant matches a spoken device
+    // Remote RC Clients by id and name only: the assistant matches a spoken device
     // name against these and wraps the step as rc-run, which sends the saved token.
     ctx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
         load_trigger_config();
@@ -18918,21 +18903,6 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_async(dispatch_get_main_queue(), launchSpotify);
             return @"playing_spotify\n";
         }
-    } else if ([cleanCmd hasPrefix:@"audiohandoff "]) {
-        NSString *request = [[cleanCmd substringFromIndex:13] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (!is_audiohandoff_installed()) return @"AudioHandoff is not installed\n";
-        NSDictionary *notificationNames = @{
-            @"enabled on": @"com.saihgupr.audiohandoff.remotecommand.switch-on",
-            @"enabled off": @"com.saihgupr.audiohandoff.remotecommand.switch-off",
-            @"enabled toggle": @"com.saihgupr.audiohandoff.remotecommand.switch-toggle",
-            @"auto on": @"com.saihgupr.audiohandoff.remotecommand.switch-on",
-            @"auto off": @"com.saihgupr.audiohandoff.remotecommand.switch-off",
-            @"auto toggle": @"com.saihgupr.audiohandoff.remotecommand.switch-toggle",
-        };
-        NSString *notificationName = notificationNames[request];
-        if (!notificationName) return @"Unknown AudioHandoff command\n";
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge CFStringRef)notificationName, NULL, NULL, true);
-        return [NSString stringWithFormat:@"AudioHandoff %@ command sent\n", request];
     } else if ([cleanCmd isEqualToString:@"audiomix"]) {
         BOOL current = get_audiomix_state();
         toggle_audiomix(!current);

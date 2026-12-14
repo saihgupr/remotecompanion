@@ -392,7 +392,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
         @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
-        @"anc", @"audiomix", @"audiohandoff", @"haptics", @"focus", @"airplay",
+        @"anc", @"audiomix", @"haptics", @"focus", @"airplay",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
         @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
@@ -2043,12 +2043,6 @@ static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clau
     }
     if ([clause isEqualToString:@"check handoff"] || [clause isEqualToString:@"player handoff"]) {
         return RCQueryStep(@"player_handoff", @"player handoff", @"Check player handoff", 0.96);
-    }
-    if ([clause containsString:@"audio handoff"] || [clause containsString:@"audiohandoff"] ||
-        [clause containsString:@"automatic audio switching"] || [clause containsString:@"audio switching"]) {
-        NSString *arg = (verb == RCAssistantVerbOff) ? @"off" : (verb == RCAssistantVerbOn ? @"on" : @"toggle");
-        return RCStep(@"audiohandoff", [@"audiohandoff " stringByAppendingString:arg],
-                      [NSString stringWithFormat:@"Turn %@ audio handoff", arg], 0.95);
     }
     if ([clause hasPrefix:@"haptics "] || [target isEqualToString:@"haptics"] || [clause hasPrefix:@"set haptics"]) {
         NSString *mode = nil;

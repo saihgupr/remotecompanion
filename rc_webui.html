@@ -5090,7 +5090,7 @@ const CMD_NAMES = {
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
   'focus off':'Focus Off',
   'audiomix on':'AudioMix On','audiomix off':'AudioMix Off','audiomix toggle':'AudioMix Toggle',
-  'audiohandoff enabled on':'Automatic Switching','audiohandoff enabled off':'Automatic Switching','audiohandoff enabled toggle':'Automatic Switching','audiohandoff auto on':'Automatic Switching','audiohandoff auto off':'Automatic Switching','audiohandoff auto toggle':'Automatic Switching',
+  'handoff switch on':'Automatic Switching On','handoff switch off':'Automatic Switching Off','handoff switch toggle':'Automatic Switching','handoff switch':'Automatic Switching',
   'respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
   'previous app':'Previous App',
   'kill current':'Kill Current App', 'kill front':'Kill Current App', 'kill foreground':'Kill Current App',
@@ -5762,7 +5762,7 @@ function iconForCmd(cmd) {
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
     'audiomix on':'slider_horizontal_3','audiomix off':'slider_horizontal_3','audiomix toggle':'slider_horizontal_3',
-    'audiohandoff enabled on':'headphones','audiohandoff enabled off':'headphones','audiohandoff enabled toggle':'headphones','audiohandoff auto on':'headphones','audiohandoff auto off':'headphones','audiohandoff auto toggle':'headphones',
+    'handoff switch on':'headphones','handoff switch off':'headphones','handoff switch toggle':'headphones','handoff switch':'headphones',
     'respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
     'spotlight':'search',
@@ -5960,7 +5960,7 @@ const ACTION_SECTIONS = [
     { name:'SneakyCam: Take Photo',           cmd:'sneakycam photo', icon:'camera_filters', group:'SneakyCam', groupIcon:'camera_filters' },
     { name:'SneakyCam: Toggle Video',         cmd:'sneakycam video', icon:'eye_slash_fill', group:'SneakyCam', groupIcon:'camera_filters' },
     { name:'AudioMix: Toggle',                cmd:'audiomix toggle',icon:'slider_horizontal_3', is_toggle:true },
-    { name:'Automatic Switching', cmd:'audiohandoff enabled toggle', icon:'headphones', is_toggle:true },
+    { name:'Automatic Switching', cmd:'handoff switch toggle', icon:'headphones', is_toggle:true },
   ]},
   { title:'Scripting & Logic', actions:[
     { name:'If Condition…',     cmd:'__IF_CONDITION__',icon:'arrow_branch', needs_input:true },
@@ -7452,7 +7452,7 @@ function parseToggleCmd(cmd) {
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
     { key:'audiomix', name:'AudioMix', icon:'slider_horizontal_3', prefixes:['audiomix '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiomix':'toggle' } },
-    { key:'audiohandoff_enabled', name:'Automatic Switching', icon:'headphones', prefixes:['audiohandoff enabled ','audiohandoff auto '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiohandoff enabled':'toggle','audiohandoff auto':'toggle' } },
+    { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
     { key:'safari_clear_history', name:'Safari: Clear History', icon:'clock_fill', prefixes:['safari clear-history ','safari clear history '], suffixes:['last-hour','today','today-and-yesterday','all-time'], displaySuffixes:['Last Hour','Today','Today and Yesterday','All Time'] },
@@ -9907,7 +9907,7 @@ function pickerActionAvailable(sec, a) {
   if (a.cmd === '__MQTT_PUBLISH__') return !!config.mqttEnabled;
   if (a.cmd.startsWith('snapper')) return !!(serverCapabilities && serverCapabilities.snapper);
   if (a.cmd.startsWith('sneakycam')) return !!(serverCapabilities && serverCapabilities.sneakycam);
-  if (a.cmd.startsWith('audiohandoff ')) return !!(serverCapabilities && serverCapabilities.audiohandoff);
+  if (a.cmd.startsWith('handoff ')) return !!(serverCapabilities && serverCapabilities.audiohandoff);
   if (['queuealbum', 'queue album', 'queueartist', 'queue artist', 'shuffleall', 'shuffle all songs', 'deletesong', 'delete song', 'delete current song'].includes(a.cmd)) {
     return !!(serverCapabilities && serverCapabilities.audiostream);
   }

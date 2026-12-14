@@ -213,7 +213,7 @@ static BOOL rcao_word_list(NSString *text) {
         && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
 }
 
-<// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
+// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
 // once, or {input} once at the end (capturing the rest of what was said), and no other braces
 static BOOL rcao_is_assistant_phrase(NSString *phrase) {
     if (!rcao_is_string(phrase) || phrase.length > 120) return NO;

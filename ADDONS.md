@@ -175,7 +175,7 @@ An action can opt in to the RemoteCompanion Assistant by listing the exact thing
 Each phrase is lowercase words (up to 120 letters; an apostrophe is allowed). `{device}` may appear
 at most once and stands for the device the phrase is spoken to (`iphone` or `ipad`), so
 `"move headphones to {device}"` matches on the iPhone when someone says "move headphones to iphone"
-<and on the iPad when they say "move headphones to ipad" — and not on the other device. Instead, a
+and on the iPad when they say "move headphones to ipad" — and not on the other device. Instead, a
 trailing `{input}` captures the rest of what was said as the action's input
 (`"connect headphones to {input}"` runs `handoff summon -- mac mini` for "connect headphones to
 mac mini"); an action with an input gets the capture after `--`, so choice words in it stay text.

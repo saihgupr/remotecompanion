@@ -64,7 +64,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 + (instancetype)defaultPolicy;
 @end
 
-</// Optional checker for add-on commands whose action declared assistant phrases. Set by the host
+/// Optional checker for add-on commands whose action declared assistant phrases. Set by the host
 /// (the tweak, which links the add-on loader); unset means no add-on command validates this way.
 typedef BOOL (^RCAssistantAddOnActionChecker)(NSString *command);
 void RCAssistantSetAddOnAssistantActionChecker(RCAssistantAddOnActionChecker _Nullable checker);

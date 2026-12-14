@@ -76,7 +76,7 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
             return [@[@"volume", @"playback"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"handoff"]) {
-            return [@"connect" isEqualToString:command];
+            return [@[@"connect", @"summon", @"switch on", @"switch off", @"switch toggle"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"cookbook"]) {
             return [@"switch" isEqualToString:command];
@@ -90,6 +90,8 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
             @{ @"phrase": @"connect headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
             @{ @"phrase": @"toggle cookbook", @"command": @"cookbook switch", @"name": @"Switch", @"intent": @"addon_cookbook_switch" },
             @{ @"phrase": @"connect headphones to {input}", @"command": @"handoff summon", @"name": @"Summon Headphones to Device", @"intent": @"addon_handoff_summon", @"capture": @YES },
+            @{ @"phrase": @"turn on audio handoff", @"command": @"handoff switch on", @"name": @"Automatic Switching On", @"intent": @"addon_handoff_switch_on" },
+            @{ @"phrase": @"turn off audio handoff", @"command": @"handoff switch off", @"name": @"Automatic Switching Off", @"intent": @"addon_handoff_switch_off" },
         ];
     };
     return ctx;
@@ -450,10 +452,12 @@ int main(void) {
         // Trailing {input} captures the rest of the clause for another device; an exact local
         // phrase listed first still wins when the named device is this one
         assertStepCmd(@"connect headphones to mac mini", ctx, pol, @"handoff summon -- mac mini", @"addon_phrase_capture_summon");
+        assertStepCmd(@"turn on audio handoff", ctx, pol, @"handoff switch on", @"addon_phrase_switch_on");
+        assertStepCmd(@"turn off audio handoff", ctx, pol, @"handoff switch off", @"addon_phrase_switch_off");
         assertStepCmd(@"connect headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_local_beats_capture");
 
         // On an iPad context the same phrase does match
-        RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         ipadCtx.deviceKind = @"iPad";
         assertStepCmd(@"move headphones to ipad", ipadCtx, pol, @"handoff connect", @"addon_phrase_move_to_ipad_on_ipad");
 

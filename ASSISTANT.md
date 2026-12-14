@@ -128,8 +128,9 @@ AudioHandoff uses this: with its add-on installed, `"move headphones here"`,
 iPad) runs `handoff connect`, bringing the managed headphones to that device. Naming a *different*
 device — `"connect headphones to mac mini"` said to the iPhone — runs its `handoff summon` action
 instead, which sends the mesh summon to that device so it connects the headphones itself (the other
-device needs its AudioHandoff updated too, and the Mac app running). `"turn on audio
-handoff"` / `"turn off audio handoff"` remain the built-in automatic-switching toggle.
+device needs its AudioHandoff updated too, and the Mac app running). The automatic-switching
+toggle lives in the add-on too: `"turn on audio handoff"` / `"turn off audio handoff"` run
+`handoff switch on` / `handoff switch off`.
 
 ---
 

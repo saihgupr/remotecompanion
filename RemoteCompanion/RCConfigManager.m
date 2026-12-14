@@ -2369,12 +2369,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"audiomix toggle": @"AudioMix Toggle",
         @"audiomix status": @"AudioMix Status",
         @"audiomix": @"AudioMix Toggle",
-        @"audiohandoff enabled on": @"Automatic Switching",
-        @"audiohandoff enabled off": @"Automatic Switching",
-        @"audiohandoff enabled toggle": @"Automatic Switching",
-        @"audiohandoff auto on": @"Automatic Switching",
-        @"audiohandoff auto off": @"Automatic Switching",
-        @"audiohandoff auto toggle": @"Automatic Switching",
+        @"handoff switch on": @"Automatic Switching On",
+        @"handoff switch off": @"Automatic Switching Off",
+        @"handoff switch toggle": @"Automatic Switching",
+        @"handoff switch": @"Automatic Switching",
         @"low power on": @"Low Power Mode On",
         @"low power off": @"Low Power Mode Off",
         @"low power mode on": @"Low Power Mode On",
@@ -2938,7 +2936,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"rc-run "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"ssh-run "] || [cmd hasPrefix:@"ssh "]) return @"terminal.fill";
     if ([cmd hasPrefix:@"http-request"]) return @"network";
-    if ([cmd hasPrefix:@"audiohandoff enabled "] || [cmd hasPrefix:@"audiohandoff auto "]) return @"headphones";
+    if ([cmd hasPrefix:@"handoff switch"]) return @"headphones";
     if ([cmd isEqualToString:@"camera record"]) return @"video.circle.fill";
     if ([cmd isEqualToString:@"camera shutter"]) return @"camera.circle.fill";
     if ([cmd hasPrefix:@"camera"] || [cmd hasPrefix:@"open camera"]) {
@@ -3564,13 +3562,13 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"exactMatches": @{ @"audiomix": @"toggle" }
         },
         @{
-            @"key": @"audiohandoff_enabled",
+            @"key": @"handoff_switch",
             @"name": @"Automatic Switching",
             @"icon": @"headphones",
-            @"prefixes": @[@"audiohandoff enabled ", @"audiohandoff auto "],
+            @"prefixes": @[@"handoff switch "],
             @"suffixes": @[@"on", @"off", @"toggle"],
             @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
-            @"exactMatches": @{ @"audiohandoff enabled": @"toggle", @"audiohandoff auto": @"toggle" }
+            @"exactMatches": @{ @"handoff switch": @"toggle" }
         },
         @{
             @"key": @"rotate",
