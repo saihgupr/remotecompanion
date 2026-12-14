@@ -58,6 +58,17 @@ Ask about current state without changing anything:
 - `"what's playing"`, `"like this song"`, `"love the track"`, `"queue the album"`, `"queue the artist"`
 - `"transfer playback to ipad"`, `"pull playback from ipad"`
 
+### Commands on another device (Remote RC Clients)
+
+Name another device that is set up as a Remote RC Client and the command runs there instead of here. Set that device up first: turn its Web UI on, then add it under **Settings > Integrations > Remote RC Clients** (with its API token, if it has one). Give it a name you would actually say — `iPad`, `Desk`, `Bedroom`.
+
+- `"lower the volume of ipad"`, `"set volume to 50 on the ipad"`, `"set ipad volume to 50"`, `"lock the ipad"`, `"wake ipad"`, `"turn on flashlight on ipad"`, `"pause music on ipad"`
+- Anything Assistant understands locally can go to the other device the same way, including multi-step chains (`"lower the volume of ipad and lock this phone"` mixes both devices). `"transfer playback to ipad"` and `"pull playback from ipad"` hand playback off as usual, now naming the device.
+- The plain words `ipad` / `iphone` work when a set-up device's name contains them, or when only one device is set up. `iphone` and `phone` said on an iPhone still mean this phone, as before.
+- Safety rules stay the same on the other device: only allowlisted commands run this way (no respring, root, shell or backups through the assistant), and commands over the network need the Web UI API token.
+- Unlocking another device is not supported from the assistant (`"wake ipad"` still wakes it). Status questions about the other device (like `"what is the volume on ipad"`) run there but the reply only confirms it ran — `rc-run` does not bring the other device's answer back yet.
+- If the named device is not set up, the reply says so and lists the devices that are.
+
 ### Spotify (`Zefy Reborn` add-on)
 
 Requires the Zefy Reborn add-on. Play-by-name commands automatically bring Spotify to the foreground before starting playback.

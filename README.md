@@ -465,6 +465,8 @@ Once configured:
 
 To run something there, add a **Remote RC: Run Command...** action to any trigger. Pick the client, then pick from the normal action list: media, lock, volume, shortcuts, camera, and the rest are all available. The action is saved as `rc-run <clientId> <command>`.
 
+The Assistant understands the device's name too: on the iPhone, `rc ask "lower the volume of ipad"` lowers the iPad named in Remote RC Clients. See [ASSISTANT.md](ASSISTANT.md).
+
 - The target device only needs Wi-Fi and its Web UI enabled, no SSH or Shortcuts setup.
 - Privileged commands (`root`, `exec`, `ssh-run`) need the target's API token.
 - The token is stored in the shared config (mode `0600`) and masked in `/api/config` for unauthenticated callers.

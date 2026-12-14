@@ -46,6 +46,9 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^focusProvider)(void);
 @property (nonatomic, copy, nullable) BOOL (^hasAddOnActionProvider)(NSString *addOnId, NSString * _Nullable command);
 @property (nonatomic, copy, nullable) NSString *defaultMusicPlayer;
+// Other devices set up as Remote RC Clients, as @{@"id", @"name"} dicts (never tokens or hosts).
+// Lazy like the providers above: called at most once per parse, only for clauses that name a device.
+@property (nonatomic, copy, nullable) NSArray<NSDictionary<NSString *, id> *> * (^remoteClientsProvider)(void);
 @end
 
 @interface RCAssistantPolicy : NSObject

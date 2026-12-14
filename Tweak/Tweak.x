@@ -17220,6 +17220,23 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         return RCAddOnsHasAction(addOnId, command);
     };
+    // Remote RC Clients by id and name only: the assistant matches a spoken device
+    // name against these and wraps the step as rc-run, which sends the saved token.
+    ctx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        load_trigger_config();
+        id clients = g_triggerConfig[@"rcClients"];
+        if (![clients isKindOfClass:[NSArray class]]) return @[];
+        NSMutableArray<NSDictionary<NSString *, id> *> *list = [NSMutableArray array];
+        for (NSDictionary *client in (NSArray *)clients) {
+            if (![client isKindOfClass:[NSDictionary class]]) continue;
+            NSString *cid = [client[@"id"] isKindOfClass:[NSString class]] ? client[@"id"] : @"";
+            NSString *host = [client[@"host"] isKindOfClass:[NSString class]] ? client[@"host"] : @"";
+            if (!cid.length || !host.length) continue;
+            NSString *name = [client[@"name"] isKindOfClass:[NSString class]] && [client[@"name"] length] > 0 ? client[@"name"] : host;
+            [list addObject:@{@"id": cid, @"name": name}];
+        }
+        return list;
+    };
     return ctx;
 }
 
