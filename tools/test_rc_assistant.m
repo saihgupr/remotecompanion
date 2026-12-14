@@ -723,15 +723,23 @@ int main(void) {
         assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"remote_nonreg_airplay_self");
         assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"remote_nonreg_lower_volume_self");
 
-        // Safety: inner command must pass the same allowlist; unlock is never remote
+        // Safety: inner command must pass the same allowlist. Unlocking the other
+        // device is allowed: it keeps its unlock/token flags for the target to enforce.
         assertCode(@"respring ipad", ctx, pol, @"blocked", @"remote_respring_blocked");
-        assertCode(@"unlock ipad", ctx, pol, @"remote_unsupported", @"remote_unlock_unsupported");
+        assertStepCmd(@"unlock ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], @"remote_unlock_ipad");
+        RCAssistantPlan *remoteUnlock = RCAssistantParse(@"unlock ipad", ctx, pol);
+        check(remoteUnlock.ok && remoteUnlock.steps.count == 1 && remoteUnlock.steps[0].requiresUnlockOptIn && remoteUnlock.steps[0].requiresToken,
+              @"remote_unlock_flags",
+              [NSString stringWithFormat:@"ok=%d unlockOptIn=%d token=%d", remoteUnlock.ok,
+               remoteUnlock.steps.count ? remoteUnlock.steps[0].requiresUnlockOptIn : -1,
+               remoteUnlock.steps.count ? remoteUnlock.steps[0].requiresToken : -1]);
         check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_safe_inner", @"Should allow rc-run-sync vol down");
         check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_async_inner", @"Should allow rc-run vol down");
         check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ respring", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_respring", @"Should block rc-run respring");
         check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ root id", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_root", @"Should block rc-run root");
         check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ rc-run %@ lock", ipadId, deskId], NULL, NULL, &reject2), @"remote_validate_blocks_nested", @"Should block nested rc-run");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_unlock_saved", @"Should block rc-run unlock saved");
+        BOOL remoteUnlockOptIn = NO, remoteUnlockToken = NO;
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], &remoteUnlockOptIn, &remoteUnlockToken, NULL) && remoteUnlockOptIn && remoteUnlockToken, @"remote_validate_allows_unlock_saved_flags", @"Should allow rc-run-sync unlock saved keeping unlock/token flags");
         check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_missing_inner", @"Should block rc-run without a command");
 
         // No client set up: a clear error naming the missing setup, not "Could not understand"

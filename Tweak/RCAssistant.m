@@ -274,8 +274,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
 
     // Remote RC: "rc-run <clientId> <command>" (and its waiting sibling "rc-run-sync",
     // which Assistant plans use so multi-step commands land in order) is allowed only
-    // when the inner command passes the same allowlist on its own. No nesting, and no
-    // unlocking another device: the passcode and Allow Unlock setting belong to it.
+    // when the inner command passes the same allowlist on its own. No nesting.
     BOOL remoteSync = [[trimmed lowercaseString] hasPrefix:@"rc-run-sync "];
     if (remoteSync || [[trimmed lowercaseString] hasPrefix:@"rc-run "]) {
         NSString *payload = RCTrimmed([trimmed substringFromIndex:(remoteSync ? 11 : 7)]);
@@ -301,10 +300,11 @@ BOOL RCAssistantValidateCommand(NSString *command,
             if (outRejectReason) *outRejectReason = innerReason ?: @"Inner command is not allowed via assistant";
             return NO;
         }
-        if (innerUnlock) {
-            if (outRejectReason) *outRejectReason = @"Unlocking another device via the assistant is not supported";
-            return NO;
-        }
+        // Unlocking another device is allowed here and keeps its flags: the
+        // target enforces its own token (sent from the client entry) and saved
+        // passcode when the command runs there, exactly as a Remote RC trigger
+        // action unlocking it would.
+        if (outRequiresUnlockOptIn) *outRequiresUnlockOptIn = innerUnlock;
         if (outRequiresToken) *outRequiresToken = innerToken;
         return YES;
     }
@@ -4154,7 +4154,7 @@ static RCAssistantPlan *RCRemoteWrapPlan(RCAssistantPlan *innerPlan, NSDictionar
                                      [NSString stringWithFormat:@"rc-run-sync %@ %@", cid, inner.command],
                                      inner.summary, inner.confidence);
         s.requiresToken = inner.requiresToken;
-        s.requiresUnlockOptIn = NO;
+        s.requiresUnlockOptIn = inner.requiresUnlockOptIn;
         // rc-run answers "Executing remote RC command on ...", not the other device's
         // value, so a remote query reads as an action here; the outcome is in its log line.
         s.isQuery = NO;
@@ -4245,17 +4245,7 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
         if (!client) continue;
 
         RCAssistantPlan *innerPlan = RCParseSingleClause(innerClause, memo, policy);
-        NSString *name = RCRemoteClientName(client);
         if (innerPlan.ok) {
-            BOOL hasUnlock = NO;
-            for (RCAssistantStep *s in innerPlan.steps) {
-                if ([s.intent isEqualToString:@"unlock_saved"] || [s.command isEqualToString:@"unlock saved"]) hasUnlock = YES;
-            }
-            if (hasUnlock) {
-                return RCPlanError(@"remote_unsupported", YES, clause,
-                                   [NSString stringWithFormat:@"Unlocking %@ from the assistant is not supported yet", name],
-                                   [NSString stringWithFormat:@"Unlocking %@ is not supported from the assistant", name]);
-            }
             if (innerPlan.steps.count == 1) {
                 RCAssistantPlan *handoff = RCRemoteHandoffPlan(innerPlan.steps[0], client, clause);
                 if (handoff) return handoff;
@@ -4263,9 +4253,18 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
             return RCRemoteWrapPlan(innerPlan, client, clause);
         }
         if ([innerPlan.code isEqualToString:@"unlock_disabled"] || [innerPlan.code isEqualToString:@"passcode_not_set"]) {
-            return RCPlanError(@"remote_unsupported", YES, clause,
-                               [NSString stringWithFormat:@"Unlocking %@ from the assistant is not supported yet", name],
-                               [NSString stringWithFormat:@"Unlocking %@ is not supported from the assistant", name]);
+            // The refusal above is about *this* device's Allow Unlock setting and
+            // saved passcode, neither of which governs the target. Unlocking the
+            // target is its own token plus its own saved passcode's business, so
+            // say "unlock saved" to it directly instead of refusing here.
+            RCAssistantStep *unlockStep = RCStep(@"unlock_saved", @"unlock saved", @"Unlock", 1.0);
+            RCAssistantPlan *synthetic = [[RCAssistantPlan alloc] init];
+            synthetic.ok = YES;
+            synthetic.matched = YES;
+            synthetic.code = @"ok";
+            synthetic.normalizedText = clause;
+            synthetic.steps = @[unlockStep];
+            return RCRemoteWrapPlan(synthetic, client, clause);
         }
         if ([innerPlan.code isEqualToString:@"blocked"]) {
             innerPlan.normalizedText = clause;
