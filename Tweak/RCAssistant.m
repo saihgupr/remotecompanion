@@ -3544,6 +3544,21 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
         }
     }
 
+    // 3.6. "volume <val> <app>": "volume 50 music", "volume 75% youtube"
+    if (!appQuery) {
+        NSRegularExpression *reValApp = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:volume|vol|sound|audio)\\s+(\\S+)\\s+(.+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [reValApp firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:2]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:1]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
+        }
+    }
+
     // 4. "<up/down verb> [the] volume (of|for|in|on) <app>" or "<up/down verb> <app> [volume]"
     if (!appQuery && (verb == RCAssistantVerbUp || verb == RCAssistantVerbDown)) {
         NSString *dir = (verb == RCAssistantVerbUp) ? @"up" : @"down";
