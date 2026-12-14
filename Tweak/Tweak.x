@@ -6182,7 +6182,7 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
            [trimmed hasPrefix:@"ssh-run "] ||
            [trimmed isEqualToString:@"dev-annotate"] || [trimmed hasPrefix:@"dev-annotate "] ||
-           [trimmed hasPrefix:@"rc-run "] ||
+           [trimmed hasPrefix:@"rc-run "] || [trimmed hasPrefix:@"rc-run-sync "] ||
            [trimmed hasPrefix:@"tap "] || [trimmed hasPrefix:@"hold "] || [trimmed hasPrefix:@"swipe "] ||
            [trimmed hasPrefix:@"gesture "] ||
            // A screenshot shows whatever is on screen
@@ -20442,11 +20442,15 @@ static NSString *handle_command(NSString *cmd) {
         }
     } else if ([cleanCmd hasPrefix:@"lua_eval "] || [cleanCmd hasPrefix:@"Lua "] || [cleanCmd hasPrefix:@"lua "] || [cleanCmd hasPrefix:@"lua:"]) {
         return rc_run_lua_command(cleanCmd);
-    } else if ([cleanCmd hasPrefix:@"rc-run "]) {
-        NSString *payload = [[cleanCmd substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    } else if ([cleanCmd hasPrefix:@"rc-run "] || [cleanCmd hasPrefix:@"rc-run-sync "]) {
+        // rc-run-sync is rc-run that waits for the other device to answer (20 s), used by
+        // Assistant multi-step plans so a following step is not sent before this one lands
+        // (e.g. "open Music" must reach the iPad before "music name ..." is sent).
+        BOOL synchronous = [cleanCmd hasPrefix:@"rc-run-sync "];
+        NSString *payload = [[cleanCmd substringFromIndex:(synchronous ? 11 : 7)] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSRange firstSpace = [payload rangeOfString:@" "];
         if (firstSpace.location == NSNotFound) {
-            return @"Usage: rc-run <clientId> <command>\n";
+            return synchronous ? @"Usage: rc-run-sync <clientId> <command>\n" : @"Usage: rc-run <clientId> <command>\n";
         }
         NSString *clientId = [payload substringToIndex:firstSpace.location];
         NSString *remoteCmd = [payload substringFromIndex:firstSpace.location + 1];
@@ -20503,23 +20507,27 @@ static NSString *handle_command(NSString *cmd) {
         SRLog(@"[RCRemote] Executing remote RC command on %@: %@", clientName, remoteCmd);
 
         NSString *token = targetClient[@"token"] ?: @"";
+        NSTimeInterval timeout = synchronous ? 20.0 : 8.0;
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
                                                               cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
-                                                          timeoutInterval:8.0];
+                                                          timeoutInterval:timeout];
         request.HTTPMethod = @"POST";
         if (token.length > 0) {
             [request setValue:[NSString stringWithFormat:@"Bearer %@", token] forHTTPHeaderField:@"Authorization"];
         }
 
         NSURLSessionConfiguration *sessionConfig = [NSURLSessionConfiguration ephemeralSessionConfiguration];
-        sessionConfig.timeoutIntervalForRequest = 8.0;
-        sessionConfig.timeoutIntervalForResource = 8.0;
+        sessionConfig.timeoutIntervalForRequest = timeout;
+        sessionConfig.timeoutIntervalForResource = timeout;
         NSURLSession *session = [NSURLSession sessionWithConfiguration:sessionConfig
                                                              delegate:nil
                                                         delegateQueue:nil];
+        __block NSString *syncResult = nil;
+        dispatch_semaphore_t answered = synchronous ? dispatch_semaphore_create(0) : nil;
         NSURLSessionDataTask *task = [session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             if (error) {
                 SRLogMin(@"[RCRemote] Command on %@ failed: %@", clientName, error.localizedDescription ?: @"connection failed");
+                if (synchronous) syncResult = [NSString stringWithFormat:@"Error: %@ did not answer: %@\n", clientName, error.localizedDescription ?: @"connection failed"];
             } else {
                 NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
                 NSString *reply = data.length > 0 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"";
@@ -20527,15 +20535,26 @@ static NSString *handle_command(NSString *cmd) {
                 NSInteger status = http.statusCode;
                 if (status >= 200 && status < 300) {
                     SRLog(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
+                    if (synchronous) syncResult = reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status];
                 } else {
                     SRLogMin(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
+                    if (synchronous) syncResult = [NSString stringWithFormat:@"Error: %@ returned HTTP %ld: %@\n", clientName, (long)status, reply ?: @""];
                 }
             }
+            if (synchronous) dispatch_semaphore_signal(answered);
             [session finishTasksAndInvalidate];
         }];
         [task resume];
 
-        return [NSString stringWithFormat:@"Executing remote RC command on %@: %@\n", clientName, remoteCmd];
+        if (!synchronous) {
+            return [NSString stringWithFormat:@"Executing remote RC command on %@: %@\n", clientName, remoteCmd];
+        }
+        if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((timeout + 2) * NSEC_PER_SEC))) != 0) {
+            [task cancel];
+            [session finishTasksAndInvalidate];
+            return [NSString stringWithFormat:@"Error: %@ did not answer within %.0f seconds\n", clientName, timeout];
+        }
+        return syncResult ?: [NSString stringWithFormat:@"Error: %@ did not answer\n", clientName];
     } else if ([cleanCmd isEqualToString:@"http-request"] || [cleanCmd hasPrefix:@"http-request "]) {
         return rc_handle_http_request(cleanCmd);
     } else if ([cleanCmd hasPrefix:@"ssh-run "]) {

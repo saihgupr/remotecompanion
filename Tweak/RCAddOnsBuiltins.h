@@ -82,6 +82,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"proximity ",
     @"quickactions ",
     @"rc-run ",
+    @"rc-run-sync ",
     @"reachability ",
     @"read file ",
     @"ringer ",

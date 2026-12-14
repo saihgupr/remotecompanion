@@ -272,11 +272,13 @@ BOOL RCAssistantValidateCommand(NSString *command,
         return NO;
     }
 
-    // Remote RC: "rc-run <clientId> <command>" is allowed only when the inner command
-    // passes the same allowlist on its own. No nesting, and no unlocking another device:
-    // the passcode and Allow Unlock setting belong to that device, not this one.
-    if ([[trimmed lowercaseString] hasPrefix:@"rc-run "]) {
-        NSString *payload = RCTrimmed([trimmed substringFromIndex:7]);
+    // Remote RC: "rc-run <clientId> <command>" (and its waiting sibling "rc-run-sync",
+    // which Assistant plans use so multi-step commands land in order) is allowed only
+    // when the inner command passes the same allowlist on its own. No nesting, and no
+    // unlocking another device: the passcode and Allow Unlock setting belong to it.
+    BOOL remoteSync = [[trimmed lowercaseString] hasPrefix:@"rc-run-sync "];
+    if (remoteSync || [[trimmed lowercaseString] hasPrefix:@"rc-run "]) {
+        NSString *payload = RCTrimmed([trimmed substringFromIndex:(remoteSync ? 11 : 7)]);
         NSRange firstSpace = [payload rangeOfString:@" "];
         if (firstSpace.location == NSNotFound) {
             if (outRejectReason) *outRejectReason = @"Usage: rc-run <clientId> <command>";
@@ -287,7 +289,8 @@ BOOL RCAssistantValidateCommand(NSString *command,
             if (outRejectReason) *outRejectReason = @"Usage: rc-run <clientId> <command>";
             return NO;
         }
-        if ([[inner lowercaseString] hasPrefix:@"rc-run "]) {
+        NSString *innerLower = [inner lowercaseString];
+        if ([innerLower hasPrefix:@"rc-run "] || [innerLower hasPrefix:@"rc-run-sync "]) {
             if (outRejectReason) *outRejectReason = @"Remote RC commands cannot be nested";
             return NO;
         }
@@ -4148,7 +4151,7 @@ static RCAssistantPlan *RCRemoteWrapPlan(RCAssistantPlan *innerPlan, NSDictionar
     NSMutableArray<NSString *> *summaries = [NSMutableArray array];
     for (RCAssistantStep *inner in innerPlan.steps) {
         RCAssistantStep *s = RCStep(inner.intent,
-                                     [NSString stringWithFormat:@"rc-run %@ %@", cid, inner.command],
+                                     [NSString stringWithFormat:@"rc-run-sync %@ %@", cid, inner.command],
                                      inner.summary, inner.confidence);
         s.requiresToken = inner.requiresToken;
         s.requiresUnlockOptIn = NO;

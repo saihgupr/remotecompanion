@@ -670,15 +670,15 @@ int main(void) {
         // Remote RC device targeting: a named client runs the parsed command there via rc-run
         NSString *ipadId = @"11111111-1111-1111-1111-111111111111";
         NSString *deskId = @"22222222-2222-2222-2222-222222222222";
-        assertStepCmd(@"lower the volume of ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ vol down", ipadId], @"remote_lower_volume_of_ipad");
-        assertStepCmd(@"lower the volume of the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ vol down", ipadId], @"remote_lower_volume_of_the_ipad");
-        assertStepCmd(@"set volume to 50 on the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ volume 50", ipadId], @"remote_set_volume_on_ipad");
-        assertStepCmd(@"set ipad volume to 50", ctx, pol, [NSString stringWithFormat:@"rc-run %@ volume 50", ipadId], @"remote_set_ipad_volume_50");
-        assertStepCmd(@"lock the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ lock", ipadId], @"remote_lock_ipad");
-        assertStepCmd(@"wake ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ unlock", ipadId], @"remote_wake_ipad");
-        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ pause", ipadId], @"remote_pause_music_on_ipad");
-        assertStepCmd(@"turn on flashlight on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run %@ flashlight on", ipadId], @"remote_flashlight_on_ipad");
-        assertStepCmd(@"lower the volume of desk", ctx, pol, [NSString stringWithFormat:@"rc-run %@ vol down", deskId], @"remote_custom_name_desk");
+        assertStepCmd(@"lower the volume of ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], @"remote_lower_volume_of_ipad");
+        assertStepCmd(@"lower the volume of the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], @"remote_lower_volume_of_the_ipad");
+        assertStepCmd(@"set volume to 50 on the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_volume_on_ipad");
+        assertStepCmd(@"set ipad volume to 50", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_ipad_volume_50");
+        assertStepCmd(@"lock the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ lock", ipadId], @"remote_lock_ipad");
+        assertStepCmd(@"wake ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock", ipadId], @"remote_wake_ipad");
+        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ pause", ipadId], @"remote_pause_music_on_ipad");
+        assertStepCmd(@"turn on flashlight on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ flashlight on", ipadId], @"remote_flashlight_on_ipad");
+        assertStepCmd(@"lower the volume of desk", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", deskId], @"remote_custom_name_desk");
         assertStepCmd(@"transfer playback to ipad", ctx, pol, [NSString stringWithFormat:@"player transfer --to %@", ipadId], @"remote_transfer_to_ipad");
         assertStepCmd(@"pull playback from ipad", ctx, pol, [NSString stringWithFormat:@"player pull --from %@", ipadId], @"remote_pull_from_ipad");
 
@@ -692,18 +692,31 @@ int main(void) {
                remotePlan.steps.count ? remotePlan.steps[0].summary : @"<none>"]);
         RCAssistantPlan *remoteQuery = RCAssistantParse(@"what is the volume on ipad", ctx, pol);
         check(remoteQuery.ok && remoteQuery.steps.count == 1 &&
-              [remoteQuery.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run %@ volume", ipadId]] &&
+              [remoteQuery.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ volume", ipadId]] &&
               !remoteQuery.steps[0].isQuery,
               @"remote_query_is_action",
               [NSString stringWithFormat:@"cmd=%@", remoteQuery.steps.count ? remoteQuery.steps[0].command : @"<none>"]);
         RCAssistantPlan *remoteCompound = RCAssistantParse(@"lower the volume of ipad and lock phone", ctx, pol);
         check(remoteCompound.ok && remoteCompound.steps.count == 2 &&
-              [remoteCompound.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run %@ vol down", ipadId]] &&
+              [remoteCompound.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId]] &&
               [remoteCompound.steps[1].command isEqualToString:@"lock"],
               @"remote_compound_mixed_local",
               [NSString stringWithFormat:@"count=%lu s0=%@ s1=%@", (unsigned long)remoteCompound.steps.count,
                remoteCompound.steps.count > 0 ? remoteCompound.steps[0].command : @"<none>",
                remoteCompound.steps.count > 1 ? remoteCompound.steps[1].command : @"<none>"]);
+
+        // Two-step remote plans keep their order: open first, then the command that needs it.
+        // Steps use rc-run-sync so each waits for the other device to answer before the next sends.
+        RCAssistantContext *musicRemoteCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        musicRemoteCtx.defaultMusicPlayer = @"music";
+        RCAssistantPlan *remoteJazz = RCAssistantParse(@"play jazz on ipad", musicRemoteCtx, pol);
+        check(remoteJazz.ok && remoteJazz.steps.count == 2 &&
+              [remoteJazz.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ open com.apple.Music", ipadId]] &&
+              [remoteJazz.steps[1].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ music name any -- jazz", ipadId]],
+              @"remote_play_jazz_on_ipad_two_steps",
+              [NSString stringWithFormat:@"ok=%d count=%lu s0=%@ s1=%@", remoteJazz.ok, (unsigned long)remoteJazz.steps.count,
+               remoteJazz.steps.count > 0 ? remoteJazz.steps[0].command : @"<none>",
+               remoteJazz.steps.count > 1 ? remoteJazz.steps[1].command : @"<none>"]);
 
         // Non-regressions with clients set up: this device's own generic words stay local
         assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"remote_nonreg_lock_self_iphone");
@@ -713,12 +726,13 @@ int main(void) {
         // Safety: inner command must pass the same allowlist; unlock is never remote
         assertCode(@"respring ipad", ctx, pol, @"blocked", @"remote_respring_blocked");
         assertCode(@"unlock ipad", ctx, pol, @"remote_unsupported", @"remote_unlock_unsupported");
-        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_safe_inner", @"Should allow rc-run vol down");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ respring", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_respring", @"Should block rc-run respring");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ root id", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_root", @"Should block rc-run root");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ rc-run %@ lock", ipadId, deskId], NULL, NULL, &reject2), @"remote_validate_blocks_nested", @"Should block nested rc-run");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ unlock saved", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_unlock_saved", @"Should block rc-run unlock saved");
-        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_missing_inner", @"Should block rc-run without a command");
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_safe_inner", @"Should allow rc-run-sync vol down");
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_async_inner", @"Should allow rc-run vol down");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ respring", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_respring", @"Should block rc-run respring");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ root id", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_root", @"Should block rc-run root");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ rc-run %@ lock", ipadId, deskId], NULL, NULL, &reject2), @"remote_validate_blocks_nested", @"Should block nested rc-run");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_unlock_saved", @"Should block rc-run unlock saved");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_missing_inner", @"Should block rc-run without a command");
 
         // No client set up: a clear error naming the missing setup, not "Could not understand"
         RCAssistantContext *noClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
@@ -730,7 +744,7 @@ int main(void) {
         bedroomCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
             return @[@{@"id": @"33333333-3333-3333-3333-333333333333", @"name": @"Bedroom"}];
         };
-        assertStepCmd(@"lower the volume of ipad", bedroomCtx, pol, @"rc-run 33333333-3333-3333-3333-333333333333 vol down", @"remote_sole_client_generic_ipad");
+        assertStepCmd(@"lower the volume of ipad", bedroomCtx, pol, @"rc-run-sync 33333333-3333-3333-3333-333333333333 vol down", @"remote_sole_client_generic_ipad");
 
         // Two clients with the same name: ambiguous, lists both
         RCAssistantContext *ambClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
