@@ -59,7 +59,7 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 + (instancetype)defaultPolicy;
 @end
 
-/// Validates whether a single RC command is permitted for the Smart Assistant.
+/// Validates whether a single RC command is permitted for the RC Assistant.
 BOOL RCAssistantValidateCommand(NSString *command,
                                   BOOL * _Nullable outRequiresUnlockOptIn,
                                   BOOL * _Nullable outRequiresToken,

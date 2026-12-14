@@ -39,7 +39,7 @@ static NSString *const RCAssistantRowRoutines = @"routines";
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"Smart Assistant";
+    self.title = @"RemoteCompanion Assistant";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
@@ -316,7 +316,7 @@ static NSString *const RCAssistantRowRoutines = @"routines";
         return @"Used when you say \"play <name>\" without naming an app. Auto picks the installed music add-on if only one is present.";
     }
     if (section == RCAssistantSettingsSectionSecurity) {
-        return @"Allows Smart Assistant commands to unlock the device using your saved passcode.";
+        return @"Allows RC Assistant commands to unlock the device using your saved passcode.";
     }
     return @"Map custom phrases to allowed RemoteCompanion commands (for example, \"goodnight\" -> \"dnd on; brightness 15; lock\"). Swipe left to remove a routine.";
 }

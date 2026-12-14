@@ -15,7 +15,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
   <a href="#features">Features</a> •
-  <a href="#smart-assistant">Smart Assistant</a> •
+  <a href="#remotecompanion-assistant">RemoteCompanion Assistant</a> •
   <a href="#web-ui--automations-hub">Web UI Hub</a> •
   <a href="#cli-commands--system-control">CLI Commands</a> •
   <a href="#integrations">Integrations</a> •
@@ -34,7 +34,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 ## Features
 - **Hardware Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), or the Ringer Switch.
-- **Smart Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom routines, and a dedicated **Settings > Smart Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
+- **RemoteCompanion Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom routines, and a dedicated **Settings > RemoteCompanion Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
 - **Only Unlock Out of Pocket**: an off-by-default option in Settings > Security that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
 - **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
 - **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
@@ -91,9 +91,9 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ---
 
-## Smart Assistant
+## RemoteCompanion Assistant
 
-Speak or type natural-language commands with `rc ask`, `rc chat`, or `POST /api/assistant`. Smart Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
+Speak or type natural-language commands with `rc ask`, `rc chat`, or `POST /api/assistant`. RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 
 ```bash
 rc ask "turn on flashlight"
@@ -115,7 +115,7 @@ rc chat
 <details>
 <summary><b>Settings, Routines & HTTP API</b></summary>
 
-- **In the App**: Open **Settings > Smart Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Routines**.
+- **In the App**: Open **Settings > RemoteCompanion Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Routines**.
 - **CLI Configuration**:
   ```bash
   rc assistant status

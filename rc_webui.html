@@ -2142,7 +2142,7 @@
       user-select: none; -webkit-user-select: none;
     }
 
-    /* ── Smart Assistant Drawer / Panel ── */
+    /* ── RC Assistant Drawer / Panel ── */
     #assistant-backdrop {
       position: fixed; inset: 0; z-index: 540;
       background: var(--rc-backdrop);
@@ -2542,7 +2542,7 @@
     </div>
     <div class="rc-navbar-center" id="navbar-small-title">RemoteCompanion</div>
     <div class="rc-navbar-right">
-      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="Smart Assistant" aria-label="Smart Assistant" aria-pressed="false">
+      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RemoteCompanion Assistant" aria-label="RemoteCompanion Assistant" aria-pressed="false">
         <i class="f7-icons">sparkles</i>
       </button>
       <button class="nav-btn" id="nav-logs-btn" onclick="toggleLogPanel()" title="Live System Logs">
@@ -2796,7 +2796,7 @@
       </div>
       <div class="action-list-row" onclick="openSettingsPage('assistant')">
         <div class="action-row-icon icon-purple"><i class="f7-icons">sparkles</i></div>
-        <div class="action-row-text" style="flex:1">Smart Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
+        <div class="action-row-text" style="flex:1">RemoteCompanion Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
       <div class="action-list-row" onclick="openIntegrationsPanel()">
@@ -3151,7 +3151,7 @@
         </div>
       </div>
     </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Allows Smart Assistant commands to unlock the device using the passcode saved on the phone. Changing it from another device needs the API Token.</div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Allows RC Assistant commands to unlock the device using the passcode saved on the phone. Changing it from another device needs the API Token.</div>
 
     <div class="action-list-header">Routines</div>
     <div class="action-list-card" id="assistant-routines-card"></div>
@@ -4385,13 +4385,13 @@
   </div>
 </div>
 
-<!-- ══ SMART ASSISTANT DRAWER / PANEL ══════════════════════════════════════ -->
+<!-- ══ RC ASSISTANT DRAWER / PANEL ═════════════════════════════════════════ -->
 <div id="assistant-backdrop" onclick="closeAssistantPanel()" aria-hidden="true"></div>
-<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="Smart Assistant" aria-modal="true">
+<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="RemoteCompanion Assistant" aria-modal="true">
   <div class="assistant-header">
     <div class="assistant-title-wrap">
       <span class="assistant-title-icon"><i class="f7-icons" aria-hidden="true">sparkles</i></span>
-      <span class="assistant-title">Smart Assistant</span>
+      <span class="assistant-title">RemoteCompanion Assistant</span>
     </div>
     <div class="assistant-header-actions">
       <button type="button" class="assistant-dryrun-pill" id="assistant-dryrun-btn" role="switch" aria-checked="false" onclick="toggleAssistantDryRun()" title="Preview parsed commands without executing">
@@ -4401,7 +4401,7 @@
       <button type="button" class="assistant-icon-btn" id="assistant-clear-btn" onclick="clearAssistantChat()" title="Clear conversation" aria-label="Clear conversation" disabled>
         <i class="f7-icons" aria-hidden="true">trash</i>
       </button>
-      <button type="button" class="assistant-icon-btn" id="assistant-close-btn" onclick="closeAssistantPanel()" title="Close Smart Assistant" aria-label="Close Smart Assistant">
+      <button type="button" class="assistant-icon-btn" id="assistant-close-btn" onclick="closeAssistantPanel()" title="Close RC Assistant" aria-label="Close RC Assistant">
         <i class="f7-icons" aria-hidden="true">xmark</i>
       </button>
     </div>
@@ -4411,7 +4411,7 @@
 
   <div class="assistant-composer">
     <div class="assistant-composer-box">
-      <textarea id="assistant-input" rows="1" placeholder="Ask Smart Assistant…" enterkeyhint="send" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true"></textarea>
+      <textarea id="assistant-input" rows="1" placeholder="Ask RC Assistant…" enterkeyhint="send" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true"></textarea>
       <button type="button" class="assistant-mic-btn" id="assistant-mic-btn" onclick="toggleAssistantDictation()" title="Voice Dictation" aria-label="Voice Dictation" aria-pressed="false" style="display:none;">
         <i class="f7-icons" aria-hidden="true">mic_fill</i>
       </button>
@@ -12177,7 +12177,7 @@ function openAdvancedPanel() {
   document.getElementById('advanced-panel').classList.add('active');
 }
 
-// ── Settings > Smart Assistant (parity with the app's RCAssistantSettingsViewController) ──
+// ── Settings > RC Assistant (parity with the app's RCAssistantSettingsViewController) ──
 const ASSISTANT_MUSIC_PLAYERS = ['auto', 'spotify', 'music'];
 const ASSISTANT_MUSIC_PLAYER_NAMES = { auto: 'Auto', spotify: 'Spotify', music: 'Music' };
 
@@ -12890,7 +12890,7 @@ function renderSettingsChips() {
 }
 
 // Settings > Layout, Buttons, Swipe Triggers, NFC, Web UI, Backup, Security or Diagnostics: one panel, showing that page's sections
-const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'Smart Assistant', backup: 'Backup' };
+const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'RemoteCompanion Assistant', backup: 'Backup' };
 function openSettingsPage(page) {
   if (page === 'backup') updateExportSecretsFooter();
   document.getElementById('settings-page-title').textContent = SETTINGS_PAGE_TITLES[page] || 'Settings';
@@ -16157,7 +16157,7 @@ function setupDialogAutocomplete(title, input, autoEl) {
   }
 }
 
-// ── Smart Assistant ──────────────────────────────────────────────────────────
+// ── RC Assistant ─────────────────────────────────────────────────────────────
 let assistantDryRun = false;
 let assistantPending = false;
 let assistantSessionGen = 0;
@@ -16242,7 +16242,7 @@ function renderAssistantEmptyState() {
 
   const title = document.createElement('div');
   title.className = 'assistant-empty-title';
-  title.textContent = 'Smart Assistant';
+  title.textContent = 'RemoteCompanion Assistant';
 
   const sub = document.createElement('div');
   sub.className = 'assistant-empty-sub';
@@ -16393,7 +16393,7 @@ function appendAssistantReplyBubble(resp, retryFn) {
     tokenBtn.className = 'assistant-token-btn';
     tokenBtn.textContent = 'Set API Token';
     tokenBtn.addEventListener('click', () => {
-      promptApiTokenModal(retryFn, 'This Smart Assistant command requires your Web UI API token:');
+      promptApiTokenModal(retryFn, 'This RC Assistant command requires your Web UI API token:');
     });
     msg.appendChild(tokenBtn);
   }
@@ -16591,7 +16591,7 @@ function toggleAssistantDryRun() {
     btn.setAttribute('aria-checked', assistantDryRun ? 'true' : 'false');
   }
   if (input) {
-    input.placeholder = assistantDryRun ? 'Ask Smart Assistant (Dry-Run)…' : 'Ask Smart Assistant…';
+    input.placeholder = assistantDryRun ? 'Ask RC Assistant (Dry-Run)…' : 'Ask RC Assistant…';
   }
 }
 

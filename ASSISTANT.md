@@ -1,6 +1,6 @@
-# RemoteCompanion — Smart Assistant Reference
+# RemoteCompanion Assistant Reference
 
-Control your iPhone in plain English from the terminal, interactive chat, or the HTTP API. Smart Assistant parses natural phrasing (including spoken numbers, mild typos, multi-step `"and"` / `"then"` chains, and custom routines) into RemoteCompanion commands and add-on actions.
+Control your iPhone in plain English from the terminal, interactive chat, or the HTTP API. RC Assistant parses natural phrasing (including spoken numbers, mild typos, multi-step `"and"` / `"then"` chains, and custom routines) into RemoteCompanion commands and add-on actions.
 
 ---
 
@@ -18,7 +18,7 @@ rc chat --dry-run       # Preview parsed commands without running them
 Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL built-ins:
 - `dry-run` — toggle preview mode
 - `json` — toggle raw JSON responses
-- `status` — show Smart Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
+- `status` — show RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
 - `help` / `exit` — show help or quit
 
 ---
@@ -107,7 +107,7 @@ Requires Mixer with its RemoteCompanion add-on (`mixer`). Common short app alias
 
 ### In the App
 
-Open **Settings > Smart Assistant** (under Connections) to:
+Open **Settings > RemoteCompanion Assistant** (under Connections) to:
 - Pick **Default Music Player** (`Auto`, `Spotify`, or `Music`).
 - Toggle **Allow Unlock**.
 - View, add, edit, or swipe-to-remove **Routines**.
@@ -145,6 +145,6 @@ Query parameters (`text`, `query`, `utterance`, `dryrun`, `source`, `token`) wor
 
 ## Security & Safety
 
-- **Command allowlist**: Smart Assistant only plans and executes safe allowlisted commands (`RCAssistantValidateCommand`). Root/shell commands, SSH/MQTT/HA writes, backups, respring, reboot, and shutdown cannot be triggered through `rc ask` or routines.
+- **Command allowlist**: RC Assistant only plans and executes safe allowlisted commands (`RCAssistantValidateCommand`). Root/shell commands, SSH/MQTT/HA writes, backups, respring, reboot, and shutdown cannot be triggered through `rc ask` or routines.
 - **Allow Unlock (off by default)**: Waking the screen (`"wake screen"`) is always allowed, while entering the saved passcode (`"unlock iphone"`) is blocked unless **Allow Unlock** is enabled in Settings or `rc assistant allow-unlock on` and a passcode is saved under **Settings > Security**.
 - **Saved routines**: Routine targets are validated with the same allowlist before saving, both in the app and over the CLI.

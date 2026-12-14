@@ -16996,7 +16996,7 @@ static void rc_note_command_ran(NSString *command) {
     rc_fire_event_rules(RCRuleEventCLICommandKey, rc_rule_event_text(trimmed));
 }
 
-#pragma mark - Smart Assistant
+#pragma mark - RC Assistant
 
 static NSArray<NSString *> *rc_paired_bluetooth_names(void) {
     NSMutableArray<NSString *> *btNames = [NSMutableArray array];
@@ -17417,7 +17417,7 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
         NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? g_triggerConfig[@"assistantDefaultMusicPlayer"] : @"auto";
         if (!defaultPlayer.length) defaultPlayer = @"auto";
-        return [NSString stringWithFormat:@"Smart Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  routines: %lu\n",
+        return [NSString stringWithFormat:@"RC Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  routines: %lu\n",
                 allowUnlock ? @"on" : @"off",
                 hasPasscode ? @"set" : @"not set",
                 defaultPlayer,

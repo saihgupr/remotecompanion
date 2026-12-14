@@ -641,7 +641,7 @@ if [[ "$1" == "clear-notification" || "$1" == "clear-notifications" || ( "$1" ==
     exit 0
 fi
 
-# Smart Assistant: natural-language command execution, interactive chat, & settings
+# RC Assistant: natural-language command execution, interactive chat, & settings
 if [[ "$1" == "ask" || "$1" == "chat" ]]; then
     shift 1
     print_ask_help() {

@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Settings > Smart Assistant: default music player, unlock permission, and custom voice routines.
+// Settings > RemoteCompanion Assistant: default music player, unlock permission, and custom voice routines.
 @interface RCAssistantSettingsViewController : UIViewController <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, copy, nullable) NSString *highlightRowID;

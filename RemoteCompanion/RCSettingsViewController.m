@@ -436,7 +436,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
                               RCMainRowTweaks: @"iOS Tweaks",
                               RCMainRowGestures: @"Gestures", RCMainRowWebUI: @"Web UI", RCMainRowAccess: @"Access",
                               RCMainRowOpenWebUI: @"Open in Safari", RCMainRowWebUIAddress: @"Address", RCMainRowIntegrations: @"Integrations", RCMainRowAddOns: @"Add-ons",
-                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowAssistant: @"Smart Assistant", RCMainRowBackup: @"Backup",
+                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowAssistant: @"RemoteCompanion Assistant", RCMainRowBackup: @"Backup",
                               RCMainRowExport: @"Export Configuration", RCMainRowImport: @"Import Configuration",
                               RCMainRowExportSecrets: @"Include Passwords and Tokens" };
     return titles[rowID] ?: rowID;
