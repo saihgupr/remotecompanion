@@ -115,7 +115,7 @@ on `Ctrl+C` and on errors, and a one-line session summary is printed.
 | **Timers** | `"set a timer for five minutes"`, `"timer 20 minutes called pasta"`, `"set a timer for 1 hour and 30 minutes"`, `"pause timer"`, `"stop timer"`, `"how much time left on timer"` | `timer ...` |
 | **Auto-Lock** | `"set auto lock to 5 minutes"`, `"turn off auto lock"` | `autolock ...` |
 | **Navigation & Screen** | `"open control center"`, `"go home"`, `"take a screenshot"`, `"close current app"`, `"open spotify"`, `"kill youtube"` | `open control center`, `home`, `screenshot`, `kill current`, `open ...`, `kill ...` |
-| **Lock / Wake** | `"wake screen"`, `"lock iphone"`, `"unlock iphone"` *(requires Allow Unlock)* | `unlock`, `lock` |
+| **Lock / Wake** | `"wake screen"`, `"lock iphone"`, `"unlock iphone"` *(requires Allow Unlock)*, plus reversed forms `"iphone lock"`, `"iphone off"`, `"iphone on"`, `"iphone unlock"`, `"iphone toggle"` / `"toggle iphone"` (wakes when locked, locks when unlocked; never enters the passcode) | `unlock`, `lock`, `lock-toggle` |
 | **Focus & Triggers** | `"turn on sleep focus"`, `"turn off focus"`, `"run bedtime routine"` | `focus ...`, `trigger ...` |
 | **Shortcuts** | `"run shortcut morning briefing"` | `shortcut:"..."` |
 | **Multi-step** | `"turn on dnd and set brightness to 20% then lock iphone"` | Runs matching steps in sequence |

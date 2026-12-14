@@ -226,6 +226,14 @@ int main(void) {
         assertCode(@"unlock iphone", ctx, pol, @"unlock_disabled", @"unlock_disabled_unlock");
         assertStepCmd(@"wake screen", ctx, pol, @"unlock", @"wake_allowed_without_optin");
         assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"lock_iphone");
+        assertStepCmd(@"iphone lock", ctx, pol, @"lock", @"lock_iphone_reversed");
+        assertStepCmd(@"iphone off", ctx, pol, @"lock", @"iphone_off_locks");
+        assertStepCmd(@"phone off", ctx, pol, @"lock", @"phone_off_locks");
+        assertStepCmd(@"iphone on", ctx, pol, @"unlock", @"iphone_on_wakes");
+        assertCode(@"iphone unlock", ctx, pol, @"unlock_disabled", @"unlock_disabled_reversed");
+        assertStepCmd(@"iphone toggle", ctx, pol, @"lock-toggle", @"iphone_toggle");
+        assertStepCmd(@"toggle iphone", ctx, pol, @"lock-toggle", @"toggle_iphone");
+        assertStepCmd(@"lock toggle", ctx, pol, @"lock-toggle", @"lock_toggle_phrase");
         assertStepCmd(@"is phone locked", ctx, pol, @"is-locked", @"is_locked");
 
         RCAssistantPolicy *unlockPol = [RCAssistantPolicy defaultPolicy];
@@ -240,6 +248,7 @@ int main(void) {
               unlockPlan.steps[0].requiresUnlockOptIn && unlockPlan.steps[0].requiresToken,
               @"unlock_saved_enabled",
               @"Expected unlock saved with requiresUnlockOptIn & requiresToken");
+        assertStepCmd(@"iphone unlock", ctx, unlockPol, @"unlock saved", @"unlock_reversed_enabled");
 
         // 9. Apps & Web Clips (all installed apps + CamelCase + Web Clips + ambiguity)
         assertStepCmd(@"open podcast this", ctx, pol, @"open com.saihgupr.podcastthis", @"app_camelcase_split");

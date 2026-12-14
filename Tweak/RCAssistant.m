@@ -367,7 +367,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
     }
 
     NSArray<NSString *> *exactSafe = @[
-        @"lock", @"unlock", @"is-locked", @"lock status",
+        @"lock", @"unlock", @"lock-toggle", @"is-locked", @"lock status",
         @"play", @"pause", @"toggle", @"next", @"prev", @"previous",
         @"vol up", @"vol down", @"home", @"switcher", @"app switcher",
         @"previous app", @"last app",
@@ -4360,6 +4360,8 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         @"unlock", @"unlock iphone", @"unlock phone", @"unlock my iphone",
         @"unlock my phone", @"unlock the iphone", @"unlock the phone",
         @"unlock ipad", @"unlock my ipad", @"unlock device", @"unlock screen",
+        @"iphone unlock", @"phone unlock", @"ipad unlock", @"device unlock", @"screen unlock",
+        @"my iphone unlock", @"my phone unlock", @"the iphone unlock", @"the phone unlock",
         @"get into my phone", @"get into my iphone", @"let me in", nil];
     if ([unlockPhrases containsObject:clause]) {
         if (!policy.allowUnlock) {
@@ -4379,7 +4381,8 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     NSSet<NSString *> *wakePhrases = [NSSet setWithObjects:
         @"wake", @"wake up", @"wake phone", @"wake iphone", @"wake ipad",
         @"wake my phone", @"wake my iphone", @"wake screen", @"wake up screen",
-        @"turn on screen", @"turn screen on", @"screen on", nil];
+        @"turn on screen", @"turn screen on", @"screen on",
+        @"iphone on", @"phone on", @"ipad on", @"device on", @"iphone wake", @"phone wake", nil];
     if ([wakePhrases containsObject:clause]) {
         RCAssistantStep *step = RCStep(@"wake_screen", @"unlock", [NSString stringWithFormat:@"Wake %@", deviceName], 0.98);
         return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Woke %@", deviceName]);
@@ -4389,10 +4392,23 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         @"lock", @"lock phone", @"lock iphone", @"lock ipad",
         @"lock my phone", @"lock my iphone", @"lock the phone", @"lock the iphone",
         @"lock screen", @"lock device", @"sleep screen", @"turn off screen",
-        @"turn screen off", @"screen off", nil];
+        @"turn screen off", @"screen off",
+        @"iphone lock", @"phone lock", @"ipad lock", @"device lock",
+        @"my iphone lock", @"my phone lock", @"the iphone lock", @"the phone lock",
+        @"iphone off", @"phone off", @"ipad off", @"device off", nil];
     if ([lockPhrases containsObject:clause]) {
         RCAssistantStep *step = RCStep(@"lock_device", @"lock", [NSString stringWithFormat:@"Lock %@", deviceName], 0.99);
         return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Locked %@", deviceName]);
+    }
+
+    // Bare lock-toggle only wakes (never enters the passcode) when locked, and locks when unlocked.
+    NSSet<NSString *> *toggleLockPhrases = [NSSet setWithObjects:
+        @"iphone toggle", @"phone toggle", @"ipad toggle", @"device toggle",
+        @"toggle iphone", @"toggle phone", @"toggle ipad", @"toggle device",
+        @"toggle lock", @"lock toggle", nil];
+    if ([toggleLockPhrases containsObject:clause]) {
+        RCAssistantStep *step = RCStep(@"lock_toggle", @"lock-toggle", [NSString stringWithFormat:@"Toggle %@ lock", deviceName], 0.99);
+        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Toggled %@ lock", deviceName]);
     }
 
     if ([clause isEqualToString:@"is phone locked"] || [clause isEqualToString:@"is iphone locked"] ||

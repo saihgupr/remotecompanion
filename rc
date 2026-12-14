@@ -2755,7 +2755,7 @@ EOF
         fi
 
         if [ "$IS_TTY" -eq 1 ]; then
-            echo "RemoteCompanion Assistant"
+            echo "RC Assistant"
         fi
 
         while true; do
