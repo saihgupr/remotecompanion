@@ -2546,6 +2546,18 @@ static id rc_control_center_presenter(void) {
     return coordinator ?: controller;
 }
 
+// Control Center on screen and staying there. While it animates closed (most of a second)
+// isVisible still answers YES; isDismissedOrDismissing says it is on its way out, so a trigger in
+// that moment opens it again instead of closing it a second time. Main thread.
+static BOOL rc_control_center_showing(id object) {
+    if (![object respondsToSelector:@selector(isVisible)] || !((BOOL (*)(id, SEL))objc_msgSend)(object, @selector(isVisible))) return NO;
+    SEL leaving = NSSelectorFromString(@"isDismissedOrDismissing");
+    for (id controlCenter in @[object, rc_shared_instance("SBControlCenterController") ?: [NSNull null]]) {
+        if ([controlCenter respondsToSelector:leaving] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, leaving)) return NO;
+    }
+    return YES;
+}
+
 static void load_blacklist() {
     NSString *path = @"/var/mobile/Library/Preferences/com.saihgupr.remotecompanion.blacklist.plist";
     g_blacklist = [NSArray arrayWithContentsOfFile:path];
@@ -5014,7 +5026,7 @@ static BOOL rc_device_locked(SBLockScreenManager *lsm);
 // Control Center showing, over the home screen, an app or the lock screen. Main thread.
 static BOOL rc_control_center_open(void) {
     for (id controlCenter in @[rc_shared_instance("SBControlCenterController") ?: [NSNull null], rc_control_center_presenter() ?: [NSNull null]]) {
-        if ([controlCenter respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, @selector(isVisible))) return YES;
+        if (rc_control_center_showing(controlCenter)) return YES;
     }
     return NO;
 }
@@ -18328,8 +18340,9 @@ static NSString *handle_command(NSString *cmd) {
             BOOL canPresent = [controller respondsToSelector:@selector(presentAnimated:)];
             BOOL canDismiss = [controller respondsToSelector:@selector(dismissAnimated:)];
             // isVisible is not on every object that can open Control Center, so a
-            // missing method counts as not visible instead of blocking the toggle.
-            BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
+            // missing method counts as not visible instead of blocking the toggle. One
+            // already closing counts as closed, so a quick second trigger reopens it.
+            BOOL visible = rc_control_center_showing(controller);
             if (visible && canDismiss) {
                 [controller dismissAnimated:YES];
                 opened = YES;
