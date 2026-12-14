@@ -2154,15 +2154,16 @@
       display: flex; flex-direction: column;
       overflow: hidden;
       background: var(--rc-panel-bg);
+      background-image: radial-gradient(620px 320px at 85% -60px, rgba(var(--rc-blue-rgb), 0.08), transparent 70%);
     }
     @media (min-width: 640px) {
       #assistant-backdrop.active { opacity: 1; pointer-events: auto; }
       #assistant-panel {
         left: auto;
-        width: 420px;
+        width: 440px;
         max-width: calc(100vw - 24px);
         border-left: 0.5px solid var(--rc-border-strong);
-        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.32);
+        box-shadow: -16px 0 48px rgba(0, 0, 0, 0.36);
       }
     }
 
@@ -2176,44 +2177,33 @@
       border-bottom: 0.5px solid var(--rc-border-strong);
     }
     .assistant-title-wrap {
-      display: flex; align-items: center; gap: 8px; min-width: 0;
+      display: flex; align-items: center; gap: 10px; min-width: 0;
     }
     .assistant-title-icon {
-      width: 28px; height: 28px; border-radius: 8px;
+      width: 34px; height: 34px; border-radius: 50%;
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(var(--rc-blue-rgb), 0.14);
-      color: var(--rc-blue);
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
       flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(var(--rc-blue-rgb), 0.35);
     }
-    .assistant-title-icon i { font-size: 16px; }
+    .assistant-title-icon i { font-size: 17px; }
+    .assistant-title-text {
+      display: flex; flex-direction: column; min-width: 0; line-height: 1.2;
+    }
     .assistant-title {
-      font-size: 16px; font-weight: 600; color: var(--rc-label);
+      font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--rc-label);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .assistant-subtitle {
+      font-size: 11.5px; color: var(--rc-label-2);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .assistant-header-actions {
       display: flex; align-items: center; gap: 6px; flex-shrink: 0;
     }
-    .assistant-dryrun-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      height: 30px; padding: 0 10px; border-radius: 999px;
-      background: var(--rc-fill); border: 0.5px solid var(--rc-border-strong);
-      color: var(--rc-label-2); font-family: inherit; font-size: 12px; font-weight: 600;
-      cursor: pointer; user-select: none; -webkit-user-select: none;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
-    }
-    .assistant-dryrun-pill:hover { background: var(--rc-fill-raised); }
-    .assistant-dryrun-dot {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: currentColor; opacity: 0.55;
-    }
-    .assistant-dryrun-pill.active {
-      background: rgba(var(--rc-orange-rgb), 0.16);
-      border-color: rgba(var(--rc-orange-rgb), 0.45);
-      color: var(--rc-orange);
-    }
-    .assistant-dryrun-pill.active .assistant-dryrun-dot { opacity: 1; }
     .assistant-icon-btn {
-      width: 32px; height: 32px; border-radius: 8px;
+      width: 32px; height: 32px; border-radius: 50%;
       border: 0.5px solid transparent; background: var(--rc-fill-tint);
       color: var(--rc-label-5); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
@@ -2227,94 +2217,125 @@
     #assistant-messages {
       flex: 1; min-height: 0; overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      padding: 16px;
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 20px 18px 16px;
+      display: flex; flex-direction: column; gap: 20px;
+      scrollbar-width: thin; scrollbar-color: var(--rc-fill-strong) transparent;
     }
+    #assistant-messages::-webkit-scrollbar { width: 6px; }
+    #assistant-messages::-webkit-scrollbar-thumb { background: var(--rc-fill-strong); border-radius: 3px; }
+    #assistant-messages::-webkit-scrollbar-track { background: transparent; }
     .assistant-empty {
-      margin: auto 0; padding: 24px 8px;
+      margin: auto 0; padding: 24px 4px;
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
     }
     .assistant-empty-badge {
-      width: 48px; height: 48px; border-radius: 14px;
-      background: rgba(var(--rc-blue-rgb), 0.14);
-      border: 0.5px solid rgba(var(--rc-blue-rgb), 0.3);
-      color: var(--rc-blue);
+      width: 56px; height: 56px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
       display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 28px rgba(var(--rc-blue-rgb), 0.35);
+      margin-bottom: 6px;
     }
-    .assistant-empty-badge i { font-size: 24px; }
+    .assistant-empty-badge i { font-size: 26px; }
     .assistant-empty-title {
-      font-size: 18px; font-weight: 600; color: var(--rc-label);
+      font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--rc-label);
     }
     .assistant-empty-sub {
-      font-size: 13px; line-height: 1.45; color: var(--rc-label-2); max-width: 290px;
+      font-size: 14px; line-height: 1.55; color: var(--rc-label-2); max-width: 300px;
     }
     .assistant-examples {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-      margin-top: 6px;
+      display: grid; grid-template-columns: 1fr; gap: 8px;
+      width: 100%; max-width: 340px;
+      margin-top: 14px;
     }
     .assistant-example-chip {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
       background: var(--rc-surface); border: 0.5px solid var(--rc-border-strong);
-      color: var(--rc-label-5); border-radius: 999px;
-      padding: 7px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
-      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      color: var(--rc-label-5); border-radius: 14px;
+      padding: 12px 14px; font-family: inherit; font-size: 14px; font-weight: 500; text-align: left;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+    }
+    .assistant-example-chip::after {
+      content: '\2192'; color: var(--rc-label-3); flex-shrink: 0;
     }
     .assistant-example-chip:hover {
       background: var(--rc-surface-hover);
       border-color: rgba(var(--rc-blue-rgb), 0.45);
       color: var(--rc-label);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
     }
-    .assistant-example-chip:active { transform: scale(0.96); }
+    .assistant-example-chip:active { transform: scale(0.98); }
+    .assistant-example-chip:focus-visible,
+    .assistant-alt-chip:focus-visible,
+    .assistant-icon-btn:focus-visible,
+    .assistant-send-btn:focus-visible,
+    .assistant-mic-btn:focus-visible,
+    .assistant-token-btn:focus-visible {
+      outline: 2px solid rgba(var(--rc-blue-rgb), 0.7); outline-offset: 2px;
+    }
 
+    .assistant-msg {
+      animation: assistantMsgIn 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+    }
+    @keyframes assistantMsgIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
     .assistant-msg.user {
-      align-self: flex-end; max-width: 85%;
-      background: var(--rc-blue); color: #fff;
-      border-radius: 18px 18px 4px 18px;
-      padding: 10px 14px; font-size: 15px; line-height: 1.4;
-      white-space: pre-wrap; word-break: break-word;
+      align-self: flex-end; max-width: 82%;
+      background: var(--rc-surface-3); color: var(--rc-label);
+      border-radius: 20px 20px 8px 20px;
+      padding: 10px 14px; font-size: 15px; line-height: 1.45;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .assistant-msg.assistant {
-      align-self: flex-start; max-width: 92%;
-      background: var(--rc-surface); border: 0.5px solid var(--rc-border);
-      border-radius: 18px 18px 18px 4px;
-      padding: 10px 14px; color: var(--rc-label);
-      font-size: 15px; line-height: 1.45;
-      display: flex; flex-direction: column; gap: 8px;
+      align-self: stretch; max-width: 100%;
+      background: transparent; border: none; padding: 0;
+      color: var(--rc-label);
+      font-size: 15px; line-height: 1.6;
+      display: flex; gap: 12px;
     }
-    .assistant-msg.assistant.is-error {
-      border-color: rgba(var(--rc-red-rgb), 0.4);
+    .assistant-avatar {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      margin-top: 1px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(var(--rc-blue-rgb), 0.3);
+    }
+    .assistant-avatar i { font-size: 15px; }
+    .assistant-msg-body {
+      flex: 1; min-width: 0;
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 3px;
+    }
+    .assistant-msg.assistant.is-error .assistant-msg-body {
+      background: rgba(var(--rc-red-rgb), 0.08);
+      border: 0.5px solid rgba(var(--rc-red-rgb), 0.35);
+      border-radius: 14px; padding: 10px 12px;
     }
     .assistant-reply-text {
       white-space: pre-wrap; word-break: break-word;
     }
-    .assistant-dryrun-badge {
-      align-self: flex-start;
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 2px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
-      background: rgba(var(--rc-orange-rgb), 0.16);
-      border: 0.5px solid rgba(var(--rc-orange-rgb), 0.4);
-      color: var(--rc-orange);
-    }
-
     .assistant-steps {
       display: flex; flex-direction: column; gap: 6px;
     }
     .assistant-step-card {
-      background: var(--rc-sunken-tint);
+      background: var(--rc-surface);
       border: 0.5px solid var(--rc-border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      display: flex; flex-direction: column; gap: 5px;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
     }
     .assistant-step-summary {
       display: flex; align-items: center; gap: 6px;
-      font-size: 13px; font-weight: 500; color: var(--rc-label-6);
+      font-size: 13px; font-weight: 600; color: var(--rc-label-6);
     }
     .assistant-step-summary i {
       font-size: 14px; color: var(--rc-green); flex-shrink: 0;
-    }
-    .assistant-step-card.is-dryrun .assistant-step-summary i {
-      color: var(--rc-orange);
     }
     .assistant-step-cmd {
       display: inline-block; align-self: flex-start; max-width: 100%;
@@ -2322,15 +2343,15 @@
       font-size: 12px; color: var(--rc-label-5);
       background: var(--rc-fill-tint);
       border: 0.5px solid var(--rc-border-faint);
-      border-radius: 6px; padding: 3px 7px;
-      white-space: pre-wrap; word-break: break-word;
+      border-radius: 8px; padding: 5px 8px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .assistant-step-output {
-      font-size: 13px; line-height: 1.4; color: var(--rc-label-6);
+      font-size: 13px; line-height: 1.45; color: var(--rc-label-6);
       background: var(--rc-log-details-bg);
       border-left: 2px solid var(--rc-blue);
-      border-radius: 4px; padding: 6px 8px;
-      white-space: pre-wrap; word-break: break-word;
+      border-radius: 8px; padding: 8px 10px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
 
     .assistant-alternatives {
@@ -2342,7 +2363,7 @@
       padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
       cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
     }
-    .assistant-alt-chip:hover { background: var(--rc-fill-raised); border-color: var(--rc-border-heavy); }
+    .assistant-alt-chip:hover { background: var(--rc-fill-raised); border-color: var(--rc-border-heavy); transform: translateY(-1px); }
     .assistant-alt-chip:active { transform: scale(0.96); }
     .assistant-alt-chip.chosen {
       background: rgba(var(--rc-blue-rgb), 0.16);
@@ -2354,8 +2375,8 @@
       align-self: flex-start;
       background: rgba(var(--rc-blue-rgb), 0.15);
       border: 0.5px solid rgba(var(--rc-blue-rgb), 0.4);
-      color: var(--rc-blue); border-radius: 8px;
-      padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 600;
+      color: var(--rc-blue); border-radius: 999px;
+      padding: 7px 14px; font-family: inherit; font-size: 13px; font-weight: 600;
       cursor: pointer; transition: background 0.15s, transform 0.1s;
     }
     .assistant-token-btn:hover { background: rgba(var(--rc-blue-rgb), 0.22); }
@@ -2363,6 +2384,10 @@
 
     .assistant-dots {
       display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 2px;
+    }
+    .assistant-dots::after {
+      content: 'Thinking\2026'; margin-left: 5px;
+      font-size: 13px; color: var(--rc-label-2);
     }
     .assistant-dots span {
       width: 6px; height: 6px; border-radius: 50%;
@@ -2378,21 +2403,28 @@
 
     .assistant-composer {
       flex-shrink: 0;
-      border-top: 0.5px solid var(--rc-border-strong);
-      background: var(--rc-nav-bg);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+      background: transparent;
+      padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 12px);
     }
     .assistant-composer-box {
       display: flex; align-items: flex-end; gap: 6px;
-      background: var(--rc-input-bg);
+      background: var(--rc-surface);
       border: 0.5px solid var(--rc-border-strong);
-      border-radius: 20px;
-      padding: 6px 6px 6px 14px;
+      border-radius: 26px;
+      padding: 8px 8px 8px 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
     .assistant-composer-box:focus-within {
       border-color: rgba(var(--rc-blue-rgb), 0.65);
+      box-shadow: 0 0 0 3px rgba(var(--rc-blue-rgb), 0.18), 0 10px 30px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+    .assistant-composer-hint {
+      text-align: center; font-size: 11px; color: var(--rc-label-3);
+      margin-top: 8px; user-select: none; -webkit-user-select: none;
+    }
+    @media (max-width: 639px) {
+      .assistant-composer-hint { display: none; }
     }
     #assistant-input {
       flex: 1; min-width: 0;
@@ -2405,8 +2437,8 @@
     }
     #assistant-input::placeholder { color: var(--rc-placeholder); }
     .assistant-mic-btn {
-      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-      border: none; background: var(--rc-fill); color: var(--rc-label-5);
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: transparent; color: var(--rc-label-5);
       display: none; align-items: center; justify-content: center;
       cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.1s;
     }
@@ -2422,14 +2454,30 @@
       50% { box-shadow: 0 0 0 6px rgba(var(--rc-red-rgb), 0); }
     }
     .assistant-send-btn {
-      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-      border: none; background: var(--rc-blue); color: #fff;
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: var(--rc-label); color: var(--rc-bg);
       display: inline-flex; align-items: center; justify-content: center;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+      cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.1s, opacity 0.15s;
     }
+    .assistant-send-btn:hover:not(:disabled) { transform: scale(1.06); }
     .assistant-send-btn:active:not(:disabled) { transform: scale(0.92); }
-    .assistant-send-btn:disabled { opacity: 0.35; cursor: default; }
+    .assistant-send-btn:disabled {
+      background: var(--rc-fill-strong); color: var(--rc-label-3); cursor: default;
+    }
     .assistant-send-btn i { font-size: 17px; font-weight: 700; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .assistant-msg { animation: none; }
+      .assistant-example-chip,
+      .assistant-alt-chip,
+      .assistant-icon-btn,
+      .assistant-send-btn,
+      .assistant-mic-btn { transition: none; }
+      .assistant-example-chip:hover,
+      .assistant-alt-chip:hover,
+      .assistant-send-btn:hover:not(:disabled) { transform: none; }
+      .assistant-dots span { animation: none; opacity: 0.6; }
+    }
 
     /* ── Light appearance ──────────────────────────────────────────────
        The UI follows the system appearance. These overrides keep the same
@@ -2524,8 +2572,14 @@
       .log-msg-text .hl-success { color: #248a3d; }
       .log-msg-text .hl-error { color: #d70015; }
 
-      .assistant-dryrun-pill.active,
-      .assistant-dryrun-badge { color: #b25000; }
+      .assistant-composer-box {
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+      }
+      .assistant-composer-box:focus-within {
+        box-shadow: 0 0 0 3px rgba(var(--rc-blue-rgb), 0.16), 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+      }
+      .assistant-step-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+      .assistant-example-chip:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }
       @media (min-width: 640px) {
         #assistant-panel { box-shadow: -12px 0 36px rgba(0, 0, 0, 0.12); }
       }
@@ -4391,13 +4445,12 @@
   <div class="assistant-header">
     <div class="assistant-title-wrap">
       <span class="assistant-title-icon"><i class="f7-icons" aria-hidden="true">sparkles</i></span>
-      <span class="assistant-title">RemoteCompanion Assistant</span>
+      <span class="assistant-title-text">
+        <span class="assistant-title">RemoteCompanion Assistant</span>
+        <span class="assistant-subtitle">Control this device in plain English</span>
+      </span>
     </div>
     <div class="assistant-header-actions">
-      <button type="button" class="assistant-dryrun-pill" id="assistant-dryrun-btn" role="switch" aria-checked="false" onclick="toggleAssistantDryRun()" title="Preview parsed commands without executing">
-        <span class="assistant-dryrun-dot"></span>
-        <span>Dry-Run</span>
-      </button>
       <button type="button" class="assistant-icon-btn" id="assistant-clear-btn" onclick="clearAssistantChat()" title="Clear conversation" aria-label="Clear conversation" disabled>
         <i class="f7-icons" aria-hidden="true">trash</i>
       </button>
@@ -4419,6 +4472,7 @@
         <i class="f7-icons" aria-hidden="true">arrow_up</i>
       </button>
     </div>
+    <div class="assistant-composer-hint">Enter to send &middot; Shift+Enter for a new line</div>
   </div>
 </div>
 
@@ -16158,7 +16212,6 @@ function setupDialogAutocomplete(title, input, autoEl) {
 }
 
 // ── RC Assistant ─────────────────────────────────────────────────────────────
-let assistantDryRun = false;
 let assistantPending = false;
 let assistantSessionGen = 0;
 let assistantHasMessages = false;
@@ -16266,6 +16319,14 @@ function renderAssistantEmptyState() {
   box.appendChild(empty);
 }
 
+function createAssistantAvatar() {
+  const avatar = document.createElement('span');
+  avatar.className = 'assistant-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  avatar.innerHTML = '<i class="f7-icons" aria-hidden="true">sparkles</i>';
+  return avatar;
+}
+
 function appendAssistantUserBubble(text) {
   const box = document.getElementById('assistant-messages');
   if (!box) return;
@@ -16295,22 +16356,26 @@ function appendAssistantThinking() {
   for (let i = 0; i < 3; i++) {
     dots.appendChild(document.createElement('span'));
   }
-  msg.appendChild(dots);
+  const body = document.createElement('div');
+  body.className = 'assistant-msg-body';
+  body.appendChild(dots);
+  msg.appendChild(createAssistantAvatar());
+  msg.appendChild(body);
   box.appendChild(msg);
   scrollAssistantToBottom();
   return msg;
 }
 
-function createAssistantStepCard(step, isDryRun) {
+function createAssistantStepCard(step) {
   const card = document.createElement('div');
-  card.className = 'assistant-step-card' + (isDryRun ? ' is-dryrun' : '');
+  card.className = 'assistant-step-card';
 
   const summary = document.createElement('div');
   summary.className = 'assistant-step-summary';
   const icon = document.createElement('i');
   icon.className = 'f7-icons';
   icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = isDryRun ? 'eye_fill' : 'checkmark_circle_fill';
+  icon.textContent = 'checkmark_circle_fill';
   const summaryText = document.createElement('span');
   summaryText.textContent = (step && (step.summary || step.intent)) || 'Step';
   summary.appendChild(icon);
@@ -16359,26 +16424,23 @@ function appendAssistantReplyBubble(resp, retryFn) {
 
   const msg = document.createElement('div');
   msg.className = 'assistant-msg assistant' + (isError ? ' is-error' : '');
-
-  if (data.dryRun) {
-    const badge = document.createElement('span');
-    badge.className = 'assistant-dryrun-badge';
-    badge.textContent = 'Dry-Run';
-    msg.appendChild(badge);
-  }
+  const body = document.createElement('div');
+  body.className = 'assistant-msg-body';
+  msg.appendChild(createAssistantAvatar());
+  msg.appendChild(body);
 
   const replyText = document.createElement('div');
   replyText.className = 'assistant-reply-text';
   replyText.textContent = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
-  msg.appendChild(replyText);
+  body.appendChild(replyText);
 
   if (Array.isArray(data.steps) && data.steps.length > 0) {
     const stepsWrap = document.createElement('div');
     stepsWrap.className = 'assistant-steps';
     data.steps.forEach(step => {
-      stepsWrap.appendChild(createAssistantStepCard(step, !!data.dryRun));
+      stepsWrap.appendChild(createAssistantStepCard(step));
     });
-    msg.appendChild(stepsWrap);
+    body.appendChild(stepsWrap);
   }
 
   if (hasAlts) {
@@ -16395,7 +16457,7 @@ function appendAssistantReplyBubble(resp, retryFn) {
       altsWrap.appendChild(chip);
     });
     if (altsWrap.childElementCount > 0) {
-      msg.appendChild(altsWrap);
+      body.appendChild(altsWrap);
     }
   }
 
@@ -16407,7 +16469,7 @@ function appendAssistantReplyBubble(resp, retryFn) {
     tokenBtn.addEventListener('click', () => {
       promptApiTokenModal(retryFn, 'This RC Assistant command requires your Web UI API token:');
     });
-    msg.appendChild(tokenBtn);
+    body.appendChild(tokenBtn);
   }
 
   box.appendChild(msg);
@@ -16516,16 +16578,6 @@ async function executeAssistantAlternative(alt, skipUserBubble = false) {
   const label = alt.name || alt.command;
   if (!skipUserBubble) appendAssistantUserBubble(label);
 
-  if (assistantDryRun) {
-    appendAssistantReplyBubble({
-      ok: true,
-      dryRun: true,
-      spokenReply: `Dry-run preview: ${label}`,
-      steps: [{ summary: label, command: alt.command }]
-    });
-    return;
-  }
-
   const gen = assistantSessionGen;
   assistantPending = true;
   updateAssistantComposerState();
@@ -16541,14 +16593,12 @@ async function executeAssistantAlternative(alt, skipUserBubble = false) {
   if (res.ok) {
     appendAssistantReplyBubble({
       ok: true,
-      dryRun: false,
       spokenReply: `Ran ${label}`,
       steps: [{ summary: label, command: res.command || alt.command }]
     });
   } else {
     appendAssistantReplyBubble({
       ok: false,
-      dryRun: false,
       code: res.code,
       error: res.error,
       spokenReply: res.spokenReply || res.error
@@ -16562,7 +16612,7 @@ function handleAssistantAlternative(alt, chipEl) {
   executeAssistantAlternative(alt, false);
 }
 
-async function submitAssistantPrompt(text, { dryRun = assistantDryRun, skipUserBubble = false } = {}) {
+async function submitAssistantPrompt(text, { skipUserBubble = false } = {}) {
   const trimmed = (text || '').trim();
   if (!trimmed || assistantPending) return;
 
@@ -16574,14 +16624,14 @@ async function submitAssistantPrompt(text, { dryRun = assistantDryRun, skipUserB
   updateAssistantComposerState();
   const thinkingEl = appendAssistantThinking();
 
-  const resp = await sendAssistantMessage(trimmed, { dryRun });
+  const resp = await sendAssistantMessage(trimmed, { dryRun: false });
   if (gen !== assistantSessionGen) return;
 
   if (thinkingEl) thinkingEl.remove();
   assistantPending = false;
   updateAssistantComposerState();
 
-  appendAssistantReplyBubble(resp, () => submitAssistantPrompt(trimmed, { dryRun, skipUserBubble: true }));
+  appendAssistantReplyBubble(resp, () => submitAssistantPrompt(trimmed, { skipUserBubble: true }));
 }
 
 function sendAssistantFromComposer() {
@@ -16592,19 +16642,6 @@ function sendAssistantFromComposer() {
   input.value = '';
   updateAssistantComposerState();
   submitAssistantPrompt(val);
-}
-
-function toggleAssistantDryRun() {
-  assistantDryRun = !assistantDryRun;
-  const btn = document.getElementById('assistant-dryrun-btn');
-  const input = document.getElementById('assistant-input');
-  if (btn) {
-    btn.classList.toggle('active', assistantDryRun);
-    btn.setAttribute('aria-checked', assistantDryRun ? 'true' : 'false');
-  }
-  if (input) {
-    input.placeholder = assistantDryRun ? 'Ask RC Assistant (Dry-Run)…' : 'Ask RC Assistant…';
-  }
 }
 
 function clearAssistantChat() {
