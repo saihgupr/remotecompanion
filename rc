@@ -705,7 +705,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         IS_TTY=0
         if [ -t 0 ]; then
             IS_TTY=1
-            echo "RemoteCompanion Assistant (type a command, 'dry-run', 'status', 'clear', 'help', or 'exit')"
+            echo "RemoteCompanion Assistant"
         fi
 
         while true; do
