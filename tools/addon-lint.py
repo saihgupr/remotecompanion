@@ -61,6 +61,16 @@ def is_word(v):
     return is_string(v) and re.fullmatch(r"[a-z0-9\-.]+", v) is not None
 
 
+def is_assistant_phrase(v):
+    """rcao_is_assistant_phrase: lowercase words, {device} at most once and no other braces"""
+    if not is_string(v) or len(v) > 120 or v.count("{device}") > 1:
+        return False
+    text = v.replace("{device}", "iphone")
+    if "{" in text or "}" in text:
+        return False
+    return re.fullmatch(r"[a-z0-9][a-z0-9 .'-]*", text) is not None and not text.endswith(" ") and "  " not in text
+
+
 def is_option_id(v):
     """rcao_is_option_id"""
     if not is_string(v) or re.fullmatch(r"[a-z0-9_]+", v) is None or not v[0].islower():
@@ -263,6 +273,7 @@ def check_addon(a):
     if not is_list(actions) or len(actions) == 0:
         return "actions are missing"
     commands = set()
+    assistant_phrases = set()
     for action in actions:
         if not is_dict(action):
             return "an action isn't an object"
@@ -281,6 +292,16 @@ def check_addon(a):
             return "action '%s' has no name" % command
         if "icon" in action and not is_string(action["icon"]):
             return "action '%s': icon must be text" % command
+        if "assistantPhrases" in action:
+            phrases = action["assistantPhrases"]
+            if not is_list(phrases) or len(phrases) == 0:
+                return "action '%s': assistantPhrases must be a list of phrases" % command
+            for phrase in phrases:
+                if not is_assistant_phrase(phrase):
+                    return "action '%s': assistant phrase '%s' must be lowercase words (with {device} at most once)" % (command, fmt(phrase))
+                if phrase in assistant_phrases:
+                    return "action '%s': two assistant phrases are '%s'" % (command, phrase)
+                assistant_phrases.add(phrase)
         run = action.get("run")
         if not is_list(run) or len(run) == 0:
             return "action '%s' has no steps" % command
@@ -529,7 +550,7 @@ def warnings_for(a, folder):
                 check(choice, ["value", "label"], field_where + " choice")
     for action in a["actions"]:
         where = "action '%s'" % action["command"]
-        check(action, ["command", "name", "icon", "options", "input", "run", "banner"], where)
+        check(action, ["command", "name", "icon", "options", "input", "run", "banner", "assistantPhrases"], where)
         check(action.get("banner"), ["title", "subtitle", "icon", "hold", "await", "states", "timeout", "failed"], where + " banner")
         check(action.get("input"), ["title", "placeholder", "number"], where + " input")
         for option in action.get("options") or []:

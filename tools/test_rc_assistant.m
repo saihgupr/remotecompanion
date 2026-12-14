@@ -75,7 +75,20 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
         if ([addOnId isEqualToString:@"mixer"]) {
             return [@[@"volume", @"playback"] containsObject:command];
         }
+        if ([addOnId isEqualToString:@"handoff"]) {
+            return [@"connect" isEqualToString:command];
+        }
+        if ([addOnId isEqualToString:@"cookbook"]) {
+            return [@"switch" isEqualToString:command];
+        }
         return NO;
+    };
+    ctx.addOnPhrasesProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        return @[
+            @{ @"phrase": @"move headphones here", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"move headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"toggle cookbook", @"command": @"cookbook switch", @"name": @"Switch", @"intent": @"addon_cookbook_switch" },
+        ];
     };
     return ctx;
 }
@@ -403,6 +416,7 @@ int main(void) {
             (void)addOnId; (void)command;
             return NO;
         };
+        noAddOnsCtx.addOnPhrasesProvider = nil;
         RCAssistantPlan *missZefy = RCAssistantParse(@"play jazz on spotify", noAddOnsCtx, pol);
         check(!missZefy.ok && missZefy.matched && [missZefy.code isEqualToString:@"addon_missing"],
               @"missing_zefy_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missZefy.code, missZefy.matched]);
@@ -420,6 +434,39 @@ int main(void) {
         check(!RCAssistantValidateCommand(@"addons enable zefy", NULL, NULL, &reject2), @"block_addons_enable", @"Should block addons enable");
         check(!RCAssistantValidateCommand(@"addons root mixer on", NULL, NULL, &reject2), @"block_addons_root", @"Should block addons root");
         check(!RCAssistantValidateCommand(@"zefy name any -- foo\nrespring", NULL, NULL, &reject2), @"block_multiline_addon", @"Should block multiline addon command");
+
+        // Add-on-declared assistant phrases (generic: entries come from the provider, no per-add-on parser code)
+        assertStepCmd(@"move headphones here", ctx, pol, @"handoff connect", @"addon_phrase_move_here");
+        assertStepCmd(@"move headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_move_to_iphone");
+        assertStepCmd(@"toggle cookbook", ctx, pol, @"cookbook switch", @"addon_phrase_cookbook_toggle");
+
+        // {device} only matches the device it names: on iPhone, "to ipad" must not run handoff connect
+        RCAssistantPlan *wrongDevice = RCAssistantParse(@"move headphones to ipad", ctx, pol);
+        check(!(wrongDevice.ok && wrongDevice.steps.count && [wrongDevice.steps[0].command isEqualToString:@"handoff connect"]),
+              @"addon_phrase_device_mismatch", [NSString stringWithFormat:@"steps=%@", wrongDevice.steps.count ? wrongDevice.steps[0].command : @"<none>"]);
+
+        // On an iPad context the same phrase does match
+        RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        ipadCtx.deviceKind = @"iPad";
+        assertStepCmd(@"move headphones to ipad", ipadCtx, pol, @"handoff connect", @"addon_phrase_move_to_ipad_on_ipad");
+
+        // Phrases work as one clause of a multi-step utterance, and run off the main thread like other add-on steps
+        assertTwoStepCmds(@"move headphones here and lock phone", ctx, pol, @"handoff connect", @"lock", @"addon_phrase_chain");
+        RCAssistantPlan *phrasePlan = RCAssistantParse(@"move headphones here", ctx, pol);
+        check(phrasePlan.ok && phrasePlan.steps.count == 1 && phrasePlan.steps[0].runsOffMainThread,
+              @"addon_phrase_off_main", @"Expected the add-on phrase step to run off the main thread");
+
+        // Validation: an opted-in add-on action validates only while the host checker says so
+        check(!RCAssistantValidateCommand(@"handoff connect", NULL, NULL, NULL), @"block_addon_phrase_no_checker", @"Without a checker, add-on commands stay blocked");
+        RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *cmd) { return [cmd isEqualToString:@"handoff connect"]; });
+        check(RCAssistantValidateCommand(@"handoff connect", NULL, NULL, NULL), @"allow_addon_phrase_action", @"Should allow an action that declared assistant phrases");
+        check(!RCAssistantValidateCommand(@"handoff bogus", NULL, NULL, NULL), @"block_addon_undeclared_action", @"Should block add-on actions that did not declare phrases");
+        RCAssistantSetAddOnAssistantActionChecker(nil);
+
+        // No phrases loaded (add-on absent or turned off): the phrase must not run the add-on action
+        RCAssistantPlan *missPhrase = RCAssistantParse(@"move headphones here", noAddOnsCtx, pol);
+        check(!(missPhrase.ok && missPhrase.steps.count && [missPhrase.steps[0].command isEqualToString:@"handoff connect"]),
+              @"addon_phrase_missing", [NSString stringWithFormat:@"steps=%@", missPhrase.steps.count ? missPhrase.steps[0].command : @"<none>"]);
 
         // Default music player setting & bare "play <name>"
         assertStepCmd(@"set default music player to spotify", ctx, pol, @"assistant music-player spotify", @"set_default_spotify");

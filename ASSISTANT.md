@@ -35,7 +35,7 @@ Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL bu
 | **Volume & Ringer** | `"set volume to 50"`, `"volume twenty five"`, `"louder"`, `"quieter"`, `"mute phone"`, `"silent mode"` | `volume ...`, `mute ...`, `ringer ...` |
 | **Brightness** | `"set brightness to half"`, `"dim screen"`, `"set brightness to 70%"` | `brightness ...` |
 | **Radios & Modes** | `"turn off wifi"`, `"enable bluetooth"`, `"disable mobile data"`, `"turn on gps"`, `"flight mode on"`, `"disable low power mode"`, `"enable quiet mode"`, `"turn on dark mode"`, `"turn on rotation lock"` | `wifi`, `bluetooth`, `cellular`, `location`, `airplane`, `low power mode`, `dnd`, `appearance`, `rotate` |
-| **Headphones & Audio** | `"noise cancellation on"`, `"enable transparency mode"`, `"play on iphone"`, `"airplay to bedroom speaker"`, `"disconnect airplay"` | `anc ...`, `airplay ...` |
+| **Headphones & Audio** | `"noise cancellation on"`, `"enable transparency mode"`, `"play on iphone"`, `"airplay to bedroom speaker"`, `"disconnect airplay"`, `"move headphones here"` *(AudioHandoff add-on)* | `anc ...`, `airplay ...`, `handoff connect` |
 | **Timers** | `"set a timer for five minutes"`, `"timer 20 minutes called pasta"`, `"set a timer for 1 hour and 30 minutes"`, `"pause timer"`, `"stop timer"`, `"how much time left on timer"` | `timer ...` |
 | **Auto-Lock** | `"set auto lock to 5 minutes"`, `"turn off auto lock"` | `autolock ...` |
 | **Navigation & Screen** | `"open control center"`, `"go home"`, `"take a screenshot"`, `"close current app"`, `"open spotify"`, `"kill youtube"` | `open control center`, `home`, `screenshot`, `kill current`, `open ...`, `kill ...` |
@@ -114,6 +114,20 @@ Requires Mixer with its RemoteCompanion add-on (`mixer`). Common short app alias
 | **Step / Set / Mute** | `"lower volume of youtube"`, `"raise spotify volume"`, `"set spotify volume to 40%"`, `"youtube volume 75%"`, `"mute youtube"`, `"unmute spotify"` | `mixer volume <up\|down\|mute\|unmute\|pct> -- <target>` |
 | **Per-app playback** | `"pause youtube"`, `"resume youtube"`, `"toggle youtube playback"`, `"play pause spotify"`, `"next track on spotify"`, `"previous track on youtube"`, `"pause web audio"` | `mixer playback <play\|pause\|toggle\|next\|previous> -- <target>` |
 
+### Add-on phrases (any add-on)
+
+An add-on can teach the assistant its own phrases by listing `assistantPhrases` on an action in its
+JSON file — no RemoteCompanion change needed. The phrase must match exactly (after the usual
+cleanup), and `{device}` in a phrase stands for the device being spoken to, so
+`"move headphones to {device}"` works on the iPhone and the iPad but not cross-device. Built-in
+commands are tried first. Only actions that declare phrases may run through the assistant or be
+named in a routine.
+
+AudioHandoff uses this: with its add-on installed, `"move headphones here"`,
+`"connect headphones to iphone"` (said to the iPhone) or `"move headphones to ipad"` (said to the
+iPad) runs `handoff connect`, bringing the managed headphones to that device. `"turn on audio
+handoff"` / `"turn off audio handoff"` remain the built-in automatic-switching toggle.
+
 ---
 
 ## Settings & Configuration
@@ -161,3 +175,4 @@ Query parameters (`text`, `query`, `utterance`, `dryrun`, `source`, `token`) wor
 - **Command allowlist**: RC Assistant only plans and executes safe allowlisted commands (`RCAssistantValidateCommand`). Root/shell commands, SSH/MQTT/HA writes, backups, respring, reboot, and shutdown cannot be triggered through `rc ask` or routines.
 - **Allow Unlock (off by default)**: Waking the screen (`"wake screen"`) is always allowed, while entering the saved passcode (`"unlock iphone"`) is blocked unless **Allow Unlock** is enabled in Settings or `rc assistant allow-unlock on` and a passcode is saved under **Settings > Security**.
 - **Saved routines**: Routine targets are validated with the same allowlist before saving, both in the app and over the CLI.
+- **Add-on actions**: an add-on action may run through the assistant only if it declares `assistantPhrases` in its add-on file (see ADDONS.md); every other add-on command is blocked, as before.

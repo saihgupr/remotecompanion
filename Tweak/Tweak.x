@@ -17220,7 +17220,7 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         return RCAddOnsHasAction(addOnId, command);
     };
-    // Remote RC Clients by id and name only: the assistant matches a spoken device
+<    // Remote RC Clients by id and name only: the assistant matches a spoken device
     // name against these and wraps the step as rc-run, which sends the saved token.
     ctx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
         load_trigger_config();
@@ -17237,6 +17237,12 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
         }
         return list;
     };
+    ctx.addOnPhrasesProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        return RCAddOnsAssistantPhrases() ?: @[];
+    };
+    RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *command) {
+        return RCAddOnsHasAssistantAction(command);
+    });
     return ctx;
 }
 
@@ -17421,6 +17427,10 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
 }
 
 static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
+    // Routine targets are validated below, before any parse builds a context that sets this
+    RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *command) {
+        return RCAddOnsHasAssistantAction(command);
+    });
     if ([cleanCmd isEqualToString:@"ask"] || [cleanCmd hasPrefix:@"ask "]) {
         NSString *rest = [cleanCmd isEqualToString:@"ask"] ? @"" : [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         BOOL dryRun = NO;

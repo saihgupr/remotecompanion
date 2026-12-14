@@ -1,5 +1,10 @@
 #import "RCAssistant.h"
 
+static RCAssistantAddOnActionChecker sAddOnAssistantActionChecker;
+void RCAssistantSetAddOnAssistantActionChecker(RCAssistantAddOnActionChecker checker) {
+    sAddOnAssistantActionChecker = [checker copy];
+}
+
 #pragma mark - Data Models
 
 @implementation RCAssistantStep
@@ -115,6 +120,8 @@
 @property (nonatomic, strong, nullable) NSArray<NSString *> *cachedFocus;
 @property (nonatomic, strong, nullable) NSArray<NSDictionary<NSString *, id> *> *cachedRemoteClients;
 @property (nonatomic, strong, nullable) NSMutableDictionary<NSString *, NSNumber *> *cachedAddOnActions;
+@property (nonatomic, strong, nullable) NSArray<NSDictionary<NSString *, id> *> *cachedAddOnPhrases;
+@property (nonatomic, assign) BOOL loadedAddOnPhrases;
 @property (nonatomic, assign) BOOL loadedApps;
 @property (nonatomic, assign) BOOL loadedTriggers;
 @property (nonatomic, assign) BOOL loadedBluetooth;
@@ -184,6 +191,14 @@
     BOOL has = self.inner.hasAddOnActionProvider ? self.inner.hasAddOnActionProvider(addOnId, command) : NO;
     self.cachedAddOnActions[key] = @(has);
     return has;
+}
+
+- (NSArray<NSDictionary<NSString *, id> *> *)addOnPhrases {
+    if (!self.loadedAddOnPhrases) {
+        self.loadedAddOnPhrases = YES;
+        self.cachedAddOnPhrases = self.inner.addOnPhrasesProvider ? (self.inner.addOnPhrasesProvider() ?: @[]) : @[];
+    }
+    return self.cachedAddOnPhrases;
 }
 
 @end
@@ -397,6 +412,9 @@ BOOL RCAssistantValidateCommand(NSString *command,
             if (RCHasPrefixToken(lower, prefix)) return YES;
         }
     }
+
+    // An add-on action that declared assistant phrases may run through the assistant (opt-in per action)
+    if (sAddOnAssistantActionChecker && sAddOnAssistantActionChecker(lower)) return YES;
 
     if (outRejectReason) {
         *outRejectReason = [NSString stringWithFormat:@"Command '%@' is not in the assistant allowlist", trimmed];
@@ -3826,6 +3844,26 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     return RCPlanFromStep(step, clause, spoken);
 }
 
+// Add-on-declared assistant phrases ("assistantPhrases" in the add-on file): an exact match of
+// the cleaned clause runs the add-on action. {device} expands to this device (iphone/ipad), so
+// "move headphones to {device}" only matches on the device it names.
+static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
+                                                                RCAssistantMemoContext *memo) {
+    NSString *device = (memo.inner.deviceKind.length ? memo.inner.deviceKind : @"iPhone").lowercaseString;
+    for (NSDictionary *entry in [memo addOnPhrases]) {
+        NSString *phrase = entry[@"phrase"];
+        NSString *command = entry[@"command"];
+        if (![phrase isKindOfClass:[NSString class]] || ![command isKindOfClass:[NSString class]] || !phrase.length || !command.length) continue;
+        NSString *expanded = [phrase stringByReplacingOccurrencesOfString:@"{device}" withString:device];
+        if (![RCAssistantNormalizeUtterance(expanded) isEqualToString:clause]) continue;
+        NSString *intent = [entry[@"intent"] isKindOfClass:[NSString class]] && [entry[@"intent"] length] ? entry[@"intent"] : @"addon_phrase";
+        NSString *summary = [entry[@"name"] isKindOfClass:[NSString class]] && [entry[@"name"] length] ? entry[@"name"] : command;
+        RCAssistantStep *step = RCAddOnStep(intent, command, summary, 0.97);
+        return RCPlanFromStep(step, clause, summary);
+    }
+    return nil;
+}
+
 #pragma mark - Single-Clause Parser
 
 static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
@@ -4465,6 +4503,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     // 12. Tweaks, Watch, Camera, Reachability, Haptics, NFC, Trigger stop
     RCAssistantStep *extraStep = RCTryTweaksWatchCameraControls(clause, verb, target, memo);
     if (extraStep) return RCPlanFromStep(extraStep, clause, extraStep.summary);
+
+    // 12.5. Add-on-declared assistant phrases (built-ins above win; exact match only)
+    RCAssistantPlan *addOnPhrasePlan = RCTryAddOnAssistantPhrases(clause, memo);
+    if (addOnPhrasePlan) return addOnPhrasePlan;
 
     // 13. Flashlight
     RCAssistantStep *flashStep = RCTryFlashlight(clause, verb, target, value);

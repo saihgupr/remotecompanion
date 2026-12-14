@@ -43,7 +43,8 @@
           }
         },
         "run": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" } },
-        "banner": { "oneOf": [ { "type": "boolean" }, { "$ref": "#/definitions/banner" } ] }
+        "banner": { "oneOf": [ { "type": "boolean" }, { "$ref": "#/definitions/banner" } ] },
+        "assistantPhrases": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Spoken phrases that run this action through the RemoteCompanion Assistant (rc ask). Lowercase words; {device} (at most once) stands for the device the phrase is spoken to (iphone or ipad). Exact match after the assistant's normal cleanup." }
       }
     },
     "option": {

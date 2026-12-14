@@ -45,6 +45,8 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^airplayProvider)(void);
 @property (nonatomic, copy, nullable) NSArray<NSString *> * (^focusProvider)(void);
 @property (nonatomic, copy, nullable) BOOL (^hasAddOnActionProvider)(NSString *addOnId, NSString * _Nullable command);
+// Add-on-declared assistant phrases: @{phrase, command, name, intent}; phrase may contain {device}.
+@property (nonatomic, copy, nullable) NSArray<NSDictionary<NSString *, id> *> * (^addOnPhrasesProvider)(void);
 @property (nonatomic, copy, nullable) NSString *defaultMusicPlayer;
 // Other devices set up as Remote RC Clients, as @{@"id", @"name"} dicts (never tokens or hosts).
 // Lazy like the providers above: called at most once per parse, only for clauses that name a device.
@@ -61,6 +63,11 @@ typedef RCAssistantPlan * _Nullable (^RCAssistantFallbackResolver)(NSString *utt
 @property (nonatomic, copy, nullable) RCAssistantFallbackResolver fallbackResolver;
 + (instancetype)defaultPolicy;
 @end
+
+</// Optional checker for add-on commands whose action declared assistant phrases. Set by the host
+/// (the tweak, which links the add-on loader); unset means no add-on command validates this way.
+typedef BOOL (^RCAssistantAddOnActionChecker)(NSString *command);
+void RCAssistantSetAddOnAssistantActionChecker(RCAssistantAddOnActionChecker _Nullable checker);
 
 /// Validates whether a single RC command is permitted for the RC Assistant.
 BOOL RCAssistantValidateCommand(NSString *command,
