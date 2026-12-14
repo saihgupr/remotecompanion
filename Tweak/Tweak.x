@@ -2575,6 +2575,12 @@ static inline void rc_mark_intentional_cc_open(void) {
     g_rcIntentionalCCOpenUntil = [[NSDate date] timeIntervalSince1970] + 1.5;
 }
 
+// When Control Center last started dismissing (set by the dismissAnimated hook below). An
+// "open" that lands while a dismissal is still finishing has to wait for it: iOS refuses to
+// present mid-dismissal, and isVisible can still read visible in that window, which made
+// the toggle dismiss a second time instead of opening (#265).
+static NSTimeInterval g_rcLastCCDismissAt = 0;
+
 // Object that opens and closes Control Center. Later iOS 18 releases (18.6 and 26.3
 // SpringBoard, not 18.0) give each window scene its own SBControlCenterController and
 // drop its sharedInstance methods; SBControlCenterCoordinator is the singleton with
@@ -18228,17 +18234,44 @@ static NSString *handle_command(NSString *cmd) {
             // isVisible is not on every object that can open Control Center, so a
             // missing method counts as not visible instead of blocking the toggle.
             BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
-            if (visible && canDismiss) {
+            // A dismissal that started moments ago is still finishing. iOS will not present
+            // again until it lands, and isVisible can still read visible in that window, so
+            // a re-trigger then must open (once the dismissal lands), not toggle-dismiss a
+            // second time (#265).
+            NSTimeInterval sinceDismiss = g_rcLastCCDismissAt > 0 ? [[NSDate date] timeIntervalSince1970] - g_rcLastCCDismissAt : 1e9;
+            BOOL recentlyDismissing = visible && sinceDismiss < 1.0;
+            SRLog(@"[RCCtrCenter] open: visible=%d sinceDismiss=%.2f recentlyDismissing=%d class=%@",
+                  visible, sinceDismiss, recentlyDismissing, NSStringFromClass([controller class]));
+
+            void (^tryPresent)(void) = ^{
+                id target = rc_control_center_presenter() ?: controller;
+                if (!target) return;
+                rc_mark_intentional_cc_open();
+                if ([target respondsToSelector:@selector(presentAnimated:)]) {
+                    [target presentAnimated:YES];
+                } else if ([target respondsToSelector:@selector(_presentControlCenterGestureBeganWithReason:)]) {
+                    [target performSelector:@selector(_presentControlCenterGestureBeganWithReason:) withObject:@"RemoteCompanion"];
+                }
+            };
+
+            if (visible && canDismiss && !recentlyDismissing) {
                 [controller dismissAnimated:YES];
                 opened = YES;
-            } else if (!visible && canPresent) {
-                rc_mark_intentional_cc_open();
-                [controller presentAnimated:YES];
+            } else if (canPresent || [controller respondsToSelector:@selector(_presentControlCenterGestureBeganWithReason:)]) {
+                tryPresent();
                 opened = YES;
-            } else if ([controller respondsToSelector:@selector(_presentControlCenterGestureBeganWithReason:)]) {
-                 rc_mark_intentional_cc_open();
-                 [controller performSelector:@selector(_presentControlCenterGestureBeganWithReason:) withObject:@"RemoteCompanion"];
-                 opened = YES;
+                // If iOS refused that first present because a dismissal was still finishing,
+                // try again until it lands instead of leaving the trigger dead for ~1s (#265).
+                for (int i = 1; i <= 3; i++) {
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * i * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        id now = rc_control_center_presenter();
+                        BOOL showing = now && [now respondsToSelector:@selector(isVisible)] && [now isVisible];
+                        if (!showing) {
+                            SRLog(@"[RCCtrCenter] open retry %d: still not visible, presenting again", i);
+                            tryPresent();
+                        }
+                    });
+                }
             } else {
                 SRLog(@"Control Center controller %@ has no present method", NSStringFromClass([controller class]));
             }
@@ -28864,6 +28897,15 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
         SRLog(@"[RCBottom] Suppressed Control Center presentAnimated:completion: within trigger window");
         return;
     }
+    %orig;
+}
+
+- (void)dismissAnimated:(BOOL)animated {
+    // Remember when a dismissal started so an immediate re-trigger knows Control Center
+    // is on its way shut, not settled open (#265). Gesture dismissals that never come
+    // through here simply leave the timestamp old, and the toggle behaves as before.
+    g_rcLastCCDismissAt = [[NSDate date] timeIntervalSince1970];
+    SRLogMin(@"[RCCtrCenter] dismissAnimated started");
     %orig;
 }
 
