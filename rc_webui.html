@@ -16320,7 +16320,19 @@ function createAssistantStepCard(step, isDryRun) {
   if (step && step.command) {
     const cmd = document.createElement('code');
     cmd.className = 'assistant-step-cmd';
-    cmd.textContent = step.command;
+    // Remote steps carry a client UUID in the real command; show the device
+    // name instead ("play on iPad", not "rc-run-sync <uuid> play").
+    let displayCmd = step.command;
+    const mt = step.matchedTarget || '';
+    if (displayCmd.startsWith('rc-run-sync ') || displayCmd.startsWith('rc-run ')) {
+      const rest = displayCmd.slice(displayCmd.startsWith('rc-run-sync ') ? 12 : 7);
+      const sp = rest.indexOf(' ');
+      if (sp > 0) displayCmd = rest.slice(sp + 1) + (mt ? ' on ' + mt : '');
+    } else if (mt) {
+      const hm = displayCmd.match(/^(player (?:transfer|pull|handoff)) --(to|from) .+$/);
+      if (hm) displayCmd = hm[1] + ' ' + (hm[2] === 'to' ? (hm[1].includes('handoff') ? 'with' : 'to') : 'from') + ' ' + mt;
+    }
+    cmd.textContent = displayCmd;
     card.appendChild(cmd);
   }
 

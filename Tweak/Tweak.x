@@ -17391,6 +17391,25 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
     for (NSDictionary *step in steps) {
         NSString *summary = step[@"summary"] ?: step[@"intent"] ?: @"";
         NSString *cmd = step[@"command"] ?: @"";
+        // Remote steps carry a client UUID in the real command; show the device
+        // name instead ("play on iPad", not "rc-run-sync <uuid> play").
+        NSString *matchedTarget = [step[@"matchedTarget"] isKindOfClass:[NSString class]] ? step[@"matchedTarget"] : @"";
+        if ([cmd hasPrefix:@"rc-run-sync "] || [cmd hasPrefix:@"rc-run "]) {
+            NSString *rest = [cmd substringFromIndex:([cmd hasPrefix:@"rc-run-sync "] ? 12 : 7)];
+            NSRange sp = [rest rangeOfString:@" "];
+            if (sp.location != NSNotFound && sp.location > 0) {
+                NSString *inner = [rest substringFromIndex:sp.location + 1];
+                cmd = matchedTarget.length ? [NSString stringWithFormat:@"%@ on %@", inner, matchedTarget] : inner;
+            }
+        } else if (matchedTarget.length) {
+            for (NSString *handoffPrefix in @[@"player transfer --to ", @"player pull --from ", @"player handoff --to "]) {
+                if ([cmd hasPrefix:handoffPrefix]) {
+                    NSString *prep = [handoffPrefix containsString:@"--from"] ? @"from" : ([handoffPrefix containsString:@"transfer"] ? @"to" : @"with");
+                    cmd = [NSString stringWithFormat:@"%@ %@ %@", [cmd substringToIndex:handoffPrefix.length - ([handoffPrefix containsString:@"--from"] ? 8 : 6)], prep, matchedTarget];
+                    break;
+                }
+            }
+        }
         NSString *stepOut = step[@"output"];
         if ([stepOut isKindOfClass:[NSString class]] && stepOut.length > 0) {
             [out appendFormat:@"%@%@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
@@ -20535,7 +20554,14 @@ static NSString *handle_command(NSString *cmd) {
                 NSInteger status = http.statusCode;
                 if (status >= 200 && status < 300) {
                     SRLog(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
-                    if (synchronous) syncResult = reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status];
+                    if (synchronous) {
+                        // A plain acknowledgement is noise in chat output; stay silent
+                        // on it and only surface replies that carry real content.
+                        id parsedAck = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                        id okValue = [parsedAck isKindOfClass:[NSDictionary class]] ? parsedAck[@"ok"] : nil;
+                        BOOL ackOk = [okValue isKindOfClass:[NSNumber class]] && [okValue boolValue];
+                        syncResult = ackOk ? @"" : (reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status]);
+                    }
                 } else {
                     SRLogMin(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
                     if (synchronous) syncResult = [NSString stringWithFormat:@"Error: %@ returned HTTP %ld: %@\n", clientName, (long)status, reply ?: @""];
