@@ -3846,7 +3846,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
 
 // Add-on-declared assistant phrases ("assistantPhrases" in the add-on file): an exact match of
 // the cleaned clause runs the add-on action. {device} expands to this device (iphone/ipad), so
-// "move headphones to {device}" only matches on the device it names.
+// "move headphones to {device}" only matches on the device it names. A trailing {input} instead
+// captures the rest of the clause ("connect headphones to {input}" -> "... -- mac mini"); entries
+// are tried in add-on order, so an exact local phrase listed first beats a later capture phrase.
 static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
                                                                 RCAssistantMemoContext *memo) {
     NSString *device = (memo.inner.deviceKind.length ? memo.inner.deviceKind : @"iPhone").lowercaseString;
@@ -3855,9 +3857,17 @@ static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
         NSString *command = entry[@"command"];
         if (![phrase isKindOfClass:[NSString class]] || ![command isKindOfClass:[NSString class]] || !phrase.length || !command.length) continue;
         NSString *expanded = [phrase stringByReplacingOccurrencesOfString:@"{device}" withString:device];
-        if (![RCAssistantNormalizeUtterance(expanded) isEqualToString:clause]) continue;
         NSString *intent = [entry[@"intent"] isKindOfClass:[NSString class]] && [entry[@"intent"] length] ? entry[@"intent"] : @"addon_phrase";
         NSString *summary = [entry[@"name"] isKindOfClass:[NSString class]] && [entry[@"name"] length] ? entry[@"name"] : command;
+        if ([entry[@"capture"] boolValue]) {
+            NSString *prefix = RCAssistantNormalizeUtterance([expanded stringByReplacingOccurrencesOfString:@"{input}" withString:@""]);
+            if (!prefix.length || ![clause hasPrefix:[prefix stringByAppendingString:@" "]]) continue;
+            NSString *captureText = RCTrimmed([clause substringFromIndex:prefix.length + 1]);
+            if (!captureText.length) continue;
+            RCAssistantStep *step = RCAddOnStep(intent, [NSString stringWithFormat:@"%@ -- %@", command, captureText], summary, 0.97);
+            return RCPlanFromStep(step, clause, summary);
+        }
+        if (![RCAssistantNormalizeUtterance(expanded) isEqualToString:clause]) continue;
         RCAssistantStep *step = RCAddOnStep(intent, command, summary, 0.97);
         return RCPlanFromStep(step, clause, summary);
     }

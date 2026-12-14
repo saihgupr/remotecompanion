@@ -87,7 +87,9 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
         return @[
             @{ @"phrase": @"move headphones here", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
             @{ @"phrase": @"move headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"connect headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
             @{ @"phrase": @"toggle cookbook", @"command": @"cookbook switch", @"name": @"Switch", @"intent": @"addon_cookbook_switch" },
+            @{ @"phrase": @"connect headphones to {input}", @"command": @"handoff summon", @"name": @"Summon Headphones to Device", @"intent": @"addon_handoff_summon", @"capture": @YES },
         ];
     };
     return ctx;
@@ -444,6 +446,11 @@ int main(void) {
         RCAssistantPlan *wrongDevice = RCAssistantParse(@"move headphones to ipad", ctx, pol);
         check(!(wrongDevice.ok && wrongDevice.steps.count && [wrongDevice.steps[0].command isEqualToString:@"handoff connect"]),
               @"addon_phrase_device_mismatch", [NSString stringWithFormat:@"steps=%@", wrongDevice.steps.count ? wrongDevice.steps[0].command : @"<none>"]);
+
+        // Trailing {input} captures the rest of the clause for another device; an exact local
+        // phrase listed first still wins when the named device is this one
+        assertStepCmd(@"connect headphones to mac mini", ctx, pol, @"handoff summon -- mac mini", @"addon_phrase_capture_summon");
+        assertStepCmd(@"connect headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_local_beats_capture");
 
         // On an iPad context the same phrase does match
         RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);

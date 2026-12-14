@@ -213,12 +213,16 @@ static BOOL rcao_word_list(NSString *text) {
         && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
 }
 
-// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
-// once and no other braces
+<// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
+// once, or {input} once at the end (capturing the rest of what was said), and no other braces
 static BOOL rcao_is_assistant_phrase(NSString *phrase) {
     if (!rcao_is_string(phrase) || phrase.length > 120) return NO;
-    if ([[phrase componentsSeparatedByString:@"{device}"] count] > 2) return NO;   // {device} at most once
-    NSString *text = [phrase stringByReplacingOccurrencesOfString:@"{device}" withString:@"iphone"];
+    NSUInteger devices = [[phrase componentsSeparatedByString:@"{device}"] count] - 1;
+    NSUInteger inputs = [[phrase componentsSeparatedByString:@"{input}"] count] - 1;
+    if (devices > 1 || inputs > 1 || (devices && inputs)) return NO;
+    if (inputs && ![phrase hasSuffix:@" {input}"]) return NO;
+    NSString *text = [[phrase stringByReplacingOccurrencesOfString:@"{device}" withString:@"iphone"]
+                      stringByReplacingOccurrencesOfString:@"{input}" withString:@"here"];
     if ([text containsString:@"{"] || [text containsString:@"}"]) return NO;
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-. '"];
     return [text rangeOfCharacterFromSet:allowed.invertedSet].location == NSNotFound
@@ -499,7 +503,7 @@ static NSString *rcao_check_addOn(NSDictionary *addOn) {
             NSArray *phrases = action[@"assistantPhrases"];
             if (![phrases isKindOfClass:[NSArray class]] || phrases.count == 0) return [NSString stringWithFormat:@"action '%@': assistantPhrases must be a list of phrases", command];
             for (id phrase in phrases) {
-                if (!rcao_is_assistant_phrase(phrase)) return [NSString stringWithFormat:@"action '%@': assistant phrase '%@' must be lowercase words (with {device} at most once)", command, phrase];
+                if (!rcao_is_assistant_phrase(phrase)) return [NSString stringWithFormat:@"action '%@': assistant phrase '%@' must be lowercase words (with {device} at most once, or {input} at the end)", command, phrase];
                 if ([assistantPhrases containsObject:phrase]) return [NSString stringWithFormat:@"action '%@': two assistant phrases are '%@'", command, phrase];
                 [assistantPhrases addObject:phrase];
             }
@@ -1660,7 +1664,8 @@ NSArray<NSDictionary<NSString *, id> *> *RCAddOnsAssistantPhrases(void) {
             NSString *intent = [NSString stringWithFormat:@"addon_%@_%@", addOn[@"id"], [action[@"command"] stringByReplacingOccurrencesOfString:@" " withString:@"_"]];
             NSString *name = [action[@"name"] isKindOfClass:[NSString class]] && [action[@"name"] length] ? action[@"name"] : command;
             for (id phrase in phrases) if ([phrase isKindOfClass:[NSString class]] && [phrase length])
-                [out addObject:@{ @"phrase": phrase, @"command": command, @"name": name, @"intent": intent }];
+                [out addObject:@{ @"phrase": phrase, @"command": command, @"name": name, @"intent": intent,
+                                   @"capture": @([phrase containsString:@"{input}"]) }];
         }
     }
     return out;
