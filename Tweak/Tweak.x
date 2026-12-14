@@ -29052,7 +29052,7 @@ static NSString *g_rcReachabilitySwipeKey = nil;
 
 - (void)_activateReachability:(id)sender {
     UIGestureRecognizer *recognizer = [sender isKindOfClass:[UIGestureRecognizer class]] ? sender : nil;
-    if (!recognizer || recognizer != [self reachabilityGestureRecognizer] || !recognizer.view) {
+    if (!recognizer || recognizer != [self reachabilityGestureRecognizer]) {
         %orig;
         return;
     }
@@ -29062,14 +29062,23 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         SEL initialSel = NSSelectorFromString(@"initialTouchLocation"); // where the swipe started
         CGPoint start = [recognizer respondsToSelector:initialSel]
             ? ((CGPoint (*)(id, SEL))objc_msgSend)(recognizer, initialSel)
-            : [recognizer locationInView:recognizer.view];
-        CGFloat width = CGRectGetWidth(recognizer.view.bounds);
+            : [recognizer locationInView:nil];
+        CGFloat width = CGRectGetWidth(recognizer.view ? recognizer.view.bounds : recognizer.view.window.bounds);
+        if (width <= 0) width = CGRectGetWidth([UIScreen mainScreen].bounds);
         NSString *key = RC_BottomSwipeDownTriggerForProgress(width > 0 ? start.x / width : 0.5);
-        if (!RC_TriggerIsActionable(key)) {
+        BOOL actionable = RC_TriggerIsActionable(key);
+        SRLogMin(@"[RCBottom] Reachability swipe: state=%lu start=(%.0f,%.0f) width=%.0f key=%@ actionable=%d view=%@",
+                 (unsigned long)state, start.x, start.y, width, key, actionable, recognizer.view);
+        if (!actionable) {
             %orig;
             return;
         }
-        if (state == UIGestureRecognizerStateBegan) g_rcReachabilitySwipeKey = key;
+        // Record the trigger on every report that belongs to this swipe, not only the
+        // Began one: a flick starting right at the edge can report Changed/Ended without
+        // a Began first, and the next report must still route to the taken-swipe path
+        // below instead of running this branch (and the trigger) a second time (#188).
+        BOOL terminal = state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateFailed || state == UIGestureRecognizerStateCancelled;
+        if (!terminal) g_rcReachabilitySwipeKey = key;
         SRLogMin(@"[RCBottom] %@ (Reachability swipe at x=%.0f)", key, start.x);
         RCTriggerHapticFor(key);
         RCExecuteTrigger(key);
