@@ -17334,7 +17334,7 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                     NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
                     [queryReplies addObject:spoken ?: trimmedOut];
                 }
-            } else if (step.runsOffMainThread) {
+            } else if (step.runsOffMainThread || [step.command hasPrefix:@"screen tap "]) {
                 NSString *cmdCopy = [step.command copy];
                 if ([NSThread isMainThread]) {
                     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -17439,6 +17439,12 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
         if ([cmd isEqualToString:@"player info"]) {
             NSString *spoken = rc_assistant_humanize_player_info(stepOut);
             if (spoken) stepOut = spoken;
+        }
+        if ([stepOut isKindOfClass:[NSString class]] && [stepOut hasPrefix:@"Error:"]) {
+            // The phone ran the command but it failed (e.g. text not on screen):
+            // say so with an error headline instead of a green success line.
+            [out appendFormat:@"%@Error: %@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
+            continue;
         }
         if ([stepOut isKindOfClass:[NSString class]] && stepOut.length > 0) {
             [out appendFormat:@"%@%@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
