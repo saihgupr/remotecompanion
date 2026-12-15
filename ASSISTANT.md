@@ -188,7 +188,7 @@ Requires Mixer with its RemoteCompanion add-on (`mixer`). Common short app alias
 | **Query volume** | `"what is youtube's volume"`, `"what is the volume of youtube"`, `"check spotify volume"`, `"youtube volume status"`, `"what is web audio volume"` | `mixer volume -- <target>` |
 | **Custom step delta** | `"lower youtube volume by 20%"`, `"lower the volume of youtube by 15"`, `"raise spotify volume by 25%"`, `"turn youtube down by 10%"` | `mixer volume -- <target> -20` / `+25` |
 | **Step / Set / Mute** | `"lower volume of youtube"`, `"lower volume spotify"`, `"raise spotify volume"`, `"set spotify volume to 40%"`, `"youtube volume 75%"`, `"volume 50 music"`, `"mute youtube"`, `"unmute spotify"` | `mixer volume <up\|down\|mute\|unmute\|pct> -- <target>` |
-| **Per-app playback** | `"pause youtube"`, `"resume youtube"`, `"toggle youtube playback"`, `"play pause spotify"`, `"next track on spotify"`, `"previous track on youtube"`, `"pause web audio"` | `mixer playback <play\|pause\|toggle\|next\|previous> -- <target>` |
+| **Per-app playback** | `"pause youtube"`, `"resume youtube"`, `"toggle youtube playback"`, `"play pause spotify"`, `"next track on spotify"`, `"next track spotify"`, `"next music"` (now-playing), `"previous track on youtube"`, `"pause web audio"` | `mixer playback <play\|pause\|toggle\|next\|previous> -- <target>` |
 
 ### Add-on phrases (any add-on)
 

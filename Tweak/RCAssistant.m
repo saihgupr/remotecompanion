@@ -3787,6 +3787,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:next|skip)\\s+(?:track|song|video|episode)$");
+        // Bare trailing player, no preposition: "next track spotify", "next music"
+        if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(.+)$");
         if (m.length) {
             cmdWord = @"next";
             appQuery = m;
@@ -3798,6 +3801,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
         NSString *m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^go\\s+back\\s+(?:a\\s+(?:song|track)\\s+)?(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:previous|prev)\\s+(?:track|song|video|episode)$");
+        // Bare trailing player, no preposition: "prev track youtube", "previous music"
+        if (!m) m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:previous|prev)\\s+(.+)$");
         if (m.length) {
             cmdWord = @"previous";
             appQuery = m;
@@ -3827,7 +3833,33 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord || !appQuery.length) return nil;
 
     appQuery = RCStripPossessiveS(RCStripLeadingArticle(appQuery));
-    if (RCIsSystemPlaybackTarget(appQuery)) return nil;
+    if (RCIsSystemPlaybackTarget(appQuery)) {
+        // Generic music word ("next music", "next track music"): plain
+        // now-playing transport, same as bare "next track". Other system
+        // targets (timer, watch face, liked songs...) still fall through
+        // to their own stages below.
+        BOOL genericMusicWord = [@[@"music", @"playback", @"audio", @"media", @"song", @"track", @"video", @"episode", @"it", @"all", @"everything"] containsObject:appQuery];
+        if (!genericMusicWord || !([cmdWord isEqualToString:@"next"] || [cmdWord isEqualToString:@"previous"])) return nil;
+        NSString *sysCmd = cmdWord;
+        NSString *sysSummary = nil;
+        NSString *sysSpoken = nil;
+        if ([cmdWord isEqualToString:@"play"]) {
+            sysSummary = @"Resume playback"; sysSpoken = @"Resumed playback";
+        } else if ([cmdWord isEqualToString:@"pause"]) {
+            sysSummary = @"Pause playback"; sysSpoken = @"Paused playback";
+        } else if ([cmdWord isEqualToString:@"toggle"]) {
+            sysSummary = @"Toggle play/pause"; sysSpoken = @"Toggled play/pause";
+        } else if ([cmdWord isEqualToString:@"next"]) {
+            sysSummary = @"Skip to next track"; sysSpoken = @"Skipped to next track";
+        } else if ([cmdWord isEqualToString:@"previous"]) {
+            sysCmd = @"prev";
+            sysSummary = @"Previous track"; sysSpoken = @"Went to previous track";
+        }
+        if (sysSummary) {
+            return RCPlanFromStep(RCStep([NSString stringWithFormat:@"media_%@", cmdWord], sysCmd, sysSummary, 0.96), clause, sysSpoken);
+        }
+        return nil;
+    }
 
     NSString *targetId = nil;
     NSString *displayName = nil;
