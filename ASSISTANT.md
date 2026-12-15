@@ -25,6 +25,7 @@ Inside `rc chat`, type commands directly (`play jazz on spotify`) or use the bui
 - `/status` — RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
 - `/dry-run` — toggle preview mode
 - `/json` — toggle raw JSON responses
+- `/examples` (or bare `examples`) — example prompts to try
 - `/quit` / `/exit` — leave chat
 
 ---

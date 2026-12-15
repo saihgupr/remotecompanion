@@ -1139,7 +1139,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     }
 
     # Slash-command catalogue: name and summary, one pair per entry.
-    RC_TUI_COMMANDS=(/help /clear /last /history /repeat /status /dry-run /json /quit)
+    RC_TUI_COMMANDS=(/help /clear /last /history /repeat /status /dry-run /json /examples /quit)
     rc_tui_command_summary() {
         case "$1" in
             /help)     printf 'shortcuts, commands and examples' ;;
@@ -1150,6 +1150,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
             /status)   printf 'assistant settings from the phone' ;;
             /dry-run)  printf 'toggle preview mode' ;;
             /json)     printf 'toggle raw JSON replies' ;;
+            /examples) printf 'example commands to try' ;;
             /quit)     printf 'leave chat' ;;
             *)         printf '' ;;
         esac
@@ -2486,6 +2487,19 @@ EOF
         printf '\n' >&2
     }
 
+    # /examples (and bare "examples"): example prompts to try, printed locally.
+    rc_tui_print_examples() {
+        rc_tui_heading "Examples"
+        rc_tui_help_row "turn on flashlight" ""
+        rc_tui_help_row "open spotify" ""
+        rc_tui_help_row "set a timer for 5 minutes" ""
+        rc_tui_help_row "what is playing" ""
+        rc_tui_help_row "lock iphone" ""
+        rc_tui_help_row "lower volume spotify" ""
+        rc_tui_help_row "close safari tabs" ""
+        printf '\n' >&2
+    }
+
     rc_tui_heading() {
         printf '%s%s%s%s\n' "$TUI_BOLD" "" "$1" "$TUI_RESET" >&2
     }
@@ -2625,6 +2639,11 @@ EOF
                 printf '\n' >&2
                 rc_tui_print_help
                 return 0 ;;
+            "examples"|"help examples")
+                rc_tui_print_turn_prompt "$line"
+                printf '\n' >&2
+                rc_tui_print_examples
+                return 0 ;;
             "!!"|"!")
                 rc_tui_do_repeat; return 0 ;;
             "exit"|"quit"|":q")
@@ -2648,6 +2667,7 @@ EOF
             /status)  rc_tui_do_status ;;
             /dry-run) rc_tui_toggle dry-run ;;
             /json)    rc_tui_toggle json ;;
+            /examples) rc_tui_print_turn_prompt "$line"; printf '\n' >&2; rc_tui_print_examples ;;
             /quit|/exit|/q)
                 TUI_EXIT=1 ;;
             *)
