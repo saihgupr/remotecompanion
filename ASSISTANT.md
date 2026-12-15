@@ -16,12 +16,88 @@ rc assistant            # Opens chat too (same as `rc chat`); `rc assistant stat
 rc chat --dry-run       # Preview parsed commands without running them
 ```
 
-Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL built-ins:
-- `dry-run` — toggle preview mode
-- `json` — toggle raw JSON responses
-- `status` — show RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
-- `clear` — clear the screen
-- `help` / `exit` — show help or quit
+Inside `rc chat`, type commands directly (`play jazz on spotify`) or use the built-in commands:
+- `/help` (or `?` on an empty prompt) — shortcuts, commands and examples
+- `/clear` (or Ctrl+L) — clear the screen
+- `/last` — full output of the last command
+- `/history` — recent prompts
+- `/repeat` (or `!!`) — run the previous prompt again
+- `/status` — RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
+- `/dry-run` — toggle preview mode
+- `/json` — toggle raw JSON responses
+- `/quit` / `/exit` — leave chat
+
+---
+
+## Interactive chat (`rc chat`)
+
+In a terminal, `rc chat` (or `rc ask` / `rc assistant` with no phrase) opens a styled
+chat that keeps your scrollback and selection: the transcript scrolls like any shell
+session and the prompt sits below it.
+
+```
+rc chat · 192.168.1.2                                          /help for shortcuts
+
+› decrease volume 5%
+  ● Decrease volume  button voldown                                    0.6s
+
+› next watch face
+  ● Next Watch face  watch face next                                   0.4s
+  │ Watch face set to Photos
+
+› open music
+  ● Open Music  open com.apple.Music                                   1.1s
+
+──────────────────────────────────────────────────────────────────────────────
+› open safari
+──────────────────────────────────────────────────────────────────────────────
+43 done · 1m 02s                       Tab complete · ↑↓ history · ^R · /help
+```
+
+- **One header, no repeated chrome.** The session header prints once. After that only the
+  composer is redrawn, in place: a hairline rule, the prompt, a hairline rule and a
+  one-line footer. Old prompts and results stay in scrollback, never redrawn.
+- **Compact turns.** Each prompt commits a `›` line, one result row per resolved `rc`
+  command (`●` green for a step, `✕` red for a failure or a refusal, `▲` amber for a
+  dry-run preview or a cancellation) with the rc command beside the title and the
+  duration at the right edge. Device output sits under a `│` rail, capped at six rows
+  with a `… more · /last for all` hint when the rest is folded away. A prompt that
+  resolves to several commands gets one row each, so a multi-step chain reads as one
+  turn.
+- **Live feedback.** While a command runs, the prompt row shows a braille spinner, the
+  phase and the seconds so far (`⠋ Thinking… (0.4s)`). It is replaced in place by the
+  result when the command answers.
+- **Input.** A raw-mode line editor handles `Ctrl+A`/`Ctrl+E`, `Ctrl+W`/`Ctrl+U`,
+  `Ctrl+K`, `Option+Left`/`Option+Right` by word, `Ctrl+L` to clear, `Tab` to complete,
+  `↑`/`↓` for history, `Ctrl+R` for a reverse search and `Ctrl+C` to cancel. Ghost text
+  from your history or from the slash commands shows dim after what you typed and is
+  accepted with `Tab` or `→` at the end of the line. Pasting several lines is bracketed
+  and lands as one prompt; it never runs anything.
+- **`Ctrl+C`** cancels a running command (shown as `▲ Command cancelled`), clears a
+  typed prompt, and on an empty prompt asks once before leaving.
+- History is kept between sessions in `~/.rc_chat_history` (override the path with
+  `RC_TUI_HISTORY_FILE`); consecutive duplicates are skipped.
+
+### When the plain prompt is used
+
+The styled chat needs a real terminal. `rc chat` keeps the plain `rc> ` prompt, byte for
+byte, when input or output is not a TTY (pipes and scripts), when `NO_COLOR` is set,
+when `TERM` is `dumb`, when `RC_TUI=0` is exported, or with `--plain`:
+
+```bash
+rc chat --plain          # Plain 'rc> ' prompt, even in a terminal
+NO_COLOR=1 rc chat       # Plain prompt: no styling at all
+echo "open spotify" | rc chat
+```
+
+`rc ask "<phrase>"` (a single phrase) never opens the chat.
+
+The layout adapts to the terminal width: below 50 columns the header drops its right
+half, the footer hints shorten (`Tab · ↑↓ · /help`, then `/help`, then nothing) and long
+titles are cut with `…` rather than allowed to wrap. A resize is picked up on the next
+key press: the screen is cleared and the turns of this session are drawn again at the
+new width. The terminal is restored (cursor, echo, line mode, bracketed paste) on exit,
+on `Ctrl+C` and on errors, and a one-line session summary is printed.
 
 ---
 
