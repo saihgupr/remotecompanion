@@ -229,6 +229,11 @@ static BOOL RCIsHardBlockedCommand(NSString *trimmed, NSString * _Nullable * _Nu
         return NO;
     }
 
+    // OCR tap-by-text is the one "screen ..." command the assistant may run.
+    if ([lower hasPrefix:@"screen tap "]) {
+        return NO;
+    }
+
     // Hardcoded unlock/lock-toggle PINs are never permitted; only "unlock saved" or bare "unlock" is allowed.
     if ([lower hasPrefix:@"unlock "]) {
         NSString *arg = RCTrimmed([lower substringFromIndex:7]);
@@ -353,7 +358,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
     // Restrict button commands to safe hardware button names or button triggers pause/resume.
     if ([lower hasPrefix:@"button "]) {
         NSString *arg = RCTrimmed([lower substringFromIndex:7]);
-        if ([@[@"power", @"lock", @"home", @"volup", @"voldown", @"mute", @"siri"] containsObject:arg]) {
+        if ([@[@"power", @"lock", @"home", @"volup", @"voldown", @"mute", @"siri", @"back"] containsObject:arg]) {
             return YES;
         }
         if ([arg hasPrefix:@"triggers "]) {
@@ -403,6 +408,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"zefy album ", @"zefy artist ",
         @"music name ", @"music queue ", @"music append ", @"music love",
         @"mixer volume ", @"mixer playback ",
+        @"screen tap ",
         @"open ", @"kill ", @"trigger ", @"shortcut:"
     ];
 
@@ -1690,6 +1696,11 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
             @"press home button", @"hit home", @"hit home button", @"tap home", @"tap home button",
             @"home button", @"exit app", @"leave app"
         ],
+        @"button back": @[
+            @"go back", @"back",
+            @"press cancel", @"tap cancel", @"hit cancel", @"cancel button",
+            @"press back", @"tap back", @"hit back", @"back button"
+        ],
         @"switcher": @[
             @"switcher", @"app switcher", @"open app switcher", @"recent apps",
             @"show recent apps", @"open switcher", @"show switcher", @"show app switcher",
@@ -1829,7 +1840,8 @@ static RCAssistantStep * _Nullable RCTryHardwareButton(NSString *clause) {
         @"volume up": @"volup", @"vol up": @"volup", @"volup": @"volup",
         @"volume down": @"voldown", @"vol down": @"voldown", @"voldown": @"voldown",
         @"mute": @"mute", @"ringer": @"mute",
-        @"siri": @"siri"
+        @"siri": @"siri",
+        @"cancel": @"back", @"back": @"back"
     };
     NSString *btn = btnMap[target];
     if (!btn) return nil;
@@ -4486,6 +4498,51 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         [clause isEqualToString:@"is locked"]) {
         RCAssistantStep *step = RCQueryStep(@"lock_status", @"is-locked", @"Check lock status", 0.98);
         return RCPlanFromStep(step, clause, @"Checking lock status");
+    }
+
+    // Named cancel/back button taps are button presses, not screen-tap
+    // commands, so they run before the hard block below rejects "tap ...".
+    if ([clause isEqualToString:@"tap cancel"] || [clause isEqualToString:@"tap cancel button"]) {
+        RCAssistantStep *step = RCStep(@"button_back", @"button back", @"Press cancel button", 0.97);
+        return RCPlanFromStep(step, clause, @"Pressed cancel button");
+    }
+    if ([clause isEqualToString:@"tap back"] || [clause isEqualToString:@"tap back button"]) {
+        RCAssistantStep *step = RCStep(@"button_back", @"button back", @"Press back button", 0.97);
+        return RCPlanFromStep(step, clause, @"Pressed back button");
+    }
+
+    // "tap <text>" taps the first on-screen element with that visible text
+    // (frontmost app accessibility tree). Coordinates keep the tap block
+    // below, and known hardware button names map to their button commands.
+    if ([clause hasPrefix:@"tap "] && clause.length > 4) {
+        NSString *rest = RCStripLeadingArticle(RCTrimmed([clause substringFromIndex:4]));
+        NSArray<NSString *> *restWords = [rest componentsSeparatedByString:@" "];
+        BOOL allNumeric = restWords.count > 0;
+        for (NSString *w in restWords) {
+            unichar c = w.length ? [w characterAtIndex:0] : 0;
+            if (!((c >= '0' && c <= '9') || c == '-')) { allNumeric = NO; break; }
+        }
+        if (rest.length && !allNumeric) {
+            NSDictionary<NSString *, NSArray<NSString *> *> *tapButtons = @{
+                @"home": @[@"home", @"Go Home"], @"home button": @[@"home", @"Go Home"],
+                @"power": @[@"button power", @"Press power button"], @"side button": @[@"button power", @"Press power button"],
+                @"lock": @[@"button lock", @"Press lock button"],
+                @"siri": @[@"siri", @"Activate Siri"],
+                @"volume up": @[@"button volup", @"Press volume up button"], @"volume up button": @[@"button volup", @"Press volume up button"],
+                @"volume down": @[@"button voldown", @"Press volume down button"], @"volume down button": @[@"button voldown", @"Press volume down button"],
+                @"mute": @[@"button mute", @"Press mute button"]
+            };
+            NSArray<NSString *> *btn = tapButtons[rest];
+            if (btn) {
+                return RCPlanFromStep(RCStep(@"tap_button", btn[0], btn[1], 0.97), clause, btn[1]);
+            }
+            NSString *escaped = [[rest stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
+                                 stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+            return RCPlanFromStep(RCStep(@"tap_text",
+                                         [NSString stringWithFormat:@"screen tap \"%@\"", escaped],
+                                         [NSString stringWithFormat:@"Tap \"%@\"", [rest capitalizedString]], 0.95),
+                                  clause, [NSString stringWithFormat:@"Tapped %@", rest]);
+        }
     }
 
     // 3. Explicit hard-blocked commands (never fall through to app/trigger fuzzy matching)

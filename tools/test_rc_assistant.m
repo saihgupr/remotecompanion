@@ -365,6 +365,14 @@ int main(void) {
         assertStepCmd(@"press power button", ctx, pol, @"button power", @"btn_power");
         assertStepCmd(@"hit the side button", ctx, pol, @"button power", @"btn_side");
         assertStepCmd(@"press volume up button", ctx, pol, @"button volup", @"btn_volup");
+        assertStepCmd(@"press cancel button", ctx, pol, @"button back", @"btn_cancel");
+        assertStepCmd(@"tap cancel", ctx, pol, @"button back", @"btn_tap_cancel");
+        assertStepCmd(@"press back button", ctx, pol, @"button back", @"btn_back_button");
+        assertStepCmd(@"go back", ctx, pol, @"button back", @"btn_go_back");
+        assertStepCmd(@"tap romain courtois", ctx, pol, @"screen tap \"romain courtois\"", @"tap_text_name");
+        assertStepCmd(@"tap subscribe", ctx, pol, @"screen tap \"subscribe\"", @"tap_text_subscribe");
+        assertStepCmd(@"tap the settings", ctx, pol, @"screen tap \"settings\"", @"tap_text_the_settings");
+        assertStepCmd(@"tap home button", ctx, pol, @"home", @"tap_home_button");
 
         assertStepCmd(@"close control center", ctx, pol, @"close control center", @"close_cc_full");
         assertStepCmd(@"close cc", ctx, pol, @"close control center", @"close_cc_short");
@@ -398,6 +406,10 @@ int main(void) {
         check(RCAssistantValidateCommand(@"safari close-tabs", NULL, NULL, &reject2), @"safari_close_tabs_allowed", @"Should allow safari close-tabs");
         check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
+        check(RCAssistantValidateCommand(@"button back", NULL, NULL, &reject2), @"button_back_allowed", @"Should allow button back");
+        check(RCAssistantValidateCommand(@"screen tap \"romain courtois\"", NULL, NULL, &reject2), @"screen_tap_allowed", @"Should allow screen tap commands");
+        check(!RCAssistantValidateCommand(@"screen tap", NULL, NULL, &reject2), @"screen_tap_bare_blocked", @"Should block screen tap without text");
+        check(!RCAssistantValidateCommand(@"screen capture", NULL, NULL, &reject2), @"screen_capture_still_blocked", @"Should keep other screen commands blocked");
 
         // Add-on play-by-name (Zefy / MusicRemote) & per-app volume (Mixer)
         assertTwoStepCmds(@"play jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"zefy_play_jazz");
