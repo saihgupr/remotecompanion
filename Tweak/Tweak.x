@@ -17334,7 +17334,7 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                     NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
                     [queryReplies addObject:spoken ?: trimmedOut];
                 }
-            } else if (step.runsOffMainThread || [step.command hasPrefix:@"screen tap "]) {
+            } else if (step.runsOffMainThread || [step.command hasPrefix:@"screen tap "] || [step.command hasPrefix:@"watch face "]) {
                 NSString *cmdCopy = [step.command copy];
                 if ([NSThread isMainThread]) {
                     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
