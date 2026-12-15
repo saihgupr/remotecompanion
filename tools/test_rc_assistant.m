@@ -260,6 +260,10 @@ int main(void) {
         assertStepCmd(@"close safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_tabs");
         assertStepCmd(@"close all safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_all_tabs");
         assertStepCmd(@"quit safari tabs", ctx, pol, @"safari close-tabs", @"safari_quit_tabs");
+        assertStepCmd(@"clear safari history for today", ctx, pol, @"safari clear-history today", @"safari_clear_history_today");
+        assertStepCmd(@"clear safari history", ctx, pol, @"safari clear-history all-time", @"safari_clear_history_all_time");
+        assertStepCmd(@"clear safari history for the last hour", ctx, pol, @"safari clear-history last-hour", @"safari_clear_history_last_hour");
+        assertStepCmd(@"erase safari history today and yesterday", ctx, pol, @"safari clear-history today-and-yesterday", @"safari_clear_history_today_yesterday");
         assertStepCmd(@"close all youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_all_youtube_retry");
         assertStepCmd(@"open spotify app", ctx, pol, @"open com.spotify.client", @"app_open_spotify_app_retry");
         assertStepCmd(@"open music", ctx, pol, @"open com.apple.Music", @"app_exact_wins_over_prefix");
@@ -387,7 +391,10 @@ int main(void) {
 
         // Ensure blocked commands remain blocked even with new allowlist entries
         NSString *reject2 = nil;
-        check(!RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_remains_blocked", @"Should keep safari blocked");
+        check(RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_clear_all_time_allowed", @"Should allow safari clear-history all-time");
+        check(RCAssistantValidateCommand(@"safari clear-history today", NULL, NULL, &reject2), @"safari_clear_today_allowed", @"Should allow safari clear-history today");
+        check(!RCAssistantValidateCommand(@"safari clear-history", NULL, NULL, &reject2), @"safari_clear_no_range_blocked", @"Should block safari clear-history without a range");
+        check(!RCAssistantValidateCommand(@"safari clear-history bogus", NULL, NULL, &reject2), @"safari_clear_bogus_range_blocked", @"Should block unknown safari clear-history range");
         check(RCAssistantValidateCommand(@"safari close-tabs", NULL, NULL, &reject2), @"safari_close_tabs_allowed", @"Should allow safari close-tabs");
         check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");

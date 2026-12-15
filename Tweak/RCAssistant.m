@@ -378,7 +378,10 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"carplay status", @"watch status", @"watch charging", @"watch battery",
         @"tweaks", @"screenshot",
         @"battery", @"battery status", @"clear-notifications",
-        @"kill current", @"safari close-tabs", @"siri", @"haptic", @"is-playing", @"player status",
+        @"kill current", @"safari close-tabs",
+        @"safari clear-history last-hour", @"safari clear-history today",
+        @"safari clear-history today-and-yesterday", @"safari clear-history all-time",
+        @"siri", @"haptic", @"is-playing", @"player status",
         @"player transfer", @"player pull", @"player handoff"
     ];
     if ([exactSafe containsObject:lower]) return YES;
@@ -4493,6 +4496,33 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         return RCPlanError(@"blocked", YES, clause,
                            blockReason ?: @"That command is blocked from the assistant",
                            @"That command is not allowed via the assistant");
+    }
+
+    // 3b. Safari history clearing: "clear safari history for today" and friends.
+    // Token-based, so word order and filler ("for", "from", "all") don't matter.
+    // Only the four ranges the phone accepts; bare "clear safari history" means all time.
+    {
+        NSArray<NSString *> *sWords = [clause componentsSeparatedByString:@" "];
+        BOOL sHasSafari = [sWords containsObject:@"safari"];
+        BOOL sHasHistory = [sWords containsObject:@"history"];
+        BOOL sHasClear = [sWords containsObject:@"clear"] || [sWords containsObject:@"erase"] ||
+                         [sWords containsObject:@"delete"] || [sWords containsObject:@"wipe"] ||
+                         [sWords containsObject:@"remove"];
+        if (sHasSafari && sHasHistory && sHasClear) {
+            NSString *range = @"all-time";
+            NSString *rangeLabel = @"all time";
+            if (([sWords containsObject:@"last"] && [sWords containsObject:@"hour"]) || [sWords containsObject:@"1h"]) {
+                range = @"last-hour"; rangeLabel = @"last hour";
+            } else if ([sWords containsObject:@"yesterday"]) {
+                range = @"today-and-yesterday"; rangeLabel = @"today and yesterday";
+            } else if ([sWords containsObject:@"today"]) {
+                range = @"today"; rangeLabel = @"today";
+            }
+            RCAssistantStep *step = RCStep(@"safari_clear_history",
+                                           [NSString stringWithFormat:@"safari clear-history %@", range],
+                                           [NSString stringWithFormat:@"Clear Safari history (%@)", rangeLabel], 0.98);
+            return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Cleared Safari history (%@)", rangeLabel]);
+        }
     }
 
     // 4. Quick system, navigation, camera, hardware buttons, orientation, status queries
