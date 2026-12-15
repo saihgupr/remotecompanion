@@ -378,7 +378,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"carplay status", @"watch status", @"watch charging", @"watch battery",
         @"tweaks", @"screenshot",
         @"battery", @"battery status", @"clear-notifications",
-        @"kill current", @"siri", @"haptic", @"is-playing", @"player status",
+        @"kill current", @"safari close-tabs", @"siri", @"haptic", @"is-playing", @"player status",
         @"player transfer", @"player pull", @"player handoff"
     ];
     if ([exactSafe containsObject:lower]) return YES;
@@ -2486,6 +2486,26 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     NSString *cleanTarget = RCStripLeadingArticle(target);
     if (!cleanTarget.length) return nil;
 
+    // Primary rule: "close safari tabs" (any word order, optional "all") is the
+    // phone's safari close-tabs command — not killing Safari. Checked before
+    // app matching so the app-name fuzzy score never sees the extra "tabs".
+    if (verb == RCAssistantVerbClose) {
+        NSArray<NSString *> *words = [cleanTarget componentsSeparatedByString:@" "];
+        BOOL hasSafari = [words containsObject:@"safari"];
+        BOOL hasTab = [words containsObject:@"tabs"] || [words containsObject:@"tab"];
+        if (hasSafari && hasTab) {
+            RCAssistantStep *step = RCStep(@"safari_close_tabs", @"safari close-tabs", @"Close all Safari tabs", 0.98);
+            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+            plan.ok = YES;
+            plan.matched = YES;
+            plan.code = @"ok";
+            plan.normalizedText = norm;
+            plan.steps = @[step];
+            plan.spokenReply = @"Closed all Safari tabs";
+            return plan;
+        }
+    }
+
     NSDictionary<NSString *, id> *best = nil;
     NSArray<NSDictionary<NSString *, id> *> *alts = nil;
     BOOL ambiguous = NO;
@@ -2493,7 +2513,25 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     RCResolveAppTarget(cleanTarget, memo, policy, YES, (verb == RCAssistantVerbClose),
                        &best, &alts, &ambiguous, &apps);
 
-    return RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+    RCAssistantPlan *appPlan = RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+    if (appPlan) return appPlan;
+
+    // Secondary pass, deliberately narrow: retry once after dropping filler
+    // words that never change which app is meant ("close all youtube",
+    // "open spotify app"). Object words like "tabs" are NOT dropped here —
+    // closing an app's tabs is not closing the app.
+    NSString *retry = cleanTarget;
+    if ([retry hasPrefix:@"all "]) retry = [retry substringFromIndex:4];
+    if ([retry hasSuffix:@" app"]) retry = [retry substringToIndex:retry.length - 4];
+    retry = RCStripLeadingArticle(RCTrimmed(retry));
+    if (retry.length && ![retry isEqualToString:cleanTarget]) {
+        best = nil; alts = nil; ambiguous = NO; apps = nil;
+        RCResolveAppTarget(retry, memo, policy, YES, (verb == RCAssistantVerbClose),
+                           &best, &alts, &ambiguous, &apps);
+        return RCBuildAppPlan(verb, retry, best, alts, ambiguous, apps, norm);
+    }
+
+    return nil;
 }
 
 static RCAssistantPlan * _Nullable RCTryBareAppOpen(NSString *clause,

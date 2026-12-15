@@ -257,6 +257,11 @@ int main(void) {
         assertStepCmd(@"open spotfy", ctx, pol, @"open com.spotify.client", @"app_typo_spotify");
         assertStepCmd(@"open yt", ctx, pol, @"open com.google.ios.youtube", @"app_short_alias_yt");
         assertStepCmd(@"close youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_youtube");
+        assertStepCmd(@"close safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_tabs");
+        assertStepCmd(@"close all safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_all_tabs");
+        assertStepCmd(@"quit safari tabs", ctx, pol, @"safari close-tabs", @"safari_quit_tabs");
+        assertStepCmd(@"close all youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_all_youtube_retry");
+        assertStepCmd(@"open spotify app", ctx, pol, @"open com.spotify.client", @"app_open_spotify_app_retry");
         assertStepCmd(@"open music", ctx, pol, @"open com.apple.Music", @"app_exact_wins_over_prefix");
         assertCode(@"open musi", ctx, pol, @"ambiguous", @"app_ambiguous_musi");
 
@@ -383,6 +388,7 @@ int main(void) {
         // Ensure blocked commands remain blocked even with new allowlist entries
         NSString *reject2 = nil;
         check(!RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_remains_blocked", @"Should keep safari blocked");
+        check(RCAssistantValidateCommand(@"safari close-tabs", NULL, NULL, &reject2), @"safari_close_tabs_allowed", @"Should allow safari close-tabs");
         check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
 

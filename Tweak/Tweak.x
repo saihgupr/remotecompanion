@@ -17231,6 +17231,38 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
     return ctx;
 }
 
+// "player info" answers as a JSON blob for machine consumers; the assistant speaks it in words.
+static NSString *rc_assistant_humanize_player_info(NSString *rawOut) {
+    if (![rawOut isKindOfClass:[NSString class]]) return nil;
+    NSData *data = [rawOut dataUsingEncoding:NSUTF8StringEncoding];
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) return nil;
+    NSDictionary *info = parsed;
+    id titleVal = info[@"title"];
+    id stateVal = info[@"state"];
+    if (![titleVal isKindOfClass:[NSString class]] || ![stateVal isKindOfClass:[NSString class]]) return nil;
+    NSString *title = [titleVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (title.length == 0) return @"Nothing is playing";
+    NSString *state = [stateVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSMutableString *out = [NSMutableString string];
+    if ([@[@"Playing", @"Paused", @"Stopped"] containsObject:state]) {
+        [out appendFormat:@"%@: %@", state, title];
+    } else if ([state isEqualToString:@"Remote"]) {
+        [out appendFormat:@"Playing remotely: %@", title];
+    } else {
+        [out appendString:title];
+    }
+    id artistVal = info[@"artist"];
+    if ([artistVal isKindOfClass:[NSString class]] && [artistVal length] > 0) {
+        [out appendFormat:@" by %@", artistVal];
+    }
+    id appVal = info[@"app"];
+    if ([appVal isKindOfClass:[NSString class]] && [appVal length] > 0 && ![appVal isEqualToString:@"Nothing"]) {
+        [out appendFormat:@" on %@", appVal];
+    }
+    return [out copy];
+}
+
 static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utterance,
                                                                   BOOL dryRun,
                                                                   NSString *source,
@@ -17299,7 +17331,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                     : @"";
                 if (trimmedOut.length > 0) {
                     stepDict[@"output"] = trimmedOut;
-                    [queryReplies addObject:trimmedOut];
+                    NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
+                    [queryReplies addObject:spoken ?: trimmedOut];
                 }
             } else if (step.runsOffMainThread) {
                 NSString *cmdCopy = [step.command copy];
@@ -17316,7 +17349,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                         : @"";
                     if (trimmedOut.length > 0) {
                         stepDict[@"output"] = trimmedOut;
-                        [queryReplies addObject:trimmedOut];
+                        NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
+                        [queryReplies addObject:spoken ?: trimmedOut];
                     }
                 }
             } else {
@@ -17402,6 +17436,10 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
             }
         }
         NSString *stepOut = step[@"output"];
+        if ([cmd isEqualToString:@"player info"]) {
+            NSString *spoken = rc_assistant_humanize_player_info(stepOut);
+            if (spoken) stepOut = spoken;
+        }
         if ([stepOut isKindOfClass:[NSString class]] && stepOut.length > 0) {
             [out appendFormat:@"%@%@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
         } else {
