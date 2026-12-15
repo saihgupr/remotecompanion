@@ -18757,7 +18757,28 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd hasPrefix:@"url "]) {
         NSString *urlString = [cleanCmd substringFromIndex:4];
         urlString = [urlString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        
+
+        // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
+        // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
+        // iPad keeps the web link, which already opens the app there. openString falls
+        // back to the web link below when the app scheme cannot be opened.
+        NSString *openString = urlString;
+        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
+            NSURL *webURL = [NSURL URLWithString:urlString];
+            NSString *host = [webURL.host lowercaseString];
+            BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
+            NSString *videoID = youtubeHost ? rc_player_youtube_id(urlString) : nil;
+            if (videoID.length == 11) {
+                NSMutableString *appURL = [NSMutableString stringWithFormat:@"youtube://watch?v=%@", videoID];
+                for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:webURL resolvingAgainstBaseURL:NO].queryItems) {
+                    if (([item.name isEqualToString:@"t"] || [item.name isEqualToString:@"list"]) && item.value.length) {
+                        [appURL appendFormat:@"&%@=%@", item.name, item.value];
+                    }
+                }
+                openString = appURL;
+            }
+        }
+
         dispatch_async(dispatch_get_main_queue(), ^{
             Class SBLockScreenManagerClass = objc_getClass("SBLockScreenManager");
             SBLockScreenManager *manager = (SBLockScreenManagerClass) ? [SBLockScreenManagerClass sharedInstance] : nil;
@@ -18798,19 +18819,25 @@ static NSString *handle_command(NSString *cmd) {
                      
                      // 3. Wait another short moment for unlock animation/transition to finish
                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                         NSURL *url = [NSURL URLWithString:urlString];
+                         NSURL *url = [NSURL URLWithString:openString];
                          if (url) {
-                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", urlString);
-                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", openString);
+                             NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                                 if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                             }];
                          }
                      });
                  });
             } else {
                  // Device already unlocked, open immediately
-                 NSURL *url = [NSURL URLWithString:urlString];
+                 NSURL *url = [NSURL URLWithString:openString];
                  if (url) {
-                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", urlString);
-                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", openString);
+                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                         if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                     }];
                  }
             }
         });
