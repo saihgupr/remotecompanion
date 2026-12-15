@@ -21,7 +21,6 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Assistant commands on another device now run in order**: a multi-step remote command (`play jazz on ipad`) sent its steps to the other device at the same time, so the search could run before Music had even opened and nothing played. Remote steps from the assistant now wait for the other device to answer before the next one is sent, the same way they run locally.
 - **Assistant remote output is readable**: chat and the Web UI showed the raw client ID and the other device's JSON acknowledgement under each remote step. They now show the command with the device name (`play on iPad`) and stay quiet when the other device simply acknowledged.
-
 - **Watch face changes show their result in chat**: `watch face …` steps now capture the phone's reply, so a successful switch shows the new face name and a failure (e.g. watch unreachable while faces load) shows as a red ✗ with the reason instead of silently doing nothing.
 - **RC Assistant understands bare AirPlay output names**: `computer speaker`, `iphone computer speakers` and `connect computer speaker` now connect AirPlay output by device name (after Bluetooth, gated on a connect verb or the word "speaker" so no AirPlay scan happens for unrelated phrases) instead of erroring or hijacking a same-named trigger.
 - **RC Assistant understands `100% volume music`**: per-app volume now accepts value-first word order (`100% volume music`, `set 50 volume youtube`) as well as `volume 50 music`, and tolerates volume-word typos (`volumem 100% music`); plain `volume 50` still means system volume.
@@ -40,7 +39,6 @@ All notable changes to this project will be documented in this file.
 - **Wait keeps its unit**: the Wait action's editor folded back to seconds, so a delay set as 5 min or 2 h reopened in seconds. It now keeps the s, min or h that was chosen and writes it into the action (`delay 5m`), which the tweak, the Web UI and plain `delay 300` values all read the same way.
 - **Command rules fire however the command was run**: a rule watching a command (Settings > Rules > When > Command) used to fire only for commands arriving from the CLI or the Web UI command box, so a rule on `next` missed the same `next` run by a button press, a chained or scheduled trigger, or a test run from the app. Command rules now also fire when the command runs as an action in any sequence, under the same name in the picker ("Command", stored under the same key as before, so existing rules and backups are unchanged). A rule's own actions and the commands its condition checks run still never set rules off, and commands carrying a secret (unlock, passcode) are matched on their redacted form, the way the log writes them.
 - **Add-on output and cold-launch timeout in CLI replies**: add-on actions whose stdout is captured into `"as"` (such as `zefy name`) now return their resolved banner subtitle instead of a generic title, surface trimmed `stderr` messages on failure, and wait up to 20 seconds (up from 10) for cold-launched apps like Spotify and Music.
-
 ## [5.0.0] - 2026-12-08
 
 ### Added
