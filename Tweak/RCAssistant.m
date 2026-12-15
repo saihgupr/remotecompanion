@@ -1697,9 +1697,7 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
             @"home button", @"exit app", @"leave app"
         ],
         @"button back": @[
-            @"go back", @"back",
-            @"press cancel", @"tap cancel", @"hit cancel", @"cancel button",
-            @"press back", @"tap back", @"hit back", @"back button"
+            @"go back", @"back"
         ],
         @"switcher": @[
             @"switcher", @"app switcher", @"open app switcher", @"recent apps",
@@ -1841,7 +1839,7 @@ static RCAssistantStep * _Nullable RCTryHardwareButton(NSString *clause) {
         @"volume down": @"voldown", @"vol down": @"voldown", @"voldown": @"voldown",
         @"mute": @"mute", @"ringer": @"mute",
         @"siri": @"siri",
-        @"cancel": @"back", @"back": @"back"
+        @"back": @"back"
     };
     NSString *btn = btnMap[target];
     if (!btn) return nil;
@@ -4500,48 +4498,56 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         return RCPlanFromStep(step, clause, @"Checking lock status");
     }
 
-    // Named cancel/back button taps are button presses, not screen-tap
-    // commands, so they run before the hard block below rejects "tap ...".
-    if ([clause isEqualToString:@"tap cancel"] || [clause isEqualToString:@"tap cancel button"]) {
-        RCAssistantStep *step = RCStep(@"button_back", @"button back", @"Press cancel button", 0.97);
-        return RCPlanFromStep(step, clause, @"Pressed cancel button");
-    }
-    if ([clause isEqualToString:@"tap back"] || [clause isEqualToString:@"tap back button"]) {
-        RCAssistantStep *step = RCStep(@"button_back", @"button back", @"Press back button", 0.97);
-        return RCPlanFromStep(step, clause, @"Pressed back button");
-    }
-
-    // "tap <text>" taps the first on-screen element with that visible text
-    // (frontmost app accessibility tree). Coordinates keep the tap block
-    // below, and known hardware button names map to their button commands.
-    if ([clause hasPrefix:@"tap "] && clause.length > 4) {
-        NSString *rest = RCStripLeadingArticle(RCTrimmed([clause substringFromIndex:4]));
-        NSArray<NSString *> *restWords = [rest componentsSeparatedByString:@" "];
-        BOOL allNumeric = restWords.count > 0;
-        for (NSString *w in restWords) {
-            unichar c = w.length ? [w characterAtIndex:0] : 0;
-            if (!((c >= '0' && c <= '9') || c == '-')) { allNumeric = NO; break; }
-        }
-        if (rest.length && !allNumeric) {
-            NSDictionary<NSString *, NSArray<NSString *> *> *tapButtons = @{
-                @"home": @[@"home", @"Go Home"], @"home button": @[@"home", @"Go Home"],
-                @"power": @[@"button power", @"Press power button"], @"side button": @[@"button power", @"Press power button"],
-                @"lock": @[@"button lock", @"Press lock button"],
-                @"siri": @[@"siri", @"Activate Siri"],
-                @"volume up": @[@"button volup", @"Press volume up button"], @"volume up button": @[@"button volup", @"Press volume up button"],
-                @"volume down": @[@"button voldown", @"Press volume down button"], @"volume down button": @[@"button voldown", @"Press volume down button"],
-                @"mute": @[@"button mute", @"Press mute button"]
-            };
-            NSArray<NSString *> *btn = tapButtons[rest];
-            if (btn) {
-                return RCPlanFromStep(RCStep(@"tap_button", btn[0], btn[1], 0.97), clause, btn[1]);
+    // "tap <text>" — and press/click/hit/push <text> button — taps the first
+    // on-screen element with that visible text, via OCR screen tap. This one
+    // general rule covers "tap Romain Courtois", "press cancel button" and
+    // friends; there is no cancel-specific path. Coordinates keep the tap
+    // block below, and known hardware button names map to their commands.
+    {
+        NSString *tapVerb = nil;
+        NSString *rest = nil;
+        for (NSString *v in @[@"tap ", @"press ", @"click ", @"hit ", @"push "]) {
+            if ([clause hasPrefix:v]) {
+                tapVerb = v;
+                rest = RCStripLeadingArticle(RCTrimmed([clause substringFromIndex:v.length]));
+                break;
             }
-            NSString *escaped = [[rest stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
-                                 stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
-            return RCPlanFromStep(RCStep(@"tap_text",
-                                         [NSString stringWithFormat:@"screen tap \"%@\"", escaped],
-                                         [NSString stringWithFormat:@"Tap \"%@\"", [rest capitalizedString]], 0.95),
-                                  clause, [NSString stringWithFormat:@"Tapped %@", rest]);
+        }
+        if (rest.length && ([tapVerb isEqualToString:@"tap "] || [rest hasSuffix:@" button"])) {
+            NSArray<NSString *> *restWords = [rest componentsSeparatedByString:@" "];
+            BOOL allNumeric = restWords.count > 0;
+            for (NSString *w in restWords) {
+                unichar c = w.length ? [w characterAtIndex:0] : 0;
+                if (!((c >= '0' && c <= '9') || c == '-')) { allNumeric = NO; break; }
+            }
+            if (!allNumeric) {
+                NSDictionary<NSString *, NSArray<NSString *> *> *tapButtons = @{
+                    @"home": @[@"home", @"Go Home"], @"home button": @[@"home", @"Go Home"],
+                    @"power": @[@"button power", @"Press power button"], @"side button": @[@"button power", @"Press power button"],
+                    @"lock": @[@"button lock", @"Press lock button"],
+                    @"siri": @[@"siri", @"Activate Siri"],
+                    @"volume up": @[@"button volup", @"Press volume up button"], @"volume up button": @[@"button volup", @"Press volume up button"],
+                    @"volume down": @[@"button voldown", @"Press volume down button"], @"volume down button": @[@"button voldown", @"Press volume down button"],
+                    @"mute": @[@"button mute", @"Press mute button"]
+                };
+                NSArray<NSString *> *btn = tapButtons[rest];
+                NSString *needle = rest;
+                if (!btn && [needle hasSuffix:@" button"]) {
+                    needle = RCTrimmed([needle substringToIndex:needle.length - 7]);
+                    btn = tapButtons[needle];
+                }
+                if (btn) {
+                    return RCPlanFromStep(RCStep(@"tap_button", btn[0], btn[1], 0.97), clause, btn[1]);
+                }
+                if (needle.length) {
+                    NSString *escaped = [[needle stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
+                                         stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+                    return RCPlanFromStep(RCStep(@"tap_text",
+                                                 [NSString stringWithFormat:@"screen tap \"%@\"", escaped],
+                                                 [NSString stringWithFormat:@"Tap \"%@\"", [needle capitalizedString]], 0.95),
+                                          clause, [NSString stringWithFormat:@"Tapped %@", needle]);
+                }
+            }
         }
     }
 

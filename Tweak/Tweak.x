@@ -18271,52 +18271,9 @@ static NSString *handle_command(NSString *cmd) {
                 }
             });
         } else if ([btn isEqualToString:@"back"]) {
-            // Press a visible "Cancel" button in SpringBoard's own UI (alerts and
-            // panels SpringBoard presents) when there is one; otherwise send the
-            // iOS edge-swipe back gesture, which is what Cancel/Back does in apps.
-            __block BOOL tappedCancel = NO;
-            __block CGPoint cancelPoint = CGPointZero;
-            void (^searchCancel)(void) = ^{
-                UIWindow *keyWindow = nil;
-                for (UIWindow *w in [UIApplication sharedApplication].windows) {
-                    if (w.isKeyWindow && !w.hidden && w.alpha > 0.01) { keyWindow = w; break; }
-                }
-                if (!keyWindow) return;
-                CGSize screenSize = [UIScreen mainScreen].bounds.size;
-                NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:keyWindow];
-                while (stack.count > 0 && !tappedCancel) {
-                    UIView *v = stack.lastObject;
-                    [stack removeLastObject];
-                    if (v.hidden || v.alpha <= 0.01) continue;
-                    NSString *title = [v accessibilityLabel];
-                    if (!title.length && [v isKindOfClass:[UIButton class]]) {
-                        title = [(UIButton *)v currentTitle];
-                    }
-                    BOOL isCancel = [title isKindOfClass:[NSString class]] &&
-                        [[title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] caseInsensitiveCompare:@"Cancel"] == NSOrderedSame;
-                    BOOL enabled = !([v isKindOfClass:[UIButton class]] && ![(UIButton *)v isEnabled]);
-                    if (isCancel && enabled && v.bounds.size.width > 0 && v.bounds.size.height > 0) {
-                        CGPoint p = v.superview ? [v.superview convertPoint:v.center toView:nil] : v.center;
-                        if (p.x >= 0 && p.y >= 0 && p.x <= screenSize.width && p.y <= screenSize.height) {
-                            tappedCancel = YES;
-                            cancelPoint = p;
-                            break;
-                        }
-                    }
-                    [stack addObjectsFromArray:v.subviews];
-                }
-            };
-            if ([NSThread isMainThread]) searchCancel();
-            else dispatch_sync(dispatch_get_main_queue(), searchCancel);
+            // iOS edge-swipe back gesture (what Back does in apps). Tapping a
+            // visible "Cancel"/"Back" button by name is screen tap's job now.
             rc_load_touch_symbols();
-            if (tappedCancel) {
-                SRLog(@"[button back] Pressing visible Cancel button at (%.0f, %.0f)", cancelPoint.x, cancelPoint.y);
-                dispatch_async(rc_touch_queue(), ^{
-                    rc_simulate_tap(cancelPoint.x, cancelPoint.y);
-                });
-                return @"Pressed Cancel\n";
-            }
-            SRLog(@"[button back] No visible Cancel button; sending back swipe");
             dispatch_async(rc_touch_queue(), ^{
                 CGSize s = [UIScreen mainScreen].bounds.size;
                 rc_simulate_swipe(2, s.height * 0.5, s.width * 0.45, s.height * 0.5);

@@ -365,9 +365,10 @@ int main(void) {
         assertStepCmd(@"press power button", ctx, pol, @"button power", @"btn_power");
         assertStepCmd(@"hit the side button", ctx, pol, @"button power", @"btn_side");
         assertStepCmd(@"press volume up button", ctx, pol, @"button volup", @"btn_volup");
-        assertStepCmd(@"press cancel button", ctx, pol, @"button back", @"btn_cancel");
-        assertStepCmd(@"tap cancel", ctx, pol, @"button back", @"btn_tap_cancel");
-        assertStepCmd(@"press back button", ctx, pol, @"button back", @"btn_back_button");
+        assertStepCmd(@"press cancel button", ctx, pol, @"screen tap \"cancel\"", @"btn_cancel");
+        assertStepCmd(@"tap cancel", ctx, pol, @"screen tap \"cancel\"", @"btn_tap_cancel");
+        assertStepCmd(@"press back button", ctx, pol, @"screen tap \"back\"", @"btn_back_button");
+        assertStepCmd(@"press subscribe button", ctx, pol, @"screen tap \"subscribe\"", @"press_subscribe_button");
         assertStepCmd(@"go back", ctx, pol, @"button back", @"btn_go_back");
         assertStepCmd(@"tap romain courtois", ctx, pol, @"screen tap \"romain courtois\"", @"tap_text_name");
         assertStepCmd(@"tap subscribe", ctx, pol, @"screen tap \"subscribe\"", @"tap_text_subscribe");
