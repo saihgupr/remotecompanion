@@ -51,7 +51,7 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
     };
     ctx.airplayProvider = ^NSArray<NSString *> * {
         if (airplayCalls) (*airplayCalls)++;
-        return @[@"Bedroom Speaker", @"Living Room TV", @"Kitchen HomePod"];
+        return @[@"Bedroom Speaker", @"Living Room TV", @"Kitchen HomePod", @"Computer Speaker"];
     };
     ctx.focusProvider = ^NSArray<NSString *> * {
         if (focusCalls) (*focusCalls)++;
@@ -277,6 +277,9 @@ int main(void) {
         assertStepCmd(@"airplay to iphone", ctx, pol, @"airplay iphone", @"airplay_iphone");
         assertStepCmd(@"stop airplay", ctx, pol, @"airplay disconnect", @"airplay_disconnect");
         assertStepCmd(@"airplay to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"airplay_bedroom");
+        assertStepCmd(@"computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_bare_computer_speaker");
+        assertStepCmd(@"iphone computer speakers", ctx, pol, @"airplay connect Computer Speaker", @"airplay_iphone_computer_speakers");
+        assertStepCmd(@"connect computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_connect_computer_speaker");
         assertStepCmd(@"run trigger bedtime", ctx, pol, @"trigger bedtime_routine", @"trigger_explicit");
         assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"trigger_fallback");
         assertCode(@"run trigger deploy server", ctx, pol, @"blocked", @"trigger_hard_blocked");

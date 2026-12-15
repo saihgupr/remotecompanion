@@ -4827,6 +4827,35 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         if (btPlan) return btPlan;
     }
 
+    // 15b. AirPlay bare device name / connect-to-device, after Bluetooth so
+    // "connect airpods" stays Bluetooth without an AirPlay scan. Gated on an
+    // explicit connect verb or the word "speaker" so unrelated phrases never
+    // trigger an AirPlay scan. Bare names ("computer speaker", "iphone
+    // computer speakers") connect too — the trigger fallback at stage 17
+    // would otherwise hijack them (and may be blocked).
+    {
+        BOOL wantsAirplayConnect = (verb == RCAssistantVerbConnect &&
+                                    ![clause containsString:@"bluetooth"] && ![clause containsString:@"bt "]);
+        NSString *airQuery = nil;
+        if (wantsAirplayConnect) {
+            airQuery = target;
+        } else if (verb == RCAssistantVerbNone && [clause containsString:@"speaker"]) {
+            airQuery = clause;
+            if ([airQuery hasPrefix:@"iphone "]) airQuery = [airQuery substringFromIndex:7];
+            airQuery = RCStripLeadingArticle(airQuery);
+        }
+        if (airQuery.length) {
+            RCAssistantPlan *airPlan = RCTryNamedDeviceList(airQuery, [memo airplayDevices], policy.minDeviceScore,
+                                                            @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
+            if (!airPlan && [airQuery hasSuffix:@"speakers"]) {
+                NSString *singular = [airQuery substringToIndex:airQuery.length - 1];
+                airPlan = RCTryNamedDeviceList(singular, [memo airplayDevices], policy.minDeviceScore,
+                                               @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
+            }
+            if (airPlan) return airPlan;
+        }
+    }
+
     // 16. Apps & Web Clips (fuzzy)
     RCAssistantPlan *appPlan = RCTryAppCommand(verb, target, memo, policy, clause);
     if (appPlan) return appPlan;
