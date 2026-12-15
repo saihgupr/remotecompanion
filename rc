@@ -645,15 +645,18 @@ fi
 if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "${2:-}" != "status" && "${2:-}" != "music-player" && "${2:-}" != "allow-unlock" && "${2:-}" != "routine" && "${2:-}" != "--help" && "${2:-}" != "-h" && "${2:-}" != "help" ]]; }; then
     shift 1
     print_ask_help() {
-        echo "Usage: rc ask [--dry-run] [--json] [phrase]"
-        echo "       rc chat [--dry-run] [--json]"
-        echo "       rc assistant [--dry-run] [--json]   # Same as rc chat"
+        echo "Usage: rc ask [--dry-run] [--json] [--plain] [phrase]"
+        echo "       rc chat [--dry-run] [--json] [--plain]"
+        echo "       rc assistant [--dry-run] [--json] [--plain]   # Same as rc chat"
         echo ""
         echo "Omit <phrase> to enter interactive chat mode (type commands without 'rc ask')."
+        echo "In a terminal the interactive mode is a styled chat; piped input or output,"
+        echo "NO_COLOR, RC_TUI=0 or --plain keep the plain 'rc> ' prompt."
         echo ""
         echo "Examples:"
         echo "  rc ask                              # Start interactive chat mode"
         echo "  rc assistant                        # Start interactive chat mode"
+        echo "  rc chat --plain                     # Chat with the plain 'rc> ' prompt"
         echo "  rc chat --dry-run                   # Chat mode with dry-run enabled"
         echo "  rc ask \"turn on flashlight\"         # Single command"
         echo "  rc ask --dry-run \"turn off lpm\""
@@ -662,6 +665,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
 
     ASK_DRY_RUN=0
     ASK_JSON=0
+    ASK_PLAIN=0
     ASK_PHRASE=""
     while [ "$#" -gt 0 ]; do
         case "$1" in
@@ -687,6 +691,15 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
                     shift
                 fi
                 ;;
+            --plain)
+                if [ -z "$ASK_PHRASE" ]; then
+                    ASK_PLAIN=1
+                    shift
+                else
+                    ASK_PHRASE="${ASK_PHRASE:+$ASK_PHRASE }$1"
+                    shift
+                fi
+                ;;
             *)
                 ASK_PHRASE="${ASK_PHRASE:+$ASK_PHRASE }$1"
                 shift
@@ -701,10 +714,2047 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         printf '%s' "$flags"
     }
 
+    # >>> rc chat tui: text measures
+    # Visible width of $1: ANSI escape sequences count as zero, control
+    # characters count as zero, East Asian wide characters count as two.
+    # Bytes are walked by hand so the result does not depend on the locale.
+    rc_tui_vis_width() {
+        local LC_ALL=C
+        local s="$1" n i=0 w=0 b len cp
+        # Fast path: a line of printable ASCII, with no escape sequence and no
+        # wide character, is as wide as it is long. Almost every line the
+        # composer draws is one of these, and a redraw happens on every key,
+        # so this is the one measurement that has to be cheap.
+        case "$s" in
+            *[![:print:]]*) : ;;
+            *) printf '%s' "${#s}"; return 0 ;;
+        esac
+        n=${#s}
+        while [ "$i" -lt "$n" ]; do
+            printf -v b '%d' "'${s:i:1}"
+            [ "$b" -lt 0 ] && b=$((b + 256))
+            # ESC [ ... final byte  |  ESC ] ... BEL
+            if [ "$b" -eq 27 ]; then
+                i=$((i + 1))
+                [ "$i" -ge "$n" ] && break
+                if [ "${s:i:1}" = "[" ]; then
+                    i=$((i + 1))
+                    while [ "$i" -lt "$n" ]; do
+                        printf -v b '%d' "'${s:i:1}"
+                        [ "$b" -lt 0 ] && b=$((b + 256))
+                        i=$((i + 1))
+                        if [ "$b" -ge 64 ] && [ "$b" -le 126 ]; then break; fi
+                    done
+                    continue
+                fi
+                if [ "${s:i:1}" = "]" ]; then
+                    while [ "$i" -lt "$n" ]; do
+                        printf -v b '%d' "'${s:i:1}"
+                        [ "$b" -lt 0 ] && b=$((b + 256))
+                        i=$((i + 1))
+                        if [ "$b" -eq 7 ]; then break; fi
+                    done
+                    continue
+                fi
+                continue
+            fi
+            if [ "$b" -lt 32 ] || [ "$b" -eq 127 ]; then
+                i=$((i + 1))
+                continue
+            fi
+            if [ "$b" -lt 128 ]; then
+                w=$((w + 1)); i=$((i + 1)); continue
+            fi
+            # UTF-8 lead byte: how many continuation bytes follow
+            if [ "$b" -ge 240 ]; then
+                len=4; cp=$((b & 7))
+            elif [ "$b" -ge 224 ]; then
+                len=3; cp=$((b & 15))
+            elif [ "$b" -ge 192 ]; then
+                len=2; cp=$((b & 31))
+            else
+                i=$((i + 1)); continue
+            fi
+            local k=1
+            while [ "$k" -lt "$len" ] && [ $((i + k)) -lt "$n" ]; do
+                printf -v b '%d' "'${s:i+k:1}"
+                [ "$b" -lt 0 ] && b=$((b + 256))
+                cp=$(( (cp << 6) | (b & 63) ))
+                k=$((k + 1))
+            done
+            i=$((i + len))
+            case "$cp" in
+                768|769|770|771|772|773|774|775|776|777|778|779|780|781|782|783|784|785|786|787)
+                    ;;
+                8192|8193|8194|8195|8200|8201|8202|8203|8204|8205|8232|8233|8288|8289|8290|8291)
+                    ;;
+                *)
+                    if [ "$cp" -ge 4352 ] && [ "$cp" -le 4447 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 11904 ] && [ "$cp" -le 42175 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 44032 ] && [ "$cp" -le 55203 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 63744 ] && [ "$cp" -le 64255 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 65024 ] && [ "$cp" -le 65039 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 65072 ] && [ "$cp" -le 65135 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 65280 ] && [ "$cp" -le 65376 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 65504 ] && [ "$cp" -le 65510 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 127744 ] && [ "$cp" -le 129791 ]; then w=$((w + 2))
+                    elif [ "$cp" -ge 131072 ]; then w=$((w + 2))
+                    else w=$((w + 1))
+                    fi
+                    ;;
+            esac
+        done
+        printf '%s' "$w"
+    }
+
+    # Width of a string that is known to be plain text (no escapes).
+    rc_tui_text_width() { rc_tui_vis_width "$1"; }
+
+    # $1 text, $2 columns: sets RC_TUI_HEAD to the longest prefix that fits
+    # in $2 columns and RC_TUI_REST to the remainder. Sets globals, so it is
+    # called directly, not in a command substitution, where the variables
+    # would be lost with the subshell.
+    rc_tui_split_fit() {
+        local LC_ALL=C
+        local s="$1" max="$2" out="" w=0 i=0 n b len cp cw
+        RC_TUI_HEAD=""
+        RC_TUI_REST=""
+        # Fast path: the whole string fits, which is the usual case for the
+        # prompt, so nothing has to be walked character by character.
+        if [ "$max" -gt 0 ] && [ "${#s}" -le "$max" ]; then
+            case "$s" in
+                *[![:print:]]*) : ;;
+                *) RC_TUI_HEAD="$s"; return 0 ;;
+            esac
+        fi
+        n=${#s}
+        while [ "$i" -lt "$n" ]; do
+            b=$(printf '%d' "'${s:i:1}")
+            [ "$b" -lt 0 ] && b=$((b + 256))
+            len=1
+            if [ "$b" -ge 240 ]; then len=4
+            elif [ "$b" -ge 224 ]; then len=3
+            elif [ "$b" -ge 192 ]; then len=2
+            fi
+            cp="${s:i:len}"
+            cw=$(rc_tui_vis_width "$cp")
+            if [ $((w + cw)) -gt "$max" ]; then
+                RC_TUI_REST="${s:i}"
+                break
+            fi
+            out="${out}${cp}"
+            w=$((w + cw))
+            i=$((i + len))
+        done
+        RC_TUI_HEAD="$out"
+    }
+
+    rc_tui_split_cols() {
+        rc_tui_split_fit "$1" "$2"
+        printf '%s' "$RC_TUI_HEAD"
+    }
+
+    # $1 text, $2 columns: cut to fit, marking the cut with one ellipsis, which
+    # counts against $2. Strings that already fit come back unchanged.
+    rc_tui_truncate() {
+        local s="$1" max="$2"
+        [ "$max" -lt 1 ] && { printf ''; return; }
+        if [ "$(rc_tui_vis_width "$s")" -le "$max" ]; then
+            printf '%s' "$s"
+            return
+        fi
+        rc_tui_split_fit "$s" $((max - 1))
+        printf '%s…' "$RC_TUI_HEAD"
+    }
+
+    # Word-wrap plain text to $2 columns. Prints lines, one per line.
+    rc_tui_wrap_text() {
+        local text="$1" width="$2"
+        if [ "$width" -lt 8 ]; then width=8; fi
+        printf '%s\n' "$text" | while IFS= read -r line || [ -n "$line" ]; do
+            rc_tui_wrap_line "$line" "$width"
+        done
+    }
+
+    # One logical line, wrapped on spaces: prints each row on its own line.
+    # A word too long for a whole row is filled row by row instead of overflowing.
+    rc_tui_wrap_line() {
+        local line="$1" width="$2" cur="" word
+        if [ "$width" -lt 8 ]; then width=8; fi
+        if [ -z "$line" ]; then printf '\n'; return; fi
+        local rest="$line"
+        while [ -n "$rest" ]; do
+            case "$rest" in
+                *" "*) word="${rest%% *}"; rest="${rest#* }" ;;
+                *) word="$rest"; rest="" ;;
+            esac
+            [ -z "$word" ] && continue
+            while [ "$(rc_tui_text_width "$word")" -gt "$width" ]; do
+                if [ -n "$cur" ]; then
+                    printf '%s\n' "$cur"
+                    cur=""
+                fi
+                rc_tui_split_fit "$word" "$width"
+                [ -z "$RC_TUI_HEAD" ] && break
+                printf '%s\n' "$RC_TUI_HEAD"
+                word="$RC_TUI_REST"
+            done
+            [ -z "$word" ] && continue
+            if [ -z "$cur" ]; then
+                cur="$word"
+            elif [ $(( $(rc_tui_text_width "$cur") + 1 + $(rc_tui_text_width "$word") )) -le "$width" ]; then
+                cur="$cur $word"
+            else
+                printf '%s\n' "$cur"
+                cur="$word"
+            fi
+        done
+        [ -n "$cur" ] && printf '%s\n' "$cur"
+    }
+
+    # $1 left, $2 right, $3 width: one row exactly $3 columns wide with $2
+    # pushed to the right edge. When both cannot fit, the left side keeps at
+    # least half the row and the right side is truncated, then dropped.
+    rc_tui_justify() {
+        local left="$1" right="$2" width="$3" lw rw pad
+        lw=$(rc_tui_vis_width "$left")
+        rw=$(rc_tui_vis_width "$right")
+        if [ -z "$right" ]; then
+            printf '%s' "$(rc_tui_truncate "$left" "$width")"
+            return
+        fi
+        if [ $((lw + 1 + rw)) -le "$width" ]; then
+            pad=$((width - lw - rw))
+            printf '%s%*s%s' "$left" "$pad" "" "$right"
+            return
+        fi
+        # Not both: the right side keeps its place and the left side is cut to
+        # whatever is left over, as long as that leaves it half the row.
+        local keep=$((width - rw - 1))
+        if [ "$keep" -ge $((width / 2)) ]; then
+            printf '%s%*s%s' "$(rc_tui_truncate "$left" "$keep")" $((width - $(rc_tui_vis_width "$(rc_tui_truncate "$left" "$keep")") - rw)) "" "$right"
+        else
+            printf '%s' "$(rc_tui_truncate "$left" "$width")"
+        fi
+    }
+    # <<< rc chat tui: text measures
+    # >>> rc chat tui: terminal
+    # Palette. Only attributes and foreground colours, so the terminal's own
+    # background shows through and light themes stay readable.
+    rc_tui_style_init() {
+        TUI_RESET=""; TUI_BOLD=""; TUI_DIM=""; TUI_ACCENT=""
+        TUI_GREEN=""; TUI_RED=""; TUI_AMBER=""; TUI_RULE=""
+        if [ "$ASK_TUI" -eq 1 ]; then
+            TUI_RESET=$'\033[0m'
+            TUI_BOLD=$'\033[1m'
+            TUI_DIM=$'\033[2m'
+            TUI_ACCENT=$'\033[36m'
+            TUI_GREEN=$'\033[32m'
+            TUI_RED=$'\033[31m'
+            TUI_AMBER=$'\033[33m'
+            TUI_RULE=$'\033[2m'
+        fi
+    }
+
+    # Columns available for layout. Read from the tty on every call so a resize
+    # is picked up on the next draw. `stty size <&0` is the one query that works
+    # inside a command substitution; `tput` gives up and answers 80 there.
+    # The width is read from the tty once and kept: a redraw asks for it
+    # several times, and a query per ask would cost a process each time. It
+    # is dropped on a resize (TUI_W="") so the next ask measures again.
+    TUI_W=""
+    rc_tui_cols() {
+        local size w="${COLUMNS:-}"
+        if [ -n "${TUI_W:-}" ]; then
+            printf '%s' "$TUI_W"
+            return 0
+        fi
+        size=$(stty size <&0 2>/dev/null)
+        if [ -n "$size" ]; then
+            w="${size#* }"
+        fi
+        case "$w" in ''|*[!0-9]*) w=80 ;; esac
+        [ "$w" -lt 1 ] && w=80
+        [ "$w" -gt 500 ] && w=500
+        TUI_W="$w"
+        printf '%s' "$w"
+    }
+
+    # Row count, for clamping a block that would not fit on screen.
+    rc_tui_lines() {
+        local size h
+        size=$(stty size <&0 2>/dev/null)
+        h="${size%% *}"
+        case "$h" in ''|*[!0-9]*) h=24 ;; esac
+        [ "$h" -lt 6 ] && h=6
+        printf '%s' "$h"
+    }
+
+    # A full-width hairline. Narrow terminals get a shorter rule, never a wrapped one.
+    # A full-width hairline. The string is kept per width: every redraw asks
+    # for the same rule, so it is built once and reused.
+    TUI_RULE_AT=""
+    TUI_RULE_FOR=""
+    rc_tui_rule() {
+        local n pad
+        n=$(rc_tui_cols)
+        if [ "$n" -gt 0 ] && [ "$n" -le 200 ] && [ "$TUI_RULE_FOR" = "$n" ]; then
+            printf '%s' "$TUI_RULE_AT"
+            return 0
+        fi
+        [ "$n" -gt 200 ] && n=200
+        printf -v pad '%*s' "$n" ''
+        TUI_RULE_AT="${pad// /─}"
+        TUI_RULE_FOR="$n"
+        printf '%s' "$TUI_RULE_AT"
+    }
+
+    # $1 string, $2 count: repeat without a loop for the common case.
+    rc_tui_repeat() {
+        local s="$1" n="$2" out="" pad
+        if [ "$n" -le 0 ]; then printf ''; return; fi
+        printf -v pad '%*s' "$n" ''
+        [ -n "$s" ] && out="${pad// /$s}"
+        printf '%s' "$out"
+    }
+
+    # Enter the editor's raw mode. Saves the terminal for rc_tui_term_restore.
+    # isig stays on: Ctrl+C then interrupts the blocking read and the INT trap
+    # turns it into a key, which is the one portable way to see it.
+    TUI_SAVED_STTY=""
+    TUI_RAW=0
+    TUI_INT=0
+    rc_tui_term_enter() {
+        [ "$ASK_TUI" -eq 1 ] || return 0
+        TUI_W=""
+        TUI_RULE_FOR=""
+        TUI_SAVED_STTY=$(stty -g <&0 2>/dev/null)
+        stty -echo -icanon min 1 time 0 <&0 2>/dev/null || return 0
+        TUI_RAW=1
+        # Bracketed paste: the terminal marks pasted text, so its newlines can
+        # be kept out of the Enter handling instead of submitting each line.
+        printf '\033[?2004h' >&2 2>/dev/null
+        return 0
+    }
+
+    rc_tui_term_restore() {
+        printf '\033[?2004l' >&2 2>/dev/null
+        # Show the cursor, in case anything hid it.
+        printf '\033[?25h' >&2 2>/dev/null
+        if [ "$TUI_RAW" -eq 1 ]; then
+            if [ -n "$TUI_SAVED_STTY" ]; then
+                stty "$TUI_SAVED_STTY" <&0 2>/dev/null
+            else
+                stty sane <&0 2>/dev/null
+            fi
+            TUI_RAW=0
+        fi
+    }
+
+    # Run a child with the terminal cooked, so anything that wants a real tty
+    # (a pager, ssh asking for a password) works normally.
+    rc_tui_term_cooked() {
+        [ "$TUI_RAW" -eq 1 ] || return 0
+        if [ -n "$TUI_SAVED_STTY" ]; then stty "$TUI_SAVED_STTY" <&0 2>/dev/null; fi
+    }
+    rc_tui_term_raw_again() {
+        [ "$ASK_TUI" -eq 1 ] || return 0
+        stty -echo -icanon min 1 time 0 <&0 2>/dev/null
+    }
+    # <<< rc chat tui: terminal
+    # >>> rc chat tui: line editor
+    # A raw-mode line editor: one keystroke at a time, redrawing the prompt row
+    # in place. It owns the composer and the footer, so nothing else may print
+    # between rc_tui_begin_input and rc_tui_end_input.
+
+    # Session state the composer reads.
+    TUI_BUF=""
+    TUI_CUR=0
+    TUI_DONE=0      # set when the editor wants the loop to stop
+    TUI_EXIT=0      # 1 = leave chat
+    TUI_CANCEL=0    # 1 = the running command was interrupted
+
+    # History: RC_TUI_HIST, oldest first, deduplicated against the neighbour.
+    TUI_HIST_IDX=0
+    TUI_HIST_STASH=""
+
+    # Appends $1 unless it repeats the entry before it. Consecutive duplicates
+    # are what the arrow keys would otherwise stall on.
+    rc_tui_hist_add() {
+        local line="$1" n last
+        [ -z "$line" ] && return 0
+        n=${#RC_TUI_HIST[@]}
+        if [ "$n" -gt 0 ]; then
+            last="${RC_TUI_HIST[$((n - 1))]}"
+            [ "$line" = "$last" ] && return 0
+        fi
+        RC_TUI_HIST[$n]="$line"
+        rc_tui_hist_save
+    }
+
+    # History lives in a file so it survives the session. One entry per line,
+    # control characters stripped, capped at RC_TUI_HIST_MAX.
+    rc_tui_hist_load() {
+        RC_TUI_HIST=()
+        [ -n "${RC_TUI_HIST_FILE:-}" ] || return 0
+        [ -f "$RC_TUI_HIST_FILE" ] || return 0
+        local line n=0
+        while IFS= read -r line || [ -n "$line" ]; do
+            [ -z "$line" ] && continue
+            RC_TUI_HIST[${#RC_TUI_HIST[@]}]="$line"
+            n=$((n + 1))
+            [ "$n" -ge 500 ] && break
+        done < "$RC_TUI_HIST_FILE" 2>/dev/null
+        TUI_HIST_IDX=${#RC_TUI_HIST[@]}
+    }
+
+    rc_tui_hist_save() {
+        [ -n "${RC_TUI_HIST_FILE:-}" ] || return 0
+        local dir
+        dir=$(dirname "$RC_TUI_HIST_FILE" 2>/dev/null)
+        [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 0
+        local i start=0
+        if [ "${#RC_TUI_HIST[@]}" -gt 500 ]; then
+            start=$(( ${#RC_TUI_HIST[@]} - 500 ))
+        fi
+        ( i="$start"
+          : > "$RC_TUI_HIST_FILE" 2>/dev/null || exit 0
+          while [ "$i" -lt "${#RC_TUI_HIST[@]}" ]; do
+              printf '%s\n' "${RC_TUI_HIST[$i]}" >> "$RC_TUI_HIST_FILE"
+              i=$((i + 1))
+          done ) 2>/dev/null || true
+    }
+
+    # The newest history entry that starts with the current buffer, for ghost text.
+    rc_tui_hist_suggest() {
+        local buf="$1" i
+        [ -z "$buf" ] && return 0
+        i=${#RC_TUI_HIST[@]}
+        while [ "$i" -gt 0 ]; do
+            i=$((i - 1))
+            case "${RC_TUI_HIST[$i]}" in
+                "$buf"*) printf '%s' "${RC_TUI_HIST[$i]}"; return 0 ;;
+            esac
+        done
+    }
+
+    # Slash-command catalogue: name and summary, one pair per entry.
+    RC_TUI_COMMANDS=(/help /clear /last /history /repeat /status /dry-run /json /quit)
+    rc_tui_command_summary() {
+        case "$1" in
+            /help)     printf 'shortcuts, commands and examples' ;;
+            /clear)    printf 'clear the screen' ;;
+            /last)     printf 'full output of the last command' ;;
+            /history)  printf 'recent prompts' ;;
+            /repeat)   printf 'run the previous prompt again' ;;
+            /status)   printf 'assistant settings from the phone' ;;
+            /dry-run)  printf 'toggle preview mode' ;;
+            /json)     printf 'toggle raw JSON replies' ;;
+            /quit)     printf 'leave chat' ;;
+            *)         printf '' ;;
+        esac
+    }
+
+    # Commands matching a leading "/", for the inline suggestion list.
+    rc_tui_command_matches() {
+        local buf="$1" c
+        RC_TUI_MATCHES=()
+        case "$buf" in
+            /?*) : ;;
+            *) return 0 ;;
+        esac
+        [ "$(rc_tui_vis_width "$buf")" -le 12 ] || return 0
+        local lower
+        lower=$(printf '%s' "$buf" | tr '[:upper:]' '[:lower:]')
+        for c in "${RC_TUI_COMMANDS[@]}"; do
+            case "$c" in
+                "$lower"*) RC_TUI_MATCHES[${#RC_TUI_MATCHES[@]}]="$c" ;;
+            esac
+        done
+        # An exact command name needs no menu.
+        if [ "${#RC_TUI_MATCHES[@]}" -eq 1 ] && [ "${RC_TUI_MATCHES[0]}" = "$lower" ]; then
+            RC_TUI_MATCHES=()
+        fi
+    }
+
+    # Cursor column for a byte offset into the buffer.
+    rc_tui_col_of() {
+        local buf="$1" upto="$2"
+        if [ "$upto" -le 0 ]; then printf '0'; return; fi
+        rc_tui_text_width "${buf:0:upto}"
+    }
+
+    # Byte offset of the character that starts $1 columns into the buffer.
+    rc_tui_off_of_col() {
+        local LC_ALL=C
+        local buf="$1" want="$2" i=0 n w=0 b len cw
+        n=${#buf}
+        while [ "$i" -lt "$n" ]; do
+            b=$(printf '%d' "'${buf:i:1}")
+            [ "$b" -lt 0 ] && b=$((b + 256))
+            len=1
+            if [ "$b" -ge 240 ]; then len=4
+            elif [ "$b" -ge 224 ]; then len=3
+            elif [ "$b" -ge 192 ]; then len=2
+            fi
+            cw=$(rc_tui_vis_width "${buf:i:len}")
+            if [ $((w + cw)) -gt "$want" ]; then printf '%s' "$i"; return; fi
+            w=$((w + cw))
+            i=$((i + len))
+        done
+        printf '%s' "$n"
+    }
+
+    # Previous word boundary from byte offset $1 (Ctrl+W, Option+Left).
+    rc_tui_word_left() {
+        local buf="$1" i="$2"
+        while [ "$i" -gt 0 ]; do
+            case "${buf:i-1:1}" in
+                " "|$'\t') i=$((i - 1)) ;;
+                *) break ;;
+            esac
+        done
+        while [ "$i" -gt 0 ]; do
+            case "${buf:i-1:1}" in
+                " "|$'\t') break ;;
+                *) i=$((i - 1)) ;;
+            esac
+        done
+        printf '%s' "$i"
+    }
+
+    # Next word boundary from byte offset $1 (Option+Right).
+    rc_tui_word_right() {
+        local buf="$1" i="$2" n
+        n=${#buf}
+        while [ "$i" -lt "$n" ]; do
+            case "${buf:i:1}" in
+                " "|$'\t') i=$((i + 1)) ;;
+                *) break ;;
+            esac
+        done
+        while [ "$i" -lt "$n" ]; do
+            case "${buf:i:1}" in
+                " "|$'\t') break ;;
+                *) i=$((i + 1)) ;;
+            esac
+        done
+        printf '%s' "$i"
+    }
+    # <<< rc chat tui: line editor
+    # >>> rc chat tui: composer
+    # Layout, top to bottom, at the bottom of the screen:
+    #   1              rule
+    #   2 .. 1+P       prompt, wrapped over P rows
+    #   then M         slash-command suggestions, 0..4
+    #   then 1         rule
+    #   last 1         footer
+    # The whole block is redrawn in place. Erasing means jumping to its first
+    # row and clearing to the end of the screen, so no partial row is left.
+
+    TUI_DRAWN_ROWS=0
+
+    # The left half of the footer. Built again only when the second or the
+    # count changes: a redraw asks for it on every key.
+    TUI_FOOT_KEY=""
+    TUI_FOOT_VAL=""
+    rc_tui_footer_left() {
+        local now dur key
+        now=$(date +%s)
+        case "$now" in ''|*[!0-9]*) now=0 ;; esac
+        dur=$(( now - ASK_STARTED_AT ))
+        [ "$dur" -lt 0 ] && dur=0
+        key="${ASK_TURNS}:${dur}"
+        if [ "$TUI_FOOT_KEY" = "$key" ]; then
+            printf '%s' "$TUI_FOOT_VAL"
+            return 0
+        fi
+        TUI_FOOT_KEY="$key"
+        TUI_FOOT_VAL="$ASK_TURNS done · $(rc_tui_duration "$dur")"
+        printf '%s' "$TUI_FOOT_VAL"
+    }
+
+    # Key hints, shortened to fit $1 columns, dropped when even the shortest
+    # form does not fit.
+    rc_tui_footer_right() {
+        local width="$1" hints
+        for hints in "Tab complete · ↑↓ history · ^R · /help" \
+                     "Tab complete · ↑↓ history · /help" \
+                     "Tab · ↑↓ · /help" \
+                     "/help"; do
+            if [ "$(rc_tui_text_width "$hints")" -le "$width" ]; then
+                printf '%s' "$hints"
+                return
+            fi
+        done
+        printf ''
+    }
+
+    # 42 -> "42s", 754 -> "12m 34s", 3700 -> "1h 01m"
+    rc_tui_duration() {
+        local s="$1"
+        case "$s" in ''|*[!0-9]*) s=0 ;; esac
+        if [ "$s" -ge 3600 ]; then
+            printf '%dh %02dm' $((s / 3600)) $(( (s % 3600) / 60 ))
+        elif [ "$s" -ge 60 ]; then
+            printf '%dm %02ds' $((s / 60)) $((s % 60))
+        else
+            printf '%ds' "$s"
+        fi
+    }
+
+    # milliseconds -> one decimal: 640 -> 0.6s, 1120 -> 1.1s
+    rc_tui_duration_sub() {
+        local ms="$1"
+        case "$ms" in ''|*[!0-9]*) ms=0 ;; esac
+        printf '%d.%ds' $((ms / 1000)) $(( (ms % 1000) / 100 ))
+    }
+
+    # Columns available to prompt text on each of its rows.
+    rc_tui_prompt_avail() {
+        local a=$(( $(rc_tui_cols) - 2 ))
+        [ "$a" -lt 4 ] && a=4
+        printf '%s' "$a"
+    }
+
+    # Rows the prompt occupies at the current width. The ghost suggestion is
+    # part of the drawn prompt, so it counts here as well as in the drawing:
+    # a long one wraps the prompt onto a second row.
+    rc_tui_prompt_rows() {
+        local LC_ALL=C
+        local avail w ghost
+        avail=$(rc_tui_prompt_avail)
+        ghost=""
+        if [ "$TUI_CUR" -ge "${#TUI_BUF}" ]; then
+            ghost=$(rc_tui_ghost)
+        fi
+        case "${TUI_BUF}${ghost}" in
+            *[![:print:]]*) w=$(rc_tui_text_width "${TUI_BUF}${ghost}") ;;
+            *) w=$(( ${#TUI_BUF} + ${#ghost} )) ;;
+        esac
+        [ "$w" -lt "$avail" ] && { printf '1'; return 0; }
+        printf '%s' $(( (w / avail) + 1 ))
+    }
+
+    rc_tui_suggestion_rows() {
+        local n=${#RC_TUI_MATCHES[@]}
+        [ "$n" -gt 4 ] && n=4
+        printf '%s' "$n"
+    }
+
+    rc_tui_composer_rows() {
+        printf '%s' $(( 3 + $(rc_tui_prompt_rows) + $(rc_tui_suggestion_rows) ))
+    }
+
+    # Cursor offsets in the prompt area -> TUI_CROW (0-based), TUI_CCOL.
+    rc_tui_cursor_pos() {
+        local avail cw
+        avail=$(rc_tui_prompt_avail)
+        cw=$(rc_tui_col_of "$TUI_BUF" "$TUI_CUR")
+        TUI_CROW=$((cw / avail))
+        TUI_CCOL=$((cw % avail))
+    }
+
+    # Clear the composer and leave the cursor where the next draw starts.
+    # Assumes the cursor is on the prompt row, which is where cursor_place
+    # leaves it (TUI_CUR_ROW), or below the block when nothing was drawn yet.
+    # Clear the composer and leave the cursor on its first row.
+    #
+    # The cursor is normally on the prompt row (TUI_CUR_ROW, 1-based within the
+    # block); when nothing is drawn yet it is free to be anywhere, so the block
+    # is cleared from the row it was left on. Each row is cleared on its own so
+    # a full-width row can never carry the cursor to the next line.
+    #
+    # The sequences are built into TUI_OUT rather than written here, so a
+    # repaint can send the erase and the redraw as one write: anything in
+    # between would be seen by the terminal as a flash of an empty block.
+    TUI_OUT=""
+    rc_tui_erase_seq() {
+        TUI_OUT=""
+        if [ "${TUI_DRAWN_ROWS:-0}" -le 0 ]; then
+            TUI_OUT=$'\r'
+            TUI_CUR_ROW=0
+            return 0
+        fi
+        local up i seq
+        # Rows below the cursor inside the block.
+        up=$(( TUI_DRAWN_ROWS - TUI_CUR_ROW ))
+        [ "$up" -lt 0 ] && up=0
+        if [ "$up" -gt 0 ]; then
+            printf -v seq '\033[%dB' "$up"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
+        # Walk back up the whole block, clearing each row on the way.
+        i=$(( TUI_DRAWN_ROWS - 1 ))
+        while [ "$i" -gt 0 ]; do
+            TUI_OUT="$TUI_OUT"$'\r\033[2K\033[A'
+            i=$((i - 1))
+        done
+        TUI_OUT="$TUI_OUT"$'\r\033[2K'
+        TUI_DRAWN_ROWS=0
+        TUI_CUR_ROW=0
+        return 0
+    }
+
+    rc_tui_composer_erase() {
+        rc_tui_erase_seq
+        printf '%s' "$TUI_OUT" >&2
+    }
+
+    # Clear everything the composer may have left on screen, after a resize.
+    #
+    # The terminal reflows rows when it changes width, so the block no longer
+    # occupies the rows it was drawn on and a row-by-row erase cannot find it.
+    # Instead the screen is cleared and the committed transcript is replayed
+    # from the in-memory log, which is exactly the state the user should see.
+    rc_tui_composer_wipe() {
+        printf '\033[H\033[2J\033[3J' >&2
+        TUI_DRAWN_ROWS=0
+        TUI_CUR_ROW=0
+    }
+
+    # Draw the composer and place the cursor, into TUI_OUT. No newline follows
+    # the footer: a trailing newline on the last screen row would scroll, and a
+    # scrolled row cannot be erased afterwards.
+    rc_tui_draw_seq() {
+        local cols rule avail i n left right rwidth out prompt_text gap
+        TUI_OUT=""
+        TUI_CUR_ROW=0
+        cols=$(rc_tui_cols)
+        rule=$(rc_tui_rule)
+        avail=$(rc_tui_prompt_avail)
+        rc_tui_command_matches "$TUI_BUF"
+
+        out=""
+        out="$out"$'\r\033[2K'"${TUI_RULE}${rule}${TUI_RESET}"$'\n'
+
+        # Prompt text: the buffer, wrapped, filled to a whole number of rows so
+        # the cursor can be placed on any of them.
+        prompt_text=$(rc_tui_prompt_text "$avail")
+        out="$out"$'\033[2K'"${TUI_ACCENT}›${TUI_RESET} ${prompt_text}"$'\n'
+
+        n=$(rc_tui_suggestion_rows)
+        i=0
+        while [ "$i" -lt "$n" ]; do
+            printf -v gap '%*s' $(( 14 - $(rc_tui_text_width "${RC_TUI_MATCHES[$i]}") )) ''
+            out="$out"$'\033[2K'"  ${TUI_ACCENT}${RC_TUI_MATCHES[$i]}${TUI_RESET}${gap}${TUI_DIM}"
+            out="$out$(rc_tui_command_summary "${RC_TUI_MATCHES[$i]}")${TUI_RESET}"$'\n'
+            i=$((i + 1))
+        done
+
+        out="$out"$'\033[2K'"${TUI_RULE}${rule}${TUI_RESET}"$'\n'
+
+        left=$(rc_tui_footer_left)
+        rwidth=$(( cols - $(rc_tui_text_width "$left") - 2 ))
+        [ "$rwidth" -lt 0 ] && rwidth=0
+        if [ -n "$TUI_HINT" ]; then
+            right=$(rc_tui_truncate "$TUI_HINT" "$rwidth")
+        else
+            right=$(rc_tui_footer_right "$rwidth")
+        fi
+        out="$out"$'\033[2K'"${TUI_DIM}$(rc_tui_justify "$left" "$right" "$cols")${TUI_RESET}"
+
+        TUI_OUT="$out"
+        TUI_DRAWN_ROWS=$(rc_tui_composer_rows)
+        rc_tui_cursor_place_seq
+        return 0
+    }
+
+    rc_tui_composer_draw() {
+        rc_tui_draw_seq
+        printf '%s' "$TUI_OUT" >&2
+    }
+
+    # Repaint: erase and redraw as one write, with the cursor hidden while
+    # the terminal takes it. Written apart, the cleared rows show in between.
+    rc_tui_repaint() {
+        local er
+        rc_tui_erase_seq
+        er="$TUI_OUT"
+        rc_tui_draw_seq
+        printf '\033[?25l%s%s\033[?25h' "$er" "$TUI_OUT" >&2
+    }
+
+    # Move the terminal cursor to the editing position, into TUI_OUT. Called
+    # with the cursor at the end of the footer row, the last row of the block.
+    # Remembers which row of the block it is on so the next erase knows how
+    # far back to go.
+    rc_tui_cursor_place_seq() {
+        local rows up col seq
+        rows="${TUI_DRAWN_ROWS:-}"
+        [ -n "$rows" ] || rows=$(rc_tui_composer_rows)
+        rc_tui_cursor_pos
+        TUI_CUR_ROW=$(( 2 + TUI_CROW ))
+        up=$(( rows - TUI_CUR_ROW ))
+        TUI_OUT="$TUI_OUT"$'\r'
+        if [ "$up" -gt 0 ]; then
+            printf -v seq '\033[%dA' "$up"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
+        # CUF treats 0 as 1, so a column of 0 needs no sequence at all.
+        col=$(( 2 + TUI_CCOL ))
+        if [ "$col" -gt 0 ]; then
+            printf -v seq '\033[%dC' "$col"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
+        return 0
+    }
+
+    rc_tui_cursor_place() {
+        rc_tui_cursor_place_seq
+        printf '%s' "$TUI_OUT" >&2
+    }
+
+    # The prompt as it is drawn: what the user typed, then any ghost suggestion
+    # for the rest of the line, laid out over whole rows so the cursor can be
+    # placed anywhere. The ghost is applied after the wrap because its styling
+    # must not be split across rows.
+    rc_tui_prompt_text() {
+        local avail="$1" ghost
+        ghost=""
+        # Ghost text only shows where the cursor is at the end of the line: a
+        # mid-line suggestion would be confusing to read.
+        if [ "$TUI_CUR" -ge "${#TUI_BUF}" ]; then
+            ghost=$'\001'"$(rc_tui_ghost)"
+        fi
+        rc_tui_fill_coloured "$TUI_BUF" "$avail" "$ghost"
+    }
+
+    # $1 text, $2 width, $3 optional ghost marked with a leading ^A (see
+    # rc_tui_prompt_text). Emits the prompt over whole rows of $2 columns, the
+    # ghost in the dim style.
+    rc_tui_fill_coloured() {
+        local text="$1" width="$2" dim="$3"
+        local rows row out rest chunk ghost n
+        ghost=""
+        if [ "${dim#?}" != "$dim" ]; then
+            case "$dim" in
+                $'\001'*) ghost="${dim#$'\001'}"; text="$text$ghost" ;;
+            esac
+        fi
+        n=$(rc_tui_text_width "$text")
+        rows=$(( (n / width) + 1 ))
+        out=""
+        rest="$text"
+        row=0
+        while [ "$row" -lt "$rows" ]; do
+            rc_tui_split_fit "$rest" "$width"
+            chunk="$RC_TUI_HEAD"
+            rest="$RC_TUI_REST"
+            [ "$row" -gt 0 ] && out="$out"$'\n'
+            out="$out$chunk"
+            if [ "$row" -lt "$((rows - 1))" ]; then
+                out="$out$(rc_tui_repeat ' ' $(( width - $(rc_tui_text_width "$chunk") )))"
+            fi
+            row=$((row + 1))
+        done
+        if [ -n "$ghost" ]; then
+            out=$(rc_tui_dim_tail "$out" "$ghost")
+        fi
+        printf '%s' "$out"
+    }
+
+    # $1 drawn prompt, $2 the ghost at its tail: wrap the ghost in the dim style.
+    rc_tui_dim_tail() {
+        local drawn="$1" ghost="$2" head
+        if [ "${drawn%$ghost}" != "$drawn" ]; then
+            head="${drawn%$ghost}"
+            printf '%s%s%s%s' "$head" "$TUI_DIM" "$ghost" "$TUI_RESET"
+        else
+            printf '%s' "$drawn"
+        fi
+    }
+    # <<< rc chat tui: composer
+    # >>> rc chat tui: input loop
+    # One keystroke at a time from fd 0. Every branch ends by redrawing, so the
+    # composer is always the last thing on screen.
+
+    # Read one byte into RC_TUI_KEY. Returns 1 at end of input.
+    #
+    # Two quirks of a tty in raw mode decide this function's shape:
+    #   - Enter arrives as LF, and bash's read treats a newline as its line
+    #     terminator: it succeeds with an empty value instead of returning the
+    #     character. An empty successful read is therefore Enter.
+    #   - Ctrl+C is not a byte. With isig on it raises SIGINT and interrupts
+    #     the read, so the INT trap sets RC_TUI_INT and that is Ctrl+C.
+    rc_tui_read_byte() {
+        local k=""
+        RC_TUI_INT=0
+        IFS= read -rsn1 k <&0 2>/dev/null
+        local st=$?
+        if [ "$RC_TUI_INT" -eq 1 ]; then
+            RC_TUI_KEY=$'\003'
+            return 0
+        fi
+        [ "$st" -ne 0 ] && return 1
+        [ -z "$k" ] && k=$'\r'
+        RC_TUI_KEY="$k"
+        return 0
+    }
+
+    # Read a byte if one arrives promptly; used right after ESC, where a
+    # sequence's bytes arrive as one write.
+    rc_tui_read_byte_soon() {
+        local k=""
+        RC_TUI_INT=0
+        IFS= read -rsn1 -t 1 k <&0 2>/dev/null || return 1
+        if [ "$RC_TUI_INT" -eq 1 ]; then
+            RC_TUI_KEY=$'\003'
+            return 0
+        fi
+        [ -z "$k" ] && k=$'\r'
+        RC_TUI_KEY="$k"
+        return 0
+    }
+
+    # Byte value of $1, 0..255.
+    rc_tui_ord() {
+        local b
+        b=$(printf '%d' "'$1" 2>/dev/null)
+        case "$b" in ''|*[!0-9-]*) b=0 ;; esac
+        [ "$b" -lt 0 ] && b=$((b + 256))
+        printf '%s' "$b"
+    }
+
+    # Insert $1 at the cursor.
+    rc_tui_insert() {
+        TUI_BUF="${TUI_BUF:0:TUI_CUR}$1${TUI_BUF:TUI_CUR}"
+        TUI_CUR=$(( TUI_CUR + ${#1} ))
+    }
+
+    # Delete the character before the cursor.
+    rc_tui_backspace() {
+        [ "$TUI_CUR" -le 0 ] && return 0
+        local start
+        start=$(rc_tui_prev_char_start "$TUI_BUF" "$TUI_CUR")
+        TUI_BUF="${TUI_BUF:0:start}${TUI_BUF:TUI_CUR}"
+        TUI_CUR=$start
+    }
+
+    # Delete the character under the cursor.
+    rc_tui_delete() {
+        [ "$TUI_CUR" -ge "${#TUI_BUF}" ] && return 0
+        local end
+        end=$(rc_tui_next_char_end "$TUI_BUF" "$TUI_CUR")
+        TUI_BUF="${TUI_BUF:0:TUI_CUR}${TUI_BUF:end}"
+    }
+
+    # Byte offset of the character that ends just before $2.
+    rc_tui_prev_char_start() {
+        local LC_ALL=C
+        local buf="$1" i="$2" b
+        [ "$i" -le 0 ] && { printf '0'; return; }
+        i=$((i - 1))
+        while [ "$i" -gt 0 ]; do
+            b=$(printf '%d' "'${buf:i:1}")
+            [ "$b" -lt 0 ] && b=$((b + 256))
+            [ $(( b & 192 )) -eq 128 ] || break
+            i=$((i - 1))
+        done
+        printf '%s' "$i"
+    }
+
+    # Byte offset just past the character starting at $2.
+    rc_tui_next_char_end() {
+        local LC_ALL=C
+        local buf="$1" i="$2" n b
+        n=${#buf}
+        i=$((i + 1))
+        while [ "$i" -lt "$n" ]; do
+            b=$(printf '%d' "'${buf:i:1}")
+            [ "$b" -lt 0 ] && b=$((b + 256))
+            [ $(( b & 192 )) -eq 128 ] || break
+            i=$((i + 1))
+        done
+        printf '%s' "$i"
+    }
+
+    # Move the cursor one character left.
+    rc_tui_left() { TUI_CUR=$(rc_tui_prev_char_start "$TUI_BUF" "$TUI_CUR"); }
+
+    # Move the cursor one character right. At the end of the line, where there
+    # is nowhere to move to, the ghost suggestion is accepted instead, the way
+    # Tab takes it.
+    rc_tui_right() {
+        if [ "$TUI_CUR" -ge "${#TUI_BUF}" ]; then
+            rc_tui_accept_suggestion
+            return 0
+        fi
+        TUI_CUR=$(rc_tui_next_char_end "$TUI_BUF" "$TUI_CUR")
+    }
+
+    # The ghost suggestion for the current buffer, or "".
+    rc_tui_ghost() {
+        local s
+        s=$(rc_tui_hist_suggest "$TUI_BUF")
+        [ -z "$s" ] && return 0
+        printf '%s' "${s:${#TUI_BUF}}"
+    }
+
+    # Accept the ghost text, or the highlighted slash command.
+    rc_tui_accept_suggestion() {
+        if [ "${#RC_TUI_MATCHES[@]}" -gt 0 ]; then
+            TUI_BUF="${RC_TUI_MATCHES[0]}"
+            TUI_CUR=${#TUI_BUF}
+            RC_TUI_MATCHES=()
+            return 0
+        fi
+        local g
+        g=$(rc_tui_ghost)
+        [ -z "$g" ] && return 0
+        TUI_BUF="$TUI_BUF$g"
+        TUI_CUR=${#TUI_BUF}
+    }
+
+    # History navigation, skipping consecutive duplicates already handled at add.
+    rc_tui_hist_up() {
+        [ "${#RC_TUI_HIST[@]}" -eq 0 ] && return 0
+        if [ "$TUI_HIST_IDX" -ge "${#RC_TUI_HIST[@]}" ]; then
+            TUI_HIST_STASH="$TUI_BUF"
+        fi
+        [ "$TUI_HIST_IDX" -le 0 ] && return 0
+        TUI_HIST_IDX=$((TUI_HIST_IDX - 1))
+        TUI_BUF="${RC_TUI_HIST[$TUI_HIST_IDX]}"
+        TUI_CUR=${#TUI_BUF}
+    }
+
+    rc_tui_hist_down() {
+        [ "${#RC_TUI_HIST[@]}" -eq 0 ] && return 0
+        if [ "$TUI_HIST_IDX" -ge "${#RC_TUI_HIST[@]}" ]; then return 0; fi
+        TUI_HIST_IDX=$((TUI_HIST_IDX + 1))
+        if [ "$TUI_HIST_IDX" -ge "${#RC_TUI_HIST[@]}" ]; then
+            TUI_HIST_IDX=${#RC_TUI_HIST[@]}
+            TUI_BUF="$TUI_HIST_STASH"
+        else
+            TUI_BUF="${RC_TUI_HIST[$TUI_HIST_IDX]}"
+        fi
+        TUI_CUR=${#TUI_BUF}
+    }
+
+    # Ctrl+R: walk back through history for a substring, showing the match.
+    rc_tui_hist_search() {
+        local needle="$1" i=${#RC_TUI_HIST[@]} hit=""
+        [ -z "$needle" ] && return 0
+        while [ "$i" -gt 0 ]; do
+            i=$((i - 1))
+            case "${RC_TUI_HIST[$i]}" in
+                *"$needle"*) hit="${RC_TUI_HIST[$i]}"; break ;;
+            esac
+        done
+        if [ -n "$hit" ]; then
+            TUI_BUF="$hit"
+            TUI_CUR=${#TUI_BUF}
+        fi
+    }
+
+    # Handle one key. Sets TUI_DONE when the line is submitted or abandoned.
+    rc_tui_handle_key() {
+        local k="$1" ord
+        ord=$(rc_tui_ord "$k")
+        # Any other key disarms the "press Ctrl+C again" hint.
+        [ "$ord" -ne 3 ] && TUI_CTRL_C_ARMED=0
+        case "$ord" in
+            13|10)  TUI_DONE=1; return 0 ;;                    # Enter
+            3)      rc_tui_on_ctrl_c; return 0 ;;              # Ctrl+C
+            4)      if [ -z "$TUI_BUF" ]; then                 # Ctrl+D
+                        TUI_EXIT=1; TUI_DONE=1
+                    else
+                        rc_tui_delete
+                    fi
+                    return 0 ;;
+            1)      TUI_CUR=0; return 0 ;;                      # Ctrl+A
+            5)      TUI_CUR=${#TUI_BUF}; return 0 ;;            # Ctrl+E
+            2)      rc_tui_left; return 0 ;;                    # Ctrl+B
+            6)      rc_tui_right; return 0 ;;                   # Ctrl+F
+            11)     TUI_BUF="${TUI_BUF:0:TUI_CUR}"; return 0 ;; # Ctrl+K
+            21)     TUI_BUF="${TUI_BUF:TUI_CUR}"; TUI_CUR=0; return 0 ;;  # Ctrl+U
+            23)     rc_tui_kill_word; return 0 ;;               # Ctrl+W
+            12)     rc_tui_clear_screen; return 0 ;;            # Ctrl+L
+            18)     rc_tui_reverse_search; return 0 ;;          # Ctrl+R
+            16)     rc_tui_hist_up; return 0 ;;                 # Ctrl+P
+            14)     rc_tui_hist_down; return 0 ;;               # Ctrl+N
+            9)      rc_tui_accept_suggestion; return 0 ;;       # Tab
+            127|8)  rc_tui_backspace; return 0 ;;               # Backspace
+            27)     rc_tui_handle_escape; return 0 ;;           # ESC / arrows
+        esac
+        # Printable: anything above the control range.
+        if [ "$ord" -ge 32 ]; then
+            rc_tui_insert "$k"
+        fi
+        return 0
+    }
+
+    # Delete the word before the cursor (Ctrl+W).
+    rc_tui_kill_word() {
+        local start
+        start=$(rc_tui_word_left "$TUI_BUF" "$TUI_CUR")
+        TUI_BUF="${TUI_BUF:0:start}${TUI_BUF:TUI_CUR}"
+        TUI_CUR=$start
+    }
+
+    # ESC sequences: arrows, Home/End, Delete, word moves, bracketed paste.
+    # A lone ESC, or a sequence that means nothing here, is ignored.
+    rc_tui_handle_escape() {
+        local a boss b param=""
+        rc_tui_read_byte_soon || { TUI_CUR=${#TUI_BUF}; return 0; }
+        a="$RC_TUI_KEY"
+        case "$a" in
+            "O") boss="O" ;;
+            "[") boss="[" ;;
+            *) return 0 ;;                    # Alt+key: ignore
+        esac
+        # Collect the parameter bytes, then the final byte.
+        while :; do
+            rc_tui_read_byte_soon || return 0
+            b="$RC_TUI_KEY"
+            case "$b" in
+                [0-9]|';'|'?'|'<'|'='|'>') param="$param$b" ;;
+                *) break ;;
+            esac
+        done
+        if [ "$boss" = "O" ]; then
+            case "$b" in
+                A) rc_tui_hist_up ;;
+                B) rc_tui_hist_down ;;
+                C) rc_tui_right ;;
+                D) rc_tui_left ;;
+                H) TUI_CUR=0 ;;
+                F) TUI_CUR=${#TUI_BUF} ;;
+            esac
+            return 0
+        fi
+        case "$param$b" in
+            A) rc_tui_hist_up ;;
+            "1;3A") rc_tui_hist_up ;;
+            B) rc_tui_hist_down ;;
+            "1;3B") rc_tui_hist_down ;;
+            C) rc_tui_right ;;
+            "1;3C") rc_tui_word_right_move ;;
+            D) rc_tui_left ;;
+            "1;3D") rc_tui_word_left_move ;;
+            H|"1~"|"7~") TUI_CUR=0 ;;
+            F|"4~"|"8~") TUI_CUR=${#TUI_BUF} ;;
+            "3~") rc_tui_delete ;;
+            "200~") rc_tui_paste ;;
+        esac
+        return 0
+    }
+
+    # Bracketed paste: everything up to the closing marker is inserted as one
+    # piece, with its line breaks kept out of Enter. This is what makes
+    # pasting several lines safe: none of them runs anything.
+    rc_tui_paste() {
+        local ch="" text="" seq="" last
+        while :; do
+            rc_tui_read_byte || break
+            ch="$RC_TUI_KEY"
+            # Look for ESC [ 2 0 1 ~ at the tail of what has arrived.
+            case "$ch" in
+                $'\033')
+                    seq=""
+                    while :; do
+                        rc_tui_read_byte_soon || break
+                        seq="$seq$RC_TUI_KEY"
+                        [ "$seq" = "[201~" ] && break
+                        case "$seq" in
+                            "["*|"[2"|"[20"|"[201") : ;;
+                            *) break ;;
+                        esac
+                    done
+                    if [ "$seq" = "[201~" ]; then break; fi
+                    text="$text$seq"
+                    ;;
+                $'\r'|$'\n')
+                    # A line break in a pasted block becomes a space, so the
+                    # whole paste lands on the one prompt line.
+                    case "$text" in
+                        *" ") : ;;
+                        "") : ;;
+                        *) text="$text " ;;
+                    esac
+                    ;;
+                $'\t') text="$text " ;;
+                *)
+                    case "$(rc_tui_ord "$ch")" in
+                        ''|*[!0-9]*) ;;
+                        *)
+                            if [ "$(rc_tui_ord "$ch")" -ge 32 ]; then
+                                text="$text$ch"
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
+        done
+        # Trim the paste, then insert it at the cursor.
+        while :; do
+            case "$text" in
+                " "*) text="${text# }" ;;
+                *) break ;;
+            esac
+        done
+        while :; do
+            case "$text" in
+                *" ") text="${text% }" ;;
+                *) break ;;
+            esac
+        done
+        [ -n "$text" ] && rc_tui_insert "$text"
+        return 0
+    }
+
+    rc_tui_word_left_move()  { TUI_CUR=$(rc_tui_word_left "$TUI_BUF" "$TUI_CUR"); }
+    rc_tui_word_right_move() { TUI_CUR=$(rc_tui_word_right "$TUI_BUF" "$TUI_CUR"); }
+
+
+    # Ctrl+C: clear a non-empty buffer, otherwise ask before leaving.
+    rc_tui_on_ctrl_c() {
+        if [ -n "$TUI_BUF" ]; then
+            TUI_BUF=""; TUI_CUR=0; TUI_HIST_IDX=${#RC_TUI_HIST[@]}
+            TUI_HINT=""
+            return 0
+        fi
+        if [ "${TUI_CTRL_C_ARMED:-0}" -eq 1 ]; then
+            TUI_EXIT=1; TUI_DONE=1
+            return 0
+        fi
+        TUI_CTRL_C_ARMED=1
+        TUI_HINT="press Ctrl+C again to leave"
+    }
+
+    # Ctrl+R: read a needle, then jump to the newest match.
+    rc_tui_reverse_search() {
+        local needle="" k ord
+        while :; do
+            rc_tui_search_draw "$needle"
+            rc_tui_read_byte || break
+            k="$RC_TUI_KEY"
+            ord=$(rc_tui_ord "$k")
+            case "$ord" in
+                13|10|27) break ;;
+                3) needle=""; break ;;
+                127|8) [ -n "$needle" ] && needle="${needle:0:${#needle}-1}" ;;
+                18) rc_tui_hist_search "$needle"; break ;;
+                *) [ "$ord" -ge 32 ] && needle="$needle$k" ;;
+            esac
+        done
+        [ -n "$needle" ] && rc_tui_hist_search "$needle"
+        rc_tui_composer_erase
+        rc_tui_composer_draw
+    }
+
+    # The search prompt replaces the prompt row while Ctrl+R is active.
+    rc_tui_search_draw() {
+        local cols rule
+        cols=$(rc_tui_cols)
+        rule=$(rc_tui_rule)
+        rc_tui_composer_erase
+        printf '%s%s%s\n' "$TUI_RULE" "$rule" "$TUI_RESET" >&2
+        printf '%s(reverse-i-search)%s %s\n' "$TUI_DIM" "$TUI_RESET" "$1" >&2
+        printf '%s%s%s\n' "$TUI_RULE" "$rule" "$TUI_RESET" >&2
+        printf '%s%s%s\n' "$TUI_DIM" "$(rc_tui_justify "Ctrl+R search · Enter to accept · Esc to cancel" "" "$cols")" "$TUI_RESET" >&2
+        TUI_DRAWN_ROWS=4
+    }
+    # <<< rc chat tui: input loop
+    # >>> rc chat tui: session
+    # Startup header, the read loop, and the pieces that keep the composer on
+    # screen while a command runs.
+
+    TUI_HINT=""
+    TUI_CTRL_C_ARMED=0
+
+    # One understated line at startup: what this is, where it connects, how to
+    # get help. Never repeated after this.
+    rc_tui_print_header() {
+        local cols left right
+        cols=$(rc_tui_cols)
+        if [ "$IP" = "127.0.0.1" ]; then
+            left="rc chat · this iPhone"
+        else
+            left="rc chat · $IP"
+        fi
+        [ "${ASK_DRY_RUN:-0}" -eq 1 ] && left="$left · dry-run"
+        right="/help for shortcuts"
+        # Below 50 columns the right half is dropped rather than crowded.
+        if [ "$cols" -lt 50 ]; then right=""; fi
+        printf '%s%s%s\n\n' "$TUI_DIM" "$(rc_tui_justify "$left" "$right" "$cols")" "$TUI_RESET" >&2
+    }
+
+    # Clear the screen and put the header and an empty composer back.
+    rc_tui_clear_screen() {
+        printf '\033[H\033[2J\033[3J' >&2
+        TUI_DRAWN_ROWS=0
+        TUI_CUR_ROW=0
+        rc_tui_print_header
+        rc_tui_composer_draw
+    }
+
+
+    # Erase the composer, commit the submitted turn to scrollback, then draw a
+    # fresh one. Called once per submitted prompt.
+    rc_tui_commit_prompt() {
+        local line="$1"
+        rc_tui_composer_erase
+        rc_tui_print_turn_prompt "$line"
+    }
+
+    # The "› command" line that opens a turn in scrollback.
+    rc_tui_print_turn_prompt() {
+        local cols text
+        cols=$(rc_tui_cols)
+        text=$(rc_tui_truncate "$1" $((cols - 2)))
+        printf '%s›%s %s%s%s\n' "$TUI_ACCENT" "$TUI_RESET" "$TUI_BOLD" "$text" "$TUI_RESET" >&2
+    }
+
+    # Read one line with the editor. Sets TUI_BUF, TUI_DONE, TUI_EXIT.
+    # Returns 1 at end of input.
+    rc_tui_read_line() {
+        trap 'TUI_INT=1' INT
+        trap 'TUI_RESIZED=1' WINCH
+        TUI_BUF=""
+        TUI_CUR=0
+        TUI_DONE=0
+        TUI_HINT=""
+        TUI_CTRL_C_ARMED=0
+        TUI_HIST_IDX=${#RC_TUI_HIST[@]}
+        TUI_HIST_STASH=""
+        RC_TUI_MATCHES=()
+        rc_tui_repaint
+        while [ "$TUI_DONE" -eq 0 ]; do
+            trap 'TUI_INT=1' INT
+            trap 'TUI_RESIZED=1' WINCH
+            rc_tui_read_byte || return 1
+            # A resize does not interrupt a blocked read, so it is noticed here,
+            # on the next key. The terminal has reflowed the old block by then
+            # and its rows cannot be erased one by one, so the screen is cleared
+            # and the recorded turns replayed at the new width.
+            if [ "${TUI_RESIZED:-0}" -eq 1 ]; then
+                TUI_RESIZED=0
+                TUI_W=""
+                TUI_RULE_FOR=""
+                rc_tui_composer_wipe
+                rc_tui_print_header
+                rc_tui_replay_turns
+                rc_tui_repaint
+                continue
+            fi
+            rc_tui_handle_key "$RC_TUI_KEY"
+            if [ "$TUI_DONE" -eq 0 ]; then
+                rc_tui_repaint
+            fi
+        done
+        rc_tui_composer_erase
+        return 0
+    }
+    # <<< rc chat tui: session
+    # >>> rc chat tui: transcript
+    # Turns in scrollback. A turn is one prompt and its result, committed once
+    # and never redrawn, so scrollback behaves like an ordinary terminal log.
+
+    # Glyphs. No emoji anywhere: these are the only marks a turn uses.
+    TUI_OK=$'●'
+    TUI_FAIL=$'✕'
+    TUI_WARN=$'▲'
+    TUI_RAIL=$'│'
+
+    # Most recent raw reply and prompt, for /last and /repeat.
+    TUI_LAST_PROMPT=""
+    TUI_LAST_REPLY=""
+    TUI_LAST_COMMAND=""
+    TUI_LAST_DURATION=""
+    TUI_LAST_OK=0
+
+    # Output lines shown under a step before the rest is folded into a hint.
+    TUI_OUTPUT_MAX=6
+
+    # The session's turns, kept so the screen can be repainted after a resize
+    # or /clear. Each entry is "prompt<TAB>reply<TAB>ms<TAB>status".
+    RC_TUI_TURNS=()
+
+    rc_tui_turn_record() {
+        local prompt="$1" reply="$2" ms="$3" status="$4"
+        RC_TUI_TURNS[${#RC_TUI_TURNS[@]}]="$(printf '%s\t%s\t%s\t%s' "$prompt" "$reply" "$ms" "$status")"
+    }
+
+    # Repaint every recorded turn, oldest first.
+    rc_tui_replay_turns() {
+        local i=0 entry prompt reply ms status
+        while [ "$i" -lt "${#RC_TUI_TURNS[@]}" ]; do
+            entry="${RC_TUI_TURNS[$i]}"
+            prompt="${entry%%$'\t'*}"
+            entry="${entry#*$'\t'}"
+            reply="${entry%%$'\t'*}"
+            entry="${entry#*$'\t'}"
+            ms="${entry%%$'\t'*}"
+            status="${entry#*$'\t'}"
+            rc_tui_print_turn_prompt "$prompt"
+            rc_tui_render_reply "$reply" "$ms" "$status"
+            printf '\n' >&2
+            i=$((i + 1))
+        done
+    }
+
+    # $1 glyph, $2 glyph colour, $3 title, $4 command label, $5 duration ms
+    #
+    # One result row: glyph, title in the primary colour, the resolved rc
+    # command muted beside it, the duration right-aligned. Widths are counted
+    # so the row can never wrap. Degradation order when they cannot all fit:
+    # the command is dropped, then the duration moves under the title, then the
+    # title is truncated.
+    rc_tui_result_line() {
+        local glyph="$1" gcolor="$2" title="$3" cmd="$4" ms="$5"
+        local cols indent lead avail dur tw cw dw gap blanks
+        # Note: nothing below may read a local in the same statement that sets
+        # it -- bash expands the whole line before assigning any of it.
+        cols=$(rc_tui_cols)
+        indent=2
+        lead=$(( indent + 2 ))              # two blanks, glyph, one blank
+        avail=$(( cols - lead ))            # columns left for text
+        [ "$avail" -lt 6 ] && avail=6
+
+        dur=""
+        [ -n "$ms" ] && dur=$(rc_tui_duration_sub "$ms")
+        tw=$(rc_tui_text_width "$title")
+        cw=0
+        [ -n "$cmd" ] && cw=$(( $(rc_tui_text_width "$cmd") + 2 ))
+        dw=0
+        [ -n "$dur" ] && dw=$(( $(rc_tui_text_width "$dur") + 1 ))
+        blanks=$(rc_tui_repeat ' ' "$indent")
+
+        # 1. Title, command and duration on one row.
+        if [ $(( tw + cw + dw )) -le "$avail" ]; then
+            gap=$(( avail - tw - cw - $(rc_tui_text_width "$dur") ))
+            printf '%s%s%s%s %s%s%s' "$blanks" "$gcolor" "$glyph" "$TUI_RESET" \
+                "$TUI_BOLD" "$title" "$TUI_RESET" >&2
+            if [ -n "$cmd" ]; then
+                printf '  %s%s%s' "$TUI_DIM" "$cmd" "$TUI_RESET" >&2
+            fi
+            if [ -n "$dur" ]; then
+                printf '%*s%s%s%s\n' "$gap" "" "$TUI_DIM" "$dur" "$TUI_RESET" >&2
+            else
+                printf '\n' >&2
+            fi
+            return 0
+        fi
+
+        # 2. Title and command, duration right-aligned on the row below.
+        if [ $(( tw + cw )) -le "$avail" ]; then
+            printf '%s%s%s%s %s%s%s' "$blanks" "$gcolor" "$glyph" "$TUI_RESET" \
+                "$TUI_BOLD" "$title" "$TUI_RESET" >&2
+            if [ -n "$cmd" ]; then
+                printf '  %s%s%s' "$TUI_DIM" "$cmd" "$TUI_RESET" >&2
+            fi
+            printf '\n' >&2
+            if [ -n "$dur" ]; then
+                printf '%s%*s%s%s%s\n' "$blanks" \
+                    $(( cols - indent - $(rc_tui_text_width "$dur") )) "" \
+                    "$TUI_DIM" "$dur" "$TUI_RESET" >&2
+            fi
+            return 0
+        fi
+
+        # 3. Title only, duration right-aligned beside it, title truncated to fit.
+        if [ -n "$dur" ]; then
+            tw=$(( avail - dw ))
+            [ "$tw" -lt 8 ] && tw=8
+            gap=$(( avail - tw - $(rc_tui_text_width "$dur") ))
+            [ "$gap" -lt 0 ] && gap=0
+            printf '%s%s%s%s %s%s%s' "$blanks" "$gcolor" "$glyph" "$TUI_RESET" \
+                "$TUI_BOLD" "$(rc_tui_truncate "$title" "$tw")" "$TUI_RESET" >&2
+            printf '%*s%s%s%s\n' "$gap" "" "$TUI_DIM" "$dur" "$TUI_RESET" >&2
+            return 0
+        fi
+
+        # 4. Title alone.
+        printf '%s%s%s%s %s%s%s\n' "$blanks" "$gcolor" "$glyph" "$TUI_RESET" \
+            "$TUI_BOLD" "$(rc_tui_truncate "$title" "$avail")" "$TUI_RESET" >&2
+        return 0
+    }
+
+    # Split $1 into words, filling rows no wider than $2, into the array $3.
+    rc_tui_slug() {
+        local text="$1" width="$2" out="$3" cur="" word rest
+        eval "$out=()"
+        [ "$width" -lt 4 ] && width=4
+        rest="$text"
+        local idx=0
+        while [ -n "$rest" ]; do
+            case "$rest" in
+                *" "*) word="${rest%% *}"; rest="${rest#* }" ;;
+                *) word="$rest"; rest="" ;;
+            esac
+            [ -z "$word" ] && continue
+            if [ -z "$cur" ]; then
+                cur="$word"
+            elif [ $(( $(rc_tui_text_width "$cur") + 1 + $(rc_tui_text_width "$word") )) -le "$width" ]; then
+                cur="$cur $word"
+            else
+                eval "$out[$idx]=\$cur"
+                idx=$((idx + 1))
+                cur="$word"
+            fi
+        done
+        [ -n "$cur" ] && { eval "$out[$idx]=\$cur"; idx=$((idx + 1)); }
+        [ "$idx" -eq 0 ] && eval "$out[0]=\"\""
+        return 0
+    }
+
+    # $1 text: print it under the muted rail, indented, wrapped, and fold the
+    # tail into a hint when it is long.
+    rc_tui_output_block() {
+        local text="$1" cols avail line count=0 total
+        cols=$(rc_tui_cols)
+        avail=$(( cols - 6 ))
+        [ "$avail" -lt 8 ] && avail=8
+        total=$(printf '%s\n' "$text" | grep -c '' 2>/dev/null || printf '0')
+        local -a lines
+        while IFS= read -r line || [ -n "$line" ]; do
+            lines[${#lines[@]}]="$line"
+        done <<EOF
+$text
+EOF
+        local n=${#lines[@]} i=0 skipped=0
+        while [ "$i" -lt "$n" ]; do
+            [ "$count" -ge "$TUI_OUTPUT_MAX" ] && break
+            line="${lines[$i]}"
+            if [ -z "$line" ]; then
+                i=$((i + 1))
+                skipped=$((skipped + 1))
+                continue
+            fi
+            local -a wrapped
+            rc_tui_slug "$line" "$avail" wrapped
+            local j=0
+            while [ "$j" -lt "${#wrapped[@]}" ]; do
+                [ "$count" -ge "$TUI_OUTPUT_MAX" ] && break
+                printf '  %s%s%s %s%s%s\n' "$TUI_DIM" "$TUI_RAIL" "$TUI_RESET" \
+                    "$TUI_DIM" "${wrapped[$j]}" "$TUI_RESET" >&2
+                count=$((count + 1))
+                j=$((j + 1))
+            done
+            i=$((i + 1))
+        done
+        if [ $((n - skipped)) -gt "$count" ]; then
+            printf '  %s%s %s more · /last for all%s\n' "$TUI_DIM" "$TUI_RAIL" \
+                "$((n - skipped - count))" "$TUI_RESET" >&2
+        fi
+    }
+
+    # Render a whole reply. $1 reply text, $2 duration ms, $3 exit status.
+    # Prints the result rows; the caller has already printed the prompt line.
+    rc_tui_render_reply() {
+        local reply="$1" ms="$2" status="$3"
+        local line title cmd glyph gcolor phase first=1
+        local -a step_title step_cmd
+
+        # Ctrl+C: the command was stopped on purpose, which is not a failure.
+        if [ "$status" -eq 2 ]; then
+            rc_tui_result_line "$TUI_WARN" "$TUI_AMBER" "${reply:-Command cancelled}" "" "$ms"
+            return 0
+        fi
+
+        # A failed command: say why, in red, without dumping anything raw.
+        if [ "$status" -ne 0 ] && [ -z "$reply" ]; then
+            rc_tui_result_line "$TUI_FAIL" "$TUI_RED" \
+                "Could not reach the iPhone" "" "$ms"
+            return 0
+        fi
+
+        # The assistant's own refusal or parse failure.
+        case "$reply" in
+            "Error:"*)
+                local msg
+                msg=$(printf '%s' "$reply" | head -n 1)
+                msg="${msg#Error: }"
+                rc_tui_result_line "$TUI_FAIL" "$TUI_RED" "$msg" "" "$ms"
+                local alts
+                alts=$(printf '%s\n' "$reply" | tail -n +2)
+                [ -n "$alts" ] && rc_tui_output_block "$alts"
+                return 0
+                ;;
+        esac
+
+        # Dry-run replies lead every step with "[dry-run] ". Drop the tag and
+        # show the glyph in amber: the command is a preview, not a result.
+        case "$reply" in
+            *"[dry-run] "*|"[dry-run] "*)
+                reply="${reply//\[dry-run\] /}"
+                first=2
+                ;;
+        esac
+
+        # JSON replies are shown as they are, indented, with no interpretation.
+        case "$reply" in
+            '{'*|'['*)
+                rc_tui_result_line "$TUI_OK" "$TUI_GREEN" "JSON reply" "" "$ms"
+                rc_tui_output_block "$reply"
+                return 0
+                ;;
+        esac
+
+        # "<summary>  [<rc command>]" starts a step; everything after it, up to
+        # the next such line, is that step's output. The reply arrives without
+        # its trailing newline (command substitution strips it), so lines are
+        # split by hand rather than with read, which cannot tell the last line
+        # of a reply from the newline that would have ended it.
+        local out="" started=0
+        local text="$reply" seg
+        while [ -n "$text" ]; do
+            case "$text" in
+                *$'\n'*) seg="${text%%$'\n'*}"; text="${text#*$'\n'}" ;;
+                *) seg="$text"; text="" ;;
+            esac
+            if [ -z "$seg" ]; then
+                continue
+            fi
+            if rc_tui_is_step_line "$seg"; then
+                if [ "$started" -eq 1 ] && [ -n "$out" ]; then
+                    rc_tui_output_block "$out"
+                fi
+                out=""
+                title=$(rc_tui_step_summary "$seg")
+                cmd=$(rc_tui_step_command "$seg")
+                if [ "$first" -eq 2 ]; then
+                    rc_tui_result_line "$TUI_WARN" "$TUI_AMBER" "$title" "$cmd" "$ms"
+                    first=0
+                elif [ "$first" -eq 1 ]; then
+                    rc_tui_result_line "$TUI_OK" "$TUI_GREEN" "$title" "$cmd" "$ms"
+                    first=0
+                else
+                    rc_tui_result_line "$TUI_OK" "$TUI_GREEN" "$title" "$cmd" ""
+                fi
+                started=1
+            else
+                out="${out:+$out$'\n'}$seg"
+            fi
+        done
+        # Lines with no step before them are only output when a step was parsed.
+        # Otherwise the whole reply was a plain sentence and is shown as one below.
+        [ "$started" -eq 1 ] && [ -n "$out" ] && rc_tui_output_block "$out"
+
+        # Nothing parseable: the reply is a plain sentence, so show it as one.
+        if [ "$started" -eq 0 ]; then
+            local plain
+            plain=$(printf '%s' "$reply" | head -n 1)
+            rc_tui_result_line "$TUI_OK" "$TUI_GREEN" "${plain:-Done}" "" "$ms"
+            local rest
+            rest=$(printf '%s\n' "$reply" | tail -n +2)
+            [ -n "$rest" ] && rc_tui_output_block "$rest"
+        fi
+        return 0
+    }
+
+    # A step line ends in "] " and carries "  [" before the command.
+    rc_tui_is_step_line() {
+        local line="$1"
+        case "$line" in
+            *"  ["*"]") : ;;
+            *) return 1 ;;
+        esac
+        # The bracket pair must be at the very end of the line.
+        case "$line" in
+            *"]") : ;;
+            *) return 1 ;;
+        esac
+        return 0
+    }
+
+    rc_tui_step_summary() {
+        local line="$1"
+        line="${line%  \[*}"
+        # Dry-run replies lead with a marker; show it as part of the title.
+        printf '%s' "$line"
+    }
+
+    rc_tui_step_command() {
+        local line="$1" cmd
+        cmd="${line##*  \[}"
+        cmd="${cmd%\]}"
+        printf '%s' "$cmd"
+    }
+    # <<< rc chat tui: transcript
+    # >>> rc chat tui: execution
+    # Running one prompt: the live spinner, the command itself, and the turn
+    # that lands in scrollback.
+
+    # Spinner frames, in order.
+    TUI_FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+
+    # Run $1 (an rc command) with $2 as the phase text. Sets:
+    #   RC_SEND_RESPONSE  stdout of the command
+    #   RC_SEND_STATUS    its exit status
+    #   RC_SEND_MS        elapsed milliseconds
+    #   TUI_CANCEL        1 if Ctrl+C interrupted it
+    rc_tui_exec() {
+        local cmd="$1" label="$2"
+        local out flag start_s start_ms end_ms st
+        TUI_CANCEL=0
+        RC_SEND_RESPONSE=""
+        RC_SEND_STATUS=1
+        RC_SEND_MS=0
+
+        if [ "$ASK_TUI" -ne 1 ]; then
+            RC_SEND_RESPONSE=$(rc_send_command "$cmd")
+            RC_SEND_STATUS=$?
+            [ "$RC_SEND_STATUS" -eq 0 ] && [ -z "$RC_SEND_RESPONSE" ] && RC_SEND_STATUS=1
+            return "$RC_SEND_STATUS"
+        fi
+
+        flag=$(mktemp "${TMPDIR:-/tmp}/rc-chat.XXXXXX" 2>/dev/null || echo "/tmp/rc-chat.$$")
+        : > "$flag"
+
+        # The spinner owns the prompt row while the command runs: a frame,
+        # the phase text and the seconds so far, rewritten in place.
+        (
+            local i=0 began
+            began=$(date +%s)
+            while [ -f "$flag" ]; do
+                printf '\r\033[2K  %s%s%s %s%s…%s %s(%ss)%s' \
+                    "$TUI_ACCENT" "${TUI_FRAMES[$((i % 10))]}" "$TUI_RESET" \
+                    "$TUI_DIM" "$label" "$TUI_RESET" "$TUI_DIM" \
+                    "$(( $(date +%s) - began ))" "$TUI_RESET" >&2
+                i=$((i + 1))
+                sleep 0.1 2>/dev/null || sleep 1
+            done
+            printf '\r\033[2K' >&2
+        ) >&2 2>&1 &
+
+        start_ms=$(date +%s%N 2>/dev/null || echo "")
+        start_s=$(date +%s)
+        # Ctrl+C during a command cancels it: the INT reaches the child.
+        trap 'TUI_CANCEL=1' INT
+        out=$(rc_send_command "$cmd" 2>/dev/null)
+        st=$?
+        rm -f "$flag"
+        wait 2>/dev/null
+        trap - INT
+        [ "$TUI_CANCEL" -eq 1 ] && st=130
+        if [ -n "$start_ms" ] && [ "${#start_ms}" -gt 10 ]; then
+            end_ms=$(date +%s%N 2>/dev/null || echo "")
+            if [ -n "$end_ms" ] && [ "${#end_ms}" -gt 10 ]; then
+                RC_SEND_MS=$(( (end_ms - start_ms) / 1000000 ))
+            fi
+        fi
+        if [ "$RC_SEND_MS" -le 0 ]; then
+            RC_SEND_MS=$(( ($(date +%s) - start_s) * 1000 ))
+            [ "$RC_SEND_MS" -le 0 ] && RC_SEND_MS=100
+        fi
+        RC_SEND_RESPONSE="$out"
+        RC_SEND_STATUS="$st"
+        [ "$RC_SEND_STATUS" -eq 0 ] && [ -z "$RC_SEND_RESPONSE" ] && RC_SEND_STATUS=1
+        return 0
+    }
+
+    # Tell the loop whether a turn should be recorded, and what it was.
+    # $1 prompt, $2 reply, $3 ms, $4 status
+    rc_tui_commit_turn() {
+        rc_tui_print_turn_prompt "$1"
+        rc_tui_render_reply "$2" "$3" "$4"
+        rc_tui_turn_record "$1" "$2" "$3" "$4"
+        TUI_LAST_PROMPT="$1"
+        TUI_LAST_REPLY="$2"
+        TUI_LAST_COMMAND="$5"
+        TUI_LAST_DURATION="$3"
+        TUI_LAST_STATUS="$4"
+        printf '\n' >&2
+    }
+
+    # /help: the shortcuts, the commands and a few real phrases.
+    rc_tui_print_help() {
+        local cols
+        cols=$(rc_tui_cols)
+        rc_tui_heading "Shortcuts"
+        rc_tui_help_row "Enter" "send the prompt"
+        rc_tui_help_row "Tab" "complete a suggestion"
+        rc_tui_help_row "Up / Down" "older and newer prompts"
+        rc_tui_help_row "Ctrl+R" "search the history"
+        rc_tui_help_row "Ctrl+C" "cancel a command, then leave"
+        rc_tui_help_row "Ctrl+A / E" "start and end of the line"
+        rc_tui_help_row "Ctrl+W / U" "delete a word, delete the line"
+        rc_tui_help_row "Ctrl+L" "clear the screen"
+        rc_tui_help_row "Option+Left" "move by word"
+        rc_tui_heading "Commands"
+        local c
+        for c in "${RC_TUI_COMMANDS[@]}"; do
+            rc_tui_help_row "$c" "$(rc_tui_command_summary "$c")"
+        done
+        rc_tui_heading "Try"
+        rc_tui_help_row "set a timer for 5 minutes" ""
+        rc_tui_help_row "play jazz on spotify" ""
+        rc_tui_help_row "turn on dnd and set brightness to 20%" ""
+        rc_tui_help_row "what is playing" ""
+        printf '\n' >&2
+    }
+
+    rc_tui_heading() {
+        printf '%s%s%s%s\n' "$TUI_BOLD" "" "$1" "$TUI_RESET" >&2
+    }
+
+    # $1 key or word, $2 description: two aligned columns.
+    rc_tui_help_row() {
+        local key="$1" desc="$2" pad
+        pad=$(( 22 - $(rc_tui_text_width "$key") ))
+        [ "$pad" -lt 1 ] && pad=1
+        if [ -n "$desc" ]; then
+            printf '  %s%s%s%*s%s%s%s\n' "$TUI_BOLD" "$key" "$TUI_RESET" \
+                "$pad" "" "$TUI_DIM" "$desc" "$TUI_RESET" >&2
+        else
+            printf '  %s%s%s\n' "$TUI_DIM" "$key" "$TUI_RESET" >&2
+        fi
+    }
+
+    # /history: the recent prompts, newest last.
+    rc_tui_print_history() {
+        local i start n
+        n=${#RC_TUI_HIST[@]}
+        if [ "$n" -eq 0 ]; then
+            printf '%sno prompts yet%s\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+            return
+        fi
+        start=$(( n - 15 ))
+        [ "$start" -lt 0 ] && start=0
+        i=$start
+        while [ "$i" -lt "$n" ]; do
+            printf '  %s%*s%s %s%s%s\n' "$TUI_DIM" \
+                "${#n}" "" "" "$TUI_BOLD" "${RC_TUI_HIST[$i]}" "$TUI_RESET" >&2
+            i=$((i + 1))
+        done
+        printf '\n' >&2
+    }
+
+    # /last: the full reply of the most recent turn, untruncated.
+    rc_tui_print_last() {
+        if [ -z "$TUI_LAST_PROMPT" ]; then
+            printf '%sno command yet%s\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+            return
+        fi
+        rc_tui_heading "Last: $TUI_LAST_PROMPT"
+        local ms
+        ms=""
+        [ -n "$TUI_LAST_DURATION" ] && ms=$(rc_tui_duration_sub "$TUI_LAST_DURATION")
+        [ -n "$ms" ] && printf '  %s%s%s\n' "$TUI_DIM" "$ms" "$TUI_RESET" >&2
+        if [ -n "$TUI_LAST_COMMAND" ]; then
+            printf '  %src command: %s%s\n' "$TUI_DIM" "$TUI_LAST_COMMAND" "$TUI_RESET" >&2
+        fi
+        printf '%s%s%s\n\n' "$TUI_DIM" "$TUI_LAST_REPLY" "$TUI_RESET" >&2
+    }
+    # <<< rc chat tui: execution
+    # >>> rc chat tui: loop
+    # The interactive session: read a prompt, dispatch it, commit the turn.
+
+    # Start the interactive chat. Only reached from the TTY path.
+    rc_tui_main() {
+        local code
+        # The editor and the width maths work on bytes: a cursor offset is a
+        # byte offset into the line. Under a UTF-8 locale bash slices and
+        # counts by character instead, so the two would disagree on any
+        # non-ASCII input. Pinning the locale to C makes them agree.
+        local LC_ALL=C
+        rc_tui_style_init
+        rc_tui_hist_load
+        rc_tui_term_enter
+        # Any exit path restores the terminal: normal, Ctrl+C, or an error.
+        trap 'rc_tui_term_restore' EXIT
+        trap 'TUI_INT=1' INT
+        trap 'TUI_RESIZED=1' WINCH
+        TUI_INT=0
+        TUI_RESIZED=0
+
+        rc_tui_print_header
+        rc_tui_repaint
+
+        while :; do
+            TUI_BUF=""
+            TUI_CUR=0
+            TUI_DONE=0
+            TUI_EXIT=0
+            TUI_HIST_IDX=${#RC_TUI_HIST[@]}
+            TUI_HIST_STASH=""
+            RC_TUI_MATCHES=()
+            TUI_CTRL_C_ARMED=0
+
+            rc_tui_read_line
+            code=$?
+            # A blank prompt: just redraw and wait again.
+            if [ "$TUI_EXIT" -eq 1 ]; then break; fi
+            if [ "$code" -ne 0 ]; then break; fi
+            if [ -z "$TUI_BUF" ]; then
+                rc_tui_repaint
+                continue
+            fi
+
+            # Built-in commands are not worth recalling: only prompts are kept.
+            case "$TUI_BUF" in
+                /?*) : ;;
+                *) rc_tui_hist_add "$TUI_BUF" ;;
+            esac
+            rc_tui_dispatch "$TUI_BUF"
+
+            if [ "$TUI_EXIT" -eq 1 ]; then break; fi
+            rc_tui_repaint
+        done
+
+        rc_tui_composer_erase
+        rc_tui_term_restore
+        trap - EXIT INT WINCH
+        rc_tui_print_summary
+        return 0
+    }
+
+    # One line of session summary on the way out.
+    rc_tui_print_summary() {
+        local dur
+        dur=$(( $(date +%s) - ASK_STARTED_AT ))
+        [ "$dur" -lt 0 ] && dur=0
+        [ "$ASK_TURNS" -eq 0 ] && return 0
+        printf '%s%s done · %s%s\n' "$TUI_DIM" "$ASK_TURNS" "$(rc_tui_duration "$dur")" "$TUI_RESET"
+    }
+
+    # Handle one submitted prompt. Sets TUI_EXIT to leave.
+    rc_tui_dispatch() {
+        local line="$1" lower
+        lower=$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')
+
+        # Slash commands, and the bare words that mean the same thing.
+        case "$line" in
+            "/"*) rc_tui_slash "$line"; return 0 ;;
+        esac
+        case "$lower" in
+            "?"|"help")
+                rc_tui_print_turn_prompt "$line"
+                printf '\n' >&2
+                rc_tui_print_help
+                return 0 ;;
+            "!!"|"!")
+                rc_tui_do_repeat; return 0 ;;
+            "exit"|"quit"|":q")
+                TUI_EXIT=1
+                return 0 ;;
+        esac
+
+        rc_tui_ask "$line"
+    }
+
+    # Slash command dispatch. Unknown commands say so and list the real ones.
+    rc_tui_slash() {
+        local line="$1" name
+        name="${line%% *}"
+        case "$name" in
+            /help)    rc_tui_print_turn_prompt "$line"; printf '\n' >&2; rc_tui_print_help ;;
+            /clear)   rc_tui_clear_screen ;;
+            /last)    rc_tui_print_turn_prompt "$line"; printf '\n' >&2; rc_tui_print_last ;;
+            /history) rc_tui_print_turn_prompt "$line"; printf '\n' >&2; rc_tui_print_history ;;
+            /repeat)  rc_tui_do_repeat ;;
+            /status)  rc_tui_do_status ;;
+            /dry-run) rc_tui_toggle dry-run ;;
+            /json)    rc_tui_toggle json ;;
+            /quit|/exit|/q)
+                TUI_EXIT=1 ;;
+            *)
+                rc_tui_print_turn_prompt "$line"
+                printf '  %sno such command%s · /help lists them\n\n' \
+                    "$TUI_DIM" "$TUI_RESET" >&2
+                ;;
+        esac
+    }
+
+    # /repeat and !!: run the previous prompt again, unchanged.
+    rc_tui_do_repeat() {
+        if [ -z "$TUI_LAST_PROMPT" ]; then
+            printf '  %s nothing to repeat yet%s\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+            return 0
+        fi
+        rc_tui_ask "$TUI_LAST_PROMPT"
+    }
+
+    # Send a prompt to the assistant and commit the turn.
+    rc_tui_ask() {
+        local line="$1" flags cmd
+        flags=$(rc_ask_build_flags)
+        cmd="ask${flags:+ $flags} $line"
+        rc_tui_print_turn_prompt "$line"
+        rc_tui_exec "$cmd" "Thinking…"
+        # Ctrl+C cancelled it: say so, in amber, and do not blame the phone.
+        if [ "$TUI_CANCEL" -eq 1 ]; then
+            RC_SEND_RESPONSE="Command cancelled"
+            RC_SEND_STATUS=2
+        elif [ -z "$RC_SEND_RESPONSE" ]; then
+            # A command that produced nothing did not reach the phone.
+            RC_SEND_RESPONSE="Error: cannot reach $IP"
+            RC_SEND_STATUS=1
+        fi
+        rc_tui_render_reply "$RC_SEND_RESPONSE" "$RC_SEND_MS" "$RC_SEND_STATUS"
+        rc_tui_turn_record "$line" "$RC_SEND_RESPONSE" "$RC_SEND_MS" "$RC_SEND_STATUS"
+        TUI_LAST_PROMPT="$line"
+        TUI_LAST_REPLY="$RC_SEND_RESPONSE"
+        TUI_LAST_DURATION="$RC_SEND_MS"
+        TUI_LAST_STATUS="$RC_SEND_STATUS"
+        ASK_TURNS=$((ASK_TURNS + 1))
+        printf '\n' >&2
+    }
+
+    # /status: the assistant's own settings, read from the phone.
+    rc_tui_do_status() {
+        printf '%s›%s %s/status%s\n' "$TUI_ACCENT" "$TUI_RESET" "$TUI_BOLD" "$TUI_RESET" >&2
+        rc_tui_exec "assistant status" "Asking the phone…"
+        if [ -z "$RC_SEND_RESPONSE" ]; then
+            RC_SEND_RESPONSE="Error: cannot reach $IP"
+            RC_SEND_STATUS=1
+        fi
+        rc_tui_render_reply "$RC_SEND_RESPONSE" "$RC_SEND_MS" "$RC_SEND_STATUS"
+        printf '\n' >&2
+        ASK_TURNS=$((ASK_TURNS + 1))
+    }
+
+    # /dry-run and /json: flip a flag and say so in one line.
+    rc_tui_toggle() {
+        local which="$1"
+        case "$which" in
+            dry-run)
+                if [ "$ASK_DRY_RUN" -eq 1 ]; then ASK_DRY_RUN=0; else ASK_DRY_RUN=1; fi
+                if [ "$ASK_DRY_RUN" -eq 1 ]; then
+                    printf '  %sdry-run on%s · commands are previewed, not run\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+                else
+                    printf '  %sdry-run off%s\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+                fi
+                ;;
+            json)
+                if [ "$ASK_JSON" -eq 1 ]; then ASK_JSON=0; else ASK_JSON=1; fi
+                if [ "$ASK_JSON" -eq 1 ]; then
+                    printf '  %sjson on%s · replies are shown raw\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+                else
+                    printf '  %sjson off%s\n\n' "$TUI_DIM" "$TUI_RESET" >&2
+                fi
+                ;;
+        esac
+    }
+    # <<< rc chat tui: loop
+
+
     if [ -z "$ASK_PHRASE" ]; then
         IS_TTY=0
         if [ -t 0 ]; then
             IS_TTY=1
+        fi
+
+        # Styled chat only on a real terminal. Piped input or output, NO_COLOR,
+        # a dumb terminal, RC_TUI=0 or --plain keep the plain prompt below.
+        ASK_TUI=0
+        if [ "$IS_TTY" -eq 1 ] && [ -t 1 ] && [ "$ASK_PLAIN" -eq 0 ] && [ -z "${NO_COLOR:-}" ] \
+            && [ "${TERM:-dumb}" != "dumb" ] && [ "${RC_TUI:-1}" != "0" ] \
+            && command -v stty >/dev/null 2>&1; then
+            ASK_TUI=1
+        fi
+
+        if [ "$ASK_TUI" -eq 1 ]; then
+            ASK_TURNS=0
+            ASK_STARTED_AT="$(date +%s)"
+            RC_TUI_HIST_FILE="${RC_TUI_HISTORY_FILE:-$HOME/.rc_chat_history}"
+            rc_tui_main
+            exit 0
+        fi
+
+        if [ "$IS_TTY" -eq 1 ]; then
             echo "RemoteCompanion Assistant"
         fi
 

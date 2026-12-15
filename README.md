@@ -93,7 +93,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ## RemoteCompanion Assistant
 
-Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
+Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. In a terminal, `rc chat` has a styled interface: a compact turn transcript, a live spinner while a command runs, a redrawn single-line prompt and footer, ghost-text suggestions, history between sessions and slash commands (`/help`, `/last`, `/repeat`, `/history`, `/clear`). RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 
 ```bash
 rc ask "turn on flashlight"
