@@ -721,9 +721,17 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     rc_tui_vis_width() {
         local LC_ALL=C
         local s="$1" n i=0 w=0 b len cp
+        # Fast path: a line of printable ASCII, with no escape sequence and no
+        # wide character, is as wide as it is long. Almost every line the
+        # composer draws is one of these, and a redraw happens on every key,
+        # so this is the one measurement that has to be cheap.
+        case "$s" in
+            *[![:print:]]*) : ;;
+            *) printf '%s' "${#s}"; return 0 ;;
+        esac
         n=${#s}
         while [ "$i" -lt "$n" ]; do
-            b=$(printf '%d' "'${s:i:1}")
+            printf -v b '%d' "'${s:i:1}"
             [ "$b" -lt 0 ] && b=$((b + 256))
             # ESC [ ... final byte  |  ESC ] ... BEL
             if [ "$b" -eq 27 ]; then
@@ -732,7 +740,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
                 if [ "${s:i:1}" = "[" ]; then
                     i=$((i + 1))
                     while [ "$i" -lt "$n" ]; do
-                        b=$(printf '%d' "'${s:i:1}")
+                        printf -v b '%d' "'${s:i:1}"
                         [ "$b" -lt 0 ] && b=$((b + 256))
                         i=$((i + 1))
                         if [ "$b" -ge 64 ] && [ "$b" -le 126 ]; then break; fi
@@ -741,7 +749,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
                 fi
                 if [ "${s:i:1}" = "]" ]; then
                     while [ "$i" -lt "$n" ]; do
-                        b=$(printf '%d' "'${s:i:1}")
+                        printf -v b '%d' "'${s:i:1}"
                         [ "$b" -lt 0 ] && b=$((b + 256))
                         i=$((i + 1))
                         if [ "$b" -eq 7 ]; then break; fi
@@ -769,7 +777,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
             fi
             local k=1
             while [ "$k" -lt "$len" ] && [ $((i + k)) -lt "$n" ]; do
-                b=$(printf '%d' "'${s:i+k:1}")
+                printf -v b '%d' "'${s:i+k:1}"
                 [ "$b" -lt 0 ] && b=$((b + 256))
                 cp=$(( (cp << 6) | (b & 63) ))
                 k=$((k + 1))
@@ -811,6 +819,14 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         local s="$1" max="$2" out="" w=0 i=0 n b len cp cw
         RC_TUI_HEAD=""
         RC_TUI_REST=""
+        # Fast path: the whole string fits, which is the usual case for the
+        # prompt, so nothing has to be walked character by character.
+        if [ "$max" -gt 0 ] && [ "${#s}" -le "$max" ]; then
+            case "$s" in
+                *[![:print:]]*) : ;;
+                *) RC_TUI_HEAD="$s"; return 0 ;;
+            esac
+        fi
         n=${#s}
         while [ "$i" -lt "$n" ]; do
             b=$(printf '%d' "'${s:i:1}")
@@ -943,8 +959,16 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     # Columns available for layout. Read from the tty on every call so a resize
     # is picked up on the next draw. `stty size <&0` is the one query that works
     # inside a command substitution; `tput` gives up and answers 80 there.
+    # The width is read from the tty once and kept: a redraw asks for it
+    # several times, and a query per ask would cost a process each time. It
+    # is dropped on a resize (TUI_W="") so the next ask measures again.
+    TUI_W=""
     rc_tui_cols() {
         local size w="${COLUMNS:-}"
+        if [ -n "${TUI_W:-}" ]; then
+            printf '%s' "$TUI_W"
+            return 0
+        fi
         size=$(stty size <&0 2>/dev/null)
         if [ -n "$size" ]; then
             w="${size#* }"
@@ -952,6 +976,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         case "$w" in ''|*[!0-9]*) w=80 ;; esac
         [ "$w" -lt 1 ] && w=80
         [ "$w" -gt 500 ] && w=500
+        TUI_W="$w"
         printf '%s' "$w"
     }
 
@@ -966,18 +991,29 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     }
 
     # A full-width hairline. Narrow terminals get a shorter rule, never a wrapped one.
+    # A full-width hairline. The string is kept per width: every redraw asks
+    # for the same rule, so it is built once and reused.
+    TUI_RULE_AT=""
+    TUI_RULE_FOR=""
     rc_tui_rule() {
-        local n
+        local n pad
         n=$(rc_tui_cols)
+        if [ "$n" -gt 0 ] && [ "$n" -le 200 ] && [ "$TUI_RULE_FOR" = "$n" ]; then
+            printf '%s' "$TUI_RULE_AT"
+            return 0
+        fi
         [ "$n" -gt 200 ] && n=200
-        printf '%s' "$(rc_tui_repeat "─" "$n")"
+        printf -v pad '%*s' "$n" ''
+        TUI_RULE_AT="${pad// /─}"
+        TUI_RULE_FOR="$n"
+        printf '%s' "$TUI_RULE_AT"
     }
 
     # $1 string, $2 count: repeat without a loop for the common case.
     rc_tui_repeat() {
         local s="$1" n="$2" out="" pad
         if [ "$n" -le 0 ]; then printf ''; return; fi
-        pad=$(printf '%*s' "$n" '')
+        printf -v pad '%*s' "$n" ''
         [ -n "$s" ] && out="${pad// /$s}"
         printf '%s' "$out"
     }
@@ -990,6 +1026,8 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     TUI_INT=0
     rc_tui_term_enter() {
         [ "$ASK_TUI" -eq 1 ] || return 0
+        TUI_W=""
+        TUI_RULE_FOR=""
         TUI_SAVED_STTY=$(stty -g <&0 2>/dev/null)
         stty -echo -icanon min 1 time 0 <&0 2>/dev/null || return 0
         TUI_RAW=1
@@ -1216,11 +1254,24 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
 
     TUI_DRAWN_ROWS=0
 
+    # The left half of the footer. Built again only when the second or the
+    # count changes: a redraw asks for it on every key.
+    TUI_FOOT_KEY=""
+    TUI_FOOT_VAL=""
     rc_tui_footer_left() {
-        local dur
-        dur=$(( $(date +%s) - ASK_STARTED_AT ))
+        local now dur key
+        now=$(date +%s)
+        case "$now" in ''|*[!0-9]*) now=0 ;; esac
+        dur=$(( now - ASK_STARTED_AT ))
         [ "$dur" -lt 0 ] && dur=0
-        printf '%s done · %s' "$ASK_TURNS" "$(rc_tui_duration "$dur")"
+        key="${ASK_TURNS}:${dur}"
+        if [ "$TUI_FOOT_KEY" = "$key" ]; then
+            printf '%s' "$TUI_FOOT_VAL"
+            return 0
+        fi
+        TUI_FOOT_KEY="$key"
+        TUI_FOOT_VAL="$ASK_TURNS done · $(rc_tui_duration "$dur")"
+        printf '%s' "$TUI_FOOT_VAL"
     }
 
     # Key hints, shortened to fit $1 columns, dropped when even the shortest
@@ -1266,11 +1317,22 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         printf '%s' "$a"
     }
 
+    # Rows the prompt occupies at the current width. The ghost suggestion is
+    # part of the drawn prompt, so it counts here as well as in the drawing:
+    # a long one wraps the prompt onto a second row.
     rc_tui_prompt_rows() {
-        local avail w
+        local LC_ALL=C
+        local avail w ghost
         avail=$(rc_tui_prompt_avail)
-        w=$(rc_tui_text_width "$TUI_BUF")
-        [ "$w" -lt "$avail" ] && { printf '1'; return; }
+        ghost=""
+        if [ "$TUI_CUR" -ge "${#TUI_BUF}" ]; then
+            ghost=$(rc_tui_ghost)
+        fi
+        case "${TUI_BUF}${ghost}" in
+            *[![:print:]]*) w=$(rc_tui_text_width "${TUI_BUF}${ghost}") ;;
+            *) w=$(( ${#TUI_BUF} + ${#ghost} )) ;;
+        esac
+        [ "$w" -lt "$avail" ] && { printf '1'; return 0; }
         printf '%s' $(( (w / avail) + 1 ))
     }
 
@@ -1302,26 +1364,41 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
     # block); when nothing is drawn yet it is free to be anywhere, so the block
     # is cleared from the row it was left on. Each row is cleared on its own so
     # a full-width row can never carry the cursor to the next line.
-    rc_tui_composer_erase() {
+    #
+    # The sequences are built into TUI_OUT rather than written here, so a
+    # repaint can send the erase and the redraw as one write: anything in
+    # between would be seen by the terminal as a flash of an empty block.
+    TUI_OUT=""
+    rc_tui_erase_seq() {
+        TUI_OUT=""
         if [ "${TUI_DRAWN_ROWS:-0}" -le 0 ]; then
-            printf '\r' >&2
+            TUI_OUT=$'\r'
             TUI_CUR_ROW=0
             return 0
         fi
-        local up i
+        local up i seq
         # Rows below the cursor inside the block.
         up=$(( TUI_DRAWN_ROWS - TUI_CUR_ROW ))
         [ "$up" -lt 0 ] && up=0
-        [ "$up" -gt 0 ] && printf '\033[%dB' "$up" >&2
+        if [ "$up" -gt 0 ]; then
+            printf -v seq '\033[%dB' "$up"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
         # Walk back up the whole block, clearing each row on the way.
         i=$(( TUI_DRAWN_ROWS - 1 ))
         while [ "$i" -gt 0 ]; do
-            printf '\r\033[2K\033[A' >&2
+            TUI_OUT="$TUI_OUT"$'\r\033[2K\033[A'
             i=$((i - 1))
         done
-        printf '\r\033[2K' >&2
+        TUI_OUT="$TUI_OUT"$'\r\033[2K'
         TUI_DRAWN_ROWS=0
         TUI_CUR_ROW=0
+        return 0
+    }
+
+    rc_tui_composer_erase() {
+        rc_tui_erase_seq
+        printf '%s' "$TUI_OUT" >&2
     }
 
     # Clear everything the composer may have left on screen, after a resize.
@@ -1336,35 +1413,36 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         TUI_CUR_ROW=0
     }
 
-    # Redraw the composer and leave the cursor at the editing position.
-    # No newline follows the footer: a trailing newline on the last screen row
-    # would scroll, and a scrolled row cannot be erased afterwards.
-    rc_tui_composer_draw() {
-        local cols rule avail i n left right rwidth
+    # Draw the composer and place the cursor, into TUI_OUT. No newline follows
+    # the footer: a trailing newline on the last screen row would scroll, and a
+    # scrolled row cannot be erased afterwards.
+    rc_tui_draw_seq() {
+        local cols rule avail i n left right rwidth out prompt_text gap
+        TUI_OUT=""
+        TUI_CUR_ROW=0
         cols=$(rc_tui_cols)
         rule=$(rc_tui_rule)
         avail=$(rc_tui_prompt_avail)
         rc_tui_command_matches "$TUI_BUF"
 
-        TUI_CUR_ROW=0
-        printf '\r\033[2K%s%s%s\n' "$TUI_RULE" "$rule" "$TUI_RESET" >&2
+        out=""
+        out="$out"$'\r\033[2K'"${TUI_RULE}${rule}${TUI_RESET}"$'\n'
 
         # Prompt text: the buffer, wrapped, filled to a whole number of rows so
         # the cursor can be placed on any of them.
-        printf '\033[2K%s›%s %s\n' "$TUI_ACCENT" "$TUI_RESET" \
-            "$(rc_tui_prompt_text "$avail")" >&2
+        prompt_text=$(rc_tui_prompt_text "$avail")
+        out="$out"$'\033[2K'"${TUI_ACCENT}›${TUI_RESET} ${prompt_text}"$'\n'
 
         n=$(rc_tui_suggestion_rows)
         i=0
         while [ "$i" -lt "$n" ]; do
-            printf '\033[2K  %s%s%s%*s%s%s%s\n' \
-                "$TUI_ACCENT" "${RC_TUI_MATCHES[$i]}" "$TUI_RESET" \
-                $(( 14 - $(rc_tui_text_width "${RC_TUI_MATCHES[$i]}") )) "" \
-                "$TUI_DIM" "$(rc_tui_command_summary "${RC_TUI_MATCHES[$i]}")" "$TUI_RESET" >&2
+            printf -v gap '%*s' $(( 14 - $(rc_tui_text_width "${RC_TUI_MATCHES[$i]}") )) ''
+            out="$out"$'\033[2K'"  ${TUI_ACCENT}${RC_TUI_MATCHES[$i]}${TUI_RESET}${gap}${TUI_DIM}"
+            out="$out$(rc_tui_command_summary "${RC_TUI_MATCHES[$i]}")${TUI_RESET}"$'\n'
             i=$((i + 1))
         done
 
-        printf '\033[2K%s%s%s\n' "$TUI_RULE" "$rule" "$TUI_RESET" >&2
+        out="$out"$'\033[2K'"${TUI_RULE}${rule}${TUI_RESET}"$'\n'
 
         left=$(rc_tui_footer_left)
         rwidth=$(( cols - $(rc_tui_text_width "$left") - 2 ))
@@ -1374,27 +1452,57 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         else
             right=$(rc_tui_footer_right "$rwidth")
         fi
-        printf '\033[2K%s%s%s' "$TUI_DIM" "$(rc_tui_justify "$left" "$right" "$cols")" "$TUI_RESET" >&2
+        out="$out"$'\033[2K'"${TUI_DIM}$(rc_tui_justify "$left" "$right" "$cols")${TUI_RESET}"
 
+        TUI_OUT="$out"
         TUI_DRAWN_ROWS=$(rc_tui_composer_rows)
-        rc_tui_cursor_place
+        rc_tui_cursor_place_seq
+        return 0
     }
 
-    # Move the terminal cursor to the editing position. Called with the cursor
-    # at the end of the footer row, the last row of the block. Remembers which
-    # row of the block it is on so the next erase knows how far back to go.
-    rc_tui_cursor_place() {
-        local rows up col
-        rows=$(rc_tui_composer_rows)
+    rc_tui_composer_draw() {
+        rc_tui_draw_seq
+        printf '%s' "$TUI_OUT" >&2
+    }
+
+    # Repaint: erase and redraw as one write, with the cursor hidden while
+    # the terminal takes it. Written apart, the cleared rows show in between.
+    rc_tui_repaint() {
+        local er
+        rc_tui_erase_seq
+        er="$TUI_OUT"
+        rc_tui_draw_seq
+        printf '\033[?25l%s%s\033[?25h' "$er" "$TUI_OUT" >&2
+    }
+
+    # Move the terminal cursor to the editing position, into TUI_OUT. Called
+    # with the cursor at the end of the footer row, the last row of the block.
+    # Remembers which row of the block it is on so the next erase knows how
+    # far back to go.
+    rc_tui_cursor_place_seq() {
+        local rows up col seq
+        rows="${TUI_DRAWN_ROWS:-}"
+        [ -n "$rows" ] || rows=$(rc_tui_composer_rows)
         rc_tui_cursor_pos
         TUI_CUR_ROW=$(( 2 + TUI_CROW ))
         up=$(( rows - TUI_CUR_ROW ))
-        printf '\r' >&2
-        [ "$up" -gt 0 ] && printf '\033[%dA' "$up" >&2
+        TUI_OUT="$TUI_OUT"$'\r'
+        if [ "$up" -gt 0 ]; then
+            printf -v seq '\033[%dA' "$up"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
         # CUF treats 0 as 1, so a column of 0 needs no sequence at all.
         col=$(( 2 + TUI_CCOL ))
-        [ "$col" -gt 0 ] && printf '\033[%dC' "$col" >&2
+        if [ "$col" -gt 0 ]; then
+            printf -v seq '\033[%dC' "$col"
+            TUI_OUT="$TUI_OUT$seq"
+        fi
         return 0
+    }
+
+    rc_tui_cursor_place() {
+        rc_tui_cursor_place_seq
+        printf '%s' "$TUI_OUT" >&2
     }
 
     # The prompt as it is drawn: what the user typed, then any ghost suggestion
@@ -1410,44 +1518,6 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
             ghost=$'\001'"$(rc_tui_ghost)"
         fi
         rc_tui_fill_coloured "$TUI_BUF" "$avail" "$ghost"
-    }
-
-    # $1 text, $2 width, $3 text drawn dim after it (marked with a leading ^A).
-    # Emits whole rows; the dim part is wrapped in the dim style once.
-    rc_tui_fill_coloured() {
-        local text="$1" width="$2" dim="$3" rows row=0 out="" rest chunk dimtext
-        local n
-        dimtext=""
-        case "$dim" in
-            $'\001'*) dimtext="${dim#$'\001'}"; text="$text$dimtext" ;;
-        esac
-        n=$(rc_tui_text_width "$text")
-        rows=$(( (n / width) + 1 ))
-        while [ "$row" -lt "$rows" ]; do
-            rc_tui_split_fit "$rest" "$width"
-            chunk="$RC_TUI_HEAD"
-            rest="$RC_TUI_REST"
-            if [ "$row" -gt 0 ]; then out="$out"$'\n'; fi
-            out="$out$chunk"
-            [ "$row" -lt $((rows - 1)) ] && out="$out$(rc_tui_repeat ' ' $(( width - $(rc_tui_text_width "$chunk") )))"
-            row=$((row + 1))
-        done
-        # Style the ghost: it is the tail of the text, so recolour by position.
-        if [ -n "$dimtext" ]; then
-            out=$(rc_tui_dim_tail "$out" "$dimtext")
-        fi
-        printf '%s' "$out"
-    }
-
-    # $1 drawn prompt, $2 the ghost substring: wrap the ghost in the dim style.
-    rc_tui_dim_tail() {
-        local drawn="$1" ghost="$2" head
-        if [ "${drawn%$ghost}" != "$drawn" ]; then
-            head="${drawn%$ghost}"
-            printf '%s%s%s%s' "$head" "$TUI_DIM" "$ghost" "$TUI_RESET"
-        else
-            printf '%s' "$drawn"
-        fi
     }
 
     # $1 text, $2 width, $3 optional ghost marked with a leading ^A (see
@@ -1919,6 +1989,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         rc_tui_composer_draw
     }
 
+
     # Erase the composer, commit the submitted turn to scrollback, then draw a
     # fresh one. Called once per submitted prompt.
     rc_tui_commit_prompt() {
@@ -1948,8 +2019,7 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
         TUI_HIST_IDX=${#RC_TUI_HIST[@]}
         TUI_HIST_STASH=""
         RC_TUI_MATCHES=()
-        rc_tui_composer_erase
-        rc_tui_composer_draw
+        rc_tui_repaint
         while [ "$TUI_DONE" -eq 0 ]; do
             trap 'TUI_INT=1' INT
             trap 'TUI_RESIZED=1' WINCH
@@ -1960,16 +2030,17 @@ if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "$
             # and the recorded turns replayed at the new width.
             if [ "${TUI_RESIZED:-0}" -eq 1 ]; then
                 TUI_RESIZED=0
+                TUI_W=""
+                TUI_RULE_FOR=""
                 rc_tui_composer_wipe
                 rc_tui_print_header
                 rc_tui_replay_turns
-                rc_tui_composer_draw
+                rc_tui_repaint
                 continue
             fi
             rc_tui_handle_key "$RC_TUI_KEY"
             if [ "$TUI_DONE" -eq 0 ]; then
-                rc_tui_composer_erase
-                rc_tui_composer_draw
+                rc_tui_repaint
             fi
         done
         rc_tui_composer_erase
@@ -2490,7 +2561,7 @@ EOF
         TUI_RESIZED=0
 
         rc_tui_print_header
-        rc_tui_composer_draw
+        rc_tui_repaint
 
         while :; do
             TUI_BUF=""
@@ -2508,7 +2579,7 @@ EOF
             if [ "$TUI_EXIT" -eq 1 ]; then break; fi
             if [ "$code" -ne 0 ]; then break; fi
             if [ -z "$TUI_BUF" ]; then
-                rc_tui_composer_draw
+                rc_tui_repaint
                 continue
             fi
 
@@ -2520,7 +2591,7 @@ EOF
             rc_tui_dispatch "$TUI_BUF"
 
             if [ "$TUI_EXIT" -eq 1 ]; then break; fi
-            rc_tui_composer_draw
+            rc_tui_repaint
         done
 
         rc_tui_composer_erase

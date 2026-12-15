@@ -427,6 +427,30 @@ ok "erase with nothing drawn prints nothing" "$(cat "$quiet")" $'\r'
 rm -f "$quiet"
 rm -f "$drawn"
 
+# --- the repaint is a single write, and the ghost counts in its rows --------
+
+TEST_COLS=40
+TUI_BUF="op"; TUI_CUR=2; RC_TUI_MATCHES=()
+TUI_HIST_IDX=${#RC_TUI_HIST[@]}; TUI_HIST_STASH=""
+rc_tui_hist_add "open safari and something very long to wrap the prompt"
+TUI_BUF="op"; TUI_CUR=2; RC_TUI_MATCHES=()
+rep=$(mktemp "$tmp.out.XXXXXX")
+rc_tui_repaint > "$rep" 2>&1
+ok "repaint hides the cursor while it swaps" "$(head -c 6 "$rep")" $'\033[?25l'
+if tail -c 6 "$rep" | grep -q $'\033\[?25h'; then
+    passed=$((passed + 1))
+else
+    failed=$((failed + 1))
+    echo "FAIL repaint shows the cursor again at the end"
+fi
+ok_lacks "repaint never prints between the erase and the draw" "$(cat "$rep")" $'\033[?25h\033[?25l'
+rules=$(tr -cd '\n' < "$rep" | wc -c | tr -d ' ')
+ok "repaint prints one block (5 rows)" "$rules" "4"
+ok "a long ghost wraps the prompt to two rows" "$(rc_tui_prompt_rows)" "2"
+test="$(rc_tui_vis_width "$(rc_tui_rule)")"
+ok "rule is cached for the width" "$test" "40"
+rm -f "$rep"
+
 # --- the header is printed once, and only once ---------------------------
 
 TEST_COLS=80
