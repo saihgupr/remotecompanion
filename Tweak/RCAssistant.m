@@ -3596,11 +3596,27 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
     }
 
     // 3.6. "volume <val> <app>": "volume 50 music", "volume 75% youtube"
+    // The volume word allows typos/plurals ("volumem 100% music", "volumes 50 music").
     if (!appQuery) {
         NSRegularExpression *reValApp = [NSRegularExpression regularExpressionWithPattern:
-            @"^(?:volume|vol|sound|audio)\\s+(\\S+)\\s+(.+)$"
+            @"^(?:volum\\w*|vol|sound|audio)\\s+(\\S+)\\s+(.+)$"
             options:NSRegularExpressionCaseInsensitive error:nil];
         NSTextCheckingResult *m = [reValApp firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:2]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:1]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
+        }
+    }
+
+    // 3.7. Value-first: "100% volume music", "set 50 volume youtube"
+    if (!appQuery) {
+        NSRegularExpression *rePctVolApp = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:(?:set|change|make|put|adjust)\\s+)?(\\S+)\\s+(?:volum\\w*|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [rePctVolApp firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
         if (m) {
             NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:2]]));
             NSString *valStr = [clause substringWithRange:[m rangeAtIndex:1]];

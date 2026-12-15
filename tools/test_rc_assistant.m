@@ -446,6 +446,9 @@ int main(void) {
         assertStepCmd(@"what is volume spotify", ctx, pol, @"mixer volume -- com.spotify.client", @"mixer_query_volume_spotify_bare");
         assertStepCmd(@"volume 50 music", ctx, pol, @"mixer volume -- com.apple.Music 50", @"mixer_volume_val_music_bare");
         assertStepCmd(@"volume 75% youtube", ctx, pol, @"mixer volume -- com.google.ios.youtube 75", @"mixer_volume_val_youtube_bare");
+        assertStepCmd(@"100% volume music", ctx, pol, @"mixer volume -- com.apple.Music 100", @"mixer_volume_pct_first_music");
+        assertStepCmd(@"volumem 100% music", ctx, pol, @"mixer volume -- com.apple.Music 100", @"mixer_volume_typo_volumem");
+        assertStepCmd(@"set 50 volume youtube", ctx, pol, @"mixer volume -- com.google.ios.youtube 50", @"mixer_volume_set_pct_first");
         assertStepCmd(@"volume 50 spotify", ctx, pol, @"mixer volume -- com.spotify.client 50", @"mixer_volume_val_spotify_bare");
 
         // Non-regressions for AirPlay, playback, and system volume
