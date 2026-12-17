@@ -5,6 +5,7 @@
 #import <objc/message.h>
 #import <dlfcn.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <notify.h>
 
 // Declare the external trigger function from Tweak.x
 extern void RCExecuteTrigger(NSString *triggerKey);
@@ -32,6 +33,19 @@ extern BOOL RCNFCBackgroundReading();
 static BOOL g_rcnfcScannerPaused;
 // The screen is dark (com.apple.springboard.hasBlankedScreen): SpringBoard's own screen state can lag it
 static BOOL g_rcnfcScreenBlanked;
+
+// Tells other tweaks a tag was read, with or without a trigger for it: the notification's state is the tag's
+// ID length in the top byte (bits 56-63) and its ID bytes below, first byte highest (as RCNFCReader sends them).
+// Posted once per tap, not again while the tag stays on the phone.
+#define kRCNFCTagRead "com.saihgupr.remotecompanion.nfc-tag"
+static void rcnfc_announceTag(NSString *uid) {
+    NSUInteger length = uid.length / 2;
+    if (length == 0 || length > 7) return;
+    static int token = NOTIFY_TOKEN_INVALID;
+    if (token == NOTIFY_TOKEN_INVALID && notify_register_check(kRCNFCTagRead, &token) != NOTIFY_STATUS_OK) return;
+    notify_set_state(token, ((uint64_t)length << 56) | strtoull(uid.UTF8String, NULL, 16));
+    notify_post(kRCNFCTagRead);
+}
 
 // ============ Private NearField API ============
 @class NFReaderSession, NFTag;
@@ -534,6 +548,7 @@ static NSString *sr_hexStringFromData(NSData *data) {
         
         dispatch_async(dispatch_get_main_queue(), ^{
             SRLog(@"Executing trigger: %@", triggerKey);
+            rcnfc_announceTag(uidString);
             // Haptic Feedback
             RCTriggerHapticFor(triggerKey);
             RCExecuteTrigger(triggerKey);
@@ -627,6 +642,7 @@ static NSString *sr_hexStringFromData(NSData *data) {
                 if (repeat) {
                     SRLog(@"[NFC] Same tag as a moment ago - not triggering again");
                 } else {
+                    rcnfc_announceTag(uidString);
                     // Haptic Feedback
                     RCTriggerHapticFor(triggerKey);
                     RCExecuteTrigger(triggerKey);
@@ -784,6 +800,7 @@ static void rcnfc_backgroundTag(uint64_t state) {
     }
     SRLog(@"[NFC] Tag %@ read by iOS (Experimental NFC)", uid);
     NSString *nfcTriggerKey = [@"nfc_" stringByAppendingString:uid];
+    rcnfc_announceTag(uid);
     RCTriggerHapticFor(nfcTriggerKey);
     RCExecuteTrigger(nfcTriggerKey);
 }

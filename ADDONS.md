@@ -512,6 +512,17 @@ Each time the add-ons change, RemoteCompanion also writes what loaded to
 and posts `com.saihgupr.remotecompanion.addons-changed`. The app reads that file, so it offers
 exactly the add-ons that passed these checks.
 
+## Tag reads
+
+Every time RemoteCompanion reads an NFC tag, it posts the Darwin notification
+`com.saihgupr.remotecompanion.nfc-tag`, whether or not there is a trigger for the tag. A tweak that
+keeps its own tags can listen for it instead of asking for a trigger per tag.
+
+The notification's state holds the tag: the length of its ID in bytes (1 to 7) in the top byte
+(bits 56 to 63), and the ID below it with its first byte highest, so `04 53 70 7C 36 02 89` is
+`0x07_0453707C360289`. It is posted once per tap, and not again while the same tag stays on the
+phone. It only tells a tag was read; the trigger for it runs as usual.
+
 ## Limits
 
 | | |
