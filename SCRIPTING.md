@@ -141,7 +141,6 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `anc on` | Turn on Active Noise Cancellation |
 | `anc off` | Turn off ANC |
 | `anc transparency` | Enable Transparency mode |
-| `audiomix toggle` | Toggle AudioMix |
 
 ### Touch Gestures
 | Command | What it does |

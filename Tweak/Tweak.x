@@ -1560,70 +1560,6 @@ void RCShowBanner(NSString *title, NSString *subtitle, NSString *iconSymbol, NST
 // Settings > Banners switches for actions that show a banner of their own (defined below)
 static BOOL rc_own_banner_enabled(NSString *bannerId);
 
-static void toggle_audiomix(BOOL state) {
-    @try {
-        CFStringRef appID = CFSTR("com.kingpuffdaddi.audiomixprefs");
-        CFPreferencesSetAppValue(CFSTR("isEnabled"), (__bridge CFNumberRef)@(state), appID);
-        CFPreferencesAppSynchronize(appID);
-
-        // Write directly to plist file paths as fallback/synchronization
-        NSString *prefix = @"";
-        if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/usr/bin/nc"]) {
-            prefix = @"/var/jb";
-        }
-        NSArray *paths = @[
-            @"/var/mobile/Library/Preferences/com.kingpuffdaddi.audiomixprefs.plist",
-            [NSString stringWithFormat:@"%@/var/mobile/Library/Preferences/com.kingpuffdaddi.audiomixprefs.plist", prefix]
-        ];
-        for (NSString *path in paths) {
-            NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithContentsOfFile:path];
-            if (!dict) {
-                dict = [NSMutableDictionary dictionary];
-            }
-            dict[@"isEnabled"] = @(state);
-            [dict writeToFile:path atomically:YES];
-        }
-
-        // Post Darwin notification
-        notify_post("com.kingpuffdaddi.audiomixprefs/settingschanged");
-
-        SRLog(@"AudioMix Enabled toggled to: %@", state ? @"YES" : @"NO");
-
-        if (rc_own_banner_enabled(@"audiomix toggle")) rc_show_hud_toast(@"AudioMix", state ? @"Enabled" : @"Disabled", @"music.note");
-    } @catch (NSException *e) {
-        SRLog(@"EXCEPTION in toggle_audiomix: %@", e);
-    }
-}
-
-static BOOL get_audiomix_state() {
-    @try {
-        Boolean valid;
-        Boolean val = CFPreferencesGetAppBooleanValue(CFSTR("isEnabled"), CFSTR("com.kingpuffdaddi.audiomixprefs"), &valid);
-        if (valid) return val;
-
-        // Fallback to reading file
-        NSString *prefix = @"";
-        if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/usr/bin/nc"]) {
-            prefix = @"/var/jb";
-        }
-        NSArray *paths = @[
-            @"/var/mobile/Library/Preferences/com.kingpuffdaddi.audiomixprefs.plist",
-            [NSString stringWithFormat:@"%@/var/mobile/Library/Preferences/com.kingpuffdaddi.audiomixprefs.plist", prefix]
-        ];
-        for (NSString *path in paths) {
-            if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
-                NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:path];
-                if (dict && dict[@"isEnabled"]) {
-                    return [dict[@"isEnabled"] boolValue];
-                }
-            }
-        }
-    } @catch (NSException *e) {
-        SRLog(@"EXCEPTION in get_audiomix_state: %@", e);
-    }
-    return YES; // Default to YES if not found/error
-}
-
 static void inject_hid_event(uint32_t page, uint32_t usage, uint64_t durationNs, IOOptionBits flags) {
     static dispatch_queue_t hidQueue;
     static dispatch_once_t onceToken;
@@ -5899,7 +5835,7 @@ BOOL RCBannerEnabled(NSString *bannerId) {
 }
 
 // Actions that already show a banner of their own (Camera, Home Assistant, Keyboard
-// Maestro, MQTT, AudioMix, SneakyCam, the music-queue actions). Settings > Banners
+// Maestro, MQTT, SneakyCam, the music-queue actions). Settings > Banners
 // doesn't offer them; this also keeps an older or hand-edited selection from adding
 // a second banner.
 static BOOL rc_action_shows_own_banner(NSString *cmd) {
@@ -5909,7 +5845,7 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
         NSSet *quiet = [NSSet setWithArray:@[@"camera shutter", @"camera snap", @"camera capture", @"camera record toggle", @"camera record-toggle"]];
         return ![quiet containsObject:cmd];
     }
-    for (NSString *prefix in @[@"ha ", @"km ", @"mqtt ", @"audiomix", @"sneakycam", @"playlist ", @"play playlist ", @"shuffle playlist ", @"suffle playlist "]) {
+    for (NSString *prefix in @[@"ha ", @"km ", @"mqtt ", @"sneakycam", @"playlist ", @"play playlist ", @"shuffle playlist ", @"suffle playlist "]) {
         if ([cmd hasPrefix:prefix]) return YES;
     }
     if ([cmd isEqualToString:@"screen copy rect"] || [cmd hasPrefix:@"screen copy rect "]) return YES;
@@ -14024,7 +13960,6 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"ringer volume <0-100>", @"Ringer volume"],
             @[@"haptics <mode>", @"always, silent-only, ring-only, never"],
             @[@"anc [on|off|transparency]", @"Headphone ANC (requires Sonitus)"],
-            @[@"audiomix [on|off|toggle]", @"AudioMix simultaneous playback"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
             @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
@@ -19049,26 +18984,6 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_async(dispatch_get_main_queue(), launchSpotify);
             return @"playing_spotify\n";
         }
-    } else if ([cleanCmd isEqualToString:@"audiomix"]) {
-        BOOL current = get_audiomix_state();
-        toggle_audiomix(!current);
-        return [NSString stringWithFormat:@"AudioMix %@\n", !current ? @"Enabled" : @"Disabled"];
-    } else if ([cleanCmd hasPrefix:@"audiomix "]) {
-        NSString *subCmd = [[cleanCmd substringFromIndex:9] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if ([subCmd isEqualToString:@"on"]) {
-            toggle_audiomix(YES);
-            return @"AudioMix Enabled\n";
-        } else if ([subCmd isEqualToString:@"off"]) {
-            toggle_audiomix(NO);
-            return @"AudioMix Disabled\n";
-        } else if ([subCmd isEqualToString:@"status"]) {
-            BOOL current = get_audiomix_state();
-            return current ? @"AudioMix ON\n" : @"AudioMix OFF\n";
-        } else if ([subCmd isEqualToString:@"toggle"]) {
-            BOOL current = get_audiomix_state();
-            toggle_audiomix(!current);
-            return [NSString stringWithFormat:@"AudioMix %@\n", !current ? @"Enabled" : @"Disabled"];
-        }
     } else if ([cleanCmd isEqualToString:@"toast"]) {
         rc_show_hud_toast(@"Test Notification Banner", nil, nil);
         return @"Notification banner displayed\n";
@@ -22551,7 +22466,6 @@ static void start_web_server() {
                                     @{@"command": @"assistive touch on/off/toggle", @"desc": @"Toggles: AssistiveTouch on-screen button"},
                                     @{@"command": @"focus on/toggle <name>, focus off", @"desc": @"Focus: turns a Focus on or off (iOS 15+)"},
                                     @{@"command": @"focus status/list", @"desc": @"Focus: the active Focus, or the Focus modes"},
-                                    @{@"command": @"audiomix on/off", @"desc": @"Toggles: AudioMix simultaneous playback"},
                                     @{@"command": @"low power on/off", @"desc": @"Toggles: Low Power Mode"},
                                     @{@"command": @"mute", @"desc": @"Toggles: System mute/silent mode"},
                                     @{@"command": @"rotate lock/unlock", @"desc": @"Toggles: Orientation lock state"},

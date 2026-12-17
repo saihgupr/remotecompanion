@@ -176,7 +176,7 @@ static NSSet<NSString *> *RCOwnBannerIds(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         ids = [NSSet setWithArray:@[@"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"camera record",
-                                    @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"audiomix toggle",
+                                    @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__",
                                     @"sneakycam photo", @"sneakycam video",
                                     @"queue album", @"queue artist", @"shuffle all songs", @"delete current song",
                                     @"player queue album", @"player queue artist",

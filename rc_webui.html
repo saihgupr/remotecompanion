@@ -5216,7 +5216,6 @@ const CMD_NAMES = {
   'lock':'Lock Device','unlock':'Unlock Device (Ask for Passcode)','lock-toggle':'Lock Toggle (Ask for Passcode)','lock toggle':'Lock Toggle (Ask for Passcode)','unlock-passcode forget':'Forget Saved Passcode',
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
   'focus off':'Focus Off',
-  'audiomix on':'AudioMix On','audiomix off':'AudioMix Off','audiomix toggle':'AudioMix Toggle',
   'handoff switch on':'Automatic Switching On','handoff switch off':'Automatic Switching Off','handoff switch toggle':'Automatic Switching','handoff switch':'Automatic Switching',
   'respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
   'previous app':'Previous App',
@@ -5893,7 +5892,6 @@ function iconForCmd(cmd) {
     'airplane on':'airplane','airplane off':'airplane','airplane toggle':'airplane',
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
-    'audiomix on':'slider_horizontal_3','audiomix off':'slider_horizontal_3','audiomix toggle':'slider_horizontal_3',
     'handoff switch on':'headphones','handoff switch off':'headphones','handoff switch toggle':'headphones','handoff switch':'headphones',
     'respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
@@ -6091,7 +6089,6 @@ const ACTION_SECTIONS = [
     { name:'Snapper: Close All',              cmd:'snapper close', icon:'xmark_rectangle_fill', group:'Snapper', groupIcon:'crop' },
     { name:'SneakyCam: Take Photo',           cmd:'sneakycam photo', icon:'camera_filters', group:'SneakyCam', groupIcon:'camera_filters' },
     { name:'SneakyCam: Toggle Video',         cmd:'sneakycam video', icon:'eye_slash_fill', group:'SneakyCam', groupIcon:'camera_filters' },
-    { name:'AudioMix: Toggle',                cmd:'audiomix toggle',icon:'slider_horizontal_3', is_toggle:true },
     { name:'Automatic Switching', cmd:'handoff switch toggle', icon:'headphones', is_toggle:true },
   ]},
   { title:'Scripting & Logic', actions:[
@@ -7593,7 +7590,6 @@ function parseToggleCmd(cmd) {
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
-    { key:'audiomix', name:'AudioMix', icon:'slider_horizontal_3', prefixes:['audiomix '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiomix':'toggle' } },
     { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
@@ -13935,7 +13931,7 @@ const BANNER_ID_ALIASES = { '__SHORTCUT__': '__SHORTCUT_PICKER__', 'queuealbum':
 // Actions that show a banner of their own: listed ticked, and switching one off adds it to
 // config.bannerOptOut, which the tweak checks before showing that banner (ids = the app's)
 const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'camera record', '__HA_PICKER__', '__KM_TRIGGER__',
-  '__MQTT_PUBLISH__', 'audiomix toggle', 'sneakycam photo', 'sneakycam video',
+  '__MQTT_PUBLISH__', 'sneakycam photo', 'sneakycam video',
   'queue album', 'queue artist', 'shuffle all songs', 'delete current song',
   'player queue album', 'player queue artist', 'player like', 'player love']);
 const BANNER_PLACEHOLDERS = {

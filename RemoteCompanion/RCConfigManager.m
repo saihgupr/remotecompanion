@@ -2372,11 +2372,6 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"airplane on": @"Airplane On",
         @"airplane off": @"Airplane Off",
         @"airplane toggle": @"Airplane Toggle",
-        @"audiomix on": @"AudioMix On",
-        @"audiomix off": @"AudioMix Off",
-        @"audiomix toggle": @"AudioMix Toggle",
-        @"audiomix status": @"AudioMix Status",
-        @"audiomix": @"AudioMix Toggle",
         @"handoff switch on": @"Automatic Switching On",
         @"handoff switch off": @"Automatic Switching Off",
         @"handoff switch toggle": @"Automatic Switching",
@@ -3147,11 +3142,6 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"anc on": @"ear.badge.checkmark",
         @"anc off": @"ear",
         @"anc transparency": @"waveform.circle.fill",
-        @"audiomix on": @"music.note",
-        @"audiomix off": @"music.note",
-        @"audiomix toggle": @"music.note",
-        @"audiomix status": @"music.note",
-        @"audiomix": @"music.note",
         @"airplay disconnect": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio"), // iOS 15+
         @"mute toggle": @"speaker.slash.fill",
         @"mute on": @"speaker.slash.fill",
@@ -3573,15 +3563,6 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"prefixes": @[@"appearance "],
             @"suffixes": @[@"dark", @"light", @"toggle"],
             @"displaySuffixes": @[@"Dark", @"Light", @"Toggle"]
-        },
-        @{
-            @"key": @"audiomix",
-            @"name": @"AudioMix",
-            @"icon": @"music.note",
-            @"prefixes": @[@"audiomix "],
-            @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
-            @"exactMatches": @{ @"audiomix": @"toggle" }
         },
         @{
             @"key": @"handoff_switch",

@@ -76,7 +76,6 @@ Here is the complete list of valid commands you can write, along with parameters
 | `wifi on` / `wifi off` / `wifi toggle` | Turn Wi-Fi on, off, or toggle state | `wifi toggle` |
 | `airplane on` / `airplane off` / `airplane toggle` | Turn Airplane Mode on, off, or toggle state | `airplane toggle` |
 | `dnd on` / `dnd off` / `dnd toggle` | Turn Do Not Disturb on, off, or toggle state | `dnd toggle` |
-| `audiomix on` / `audiomix off` / `audiomix toggle` | Turn AudioMix on, off, or toggle state | `audiomix toggle` |
 | `low power on` / `low power off` / `low power toggle` | Turn Low Power Mode on, off, or toggle state | `low power toggle` |
 | `mute` | Toggle silent/ringer mode | `mute` |
 | `rotate lock` / `rotate unlock` / `rotate toggle` | Turn Orientation Lock on, off, or toggle state | `rotate toggle` |
@@ -107,7 +106,7 @@ Displays system-wide dropdown glassmorphic notification banner with custom title
   - Wrap arguments in quotes.
 - **Examples**:
   - `toast "Hello World"` (Title only)
-  - `toast "AudioMix" "Enabled" "music.note"` (Title, Subtitle, and SF Symbol)
+  - `toast "Night Mode" "Enabled" "moon.fill"` (Title, Subtitle, and SF Symbol)
   - `toast "Alert!" "bolt.fill"` (Title and SF Symbol, no Subtitle)
 
 ---
@@ -139,13 +138,13 @@ Turns off Bluetooth, turns on Low Power Mode and Do Not Disturb, sets brightness
 ]
 ```
 
-### Example B: Toggling AudioMix with HUD feedback
-Toggles the AudioMix tweak, waits 1 second, and shows a custom HUD toast confirmation:
+### Example B: Toggling Low Power Mode with HUD feedback
+Toggles Low Power Mode, waits 1 second, and shows a custom HUD toast confirmation:
 ```json
 [
-  "audiomix toggle",
+  "low power toggle",
   "delay 1",
-  "toast \"AudioMix\" \"Toggled\" \"music.note\""
+  "toast \"Low Power Mode\" \"Toggled\" \"battery.25\""
 ]
 ```
 

@@ -400,7 +400,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
         @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
-        @"anc", @"audiomix", @"haptics", @"focus", @"airplay",
+        @"anc", @"haptics", @"focus", @"airplay",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
         @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
@@ -1250,13 +1250,6 @@ static RCAssistantStep * _Nullable RCTryToggleFeatureRegistry(RCAssistantVerb ve
                 @"cmd": @"assistive touch",
                 @"on": @"on", @"off": @"off", @"toggle": @"toggle", @"status": @"status",
                 @"synonyms": @[@"assistive touch", @"assistivetouch", @"floating button"]
-            },
-            @{
-                @"id": @"audiomix",
-                @"name": @"AudioMix",
-                @"cmd": @"audiomix",
-                @"on": @"on", @"off": @"off", @"toggle": @"toggle",
-                @"synonyms": @[@"audiomix", @"audio mix"]
             },
             @{
                 @"id": @"anc",
@@ -4773,7 +4766,7 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         }
     }
 
-    // 12. Declarative toggle feature registry (LPM, DND, Wi-Fi, BT, Cellular, Airplane, Location, Rotate, Dark/Light, AssistiveTouch, ANC, AudioMix)
+    // 12. Declarative toggle feature registry (LPM, DND, Wi-Fi, BT, Cellular, Airplane, Location, Rotate, Dark/Light, AssistiveTouch, ANC)
     RCAssistantStep *toggleStep = RCTryToggleFeatureRegistry(verb, target);
     if (toggleStep) return RCPlanFromStep(toggleStep, clause, toggleStep.summary);
 

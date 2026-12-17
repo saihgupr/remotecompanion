@@ -5023,11 +5023,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     item.options = toggle[@"displaySuffixes"] ?: suffixes;
     item.optionValues = suffixes;
     item.choiceIndex = index;
-    NSString *key = toggle[@"key"];
     item.commandBuilder = ^NSString *(RCInlineRowItem *row) {
         if (row.choiceIndex < 0 || row.choiceIndex >= (NSInteger)suffixes.count) return nil;
         NSString *suffix = suffixes[row.choiceIndex];
-        if (!matchedPrefix.length && [key isEqualToString:@"audiomix"] && [suffix isEqualToString:@"toggle"]) return @"audiomix";
         return [canonicalPrefix stringByAppendingString:suffix];
     };
     return item;
@@ -5884,9 +5882,6 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 if (!strongSelf) return;
                 
                 NSString *newCommand = [NSString stringWithFormat:@"%@%@", canonicalPrefix, suffix];
-                if (matchedPrefix.length == 0 && [toggleInfo[@"key"] isEqualToString:@"audiomix"] && [suffix isEqualToString:@"toggle"]) {
-                    newCommand = @"audiomix";
-                }
                 
                 if ([strongSelf.actions[indexPath.row] isKindOfClass:[NSDictionary class]]) {
                     NSMutableDictionary *d = [strongSelf.actions[indexPath.row] mutableCopy];
