@@ -465,6 +465,8 @@
       -webkit-overflow-scrolling: touch;
     }
     .rc-panel.active { transform: translateX(0); }
+    /* A rule's Actions opens this panel over the Rules editor (both are panels at 500) */
+    #actions-panel { z-index: 600; }
 
     .sysinfo-grid {
       display: grid;
@@ -2630,7 +2632,7 @@
 <div class="rc-panel" id="actions-panel">
   <div class="panel-navbar">
     <button class="panel-back" onclick="closeActionsPanel()">
-      <i class="f7-icons">chevron_left</i> Triggers
+      <i class="f7-icons">chevron_left</i> <span id="actions-panel-back-label">Triggers</span>
     </button>
     <button class="panel-back" id="select-all-nav-btn" onclick="toggleSelectAllActions()">Select All</button>
     <div class="panel-title" id="actions-panel-title"></div>
@@ -2822,6 +2824,18 @@
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
     </div>
+    </div>
+
+    <div class="settings-group" data-group="Rules" data-icon="wand_and_stars">
+    <div class="action-list-header"><i class="f7-icons settings-group-icon">wand_and_stars</i>Rules</div>
+    <div class="action-list-card">
+      <div class="action-list-row" onclick="openRulesPanel()">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">wand_and_stars</i></div>
+        <div class="action-row-text" style="flex:1">Rules<br><span id="setting-rules-count" style="font-size:13px;color:var(--rc-label-2);font-weight:400">None</span></div>
+        <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them.</div>
     </div>
 
     <div class="settings-group" data-group="Appearance" data-icon="paintbrush_fill">
@@ -3919,6 +3933,51 @@
   <div class="panel-content">
     <div style="color:var(--rc-label-2);font-size:13px;margin:20px 16px 0">A trigger doesn't run while one of its excluded apps is open. Tap a trigger to choose its apps.</div>
     <div id="excluded-list"></div>
+  </div>
+</div>
+
+<!-- ══ RULES PANEL (Settings > Rules) ═══════════════════════════════════════ -->
+<div class="rc-panel" id="rules-panel">
+  <div class="panel-navbar">
+    <button class="panel-back" onclick="closeRulesPanel()">
+      <i class="f7-icons">chevron_left</i> Settings
+    </button>
+    <div class="panel-title">Rules</div>
+    <button class="panel-action" onclick="openRuleTriggerPicker()" title="Add Rule" aria-label="Add Rule" style="color:var(--rc-blue);width:80px;text-align:right"><i class="f7-icons">plus</i></button>
+  </div>
+  <div class="panel-content">
+    <div id="rules-list"></div>
+    <div class="menu-ed-foot" style="margin-top:12px">A rule runs when its trigger happens, a CLI command contains its text, or a log line contains its text, and every condition is true. Instead skips the trigger's own actions for that firing; As well runs the rule's actions too.</div>
+  </div>
+</div>
+
+<!-- ══ RULE EDITOR PANEL (Settings > Rules > a rule) ══════════════════════ -->
+<div class="rc-panel" id="rule-editor-panel">
+  <div class="panel-navbar">
+    <button class="panel-back" onclick="closeRuleEditor()">
+      <i class="f7-icons">chevron_left</i> Rules
+    </button>
+    <div class="panel-title" id="rule-editor-title">Rule</div>
+    <div style="width:80px"></div>
+  </div>
+  <div class="panel-content" id="rule-editor-body"></div>
+</div>
+
+<!-- ══ RULE TRIGGER PICKER DIALOG (When) ══════════════════════════════════ -->
+<div class="dialog-backdrop" id="rule-trigger-dialog-backdrop" onclick="_ruleTriggerBackdropClick(event)">
+  <div class="dialog-box app-launch-dialog" style="max-width: 480px; width: 90%;">
+    <div class="dialog-title">When</div>
+    <div class="dialog-msg" style="text-align:center;padding:0 16px 6px">A rule can watch a trigger that has no actions of its own, a CLI command or a log line. Created triggers (Wi-Fi, apps, tags) appear once they exist.</div>
+    <div style="padding:0 14px 10px; display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div class="app-picker-search-wrap">
+        <i class="f7-icons" style="font-size:16px;color:var(--rc-label-2);flex-shrink:0">search</i>
+        <input class="app-picker-search" type="text" placeholder="Search" id="rule-trigger-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderRuleTriggerPicker()">
+      </div>
+      <div class="app-picker-list" id="rule-trigger-list" style="max-height: 48vh; max-height: 48dvh; overflow-y: auto;"></div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeRuleTriggerPicker()">Cancel</button>
+    </div>
   </div>
 </div>
 
@@ -5074,6 +5133,11 @@ function promptRenameTrigger(key) {
 
 function defaultNameForKey(key) {
   if (TRIGGER_NAMES[key]) return TRIGGER_NAMES[key];
+  if (isRuleKey(key)) {
+    const rule = ruleData(key);
+    const name = rule && rule.name ? String(rule.name).trim() : '';
+    return name || defaultRuleNameForKey(key);
+  }
   if (key.startsWith('trigger_cc_button_')) return `Control Center Button ${key.slice(18)}`;
   const t = config.triggers[key];
   if (t && t.name) return t.name;
@@ -6992,6 +7056,8 @@ function openActionsPanel(key) {
   const name = nameForKey(key);
   document.getElementById('actions-panel-title').textContent = name;
   document.getElementById('actions-large-title').textContent = name;
+  const backLabel = document.getElementById('actions-panel-back-label');
+  if (backLabel) backLabel.textContent = isRuleKey(key) ? 'Rule' : 'Triggers';
   document.getElementById('trigger-enabled-toggle').checked = !!data.enabled;
   
   // Show/Hide edit settings button based on trigger type
@@ -7093,8 +7159,15 @@ function closeActionsPanel() {
     g_selectedActionRows.clear();
     document.getElementById('actions-panel').classList.remove('selecting');
   }
+  const closedKey = currentKey;
   document.getElementById('actions-panel').classList.remove('active');
-  setTimeout(renderAll, 350);
+  setTimeout(() => {
+    renderAll();
+    if (isRuleKey(closedKey)) {
+      renderRulesList();
+      if (ruleEditorKey === closedKey && document.getElementById('rule-editor-panel').classList.contains('active')) renderRuleEditor();
+    }
+  }, 350);
 }
 
 function onTriggerEnabledChange() {
@@ -10284,6 +10357,7 @@ function promptSafariClearHistoryPicker() {
 // ── Time Condition Dialog System ──────────────────────────────────────────────
 let timeCondEditIdx = null;
 let timeCondDef = null;
+let timeCondRuleKey = null;
 
 function formatTime12h(timeStr) {
   if (!timeStr) return '';
@@ -10321,13 +10395,15 @@ let timeCondVariableRange = null;
 function showTimeConditionDialog(def, editIdx = null) {
   timeCondDef = def;
   timeCondEditIdx = editIdx;
+  const actions = condTargetList();
+  timeCondRuleKey = condRuleKey;
+  condRuleKey = null;
   timeCondVariableRange = null;
   
   let startVal = '09:00';
   let endVal = '17:00';
   
   if (editIdx !== null) {
-    const actions = triggerData(currentKey).actions || [];
     const act = actions[editIdx];
     if (act) {
       const raw = act.expectedValue || act.expected || act.expectedLabel || '';
@@ -10353,6 +10429,7 @@ function closeTimeCondDialog() {
   document.getElementById('time-cond-dialog-backdrop').classList.remove('visible');
   timeCondEditIdx = null;
   timeCondDef = null;
+  timeCondRuleKey = null;
 }
 
 function saveTimeCondDialog() {
@@ -10364,8 +10441,9 @@ function saveTimeCondDialog() {
   const def = timeCondDef || { key: 'time_between', title: 'Time of Day (Between)' };
   const val = `${start} - ${end}`;
   const title = `${s12} – ${e12}`;
+  const ruleKey = timeCondRuleKey;
   
-  finishIfCondition(def, val, title, timeCondEditIdx);
+  finishIfCondition(def, val, title, timeCondEditIdx, undefined, ruleKey);
   closeTimeCondDialog();
 }
 
@@ -10380,10 +10458,23 @@ let condPickerEditIdx = null;
 let condPickerInsertAt = null;
 let condPickerExpandedKey = null;
 let condPickerTicked = []; // day codes, Monday first
+// The rule whose conditions the picker is editing (Settings > Rules), or null for the
+// action sequence's If rows. Rule conditions are saved in ruleConditions, without a type
+let condRuleKey = null;
+
+function condTargetList() {
+  if (condRuleKey) {
+    const rule = config.triggers && config.triggers[condRuleKey];
+    if (!rule) return [];
+    if (!Array.isArray(rule.ruleConditions)) rule.ruleConditions = [];
+    return rule.ruleConditions;
+  }
+  return triggerData(currentKey).actions || [];
+}
 
 function condPickerExisting() {
   if (condPickerEditIdx === null) return null;
-  const actions = triggerData(currentKey).actions || [];
+  const actions = condTargetList();
   const act = actions[condPickerEditIdx];
   return (act && typeof act === 'object') ? act : null;
 }
@@ -10426,7 +10517,8 @@ function focusPickerSearch(id) {
   setTimeout(focus, 150);
 }
 
-function openCondPicker(editIdx = null, insertAt = null) {
+function openCondPicker(editIdx = null, insertAt = null, ruleKey = null) {
+  condRuleKey = ruleKey || null;
   condPickerEditIdx = editIdx;
   condPickerInsertAt = insertAt;
   const exKey = condPickerExistingKey();
@@ -10452,6 +10544,7 @@ function closeCondPicker() {
 
 // Cancel drops a row insert the menu asked for, so it does not go somewhere later
 function cancelCondPicker() {
+  condRuleKey = null;
   condPickerInsertAt = null;
   closeCondPicker();
 }
@@ -10553,7 +10646,8 @@ function varEdSort(list) {
 
 // The trigger's This Run and saved names (without the action at skipIdx), and the saved ones on the phone
 function varEdStart(state, skipIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  // A rule condition sees the variables the rule's own actions set, as the app's composer does
+  const actions = state.ruleKey ? ruleActionsOf(state.ruleKey) : (triggerData(currentKey).actions || []);
   const run = new Set(), saved = new Set();
   actions.forEach((a, i) => {
     if (i === skipIdx || !a || typeof a !== 'object' || a.type !== 'set_variable' || !variableNameValid(a.name)) return;
@@ -10652,14 +10746,16 @@ function promptSetVariable(idx) {
   openVarEditor('Set Variable', ex ? 'Save' : 'Add');
 }
 
-// The Variable condition for an If, Else If, Repeat While or Wait Until
+// The Variable condition for an If, Else If, Repeat While, Wait Until or a rule's If
 function promptVariableCondition(editIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
+  const actions = ruleKey ? ruleActionsOf(ruleKey) : (triggerData(currentKey).actions || []);
   const act = editIdx !== null ? actions[editIdx] : null;
   const ex = (act && typeof act === 'object' && act.conditionKey === 'variable') ? act : null;
   const op = ex && VARIABLE_COMPARE_KINDS.some(k => k.op === ex.comparison) ? ex.comparison : 'is';
   varEdStart({ mode: 'cond', idx: editIdx, ex, op, typed: {}, numberOnly: false, nameText: '', runOnly: false,
-    picked: null, typingNew: false, value: ex ? String(ex.expectedValue || '') : '' }, null);
+    picked: null, typingNew: false, value: ex ? String(ex.expectedValue || '') : '', ruleKey: ruleKey || null }, null);
   if (ex && variableNameValid(ex.variable)) {
     const name = String(ex.variable);
     if (varEd.runNames.includes(name) || varEd.savedNames.includes(name)) varEd.picked = { name, run: varEd.runNames.includes(name) };
@@ -10994,9 +11090,10 @@ function varEditorSave() {
     const phrase = (VARIABLE_COMPARISONS.find(c => c[0] === kind.op) || VARIABLE_COMPARISONS[0])[1];
     const value = kind.value ? st.value.trim() : '';
     const def = CONDITION_DEFS.find(d => d.key === 'variable');
+    const ruleKey = st.ruleKey || null;
     closeVarEditor();
     finishIfCondition(def, value, kind.value ? `${phrase.toLowerCase()} ${value}` : phrase.toLowerCase(), st.idx,
-      { conditionTitle: name, variable: name, comparison: kind.op });
+      { conditionTitle: name, variable: name, comparison: kind.op }, ruleKey);
     return;
   }
   const item = { type: 'set_variable', name, value: '' };
@@ -11024,7 +11121,7 @@ function varEditorSave() {
 function promptNumberSetting(opts, onSave) {
   varEdStart({ mode: 'number', idx: null, opts, onSave, choice: opts.choice || 0,
     value: opts.value === undefined || opts.value === null ? '' : String(opts.value),
-    typed: {}, nameText: '', picked: null, typingNew: false }, null);
+    typed: {}, nameText: '', picked: null, typingNew: false, ruleKey: opts.ruleKey || null }, null);
   openVarEditor(opts.title, opts.saveLabel || 'Save');
   if (!varEd.value) setTimeout(() => { const f = document.querySelector('#var-ed-fields input'); if (f) f.focus(); }, 150);
 }
@@ -11102,7 +11199,9 @@ function numSettingSave() {
 
 // Battery, Volume...: above or below a percentage, on the number panel
 function promptThresholdSetting(def, editIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
+  const actions = ruleKey ? ruleActionsOf(ruleKey) : (triggerData(currentKey).actions || []);
   const ex = editIdx !== null ? actions[editIdx] : null;
   let value = '', choice = 0;
   if (ex && typeof ex === 'object' && (ex.conditionKey || ex.conditionName) === def.key) {
@@ -11112,9 +11211,10 @@ function promptThresholdSetting(def, editIdx) {
   }
   promptNumberSetting({ title: def.title, label: 'Percent', value, placeholder: '50', min: 0, max: 100,
     choices: ['Above', 'Below'], choice, note: 'True when the level is above or below this percentage.',
-    saveLabel: editIdx === null ? 'Add' : 'Save', allowsRound: roundAvailableAt(editIdx) }, (n, c) => {
+    saveLabel: editIdx === null ? 'Add' : 'Save', allowsRound: ruleKey ? false : roundAvailableAt(editIdx), ruleKey },
+    (n, c) => {
     const word = c === 1 ? 'Below' : 'Above';
-    finishIfCondition(def, `${word.toUpperCase()} ${n}`, `${word.toLowerCase()} ${n}%`, editIdx);
+    finishIfCondition(def, `${word.toUpperCase()} ${n}`, `${word.toLowerCase()} ${n}%`, editIdx, undefined, ruleKey);
   });
 }
 
@@ -11276,11 +11376,13 @@ function promptCondText(def) {
   const ex = condPickerExisting();
   const same = ex && (ex.conditionKey || ex.conditionName) === def.key;
   const editIdx = condPickerEditIdx;
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
   closeCondPicker();
   showDialog(def.title, def.hint || def.placeholder || 'Enter value:', same ? String(ex.expectedValue || ex.expected || '') : '', 'Next', val => {
     val = (val || '').trim();
     if (!val) return;
-    finishIfCondition(def, val, val, editIdx);
+    finishIfCondition(def, val, val, editIdx, undefined, ruleKey);
   });
 }
 
@@ -11338,10 +11440,12 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
     // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
     rows.push(condOptionRow(`Choose Apps…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
       const editIdx = condPickerEditIdx;
-      const old = editIdx !== null ? (triggerData(currentKey).actions || [])[editIdx] : null;
+      const old = editIdx !== null ? (condTargetList()[editIdx] || null) : null;
       const chosen = old && old.conditionKey === 'front_app'
         ? (Array.isArray(old.expectedValues) ? old.expectedValues : (old.expectedValue ? [old.expectedValue] : []))
         : [];
+      const ruleKey = condRuleKey;
+      condRuleKey = null;
       promptAppLaunchPicker(null, 'launch', chosen, null, null, {
         title: 'Choose Apps',
         message: 'Matches when any chosen app is in front.',
@@ -11349,7 +11453,7 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
           if (!ids.length) return;
           const names = ids.map(id => { const a = (cachedApps || []).find(x => x.bundleId === id); return a ? a.name : id; });
           closeCondPicker();
-          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined);
+          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined, ruleKey);
         }
       });
     }));
@@ -11427,7 +11531,25 @@ function renderCondPicker() {
 // The kind of block a new condition makes: 'if', or 'repeat_while' (Repeat While)
 let condPickerNewType = 'if';
 
-function finishIfCondition(def, value, valueTitle, editIdx, extra) {
+function finishIfCondition(def, value, valueTitle, editIdx, extra, ruleKey) {
+  // Settings > Rules: each condition is an If-style dictionary with no type, saved in the
+  // rule's ruleConditions, as the app saves it
+  const ruleTarget = ruleKey !== undefined ? ruleKey : condRuleKey;
+  condRuleKey = null;
+  if (ruleTarget) {
+    const rule = ruleData(ruleTarget);
+    if (!rule) return;
+    const conditions = Array.isArray(rule.ruleConditions) ? rule.ruleConditions.slice() : [];
+    const cond = { conditionKey: def.key, conditionTitle: def.title, expectedValue: value, expectedTitle: valueTitle };
+    if (extra) Object.assign(cond, extra);
+    if (editIdx !== null && editIdx !== undefined && editIdx >= 0 && editIdx < conditions.length) conditions[editIdx] = cond;
+    else conditions.push(cond);
+    rule.ruleConditions = conditions;
+    saveConfig();
+    renderRuleEditor();
+    renderRulesList();
+    return;
+  }
   const actions = triggerData(currentKey).actions || [];
   const insertAt = condPickerInsertAt;
   condPickerInsertAt = null;
@@ -11521,14 +11643,16 @@ function isToastsEnabledForTrigger(key) {
 
 // ── Ellipsis Menu ─────────────────────────────────────────────────────────────
 function showEllipsisMenu(e) {
+  const isRule = isRuleKey(currentKey);
   const hapticsEnabled = isHapticsEnabledForTrigger(currentKey);
   const toastsEnabled = isToastsEnabledForTrigger(currentKey);
   const items = [
-    {
+    // A rule has no haptic of its own: the trigger it watches already gives the feedback
+    ...(!isRule ? [{
       label: hapticsEnabled ? 'Disable Haptics' : 'Enable Haptics',
       icon: hapticsEnabled ? 'waveform_path_badge_minus' : 'waveform_path_ecg',
       action: () => toggleCurrentTriggerHaptics()
-    },
+    }] : []),
     {
       label: toastsEnabled ? 'Disable Notification Banners' : 'Enable Notification Banners',
       icon: toastsEnabled ? 'slash_circle' : 'text_bubble',
@@ -11542,7 +11666,8 @@ function showEllipsisMenu(e) {
     }] : []),
     { label: 'Import Actions', icon: 'square_arrow_down', action: () => showImportDialog() },
     { label: 'Export Actions', icon: 'square_arrow_up', action: () => exportCurrentActions() },
-    { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() }
+    { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() },
+    ...(isRule ? [{ label: 'Delete Rule', icon: 'trash_fill', destructive: true, action: () => confirmDeleteRule(currentKey) }] : [])
   ];
   showContextMenu(e, items);
 }
@@ -12126,6 +12251,7 @@ function openSettings() {
   document.getElementById('setting-loglevel').value = ['off','minimal','full'].includes(config.logLevel) ? config.logLevel : 'minimal';
   renderSwipeSettings();
   updateBannersCount();
+  updateRulesCount();
   updateIntegrationsStatus();
   populateTimingSelects();
   renderAssistantSettings();
@@ -14673,6 +14799,791 @@ function handleImportFile(input) {
     }
   };
   reader.readAsText(file);
+}
+
+// ── Rules (Settings > Rules) ─────────────────────────────────────────────────
+// The same When/If/Then entries the app has. Each rule is a private trigger entry
+// whose key starts with rule_, kept beside the triggers with its ruleWhen,
+// ruleConditions, ruleMode and ruleOrder, so it saves with the config and the
+// normal action editor edits its sequence; triggerIsAdded keeps it out of every
+// trigger list.
+const RULE_PREFIX = 'rule_';
+const RULE_EVENT_KEYS = ['event_cli_command', 'event_log_entry'];
+const RULE_PICKER_SECTION_ORDER = ['Events', 'Volume Buttons', 'Power Button', 'Status Bar', 'Edge Gestures', 'Bottom Bar Gestures',
+  'Multi-Finger Gestures', 'Home Button', 'Ringer Switch', 'Apple Watch', 'Device State', 'Physical Orientation', 'Motion Gestures',
+  'Control Center Buttons', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
+  'Notification Triggers', 'App Launch Triggers', 'App Exit Triggers', 'App Long Press Triggers', 'Location Triggers',
+  'Scheduled Triggers', 'Chained Triggers', 'MQTT Subscription Triggers', 'Add-on Triggers', 'Configuration', 'Other'];
+
+let ruleEditorKey = null;          // the rule the editor panel shows
+let ruleTriggerPickerKey = null;   // null when picking the When of a new rule
+
+function isRuleKey(key) { return typeof key === 'string' && key.startsWith(RULE_PREFIX); }
+function isRuleEventKey(key) { return key === 'event_cli_command' || key === 'event_log_entry'; }
+function ruleEventTitle(key) { return key === 'event_cli_command' ? 'Command' : (key === 'event_log_entry' ? 'Log Entry' : ''); }
+function ruleEventMatchLabel(key) { return key === 'event_cli_command' ? 'Command Contains' : (key === 'event_log_entry' ? 'Log Text Contains' : 'Match'); }
+function ruleEventDetail(key) { return key === 'event_cli_command' ? 'Any command, however it was run' : (key === 'event_log_entry' ? 'Any new line in the live log' : ''); }
+
+function ruleKeys() {
+  const triggers = config.triggers || {};
+  const keys = Object.keys(triggers).filter(k => isRuleKey(k) && triggers[k] && typeof triggers[k] === 'object');
+  keys.sort((a, b) => {
+    const orderA = Number(triggers[a].ruleOrder) || 0;
+    const orderB = Number(triggers[b].ruleOrder) || 0;
+    if (orderA !== orderB) return orderA - orderB;
+    return nameForKey(a).localeCompare(nameForKey(b), undefined, { sensitivity: 'base' });
+  });
+  return keys;
+}
+
+function ruleData(key) {
+  const t = isRuleKey(key) && config.triggers ? config.triggers[key] : null;
+  return (t && typeof t === 'object') ? t : null;
+}
+
+function ruleActionsOf(key) {
+  const rule = ruleData(key);
+  return (rule && Array.isArray(rule.actions)) ? rule.actions : [];
+}
+
+function ruleConditionsOf(rule) {
+  return (rule && Array.isArray(rule.ruleConditions)) ? rule.ruleConditions : [];
+}
+
+// The "When" part of a rule: a trigger's name, or an event's name and match text, as in the app
+function whenDescriptionForRule(rule) {
+  if (!rule || typeof rule !== 'object') return '';
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  if (!when) return '';
+  if (isRuleEventKey(when)) {
+    const title = ruleEventTitle(when);
+    const match = rule.ruleEventMatch ? String(rule.ruleEventMatch).trim() : '';
+    return match ? `${title} contains ${match}` : title;
+  }
+  if (isRuleKey(when)) return '';
+  return nameForKey(when);
+}
+
+function defaultRuleNameForKey(key) {
+  const when = whenDescriptionForRule(ruleData(key));
+  return when ? `When ${when}` : 'Rule';
+}
+
+function ruleConditionSummary(condition) {
+  if (!condition || typeof condition !== 'object') return 'Condition';
+  const key = String(condition.conditionKey || condition.conditionName || '');
+  const title = condition.conditionTitle ? String(condition.conditionTitle) : 'Condition';
+  let value = condition.expectedTitle ? String(condition.expectedTitle) : '';
+  if (!value && condition.expectedValue !== undefined && condition.expectedValue !== null) value = String(condition.expectedValue);
+  if (key === 'variable') {
+    const name = condition.variable ? String(condition.variable) : 'Variable';
+    return `${name} ${value || ''}`.trim();
+  }
+  if (value) return `${title}: ${value}`;
+  return title;
+}
+
+function ruleConditionDetail(condition) {
+  if (!condition || typeof condition !== 'object') return '';
+  let value = condition.expectedTitle ? String(condition.expectedTitle) : '';
+  if (!value && condition.expectedValue !== undefined && condition.expectedValue !== null) value = String(condition.expectedValue);
+  return value;
+}
+
+function ruleModeTitle(mode) { return mode === 'instead' ? 'Run Instead' : 'Run As Well'; }
+function ruleMode(rule) { return (rule && rule.ruleMode === 'add') ? 'add' : 'instead'; }
+
+function ruleDetailLine(rule) {
+  const when = whenDescriptionForRule(rule) || 'No trigger';
+  const conditions = ruleConditionsOf(rule);
+  let ifText = conditions.length ? ruleConditionSummary(conditions[0]) : 'Always';
+  if (conditions.length > 1) ifText += ` +${conditions.length - 1}`;
+  const count = (rule && Array.isArray(rule.actions)) ? rule.actions.length : 0;
+  return `When ${when} · If ${ifText} · ${count} action${count === 1 ? '' : 's'}`;
+}
+
+function updateRulesCount() {
+  const el = document.getElementById('setting-rules-count');
+  if (!el) return;
+  const count = ruleKeys().length;
+  el.textContent = count ? String(count) : 'None';
+}
+
+function openRulesPanel() {
+  renderRulesList();
+  updateRulesCount();
+  const panel = document.getElementById('rules-panel');
+  panel.scrollTop = 0;
+  panel.classList.add('active');
+}
+
+function closeRulesPanel() {
+  document.getElementById('rules-panel').classList.remove('active');
+}
+
+function renderRulesList() {
+  const host = document.getElementById('rules-list');
+  if (!host) return;
+  host.innerHTML = '';
+  const keys = ruleKeys();
+  const card = document.createElement('div');
+  card.className = 'action-list-card';
+  card.style.marginTop = '20px';
+  if (!keys.length) {
+    const row = document.createElement('div');
+    row.className = 'action-list-row';
+    row.style.alignItems = 'flex-start';
+    row.style.cursor = 'default';
+    const text = document.createElement('div');
+    text.style.cssText = 'flex:1;min-width:0';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:16px;color:var(--rc-label)';
+    title.textContent = 'No rules yet';
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);margin-top:2px';
+    sub.textContent = 'Tap + to pick a trigger, a CLI command or a log line. A rule adds conditions and actions to it.';
+    text.appendChild(title);
+    text.appendChild(sub);
+    row.appendChild(text);
+    card.appendChild(row);
+    host.appendChild(card);
+    return;
+  }
+  keys.forEach(key => {
+    const rule = ruleData(key) || {};
+    const row = document.createElement('div');
+    row.className = 'action-list-row';
+    const icon = document.createElement('div');
+    icon.className = 'action-row-icon icon-purple';
+    icon.innerHTML = '<i class="f7-icons">wand_and_stars</i>';
+    row.appendChild(icon);
+    const text = document.createElement('div');
+    text.style.cssText = 'flex:1;min-width:0';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    title.textContent = nameForKey(key);
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    sub.textContent = ruleDetailLine(rule);
+    text.appendChild(title);
+    text.appendChild(sub);
+    row.appendChild(text);
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'ios-toggle';
+    toggle.checked = !!rule.enabled;
+    toggle.setAttribute('aria-label', 'Enable Rule');
+    toggle.addEventListener('click', e => e.stopPropagation());
+    toggle.addEventListener('change', () => setRuleEnabled(key, toggle.checked));
+    row.appendChild(toggle);
+    row.addEventListener('click', () => openRuleEditor(key));
+    row.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showContextMenu(e, [
+        { label: 'Edit Rule', icon: 'pencil', action: () => openRuleEditor(key) },
+        { label: 'Delete Rule', icon: 'trash_fill', destructive: true, action: () => confirmDeleteRule(key) }
+      ]);
+    });
+    card.appendChild(row);
+  });
+  host.appendChild(card);
+}
+
+function setRuleEnabled(key, enabled) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  rule.enabled = !!enabled;
+  saveConfig();
+  updateRulesCount();
+  if (ruleEditorKey === key && document.getElementById('rule-editor-panel').classList.contains('active')) renderRuleEditor();
+}
+
+function newRuleKey() {
+  let uuid = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    uuid = crypto.randomUUID();
+  } else {
+    uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = (Math.random() * 16) | 0;
+      return (c === 'x' ? r : ((r & 0x3) | 0x8)).toString(16);
+    });
+  }
+  return RULE_PREFIX + uuid.toUpperCase();
+}
+
+function createRuleForTrigger(whenKey) {
+  if (!config.triggers) config.triggers = {};
+  let order = 0;
+  Object.keys(config.triggers).forEach(key => {
+    if (!isRuleKey(key)) return;
+    order = Math.max(order, Number(config.triggers[key] && config.triggers[key].ruleOrder) || 0);
+  });
+  const key = newRuleKey();
+  config.triggers[key] = {
+    enabled: true,
+    actions: [],
+    added: true,
+    ruleWhen: whenKey || '',
+    ruleMode: 'instead',
+    ruleConditions: [],
+    ruleOrder: order + 1
+  };
+  saveConfig();
+  return key;
+}
+
+function deleteRuleFor(key) {
+  if (!isRuleKey(key)) return;
+  delete config.triggers[key];
+  if (Array.isArray(config.favoriteTriggers)) config.favoriteTriggers = config.favoriteTriggers.filter(k => k !== key);
+  saveConfig();
+  updateRulesCount();
+  renderAll();
+}
+
+function confirmDeleteRule(key) {
+  if (!ruleData(key)) return;
+  const name = nameForKey(key);
+  showConfirm(`Delete “${name}”?`, 'Its actions and conditions are deleted too. The trigger itself stays.', () => {
+    const actionsOpen = currentKey === key && document.getElementById('actions-panel').classList.contains('active');
+    deleteRuleFor(key);
+    if (actionsOpen) closeActionsPanel();
+    if (ruleEditorKey === key) {
+      ruleEditorKey = null;
+      document.getElementById('rule-editor-panel').classList.remove('active');
+    }
+    renderRulesList();
+    updateRulesCount();
+  }, 'Delete Rule');
+}
+
+function openRuleEditor(key) {
+  if (!ruleData(key)) return;
+  ruleEditorKey = key;
+  renderRuleEditor();
+  const panel = document.getElementById('rule-editor-panel');
+  panel.scrollTop = 0;
+  panel.classList.add('active');
+}
+
+function closeRuleEditor() {
+  ruleEditorKey = null;
+  document.getElementById('rule-editor-panel').classList.remove('active');
+  renderRulesList();
+  updateRulesCount();
+}
+
+// A value row as the app's value cell: the label, the value on its right, and a chevron
+function ruleValueRow(title, detail, dim, onTap) {
+  const row = document.createElement('div');
+  row.className = 'action-list-row';
+  const label = document.createElement('div');
+  label.className = 'action-row-text';
+  label.style.flex = '1';
+  label.textContent = title;
+  const value = document.createElement('div');
+  value.textContent = detail;
+  value.style.cssText = `font-size:16px;margin-left:12px;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${dim ? 'var(--rc-label-2)' : 'var(--rc-label)'}`;
+  const chevron = document.createElement('i');
+  chevron.className = 'f7-icons row-chevron';
+  chevron.style.cssText = 'color:var(--rc-label-2);font-size:14px;margin-left:6px';
+  chevron.textContent = 'chevron_right';
+  row.appendChild(label);
+  row.appendChild(value);
+  row.appendChild(chevron);
+  if (onTap) row.onclick = onTap;
+  return row;
+}
+
+function ruleToggleRow(title, on, onChange) {
+  const row = document.createElement('div');
+  row.className = 'settings-row';
+  const label = document.createElement('span');
+  label.className = 'settings-label';
+  label.textContent = title;
+  row.appendChild(label);
+  const wrap = document.createElement('div');
+  wrap.className = 'settings-btn';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.className = 'ios-toggle';
+  input.checked = !!on;
+  input.setAttribute('aria-label', title);
+  input.addEventListener('change', () => onChange(input.checked));
+  wrap.appendChild(input);
+  row.appendChild(wrap);
+  return row;
+}
+
+// A rule's condition row: tap edits it, swipe left (or right click) deletes it
+function ruleConditionRow(ruleKey, index, condition) {
+  const row = document.createElement('div');
+  row.className = 'action-seq-row';
+  const delBtn = document.createElement('div');
+  delBtn.className = 'action-del-btn';
+  delBtn.innerHTML = '<i class="f7-icons">trash_fill</i>';
+  delBtn.addEventListener('click', e => { e.stopPropagation(); deleteRuleCondition(ruleKey, index); });
+  row.appendChild(delBtn);
+  const inner = document.createElement('div');
+  inner.className = 'action-seq-inner';
+  const icon = document.createElement('div');
+  icon.className = 'action-row-icon icon-gray';
+  icon.style.cssText = 'width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0';
+  icon.innerHTML = '<i class="f7-icons" style="font-size:13px">question_diamond</i>';
+  inner.appendChild(icon);
+  const text = document.createElement('div');
+  text.style.cssText = 'flex:1;min-width:0';
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  title.textContent = (condition && condition.conditionTitle) ? String(condition.conditionTitle) : 'Condition';
+  text.appendChild(title);
+  const detail = ruleConditionDetail(condition);
+  if (detail) {
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    sub.textContent = detail;
+    text.appendChild(sub);
+  }
+  inner.appendChild(text);
+  const chevron = document.createElement('i');
+  chevron.className = 'f7-icons row-chevron';
+  chevron.style.cssText = 'color:var(--rc-label-2);font-size:14px;margin-left:8px';
+  chevron.textContent = 'chevron_right';
+  inner.appendChild(chevron);
+  row.appendChild(inner);
+
+  let startX = 0, startY = 0, dx = 0, tracking = false, swiping = false, lastSwipe = 0;
+  const onStart = (x, y) => { startX = x; startY = y; dx = 0; tracking = true; swiping = false; };
+  const onMove = (x, y, prevent) => {
+    if (!tracking) return;
+    dx = x - startX;
+    const dy = y - startY;
+    if (!swiping) {
+      if (Math.abs(dy) > Math.abs(dx)) { tracking = false; return; }
+      if (Math.abs(dx) > 5) swiping = true;
+    }
+    if (!swiping) return;
+    if (prevent) prevent();
+    const open = row.classList.contains('del-open');
+    let offset = open ? -75 + dx : dx;
+    offset = Math.max(-75, Math.min(0, offset));
+    inner.style.transition = 'none';
+    inner.style.transform = `translateX(${offset}px)`;
+  };
+  const onEnd = () => {
+    if (!swiping) { tracking = false; return; }
+    lastSwipe = Date.now();
+    inner.style.transition = '';
+    const open = row.classList.contains('del-open');
+    if (!open && dx < -20) {
+      row.classList.add('del-open');
+      inner.style.transform = 'translateX(-75px)';
+    } else if (open && dx > 10) {
+      row.classList.remove('del-open');
+      inner.style.transform = 'translateX(0)';
+    } else {
+      inner.style.transform = open ? 'translateX(-75px)' : 'translateX(0)';
+    }
+    tracking = false;
+  };
+  inner.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  inner.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.preventDefault()), { passive: false });
+  inner.addEventListener('touchend', onEnd, { passive: true });
+  let mouseDown = false;
+  inner.addEventListener('mousedown', e => { mouseDown = true; onStart(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e => { if (mouseDown) onMove(e.clientX, e.clientY, () => e.preventDefault()); });
+  window.addEventListener('mouseup', () => { if (mouseDown) { mouseDown = false; onEnd(); } });
+  inner.addEventListener('click', () => {
+    if (Date.now() - lastSwipe < 150) return;
+    if (row.classList.contains('del-open')) { row.classList.remove('del-open'); inner.style.transform = ''; return; }
+    openCondPicker(index, null, ruleKey);
+  });
+  inner.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    showContextMenu(e, [
+      { label: 'Edit Condition', icon: 'pencil', action: () => openCondPicker(index, null, ruleKey) },
+      { label: 'Delete Condition', icon: 'trash_fill', destructive: true, action: () => deleteRuleCondition(ruleKey, index) }
+    ]);
+  });
+  return row;
+}
+
+function deleteRuleCondition(ruleKey, index) {
+  const rule = ruleData(ruleKey);
+  if (!rule) return;
+  const conditions = Array.isArray(rule.ruleConditions) ? rule.ruleConditions.slice() : [];
+  if (index < 0 || index >= conditions.length) return;
+  conditions.splice(index, 1);
+  rule.ruleConditions = conditions;
+  saveConfig();
+  renderRuleEditor();
+  renderRulesList();
+}
+
+function renderRuleEditor() {
+  const key = ruleEditorKey;
+  const body = document.getElementById('rule-editor-body');
+  if (!body) return;
+  const rule = key ? ruleData(key) : null;
+  if (!rule) {
+    body.innerHTML = '';
+    document.getElementById('rule-editor-title').textContent = 'Rule';
+    return;
+  }
+  document.getElementById('rule-editor-title').textContent = nameForKey(key);
+  body.innerHTML = '';
+
+  const section = (header, card, footer, first) => {
+    if (header) {
+      const h = document.createElement('div');
+      h.className = 'action-list-header';
+      h.style.marginTop = '24px';
+      h.textContent = header;
+      body.appendChild(h);
+    }
+    if (first) card.style.marginTop = '20px';
+    body.appendChild(card);
+    if (footer) {
+      const f = document.createElement('div');
+      f.className = 'menu-ed-foot';
+      f.textContent = footer;
+      body.appendChild(f);
+    }
+  };
+
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  const isEvent = isRuleEventKey(when);
+  const conditions = ruleConditionsOf(rule);
+
+  // Details: Name and Enabled
+  const details = document.createElement('div');
+  details.className = 'action-list-card';
+  const nameValue = rule.name ? String(rule.name) : defaultRuleNameForKey(key);
+  details.appendChild(ruleValueRow('Name', nameValue, !rule.name, () => editRuleName(key)));
+  details.appendChild(ruleToggleRow('Enabled', !!rule.enabled, on => setRuleEnabled(key, on)));
+  section(null, details, null, true);
+
+  // When
+  const whenCard = document.createElement('div');
+  whenCard.className = 'action-list-card';
+  whenCard.appendChild(ruleValueRow(isEvent ? 'Event' : 'Trigger',
+    isEvent ? ruleEventTitle(when) : (when ? nameForKey(when) : 'Choose a Trigger'),
+    !when, () => openRuleTriggerPicker(key)));
+  if (isEvent) {
+    const match = rule.ruleEventMatch ? String(rule.ruleEventMatch) : '';
+    whenCard.appendChild(ruleValueRow(ruleEventMatchLabel(when), match || 'Any', !match, () => editRuleEventMatch(key)));
+  }
+  let whenFooter = 'The rule watches this trigger even when it has no actions of its own.';
+  if (when === 'event_cli_command') whenFooter = 'Fires when a command runs, however it starts: from the CLI or Web UI, from a button or trigger, or from a test run. Text is compared without regard to case.';
+  else if (when === 'event_log_entry') whenFooter = 'Fires when a new line is written to the live log, at the current Log Level. Text is compared without regard to case.';
+  section('When', whenCard, whenFooter);
+
+  // If
+  const ifCard = document.createElement('div');
+  ifCard.className = 'action-list-card';
+  conditions.forEach((condition, index) => ifCard.appendChild(ruleConditionRow(key, index, condition)));
+  const addCond = document.createElement('div');
+  addCond.className = 'action-list-row';
+  const addCondText = document.createElement('div');
+  addCondText.className = 'action-row-text';
+  addCondText.style.cssText = 'flex:1;color:var(--rc-blue)';
+  addCondText.textContent = 'Add Condition';
+  addCond.appendChild(addCondText);
+  addCond.onclick = () => openCondPicker(null, null, key);
+  ifCard.appendChild(addCond);
+  section('If', ifCard, 'Every condition must be true. With no conditions, the rule always runs.');
+
+  // Then
+  const thenCard = document.createElement('div');
+  thenCard.className = 'action-list-card';
+  if (!isEvent) {
+    thenCard.appendChild(ruleValueRow('When It Matches', ruleModeTitle(ruleMode(rule)), false, () => chooseRuleMode(key)));
+  }
+  const actionCount = Array.isArray(rule.actions) ? rule.actions.length : 0;
+  thenCard.appendChild(ruleValueRow('Actions',
+    actionCount ? `${actionCount} action${actionCount === 1 ? '' : 's'}` : 'None',
+    !actionCount, () => openActionsPanel(key)));
+  section('Then', thenCard, isEvent
+    ? 'Each event rule runs its actions as its own sequence, so there is no trigger sequence to replace.'
+    : 'Instead skips the trigger\'s own actions when this rule matches. As well runs this rule\'s actions too. Each rule runs as its own sequence.');
+
+  // Delete Rule
+  const deleteCard = document.createElement('div');
+  deleteCard.className = 'action-list-card';
+  deleteCard.style.marginTop = '24px';
+  deleteCard.style.marginBottom = '24px';
+  const del = document.createElement('div');
+  del.className = 'action-list-row';
+  const delText = document.createElement('div');
+  delText.style.cssText = 'flex:1;text-align:center;font-size:16px;color:var(--rc-red)';
+  delText.textContent = 'Delete Rule';
+  del.appendChild(delText);
+  del.onclick = () => confirmDeleteRule(key);
+  deleteCard.appendChild(del);
+  body.appendChild(deleteCard);
+}
+
+function editRuleName(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  showDialog('Rule Name', `Leave it empty for its default name, “${defaultRuleNameForKey(key)}”.`,
+    rule.name ? String(rule.name) : '', 'Save', value => {
+      const name = String(value || '').trim();
+      if (name) rule.name = name; else delete rule.name;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+      updateRulesCount();
+    });
+}
+
+function editRuleEventMatch(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  if (!isRuleEventKey(when)) return;
+  showDialog(ruleEventMatchLabel(when),
+    'The rule fires when the text contains this, without regard to case. Leave it empty to match every one.',
+    rule.ruleEventMatch ? String(rule.ruleEventMatch) : '', 'Save', text => {
+      const trimmed = String(text || '').trim();
+      if (trimmed) rule.ruleEventMatch = trimmed; else delete rule.ruleEventMatch;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+    });
+}
+
+function chooseRuleMode(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  const current = ruleMode(rule);
+  showSheet('When It Matches', ['instead', 'add'].map(mode => ({
+    label: `${ruleModeTitle(mode)}${mode === current ? ' ✓' : ''}`,
+    action() {
+      const r = ruleData(key);
+      if (!r) return;
+      r.ruleMode = mode;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+    }
+  })));
+}
+
+// ── The When picker: Events, the built-in triggers and the created ones ───────
+function builtInTriggerKeySet() {
+  const set = new Set();
+  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+        const key = multiFingerKey(kind, fingers);
+        if (key) set.add(key);
+      }));
+      return;
+    }
+    (group.keys || []).forEach(key => set.add(key));
+  });
+  set.add('trigger_watch_face');
+  set.add('trigger_sequence_edited');
+  // Media and Call triggers are built-ins under Device State, as on the app's Triggers screen
+  ['trigger_media_play', 'trigger_media_pause', 'trigger_media_track_change',
+   'trigger_device_call_incoming', 'trigger_device_call_start', 'trigger_device_call_end'].forEach(key => set.add(key));
+  return set;
+}
+
+function createdTriggerSectionTitle(key) {
+  if (key.startsWith('trigger_watch_face_') || key.startsWith('trigger_watch_battery_')) return 'Apple Watch';
+  if (key.startsWith('trigger_device_focus_') || key.startsWith('trigger_device_battery_') || key.startsWith('trigger_device_') ||
+      key.startsWith('trigger_power_') || key.startsWith('trigger_media_') || key.startsWith('trigger_carplay_')) return 'Device State';
+  if (key.startsWith('trigger_cc_button_')) return 'Control Center Buttons';
+  if (key.startsWith('nfc_')) return 'NFC Tags';
+  if (key.startsWith('wifi_')) return 'WiFi Network Triggers';
+  if (key.startsWith('bt_')) return 'Bluetooth Device Triggers';
+  if (key.startsWith('output_')) return 'Audio Output Triggers';
+  if (key.startsWith('notif_') || key.startsWith('notify_') || key.startsWith('notiftap_') || key.startsWith('notifbtn_')) return 'Notification Triggers';
+  if (key.startsWith('app_launch_')) return 'App Launch Triggers';
+  if (key.startsWith('app_exit_')) return 'App Exit Triggers';
+  if (key.startsWith('app_hold_') || key.startsWith('app_menu_')) return 'App Long Press Triggers';
+  if (key.startsWith('loc_arrive_') || key.startsWith('loc_leave_')) return 'Location Triggers';
+  if (key.startsWith('sched_')) return 'Scheduled Triggers';
+  if (key.startsWith('chain_')) return 'Chained Triggers';
+  if (key.startsWith('mqtt_sub_') || key.startsWith('mqtt_')) return 'MQTT Subscription Triggers';
+  if (key.startsWith('addon_')) return 'Add-on Triggers';
+  return 'Other';
+}
+
+function ruleTriggerRowDetail(key) {
+  const t = config.triggers && config.triggers[key];
+  const actions = (t && Array.isArray(t.actions)) ? t.actions : [];
+  const names = [];
+  actions.forEach(action => { const name = nameForCmd(action); if (name) names.push(name); });
+  return { detail: names.length ? names.join(' › ') : 'No actions', dim: !names.length };
+}
+
+function ruleTriggerPickerGroups() {
+  const byTitle = {};
+  const add = (title, row) => { if (!byTitle[title]) byTitle[title] = []; byTitle[title].push(row); };
+  const hideHome = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false;
+  const hideWatch = !watchAvailable();
+
+  RULE_EVENT_KEYS.forEach(key => add('Events', { key, name: ruleEventTitle(key), detail: ruleEventDetail(key), event: true }));
+
+  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
+    if (group.title === 'Home Button' && hideHome) return;
+    if (group.title === 'Apple Watch' && hideWatch) return;
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+        const key = multiFingerKey(kind, fingers);
+        if (key) add('Multi-Finger Gestures', { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+      }));
+      return;
+    }
+    (group.keys || []).forEach(key => {
+      // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
+      if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
+      add(group.title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+    });
+    // Media and Call triggers are built-ins under Device State, as on the app's Triggers screen
+    if (group.title === 'Device State') {
+      ['trigger_media_play', 'trigger_media_pause', 'trigger_media_track_change',
+       'trigger_device_call_incoming', 'trigger_device_call_start', 'trigger_device_call_end'].forEach(key => {
+        add(group.title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+      });
+    }
+  });
+  if (!hideWatch) add('Apple Watch', { key: 'trigger_watch_face', name: nameForKey('trigger_watch_face'), detail: ruleTriggerRowDetail('trigger_watch_face') });
+  add('Configuration', { key: 'trigger_sequence_edited', name: nameForKey('trigger_sequence_edited'), detail: ruleTriggerRowDetail('trigger_sequence_edited') });
+
+  // Created triggers (Wi-Fi, apps, tags...) appear once they exist
+  const builtIn = builtInTriggerKeySet();
+  Object.keys(config.triggers || {}).forEach(key => {
+    if (isRuleKey(key) || builtIn.has(key)) return;
+    const t = config.triggers[key];
+    if (!t || typeof t !== 'object') return;
+    const title = createdTriggerSectionTitle(key);
+    if (title === 'Apple Watch' && hideWatch) return;
+    if (title === 'Home Button' && hideHome) return;
+    add(title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+  });
+
+  const groups = [];
+  RULE_PICKER_SECTION_ORDER.forEach(title => {
+    const list = byTitle[title];
+    if (!list || !list.length) return;
+    const rows = list.slice().sort((a, b) => {
+      if (a.event || b.event) return 0; // events stay in their listed order
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+    groups.push({ title, rows });
+  });
+  return groups;
+}
+
+function openRuleTriggerPicker(ruleKey = null) {
+  ruleTriggerPickerKey = ruleKey || null;
+  document.getElementById('rule-trigger-search').value = '';
+  renderRuleTriggerPicker();
+  document.getElementById('rule-trigger-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('rule-trigger-search');
+}
+
+function closeRuleTriggerPicker() {
+  document.getElementById('rule-trigger-dialog-backdrop').classList.remove('visible');
+  ruleTriggerPickerKey = null;
+}
+
+function _ruleTriggerBackdropClick(e) {
+  if (e.target === document.getElementById('rule-trigger-dialog-backdrop')) closeRuleTriggerPicker();
+}
+
+function renderRuleTriggerPicker() {
+  const host = document.getElementById('rule-trigger-list');
+  if (!host) return;
+  const q = (document.getElementById('rule-trigger-search').value || '').toLowerCase().trim();
+  host.innerHTML = '';
+  const rule = ruleTriggerPickerKey ? ruleData(ruleTriggerPickerKey) : null;
+  const currentWhen = rule ? String(rule.ruleWhen || '') : '';
+  let any = false;
+  ruleTriggerPickerGroups().forEach(group => {
+    const rows = group.rows.filter(r => !q || r.name.toLowerCase().includes(q));
+    if (!rows.length) return;
+    any = true;
+    const hdr = document.createElement('div');
+    hdr.className = 'picker-section-header';
+    hdr.textContent = group.title;
+    host.appendChild(hdr);
+    const card = document.createElement('div');
+    card.className = 'dialog-card';
+    rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'picker-row';
+      const iconWrap = document.createElement('div');
+      if (r.event) {
+        iconWrap.className = 'row-icon icon-blue';
+        iconWrap.innerHTML = `<i class="f7-icons">${r.key === 'event_cli_command' ? 'chevron_left_slash_chevron_right' : 'list_dash'}</i>`;
+      } else {
+        const { cls, iconUrl } = iconForKey(r.key);
+        iconWrap.className = 'row-icon ' + (cls || 'icon-gray');
+        iconWrap.innerHTML = iconUrl ? iconMarkup({ iconUrl }) : triggerIconHTML(r.key);
+      }
+      row.appendChild(iconWrap);
+      const textWrap = document.createElement('div');
+      textWrap.className = 'picker-row-text';
+      textWrap.style.cssText = 'min-width:0;display:flex;flex-direction:column';
+      const nameEl = document.createElement('div');
+      nameEl.style.cssText = 'font-size:17px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      nameEl.textContent = r.name;
+      textWrap.appendChild(nameEl);
+      const detail = r.event ? { detail: r.detail, dim: false } : r.detail;
+      if (detail && detail.detail) {
+        const subEl = document.createElement('div');
+        subEl.style.cssText = `font-size:13px;color:${detail.dim ? 'var(--rc-label-3)' : 'var(--rc-label-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+        subEl.textContent = detail.detail;
+        textWrap.appendChild(subEl);
+      }
+      row.appendChild(textWrap);
+      if (r.key === currentWhen) {
+        const check = document.createElement('i');
+        check.className = 'f7-icons cond-check';
+        check.textContent = 'checkmark';
+        row.appendChild(check);
+      }
+      row.onclick = () => pickRuleWhen(r.key);
+      card.appendChild(row);
+    });
+    host.appendChild(card);
+  });
+  if (!any) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:24px 16px;text-align:center;color:var(--rc-label-2);font-size:15px';
+    empty.textContent = q ? 'No matching triggers' : 'No triggers available';
+    host.appendChild(empty);
+  }
+}
+
+function pickRuleWhen(whenKey) {
+  const ruleKey = ruleTriggerPickerKey;
+  closeRuleTriggerPicker();
+  if (ruleKey) {
+    // Changing the When of an existing rule: an event rule matches on text until one is typed
+    const rule = ruleData(ruleKey);
+    if (!rule) return;
+    rule.ruleWhen = whenKey;
+    if (isRuleEventKey(whenKey)) {
+      if (typeof rule.ruleEventMatch !== 'string') rule.ruleEventMatch = '';
+    } else {
+      delete rule.ruleEventMatch;
+    }
+    saveConfig();
+    renderRuleEditor();
+    renderRulesList();
+    return;
+  }
+  // A new rule: watch this trigger, command or log line, then open it
+  const key = createRuleForTrigger(whenKey);
+  renderRulesList();
+  updateRulesCount();
+  openRuleEditor(key);
 }
 
 // ── App Launch Trigger Setup ──────────────────────────────────────────────────
