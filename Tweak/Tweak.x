@@ -35,6 +35,7 @@
 #import "RCTestKit.h"
 #import "RCSwipeZones.h"
 #import "RCMenuPrompt.h"
+#import "RCAuthPrompt.h"
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
@@ -6784,6 +6785,40 @@ static NSString *rc_variable_operation(NSString *op, NSString *name, NSString *v
 
 static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerKey, BOOL simulationMode, NSMutableArray<NSMutableDictionary *> *loops);
 
+// Authenticate: Face ID or Touch ID before the actions go on, with the device passcode in their
+// place unless it's left out. Step: { type: "authenticate", reason, passcode (NO: Face ID or
+// Touch ID only), timeout (s; 30 when missing, 0 for none) }. The app's and Web UI's Require
+// Face ID / Touch ID switch is this step first in the list. YES when it passed; NO ends the run.
+// idx: the step's row, for the run record.
+static BOOL rc_run_authenticate(NSDictionary *options, NSInteger idx) {
+    NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *key = thread[@"rcRunKey"] ?: @"";
+    NSString *reason = rc_fill_placeholders([options[@"reason"] description] ?: @"");
+    if (!reason.length) {
+        id trigger = [g_triggerConfig[@"triggers"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"][key] : nil;
+        NSString *name = key.length ? get_human_name_for_trigger(key, [trigger isKindOfClass:[NSDictionary class]] ? trigger : nil) : nil;
+        reason = name.length ? [NSString stringWithFormat:@"Confirm to run %@.", name] : @"Confirm to continue.";
+    }
+    BOOL allowPasscode = options[@"passcode"] ? [options[@"passcode"] boolValue] : YES;
+    double timeout = 30;
+    if (options[@"timeout"] && !rc_number_from_setting(options[@"timeout"], &timeout)) timeout = 30;
+    timeout = MAX(0, MIN(timeout, 3600));
+    NSString *detail = nil;
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    RCAuthResult result = RCAuthPromptRun(reason, allowPasscode, timeout, ^BOOL { return rc_run_stopped(); }, &detail);
+    NSString *name = RCAuthResultName(result);
+    rc_run_trace(idx, @"auth", name);
+    RCTKEvent(@"authenticate", @{ @"trigger": key, @"result": name, @"passcode": @(allowPasscode) });
+    if (result == RCAuthPassed) {
+        SRLogMin(@"[%@] Authenticate -> passed after %.1f s", key, CFAbsoluteTimeGetCurrent() - started);
+        return YES;
+    }
+    if (result != RCAuthStopped) {
+        SRLogMin(@"[%@] Authenticate -> %@%@ - the rest of its actions were skipped", key, name, detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"");
+    }
+    return NO;
+}
+
 // Runs actions on this thread. The thread holds the loops going (for {round}) and the run's own
 // variables; a sequence run from inside another one shares its run's variables.
 static void rc_execute_action_sequence(NSArray *actions, NSString *triggerKey, BOOL simulationMode) {
@@ -7068,6 +7103,8 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             rc_run_trace(idx, @"seconds", @(round((CFAbsoluteTimeGetCurrent() - started) * 10) / 10));
             SRLogMin(@"[%@] Wait Until %@ -> %@ after %.1f s", triggerKey, rc_condition_log_text(dictAction),
                      met ? @"TRUE" : @"time limit", CFAbsoluteTimeGetCurrent() - started);
+        } else if ([type isEqualToString:@"authenticate"]) {
+            if (!rc_run_authenticate(dictAction, idx)) break;
         } else if ([type isEqualToString:@"set_variable"]) {
             // Set Variable: { name, value, scope: "run" for only this run }. The value can hold
             // {round} and other variables.
@@ -9362,17 +9399,38 @@ static BOOL rc_auth_prompt_service(NSString *service) {
     return [name containsString:@"coreauthui"] || [name containsString:@"localauthentication"];
 }
 
-// The view service exists only while its sheet does. FrontBoard tracks it; RunningBoard answers
-// as well when FrontBoard's list doesn't have it.
+// An integer getter's value read at its declared width (task states are small enums whose type
+// differs between FrontBoard and RunningBoard). NO when there is no such getter.
+static BOOL rc_auth_integer_getter(id object, SEL sel, long long *value) {
+    if (!object || ![object respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [object methodSignatureForSelector:sel];
+    if (!signature || signature.numberOfArguments != 2) return NO;
+    switch (signature.methodReturnType[0]) {
+        case 'c': case 'C': case 'B': *value = ((unsigned char (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 's': case 'S': *value = ((unsigned short (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'i': case 'I': *value = ((int (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'l': case 'L': case 'q': case 'Q': *value = ((long long (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        default: return NO;
+    }
+}
+
+// The view service runs while its sheet is up. Once the sheet closes iOS keeps the process around,
+// suspended, often for many minutes: a suspended one has no prompt. FrontBoard tracks it;
+// RunningBoard answers as well when FrontBoard's list doesn't have it.
 static BOOL rc_auth_prompt_process(NSString *bundle) {
     Class managerClass = objc_getClass("FBProcessManager");
     id manager = [managerClass respondsToSelector:@selector(sharedInstance)] ? ((id (*)(Class, SEL))objc_msgSend)(managerClass, @selector(sharedInstance)) : nil;
     SEL processesSel = NSSelectorFromString(@"processesForBundleIdentifier:"), runningSel = NSSelectorFromString(@"isRunning");
+    SEL taskStateSel = NSSelectorFromString(@"taskState");
     if ([manager respondsToSelector:processesSel]) {
         id processes = ((id (*)(id, SEL, id))objc_msgSend)(manager, processesSel, bundle);
         if ([processes isKindOfClass:[NSArray class]] || [processes isKindOfClass:[NSSet class]]) {
             for (id process in processes) {
-                if ([process respondsToSelector:runningSel] && ((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) return YES;
+                if (![process respondsToSelector:runningSel] || !((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) continue;
+                // FBProcessTaskState: 2 running, 3 suspended
+                long long taskState = 0;
+                if (rc_auth_integer_getter(process, taskStateSel, &taskState) && taskState == 3) continue;
+                return YES;
             }
         }
     }
@@ -9382,7 +9440,13 @@ static BOOL rc_auth_prompt_process(NSString *bundle) {
     if ([predicateClass respondsToSelector:predicateSel] && [handleClass respondsToSelector:handleSel]) {
         id predicate = ((id (*)(Class, SEL, id))objc_msgSend)(predicateClass, predicateSel, bundle);
         id handle = ((id (*)(Class, SEL, id, void *))objc_msgSend)(handleClass, handleSel, predicate, NULL);
-        if (handle) return YES;
+        if (!handle) return NO;
+        // RBSTaskState: 3 running but suspended
+        SEL stateSel = NSSelectorFromString(@"currentState");
+        id state = [handle respondsToSelector:stateSel] ? ((id (*)(id, SEL))objc_msgSend)(handle, stateSel) : nil;
+        long long taskState = 0;
+        if (rc_auth_integer_getter(state, taskStateSel, &taskState) && taskState == 3) return NO;
+        return YES;
     }
     return NO;
 }
@@ -9491,6 +9555,8 @@ static BOOL rc_biometric_settings_active(void) {
 // Is iOS using the sensor itself - a prompt, or the Settings Touch ID page? Cheap enough to ask on
 // a biometric event; cached for a moment so the tap and the hold look at the same answer.
 static BOOL rc_biometric_auth_active(void) {
+    // RC's own Authenticate prompt (RCAuthPrompt.m), and a moment after it closes
+    if (RCAuthPromptActive()) return YES;
     static BOOL cached = NO;
     static NSTimeInterval checkedAt = 0;
     static BOOL loggedActive = NO;
@@ -20005,6 +20071,20 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"Generated Web UI API Token: %@\n", token];
         }
         return @"Usage: rc webui <on|off|status|access any|access networks|access local|wifi|token [get|set <tok>|generate|clear]>\n";
+    } else if ([cleanCmd isEqualToString:@"authenticate"] || [cleanCmd hasPrefix:@"authenticate "]) {
+        // Shows the Face ID / Touch ID prompt and logs the answer; it doesn't wait for it.
+        // "authenticate [biometrics] [timeout N]": biometrics leaves the passcode out
+        NSArray *words = [[cleanCmd substringFromIndex:12] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        BOOL allowPasscode = ![words containsObject:@"biometrics"];
+        double timeout = 30;
+        NSUInteger t = [words indexOfObject:@"timeout"];
+        if (t != NSNotFound && t + 1 < words.count) timeout = [words[t + 1] doubleValue];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *detail = nil;
+            RCAuthResult result = RCAuthPromptRun(@"Confirm to continue.", allowPasscode, timeout, nil, &detail);
+            SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
+        });
+        return @"Authenticating\n";
     } else if ([cleanCmd isEqualToString:@"respring"]) {
         SRLog(@"Triggering Respring");
         
