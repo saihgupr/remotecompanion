@@ -161,6 +161,34 @@ Each action is something people can add to a trigger. In the action list it appe
 | `input` | | object | See [Input](#input). |
 | `run` | required | list, not empty | See [Steps](#steps). |
 | `banner` | | object | See [Banners](#banners). Each action with a banner gets its own switch, on the add-on's page and in Settings > Banners. |
+| `assistantPhrases` | | list of phrases, not empty | Spoken phrases that run this action through the RemoteCompanion Assistant (`rc ask`, `rc chat`, `/api/assistant`). See [Assistant phrases](#assistant-phrases). |
+
+### Assistant phrases
+
+An action can opt in to the RemoteCompanion Assistant by listing the exact things people might say to it:
+
+```json
+{ "command": "connect", "name": "Connect Headphones Here",
+  "assistantPhrases": [ "connect headphones here", "move headphones to {device}" ], ... }
+```
+
+Each phrase is lowercase words (up to 120 letters; an apostrophe is allowed). `{device}` may appear
+at most once and stands for the device the phrase is spoken to (`iphone` or `ipad`), so
+`"move headphones to {device}"` matches on the iPhone when someone says "move headphones to iphone"
+and on the iPad when they say "move headphones to ipad" — and not on the other device. Instead, a
+trailing `{input}` captures the rest of what was said as the action's input
+(`"connect headphones to {input}"` runs `handoff summon -- mac mini` for "connect headphones to
+mac mini"); an action with an input gets the capture after `--`, so choice words in it stay text.
+Phrases are tried in file order. The phrase is
+matched exactly, after the RemoteCompanion Assistant's usual cleanup (lowercase, wake-word and politeness
+prefixes, spoken numbers), and it works as one part of a multi-step phrase ("move headphones here and
+lock phone"). Built-in commands are tried first, so a phrase that a built-in command already answers
+runs the built-in instead. Two actions in one add-on may not claim the same phrase.
+
+Declaring phrases is also the opt-in to the assistant's command safety list: only an action with
+`assistantPhrases` may be run through the assistant, named in a routine, or used by a fallback —
+other add-on actions stay blocked there (they still run from triggers, buttons, the Web UI and MQTT
+as usual). Phrases of an add-on that is switched off or not installed are not offered.
 
 ## Options
 

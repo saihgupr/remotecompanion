@@ -16,12 +16,89 @@ rc assistant            # Opens chat too (same as `rc chat`); `rc assistant stat
 rc chat --dry-run       # Preview parsed commands without running them
 ```
 
-Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL built-ins:
-- `dry-run` — toggle preview mode
-- `json` — toggle raw JSON responses
-- `status` — show RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
-- `clear` — clear the screen
-- `help` / `exit` — show help or quit
+Inside `rc chat`, type commands directly (`play jazz on spotify`) or use the built-in commands:
+- `/help` (or `?` on an empty prompt) — shortcuts, commands and examples
+- `/clear` (or Ctrl+L) — clear the screen
+- `/last` — full output of the last command
+- `/history` — recent prompts
+- `/repeat` (or `!!`) — run the previous prompt again
+- `/status` — RC Assistant settings (`allowUnlock`, `defaultMusicPlayer`, routines)
+- `/dry-run` — toggle preview mode
+- `/json` — toggle raw JSON responses
+- `/examples` (or bare `examples`) — example prompts to try
+- `/quit` / `/exit` — leave chat
+
+---
+
+## Interactive chat (`rc chat`)
+
+In a terminal, `rc chat` (or `rc ask` / `rc assistant` with no phrase) opens a styled
+chat that keeps your scrollback and selection: the transcript scrolls like any shell
+session and the prompt sits below it.
+
+```
+rc chat · 192.168.1.2                                          /help for shortcuts
+
+› decrease volume 5%
+  ● Decrease volume  button voldown                                    0.6s
+
+› next watch face
+  ● Next Watch face  watch face next                                   0.4s
+  │ Watch face set to Photos
+
+› open music
+  ● Open Music  open com.apple.Music                                   1.1s
+
+──────────────────────────────────────────────────────────────────────────────
+› open safari
+──────────────────────────────────────────────────────────────────────────────
+43 done · 1m 02s                       Tab complete · ↑↓ history · ^R · /help
+```
+
+- **One header, no repeated chrome.** The session header prints once. After that only the
+  composer is redrawn, in place: a hairline rule, the prompt, a hairline rule and a
+  one-line footer. Old prompts and results stay in scrollback, never redrawn.
+- **Compact turns.** Each prompt commits a `›` line, one result row per resolved `rc`
+  command (`●` green for a step, `✕` red for a failure or a refusal, `▲` amber for a
+  dry-run preview or a cancellation) with the rc command beside the title and the
+  duration at the right edge. Device output sits under a `│` rail, capped at six rows
+  with a `… more · /last for all` hint when the rest is folded away. A prompt that
+  resolves to several commands gets one row each, so a multi-step chain reads as one
+  turn.
+- **Live feedback.** While a command runs, the prompt row shows a braille spinner, the
+  phase and the seconds so far (`⠋ Thinking… (0.4s)`). It is replaced in place by the
+  result when the command answers.
+- **Input.** A raw-mode line editor handles `Ctrl+A`/`Ctrl+E`, `Ctrl+W`/`Ctrl+U`,
+  `Ctrl+K`, `Option+Left`/`Option+Right` by word, `Ctrl+L` to clear, `Tab` to complete,
+  `↑`/`↓` for history, `Ctrl+R` for a reverse search and `Ctrl+C` to cancel. Ghost text
+  from your history or from the slash commands shows dim after what you typed and is
+  accepted with `Tab` or `→` at the end of the line. Pasting several lines is bracketed
+  and lands as one prompt; it never runs anything.
+- **`Ctrl+C`** cancels a running command (shown as `▲ Command cancelled`), clears a
+  typed prompt, and on an empty prompt asks once before leaving.
+- History is kept between sessions in `~/.rc_chat_history` (override the path with
+  `RC_TUI_HISTORY_FILE`); consecutive duplicates are skipped.
+
+### When the plain prompt is used
+
+The styled chat needs a real terminal. `rc chat` keeps the plain `rc> ` prompt, byte for
+byte, when input or output is not a TTY (pipes and scripts), when `NO_COLOR` is set,
+when `TERM` is `dumb`, when `RC_TUI=0` is exported, or with `--plain`:
+
+```bash
+rc chat --plain          # Plain 'rc> ' prompt, even in a terminal
+NO_COLOR=1 rc chat       # Plain prompt: no styling at all
+echo "open spotify" | rc chat
+```
+
+`rc ask "<phrase>"` (a single phrase) never opens the chat.
+
+The layout adapts to the terminal width: below 50 columns the header drops its right
+half, the footer hints shorten (`Tab · ↑↓ · /help`, then `/help`, then nothing) and long
+titles are cut with `…` rather than allowed to wrap. A resize is picked up on the next
+key press: the screen is cleared and the turns of this session are drawn again at the
+new width. The terminal is restored (cursor, echo, line mode, bracketed paste) on exit,
+on `Ctrl+C` and on errors, and a one-line session summary is printed.
 
 ---
 
@@ -35,11 +112,11 @@ Inside `rc chat`, type commands directly (`play jazz on spotify`) or use REPL bu
 | **Volume & Ringer** | `"set volume to 50"`, `"volume twenty five"`, `"louder"`, `"quieter"`, `"mute phone"`, `"silent mode"` | `volume ...`, `mute ...`, `ringer ...` |
 | **Brightness** | `"set brightness to half"`, `"dim screen"`, `"set brightness to 70%"` | `brightness ...` |
 | **Radios & Modes** | `"turn off wifi"`, `"enable bluetooth"`, `"disable mobile data"`, `"turn on gps"`, `"flight mode on"`, `"disable low power mode"`, `"enable quiet mode"`, `"turn on dark mode"`, `"turn on rotation lock"` | `wifi`, `bluetooth`, `cellular`, `location`, `airplane`, `low power mode`, `dnd`, `appearance`, `rotate` |
-| **Headphones & Audio** | `"noise cancellation on"`, `"enable transparency mode"`, `"play on iphone"`, `"airplay to bedroom speaker"`, `"disconnect airplay"` | `anc ...`, `airplay ...` |
+| **Headphones & Audio** | `"noise cancellation on"`, `"enable transparency mode"`, `"play on iphone"`, `"airplay to bedroom speaker"`, `"computer speaker"`, `"connect computer speaker"`, `"disconnect airplay"`, `"move headphones here"` *(AudioHandoff add-on)* | `anc ...`, `airplay connect ...`, `handoff connect` |
 | **Timers** | `"set a timer for five minutes"`, `"timer 20 minutes called pasta"`, `"set a timer for 1 hour and 30 minutes"`, `"pause timer"`, `"stop timer"`, `"how much time left on timer"` | `timer ...` |
 | **Auto-Lock** | `"set auto lock to 5 minutes"`, `"turn off auto lock"` | `autolock ...` |
-| **Navigation & Screen** | `"open control center"`, `"go home"`, `"take a screenshot"`, `"close current app"`, `"open spotify"`, `"kill youtube"` | `open control center`, `home`, `screenshot`, `kill current`, `open ...`, `kill ...` |
-| **Lock / Wake** | `"wake screen"`, `"lock iphone"`, `"unlock iphone"` *(requires Allow Unlock)* | `unlock`, `lock` |
+| **Navigation & Screen** | `"open control center"`, `"go home"`, `"take a screenshot"`, `"close current app"`, `"press cancel button"`, `"tap romain courtois"`, `"close safari tabs"`, `"clear safari history for today"`, `"open spotify"`, `"kill youtube"` | `open control center`, `home`, `button back`, `screen tap ...`, `screenshot`, `kill current`, `safari close-tabs`, `safari clear-history today`, `open ...`, `kill ...` |
+| **Lock / Wake** | `"wake screen"`, `"lock iphone"`, `"unlock iphone"` *(requires Allow Unlock)*, plus reversed forms `"iphone lock"`, `"iphone off"`, `"iphone on"`, `"iphone unlock"`, `"iphone toggle"` / `"toggle iphone"` (wakes when locked, locks when unlocked; never enters the passcode) | `unlock`, `lock`, `lock-toggle` |
 | **Focus & Triggers** | `"turn on sleep focus"`, `"turn off focus"`, `"run bedtime routine"` | `focus ...`, `trigger ...` |
 | **Shortcuts** | `"run shortcut morning briefing"` | `shortcut:"..."` |
 | **Multi-step** | `"turn on dnd and set brightness to 20% then lock iphone"` | Runs matching steps in sequence |
@@ -111,8 +188,26 @@ Requires Mixer with its RemoteCompanion add-on (`mixer`). Common short app alias
 |---|---|---|
 | **Query volume** | `"what is youtube's volume"`, `"what is the volume of youtube"`, `"check spotify volume"`, `"youtube volume status"`, `"what is web audio volume"` | `mixer volume -- <target>` |
 | **Custom step delta** | `"lower youtube volume by 20%"`, `"lower the volume of youtube by 15"`, `"raise spotify volume by 25%"`, `"turn youtube down by 10%"` | `mixer volume -- <target> -20` / `+25` |
-| **Step / Set / Mute** | `"lower volume of youtube"`, `"raise spotify volume"`, `"set spotify volume to 40%"`, `"youtube volume 75%"`, `"mute youtube"`, `"unmute spotify"` | `mixer volume <up\|down\|mute\|unmute\|pct> -- <target>` |
-| **Per-app playback** | `"pause youtube"`, `"resume youtube"`, `"toggle youtube playback"`, `"play pause spotify"`, `"next track on spotify"`, `"previous track on youtube"`, `"pause web audio"` | `mixer playback <play\|pause\|toggle\|next\|previous> -- <target>` |
+| **Step / Set / Mute** | `"lower volume of youtube"`, `"lower volume spotify"`, `"raise spotify volume"`, `"set spotify volume to 40%"`, `"youtube volume 75%"`, `"volume 50 music"`, `"100% volume music"`, `"mute youtube"`, `"unmute spotify"` | `mixer volume <up\|down\|mute\|unmute\|pct> -- <target>` |
+| **Per-app playback** | `"pause youtube"`, `"resume youtube"`, `"toggle youtube playback"`, `"play pause spotify"`, `"next track on spotify"`, `"next track spotify"`, `"next music"` (now-playing), `"previous track on youtube"`, `"pause web audio"` | `mixer playback <play\|pause\|toggle\|next\|previous> -- <target>` |
+
+### Add-on phrases (any add-on)
+
+An add-on can teach the assistant its own phrases by listing `assistantPhrases` on an action in its
+JSON file — no RemoteCompanion change needed. The phrase must match exactly (after the usual
+cleanup), and `{device}` in a phrase stands for the device being spoken to, so
+`"move headphones to {device}"` works on the iPhone and the iPad but not cross-device. Built-in
+commands are tried first. Only actions that declare phrases may run through the assistant or be
+named in a routine.
+
+AudioHandoff uses this: with its add-on installed, `"move headphones here"`,
+`"connect headphones to iphone"` (said to the iPhone) or `"move headphones to ipad"` (said to the
+iPad) runs `handoff connect`, bringing the managed headphones to that device. Naming a *different*
+device — `"connect headphones to mac mini"` said to the iPhone — runs its `handoff summon` action
+instead, which sends the mesh summon to that device so it connects the headphones itself (the other
+device needs its AudioHandoff updated too, and the Mac app running). The automatic-switching
+toggle lives in the add-on too: `"turn on audio handoff"` / `"turn off audio handoff"` run
+`handoff switch on` / `handoff switch off`.
 
 ---
 
@@ -161,3 +256,4 @@ Query parameters (`text`, `query`, `utterance`, `dryrun`, `source`, `token`) wor
 - **Command allowlist**: RC Assistant only plans and executes safe allowlisted commands (`RCAssistantValidateCommand`). Root/shell commands, SSH/MQTT/HA writes, backups, respring, reboot, and shutdown cannot be triggered through `rc ask` or routines.
 - **Allow Unlock (off by default)**: Waking the screen (`"wake screen"`) is always allowed, while entering the saved passcode (`"unlock iphone"`) is blocked unless **Allow Unlock** is enabled in Settings or `rc assistant allow-unlock on` and a passcode is saved under **Settings > Security**.
 - **Saved routines**: Routine targets are validated with the same allowlist before saving, both in the app and over the CLI.
+- **Add-on actions**: an add-on action may run through the assistant only if it declares `assistantPhrases` in its add-on file (see ADDONS.md); every other add-on command is blocked, as before.

@@ -451,21 +451,6 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 [integrations addObject:@{ @"name": @"Snapper: Instant Snap", @"command": @"snapper instant", @"icon": @"bolt.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
                 [integrations addObject:@{ @"name": @"Snapper: Close All", @"command": @"snapper close", @"icon": @"xmark.rectangle.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
             }
-            NSArray *audioHandoffPaths = @[
-                @"/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.dylib",
-                @"/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.plist",
-                @"/usr/lib/TweakInject/AudioHandoff.dylib",
-                @"/var/jb/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.dylib",
-                @"/var/jb/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.plist",
-                @"/var/jb/usr/lib/TweakInject/AudioHandoff.dylib"
-            ];
-            BOOL audioHandoffInstalled = NO;
-            for (NSString *p in audioHandoffPaths) {
-                if ([fm fileExistsAtPath:p]) { audioHandoffInstalled = YES; break; }
-            }
-            if (audioHandoffInstalled) {
-                [integrations addObject:@{ @"name": @"AudioHandoff: Automatic Switching", @"command": @"audiohandoff enabled toggle", @"icon": @"headphones" }];
-            }
             [integrations addObject:@{ @"name": @"AudioMix: Toggle", @"command": @"audiomix toggle", @"icon": @"music.note" }];
             if ([fm fileExistsAtPath:@"/var/jb/usr/local/bin/ial"] || [fm fileExistsAtPath:@"/usr/local/bin/ial"]) {
                 [integrations addObject:@{ @"name": @"IAmLazy: Back Up Tweaks", @"command": @"ialazy backup", @"icon": @"archivebox.fill", @"keywords": @"iamlazy backup tweaks packages" }];

@@ -213,6 +213,22 @@ static BOOL rcao_word_list(NSString *text) {
         && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
 }
 
+// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
+// once, or {input} once at the end (capturing the rest of what was said), and no other braces
+static BOOL rcao_is_assistant_phrase(NSString *phrase) {
+    if (!rcao_is_string(phrase) || phrase.length > 120) return NO;
+    NSUInteger devices = [[phrase componentsSeparatedByString:@"{device}"] count] - 1;
+    NSUInteger inputs = [[phrase componentsSeparatedByString:@"{input}"] count] - 1;
+    if (devices > 1 || inputs > 1 || (devices && inputs)) return NO;
+    if (inputs && ![phrase hasSuffix:@" {input}"]) return NO;
+    NSString *text = [[phrase stringByReplacingOccurrencesOfString:@"{device}" withString:@"iphone"]
+                      stringByReplacingOccurrencesOfString:@"{input}" withString:@"here"];
+    if ([text containsString:@"{"] || [text containsString:@"}"]) return NO;
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-. '"];
+    return [text rangeOfCharacterFromSet:allowed.invertedSet].location == NSNotFound
+        && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
+}
+
 // Why a step is invalid, or nil
 static NSString *rcao_check_step(id step) {
     if (![step isKindOfClass:[NSDictionary class]]) return @"a step isn't an object";
@@ -469,6 +485,7 @@ static NSString *rcao_check_addOn(NSDictionary *addOn) {
     NSArray *actions = addOn[@"actions"];
     if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) return @"actions are missing";
     NSMutableSet *commands = [NSMutableSet set];
+    NSMutableSet *assistantPhrases = [NSMutableSet set];
     for (NSDictionary *action in actions) {
         if (![action isKindOfClass:[NSDictionary class]]) return @"an action isn't an object";
         NSString *command = action[@"command"];
@@ -482,6 +499,15 @@ static NSString *rcao_check_addOn(NSDictionary *addOn) {
         if (taken && (!whole || !hasDetails)) return [NSString stringWithFormat:@"action '%@': '%@ %@' is taken by the built-in command '%@' and would never run (choose another id or command)", command, pid, command, taken];
         if (!rcao_is_string(action[@"name"])) return [NSString stringWithFormat:@"action '%@' has no name", command];
         if (action[@"icon"] && !rcao_is_string(action[@"icon"])) return [NSString stringWithFormat:@"action '%@': icon must be text", command];
+        if (action[@"assistantPhrases"]) {
+            NSArray *phrases = action[@"assistantPhrases"];
+            if (![phrases isKindOfClass:[NSArray class]] || phrases.count == 0) return [NSString stringWithFormat:@"action '%@': assistantPhrases must be a list of phrases", command];
+            for (id phrase in phrases) {
+                if (!rcao_is_assistant_phrase(phrase)) return [NSString stringWithFormat:@"action '%@': assistant phrase '%@' must be lowercase words (with {device} at most once, or {input} at the end)", command, phrase];
+                if ([assistantPhrases containsObject:phrase]) return [NSString stringWithFormat:@"action '%@': two assistant phrases are '%@'", command, phrase];
+                [assistantPhrases addObject:phrase];
+            }
+        }
         NSArray *run = action[@"run"];
         if (![run isKindOfClass:[NSArray class]] || run.count == 0) return [NSString stringWithFormat:@"action '%@' has no steps", command];
         for (id step in run) {
@@ -604,7 +630,7 @@ static NSArray<NSString *> *rcao_warnings(NSDictionary *addOn, NSString *folder)
     }
     for (NSDictionary *action in addOn[@"actions"]) {
         NSString *where = [NSString stringWithFormat:@"action '%@'", action[@"command"]];
-        check(action, @[@"command", @"name", @"icon", @"options", @"input", @"run", @"banner"], where);
+        check(action, @[@"command", @"name", @"icon", @"options", @"input", @"run", @"banner", @"assistantPhrases"], where);
         check(action[@"banner"], @[@"title", @"subtitle", @"icon", @"hold", @"await", @"states", @"timeout", @"failed"], [where stringByAppendingString:@" banner"]);
         check(action[@"input"], @[@"title", @"placeholder", @"number"], [where stringByAppendingString:@" input"]);
         for (NSDictionary *option in action[@"options"]) {
@@ -1624,6 +1650,33 @@ BOOL RCAddOnsHasAction(NSString *addOnId, NSString *command) {
     NSDictionary *addOn = rcao_addOn_for(words);
     if (!addOn) return NO;
     return command.length ? (rcao_match_action(addOn, words, NULL) != nil) : YES;
+}
+
+// Every assistant phrase of the offered add-ons, in load order (the RemoteCompanion Assistant matches exact)
+NSArray<NSDictionary<NSString *, id> *> *RCAddOnsAssistantPhrases(void) {
+    NSMutableArray<NSDictionary<NSString *, id> *> *out = [NSMutableArray array];
+    for (NSDictionary *addOn in rcao_current()) {
+        if (![addOn[@"id"] isKindOfClass:[NSString class]] || ![addOn[@"actions"] isKindOfClass:[NSArray class]]) continue;
+        for (NSDictionary *action in addOn[@"actions"]) {
+            NSArray *phrases = [action[@"assistantPhrases"] isKindOfClass:[NSArray class]] ? action[@"assistantPhrases"] : @[];
+            if (!phrases.count || ![action[@"command"] isKindOfClass:[NSString class]]) continue;
+            NSString *command = [NSString stringWithFormat:@"%@ %@", addOn[@"id"], action[@"command"]];
+            NSString *intent = [NSString stringWithFormat:@"addon_%@_%@", addOn[@"id"], [action[@"command"] stringByReplacingOccurrencesOfString:@" " withString:@"_"]];
+            NSString *name = [action[@"name"] isKindOfClass:[NSString class]] && [action[@"name"] length] ? action[@"name"] : command;
+            for (id phrase in phrases) if ([phrase isKindOfClass:[NSString class]] && [phrase length])
+                [out addObject:@{ @"phrase": phrase, @"command": command, @"name": name, @"intent": intent,
+                                   @"capture": @([phrase containsString:@"{input}"]) }];
+        }
+    }
+    return out;
+}
+
+BOOL RCAddOnsHasAssistantAction(NSString *command) {
+    if (command.length == 0) return NO;
+    NSArray<NSString *> *words = rcao_words(command);
+    NSDictionary *addOn = rcao_addOn_for(words);
+    NSDictionary *action = addOn ? rcao_match_action(addOn, words, NULL) : nil;
+    return [action[@"assistantPhrases"] isKindOfClass:[NSArray class]] && [action[@"assistantPhrases"] count] > 0;
 }
 
 NSString *RCAddOnsHandleCommand(NSString *cmd) {

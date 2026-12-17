@@ -6008,20 +6008,6 @@ static void rc_maybe_show_action_banner(NSString *action) {
     NSString *title = [entry[@"title"] isKindOfClass:[NSString class]] ? entry[@"title"] : action;
     NSString *icon = [entry[@"icon"] isKindOfClass:[NSString class]] ? entry[@"icon"] : nil;
 
-    BOOL audioHandoffSwitch = [cmd hasPrefix:@"audiohandoff enabled "] || [cmd hasPrefix:@"audiohandoff auto "];
-    if (audioHandoffSwitch) {
-        icon = @"headphones";
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            NSString *rootfulPath = @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
-            NSString *rootlessPath = @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
-            NSString *prefsPath = [[NSFileManager defaultManager] fileExistsAtPath:rootfulPath] ? rootfulPath : rootlessPath;
-            NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:prefsPath];
-            BOOL enabled = prefs[@"enabled"] ? [prefs[@"enabled"] boolValue] : YES;
-            rc_show_hud_toast([NSString stringWithFormat:@"Automatic Switching %@", enabled ? @"On" : @"Off"], nil, @"headphones");
-        });
-        return;
-    }
-
     if ([entry[@"toggle"] boolValue]) {
         rc_banner_show_toggle_state(cmd, title, icon);
         return;
@@ -13973,7 +13959,6 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"haptics <mode>", @"always, silent-only, ring-only, never"],
             @[@"anc [on|off|transparency]", @"Headphone ANC (requires Sonitus)"],
             @[@"audiomix [on|off|toggle]", @"AudioMix simultaneous playback"],
-            @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
             @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
@@ -17237,7 +17222,45 @@ static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAb
         }
         return list;
     };
+    ctx.addOnPhrasesProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        return RCAddOnsAssistantPhrases() ?: @[];
+    };
+    RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *command) {
+        return RCAddOnsHasAssistantAction(command);
+    });
     return ctx;
+}
+
+// "player info" answers as a JSON blob for machine consumers; the assistant speaks it in words.
+static NSString *rc_assistant_humanize_player_info(NSString *rawOut) {
+    if (![rawOut isKindOfClass:[NSString class]]) return nil;
+    NSData *data = [rawOut dataUsingEncoding:NSUTF8StringEncoding];
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) return nil;
+    NSDictionary *info = parsed;
+    id titleVal = info[@"title"];
+    id stateVal = info[@"state"];
+    if (![titleVal isKindOfClass:[NSString class]] || ![stateVal isKindOfClass:[NSString class]]) return nil;
+    NSString *title = [titleVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (title.length == 0) return @"Nothing is playing";
+    NSString *state = [stateVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSMutableString *out = [NSMutableString string];
+    if ([@[@"Playing", @"Paused", @"Stopped"] containsObject:state]) {
+        [out appendFormat:@"%@: %@", state, title];
+    } else if ([state isEqualToString:@"Remote"]) {
+        [out appendFormat:@"Playing remotely: %@", title];
+    } else {
+        [out appendString:title];
+    }
+    id artistVal = info[@"artist"];
+    if ([artistVal isKindOfClass:[NSString class]] && [artistVal length] > 0) {
+        [out appendFormat:@" by %@", artistVal];
+    }
+    id appVal = info[@"app"];
+    if ([appVal isKindOfClass:[NSString class]] && [appVal length] > 0 && ![appVal isEqualToString:@"Nothing"]) {
+        [out appendFormat:@" on %@", appVal];
+    }
+    return [out copy];
 }
 
 static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utterance,
@@ -17308,9 +17331,10 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                     : @"";
                 if (trimmedOut.length > 0) {
                     stepDict[@"output"] = trimmedOut;
-                    [queryReplies addObject:trimmedOut];
+                    NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
+                    [queryReplies addObject:spoken ?: trimmedOut];
                 }
-            } else if (step.runsOffMainThread) {
+            } else if (step.runsOffMainThread || [step.command hasPrefix:@"screen tap "] || [step.command hasPrefix:@"watch face "]) {
                 NSString *cmdCopy = [step.command copy];
                 if ([NSThread isMainThread]) {
                     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -17325,7 +17349,8 @@ static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utte
                         : @"";
                     if (trimmedOut.length > 0) {
                         stepDict[@"output"] = trimmedOut;
-                        [queryReplies addObject:trimmedOut];
+                        NSString *spoken = rc_assistant_humanize_player_info(trimmedOut);
+                        [queryReplies addObject:spoken ?: trimmedOut];
                     }
                 }
             } else {
@@ -17391,7 +17416,36 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
     for (NSDictionary *step in steps) {
         NSString *summary = step[@"summary"] ?: step[@"intent"] ?: @"";
         NSString *cmd = step[@"command"] ?: @"";
+        // Remote steps carry a client UUID in the real command; show the device
+        // name instead ("play on iPad", not "rc-run-sync <uuid> play").
+        NSString *matchedTarget = [step[@"matchedTarget"] isKindOfClass:[NSString class]] ? step[@"matchedTarget"] : @"";
+        if ([cmd hasPrefix:@"rc-run-sync "] || [cmd hasPrefix:@"rc-run "]) {
+            NSString *rest = [cmd substringFromIndex:([cmd hasPrefix:@"rc-run-sync "] ? 12 : 7)];
+            NSRange sp = [rest rangeOfString:@" "];
+            if (sp.location != NSNotFound && sp.location > 0) {
+                NSString *inner = [rest substringFromIndex:sp.location + 1];
+                cmd = matchedTarget.length ? [NSString stringWithFormat:@"%@ on %@", inner, matchedTarget] : inner;
+            }
+        } else if (matchedTarget.length) {
+            for (NSString *handoffPrefix in @[@"player transfer --to ", @"player pull --from ", @"player handoff --to "]) {
+                if ([cmd hasPrefix:handoffPrefix]) {
+                    NSString *prep = [handoffPrefix containsString:@"--from"] ? @"from" : ([handoffPrefix containsString:@"transfer"] ? @"to" : @"with");
+                    cmd = [NSString stringWithFormat:@"%@ %@ %@", [cmd substringToIndex:handoffPrefix.length - ([handoffPrefix containsString:@"--from"] ? 8 : 6)], prep, matchedTarget];
+                    break;
+                }
+            }
+        }
         NSString *stepOut = step[@"output"];
+        if ([cmd isEqualToString:@"player info"]) {
+            NSString *spoken = rc_assistant_humanize_player_info(stepOut);
+            if (spoken) stepOut = spoken;
+        }
+        if ([stepOut isKindOfClass:[NSString class]] && [stepOut hasPrefix:@"Error:"]) {
+            // The phone ran the command but it failed (e.g. text not on screen):
+            // say so with an error headline instead of a green success line.
+            [out appendFormat:@"%@Error: %@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
+            continue;
+        }
         if ([stepOut isKindOfClass:[NSString class]] && stepOut.length > 0) {
             [out appendFormat:@"%@%@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
         } else {
@@ -17402,6 +17456,10 @@ static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *res
 }
 
 static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
+    // Routine targets are validated below, before any parse builds a context that sets this
+    RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *command) {
+        return RCAddOnsHasAssistantAction(command);
+    });
     if ([cleanCmd isEqualToString:@"ask"] || [cleanCmd hasPrefix:@"ask "]) {
         NSString *rest = [cleanCmd isEqualToString:@"ask"] ? @"" : [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         BOOL dryRun = NO;
@@ -18218,8 +18276,17 @@ static NSString *handle_command(NSString *cmd) {
                     }
                 }
             });
+        } else if ([btn isEqualToString:@"back"]) {
+            // iOS edge-swipe back gesture (what Back does in apps). Tapping a
+            // visible "Cancel"/"Back" button by name is screen tap's job now.
+            rc_load_touch_symbols();
+            dispatch_async(rc_touch_queue(), ^{
+                CGSize s = [UIScreen mainScreen].bounds.size;
+                rc_simulate_swipe(2, s.height * 0.5, s.width * 0.45, s.height * 0.5);
+            });
+            return @"Back gesture sent\n";
         } else {
-            SRLog(@"Unknown button: %@. Supported: power, home, volup, voldown, mute, siri", btn);
+            SRLog(@"Unknown button: %@. Supported: power, home, volup, voldown, mute, siri, back", btn);
         }
     } else if ([cleanCmd isEqualToString:@"siri"]) {
         return handle_command(@"button siri");
@@ -18734,7 +18801,28 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd hasPrefix:@"url "]) {
         NSString *urlString = [cleanCmd substringFromIndex:4];
         urlString = [urlString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        
+
+        // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
+        // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
+        // iPad keeps the web link, which already opens the app there. openString falls
+        // back to the web link below when the app scheme cannot be opened.
+        NSString *openString = urlString;
+        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
+            NSURL *webURL = [NSURL URLWithString:urlString];
+            NSString *host = [webURL.host lowercaseString];
+            BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
+            NSString *videoID = youtubeHost ? rc_player_youtube_id(urlString) : nil;
+            if (videoID.length == 11) {
+                NSMutableString *appURL = [NSMutableString stringWithFormat:@"youtube://watch?v=%@", videoID];
+                for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:webURL resolvingAgainstBaseURL:NO].queryItems) {
+                    if (([item.name isEqualToString:@"t"] || [item.name isEqualToString:@"list"]) && item.value.length) {
+                        [appURL appendFormat:@"&%@=%@", item.name, item.value];
+                    }
+                }
+                openString = appURL;
+            }
+        }
+
         dispatch_async(dispatch_get_main_queue(), ^{
             Class SBLockScreenManagerClass = objc_getClass("SBLockScreenManager");
             SBLockScreenManager *manager = (SBLockScreenManagerClass) ? [SBLockScreenManagerClass sharedInstance] : nil;
@@ -18775,19 +18863,25 @@ static NSString *handle_command(NSString *cmd) {
                      
                      // 3. Wait another short moment for unlock animation/transition to finish
                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                         NSURL *url = [NSURL URLWithString:urlString];
+                         NSURL *url = [NSURL URLWithString:openString];
                          if (url) {
-                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", urlString);
-                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", openString);
+                             NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                                 if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                             }];
                          }
                      });
                  });
             } else {
                  // Device already unlocked, open immediately
-                 NSURL *url = [NSURL URLWithString:urlString];
+                 NSURL *url = [NSURL URLWithString:openString];
                  if (url) {
-                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", urlString);
-                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", openString);
+                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                         if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                     }];
                  }
             }
         });
@@ -18889,21 +18983,6 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_async(dispatch_get_main_queue(), launchSpotify);
             return @"playing_spotify\n";
         }
-    } else if ([cleanCmd hasPrefix:@"audiohandoff "]) {
-        NSString *request = [[cleanCmd substringFromIndex:13] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (!is_audiohandoff_installed()) return @"AudioHandoff is not installed\n";
-        NSDictionary *notificationNames = @{
-            @"enabled on": @"com.saihgupr.audiohandoff.remotecommand.switch-on",
-            @"enabled off": @"com.saihgupr.audiohandoff.remotecommand.switch-off",
-            @"enabled toggle": @"com.saihgupr.audiohandoff.remotecommand.switch-toggle",
-            @"auto on": @"com.saihgupr.audiohandoff.remotecommand.switch-on",
-            @"auto off": @"com.saihgupr.audiohandoff.remotecommand.switch-off",
-            @"auto toggle": @"com.saihgupr.audiohandoff.remotecommand.switch-toggle",
-        };
-        NSString *notificationName = notificationNames[request];
-        if (!notificationName) return @"Unknown AudioHandoff command\n";
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge CFStringRef)notificationName, NULL, NULL, true);
-        return [NSString stringWithFormat:@"AudioHandoff %@ command sent\n", request];
     } else if ([cleanCmd isEqualToString:@"audiomix"]) {
         BOOL current = get_audiomix_state();
         toggle_audiomix(!current);
@@ -20535,7 +20614,14 @@ static NSString *handle_command(NSString *cmd) {
                 NSInteger status = http.statusCode;
                 if (status >= 200 && status < 300) {
                     SRLog(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
-                    if (synchronous) syncResult = reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status];
+                    if (synchronous) {
+                        // A plain acknowledgement is noise in chat output; stay silent
+                        // on it and only surface replies that carry real content.
+                        id parsedAck = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                        id okValue = [parsedAck isKindOfClass:[NSDictionary class]] ? parsedAck[@"ok"] : nil;
+                        BOOL ackOk = [okValue isKindOfClass:[NSNumber class]] && [okValue boolValue];
+                        syncResult = ackOk ? @"" : (reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status]);
+                    }
                 } else {
                     SRLogMin(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
                     if (synchronous) syncResult = [NSString stringWithFormat:@"Error: %@ returned HTTP %ld: %@\n", clientName, (long)status, reply ?: @""];

@@ -411,21 +411,101 @@ static NSString *rc_screen_norm(NSString *s) {
 
 // The line that best matches `query` (case doesn't matter): the same text, then one starting with
 // it, then one containing it; the shortest wins, then the highest. nil when none has it.
-static RCScreenText *rc_screen_match(NSArray<RCScreenText *> *items, NSString *query) {
+// Adjacent lines in the same column also compete as one joined candidate, so a name wrapped
+// across two lines ("Terrence" / "Stephens...") matches the whole query; *outChain (if given)
+// receives the winning lines (a single line for ordinary matches).
+static RCScreenText *rc_screen_best_match(NSArray<RCScreenText *> *items, NSString *query, NSArray<RCScreenText *> **outChain) {
     NSString *q = rc_screen_norm(query);
     if (!q.length) return nil;
-    RCScreenText *best = nil;
-    int bestRank = 9;
-    for (RCScreenText *t in items) {
-        NSString *n = rc_screen_norm(t.text);
+    __block RCScreenText *best = nil;
+    __block NSArray<RCScreenText *> *bestChain = nil;
+    __block int bestRank = 9;
+    __block NSUInteger bestLen = NSUIntegerMax;
+
+    void (^consider)(NSString *norm, NSUInteger length, NSArray<RCScreenText *> *chain) = ^(NSString *n, NSUInteger length, NSArray<RCScreenText *> *chain) {
         int rank = [n isEqualToString:q] ? 0 : [n hasPrefix:q] ? 1 : [n containsString:q] ? 2 : 9;
-        if (rank == 9) continue;
+        if (rank == 9) return;
+        CGRect f = chain.firstObject.frame;
         BOOL better = rank < bestRank ||
-            (rank == bestRank && (t.text.length < best.text.length ||
-                                  (t.text.length == best.text.length && CGRectGetMinY(t.frame) < CGRectGetMinY(best.frame))));
-        if (better) { best = t; bestRank = rank; }
+            (rank == bestRank && (length < bestLen ||
+                                  (length == bestLen && CGRectGetMinY(f) < CGRectGetMinY(best.frame))));
+        if (better) {
+            best = chain.firstObject;
+            bestChain = chain;
+            bestRank = rank;
+            bestLen = length;
+        }
+    };
+
+    for (RCScreenText *t in items) {
+        consider(rc_screen_norm(t.text), t.text.length, @[t]);
     }
+
+    // Chains of vertically adjacent, x-overlapping lines (same column).
+    NSArray<RCScreenText *> *sorted = [items sortedArrayUsingComparator:^NSComparisonResult(RCScreenText *a, RCScreenText *b) {
+        CGFloat ay = CGRectGetMinY(a.frame), by = CGRectGetMinY(b.frame);
+        if (ay != by) return ay < by ? NSOrderedAscending : NSOrderedDescending;
+        CGFloat ax = CGRectGetMinX(a.frame), bx = CGRectGetMinX(b.frame);
+        return ax < bx ? NSOrderedAscending : NSOrderedDescending;
+    }];
+    NSMutableArray<NSMutableArray<RCScreenText *> *> *chains = [NSMutableArray array];
+    for (RCScreenText *t in sorted) {
+        NSMutableArray<RCScreenText *> *chain = chains.lastObject;
+        RCScreenText *last = chain.lastObject;
+        BOOL joins = NO;
+        if (last) {
+            CGFloat gap = CGRectGetMinY(t.frame) - CGRectGetMaxY(last.frame);
+            CGFloat overlap = MIN(CGRectGetMaxX(t.frame), CGRectGetMaxX(last.frame)) -
+                              MAX(CGRectGetMinX(t.frame), CGRectGetMinX(last.frame));
+            CGFloat minW = MIN(t.frame.size.width, last.frame.size.width);
+            BOOL xNear = overlap > 0.3 * minW || fabs(CGRectGetMinX(t.frame) - CGRectGetMinX(last.frame)) < 25;
+            joins = gap < MAX(10.0, last.frame.size.height * 0.8) && gap > -last.frame.size.height * 0.6 && xNear;
+        }
+        if (joins) [chain addObject:t];
+        else [chains addObject:[NSMutableArray arrayWithObject:t]];
+    }
+    for (NSArray<RCScreenText *> *chain in chains) {
+        if (chain.count < 2) continue;
+        NSMutableArray<NSString *> *norms = [NSMutableArray array];
+        for (RCScreenText *t in chain) [norms addObject:rc_screen_norm(t.text)];
+        NSString *joined = [norms componentsJoinedByString:@" "];
+        consider(joined, joined.length, chain);
+    }
+
+    if (outChain) *outChain = bestChain;
     return best;
+}
+
+static RCScreenText *rc_screen_match(NSArray<RCScreenText *> *items, NSString *query) {
+    return rc_screen_best_match(items, query, NULL);
+}
+
+// Tap point for a multi-line match: proportionally inside the line where the
+// query starts (by normalized-text offset), like rc_screen_target for one line.
+static CGPoint rc_screen_chain_target(NSArray<RCScreenText *> *chain, NSString *query) {
+    NSString *q = rc_screen_norm(query);
+    NSMutableArray<NSString *> *norms = [NSMutableArray array];
+    for (RCScreenText *t in chain) [norms addObject:rc_screen_norm(t.text)];
+    NSString *joined = [norms componentsJoinedByString:@" "];
+    NSRange jr = [joined rangeOfString:q];
+    if (jr.location == NSNotFound) {
+        RCScreenText *first = chain.firstObject;
+        return CGPointMake(CGRectGetMidX(first.frame), CGRectGetMidY(first.frame));
+    }
+    NSUInteger acc = 0;
+    for (NSUInteger i = 0; i < chain.count; i++) {
+        NSString *n = norms[i];
+        if (jr.location >= acc && jr.location < acc + n.length) {
+            NSUInteger local = jr.location - acc;
+            NSUInteger segLen = MIN(jr.length, n.length - local);
+            double frac = n.length ? (double)(local + segLen / 2.0) / (double)n.length : 0.5;
+            RCScreenText *t = chain[i];
+            return CGPointMake(t.frame.origin.x + t.frame.size.width * MIN(MAX(frac, 0.0), 1.0), CGRectGetMidY(t.frame));
+        }
+        acc += n.length + 1;
+    }
+    RCScreenText *first = chain.firstObject;
+    return CGPointMake(CGRectGetMidX(first.frame), CGRectGetMidY(first.frame));
 }
 
 // Where the query's own words sit inside a longer line: the line's box narrowed in proportion, so
@@ -496,16 +576,20 @@ static NSString *rc_screen_text_command(NSString *verb, NSString *arg) {
         NSString *error = nil;
         NSArray *items = rc_screen_read(YES, &error);
         if (!items) return [NSString stringWithFormat:@"Error: %@\n", error];
-        RCScreenText *t = rc_screen_match(items, query);
+        NSArray<RCScreenText *> *chain = nil;
+        RCScreenText *t = rc_screen_best_match(items, query, &chain);
         if (!t) return [NSString stringWithFormat:@"Error: \"%@\" isn't on the screen\n", query];
-        CGPoint p = rc_screen_target(t, query);
+        CGPoint p = (chain.count > 1) ? rc_screen_chain_target(chain, query) : rc_screen_target(t, query);
+        NSMutableArray<NSString *> *chainTexts = [NSMutableArray array];
+        for (RCScreenText *ct in chain) [chainTexts addObject:ct.text];
+        NSString *matchText = (chain.count > 1) ? [chainTexts componentsJoinedByString:@" "] : t.text;
         if ([verb isEqualToString:@"find"]) {
-            return [NSString stringWithFormat:@"\"%@\" at %.0f %.0f (box %.0f,%.0f %.0fx%.0f)\n", t.text, p.x, p.y,
+            return [NSString stringWithFormat:@"\"%@\" at %.0f %.0f (box %.0f,%.0f %.0fx%.0f)\n", matchText, p.x, p.y,
                     t.frame.origin.x, t.frame.origin.y, t.frame.size.width, t.frame.size.height];
         }
         NSString *tap = RCGestureCommand([NSString stringWithFormat:@"gesture tap %.1f %.1f", p.x, p.y]);
         if ([tap hasPrefix:@"Error"]) return tap;
-        return [NSString stringWithFormat:@"Tapped \"%@\" at %.0f %.0f\n", t.text, p.x, p.y];
+        return [NSString stringWithFormat:@"Tapped \"%@\" at %.0f %.0f\n", matchText, p.x, p.y];
     }
     if ([verb isEqualToString:@"wait"]) {
         seconds = MIN(MAX(seconds, 0.5), 120);

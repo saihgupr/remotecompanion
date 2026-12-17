@@ -21,7 +21,7 @@ import sys
 API_VERSION = 1           # kRCAOAPIVersion
 
 # BUILTINS (tools/addon-builtins.py writes this)
-BUILTIN_PREFIXES = ['airplay connect ', 'anc ', 'app nav ', 'appearance ', 'ask ', 'assistant ', 'assistive touch ', 'assistive-touch ', 'assistivetouch ', 'audiohandoff ', 'audiomix ', 'blacklist', 'bluetooth connect ', 'bluetooth disconnect ', 'brightness ', 'bt connect ', 'bt disconnect ', 'bt-connect ', 'bt-disconnect ', 'button ', 'button triggers ', 'camera ', 'clear notification ', 'clear notifications ', 'clear run history ', 'clear-notification ', 'clear-notifications ', 'control', 'dance party ', 'delay ', 'delete run history ', 'dev-annotate ', 'dnd ', 'exec ', 'export config ', 'flash ', 'flashlight ', 'flashlight toggle', 'focus ', 'gesture ', 'gps ', 'gps-', 'ha ', 'haptics ', 'help ', 'hold ', 'http-request ', 'key ', 'kill ', 'km ', 'location ', 'location services ', 'location-', 'locationservices ', 'locationservices-', 'lock toggle ', 'lock-toggle ', 'low power ', 'low power mode ', 'lpm ', 'lua ', 'lua:', 'lua_eval ', 'mqtt ', 'mute ', 'nav ', 'nfc scanner ', 'notify ', 'notify clear ', 'notify confirm ', 'open ', 'open camera ', 'paste ', 'play playlist ', 'player ', 'playlist ', 'proximity ', 'quickactions ', 'rc-run ', 'rc-run-sync ', 'reachability ', 'read file ', 'ringer ', 'root ', 'rotate ', 'run history ', 'run history all ', 'safari ', 'screen ', 'screenrecord ', 'sd ', 'set-vol ', 'shortcut ', 'shortcut-direct ', 'shortcut:', 'shuffle playlist ', 'snapper ', 'spotify ', 'spotify album ', 'spotify artist ', 'spotify play ', 'spotify playlist ', 'spotlight ', 'springcut ', 'ssh-run ', 'ssh-test ', 'stop run ', 'stop trigger ', 'sudo ', 'suffle playlist ', 'swipe ', 'tap ', 'testkit ', 'testkit passcode/set', 'timer ', 'toast ', 'torch ', 'trigger ', 'trigger:', 'tweaks ', 'type ', 'uiopen ', 'unlock ', 'unlock-passcode', 'unlock-passcode ', 'url ', 'var ', 'vibration ', 'vol down ', 'vol up ', 'volume', 'volume ', 'volume down ', 'volume up ', 'watch alwayson ', 'watch face ', 'watch silent ', 'watch theater ', 'watch wake ', 'watch water ', 'webui ']
+BUILTIN_PREFIXES = ['airplay connect ', 'anc ', 'app nav ', 'appearance ', 'ask ', 'assistant ', 'assistive touch ', 'assistive-touch ', 'assistivetouch ', 'audiomix ', 'blacklist', 'bluetooth connect ', 'bluetooth disconnect ', 'brightness ', 'bt connect ', 'bt disconnect ', 'bt-connect ', 'bt-disconnect ', 'button ', 'button triggers ', 'camera ', 'clear notification ', 'clear notifications ', 'clear run history ', 'clear-notification ', 'clear-notifications ', 'control', 'dance party ', 'delay ', 'delete run history ', 'dev-annotate ', 'dnd ', 'exec ', 'export config ', 'flash ', 'flashlight ', 'flashlight toggle', 'focus ', 'gesture ', 'gps ', 'gps-', 'ha ', 'haptics ', 'help ', 'hold ', 'http-request ', 'key ', 'kill ', 'km ', 'location ', 'location services ', 'location-', 'locationservices ', 'locationservices-', 'lock toggle ', 'lock-toggle ', 'low power ', 'low power mode ', 'lpm ', 'lua ', 'lua:', 'lua_eval ', 'mqtt ', 'mute ', 'nav ', 'nfc scanner ', 'notify ', 'notify clear ', 'notify confirm ', 'open ', 'open camera ', 'paste ', 'play playlist ', 'player ', 'playlist ', 'proximity ', 'quickactions ', 'rc-run ', 'rc-run-sync ', 'reachability ', 'read file ', 'ringer ', 'root ', 'rotate ', 'run history ', 'run history all ', 'safari ', 'screen ', 'screenrecord ', 'sd ', 'set-vol ', 'shortcut ', 'shortcut-direct ', 'shortcut:', 'shuffle playlist ', 'snapper ', 'spotify ', 'spotify album ', 'spotify artist ', 'spotify play ', 'spotify playlist ', 'spotlight ', 'springcut ', 'ssh-run ', 'ssh-test ', 'stop run ', 'stop trigger ', 'sudo ', 'suffle playlist ', 'swipe ', 'tap ', 'testkit ', 'testkit passcode/set', 'timer ', 'toast ', 'torch ', 'trigger ', 'trigger:', 'tweaks ', 'type ', 'uiopen ', 'unlock ', 'unlock-passcode', 'unlock-passcode ', 'url ', 'var ', 'vibration ', 'vol down ', 'vol up ', 'volume', 'volume ', 'volume down ', 'volume up ', 'watch alwayson ', 'watch face ', 'watch silent ', 'watch theater ', 'watch wake ', 'watch water ', 'webui ']
 BUILTIN_COMMANDS = ['accessibility shortcut', 'airplane off', 'airplane on', 'airplane status', 'airplane toggle', 'airplay disconnect', 'airplay iphone', 'airplay list', 'airplay speaker', 'app switcher', 'assistive touch', 'backup config', 'backup config no-secrets', 'battery status', 'bluetooth list', 'bluetooth off', 'bluetooth on', 'bluetooth status', 'bluetooth toggle', 'brightness status', 'bt list', 'bt off', 'bt on', 'bt status', 'bt toggle', 'button triggers', 'carplay status', 'cell off', 'cell on', 'cell status', 'cell toggle', 'cellular off', 'cellular on', 'cellular status', 'cellular toggle', 'clear notification', 'clear notifications', 'clear run history', 'close control center', 'close notification center', 'control center', 'control center status', 'dance party', 'delete current song', 'delete song', 'export config', 'flash off', 'flash on', 'flashlight off', 'flashlight status', 'ialazy backup', 'ialazy list', 'island status', 'kill current', 'kill current app', 'kill foreground', 'kill front', 'kill front app', 'last app', 'location services', 'lock status', 'lock toggle', 'nfc scanner', 'notification center', 'notification center status', 'notify clear', 'open camera', 'open control center', 'open notification center', 'orientation lock', 'orientation status', 'places status', 'player status', 'previous app', 'queue album', 'queue artist', 'restore backup', 'run history', 'run history all', 'shortcuts list', 'shuffle all songs', 'sneakycam photo', 'sneakycam record', 'sneakycam startstopvideo', 'sneakycam takephoto', 'sneakycam video', 'suffle all songs', 'torch off', 'torch on', 'torch status', 'vol down', 'vol up', 'volume down', 'volume up', 'watch alwayson', 'watch battery', 'watch battery status', 'watch charging', 'watch charging status', 'watch face', 'watch faces', 'watch silent', 'watch status', 'watch theater', 'watch wake', 'watch water', 'wi status', 'wifi off', 'wifi on', 'wifi status', 'wifi toggle']
 # END BUILTINS
 MAX_ICON_BYTES = 512 * 1024
@@ -59,6 +59,22 @@ def word_list(text):
 def is_word(v):
     """rcao_is_word"""
     return is_string(v) and re.fullmatch(r"[a-z0-9\-.]+", v) is not None
+
+
+def is_assistant_phrase(v):
+    """rcao_is_assistant_phrase: lowercase words, {device} at most once or {input} once at the
+    end, and no other braces"""
+    if not is_string(v) or len(v) > 120:
+        return False
+    devices, inputs = v.count("{device}"), v.count("{input}")
+    if devices > 1 or inputs > 1 or (devices and inputs):
+        return False
+    if inputs and not v.endswith(" {input}"):
+        return False
+    text = v.replace("{device}", "iphone").replace("{input}", "here")
+    if "{" in text or "}" in text:
+        return False
+    return re.fullmatch(r"[a-z0-9][a-z0-9 .'-]*", text) is not None and not text.endswith(" ") and "  " not in text
 
 
 def is_option_id(v):
@@ -263,6 +279,7 @@ def check_addon(a):
     if not is_list(actions) or len(actions) == 0:
         return "actions are missing"
     commands = set()
+    assistant_phrases = set()
     for action in actions:
         if not is_dict(action):
             return "an action isn't an object"
@@ -281,6 +298,16 @@ def check_addon(a):
             return "action '%s' has no name" % command
         if "icon" in action and not is_string(action["icon"]):
             return "action '%s': icon must be text" % command
+        if "assistantPhrases" in action:
+            phrases = action["assistantPhrases"]
+            if not is_list(phrases) or len(phrases) == 0:
+                return "action '%s': assistantPhrases must be a list of phrases" % command
+            for phrase in phrases:
+                if not is_assistant_phrase(phrase):
+                    return "action '%s': assistant phrase '%s' must be lowercase words (with {device} at most once, or {input} at the end)" % (command, fmt(phrase))
+                if phrase in assistant_phrases:
+                    return "action '%s': two assistant phrases are '%s'" % (command, phrase)
+                assistant_phrases.add(phrase)
         run = action.get("run")
         if not is_list(run) or len(run) == 0:
             return "action '%s' has no steps" % command
@@ -529,7 +556,7 @@ def warnings_for(a, folder):
                 check(choice, ["value", "label"], field_where + " choice")
     for action in a["actions"]:
         where = "action '%s'" % action["command"]
-        check(action, ["command", "name", "icon", "options", "input", "run", "banner"], where)
+        check(action, ["command", "name", "icon", "options", "input", "run", "banner", "assistantPhrases"], where)
         check(action.get("banner"), ["title", "subtitle", "icon", "hold", "await", "states", "timeout", "failed"], where + " banner")
         check(action.get("input"), ["title", "placeholder", "number"], where + " input")
         for option in action.get("options") or []:

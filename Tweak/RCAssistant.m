@@ -1,5 +1,10 @@
 #import "RCAssistant.h"
 
+static RCAssistantAddOnActionChecker sAddOnAssistantActionChecker;
+void RCAssistantSetAddOnAssistantActionChecker(RCAssistantAddOnActionChecker checker) {
+    sAddOnAssistantActionChecker = [checker copy];
+}
+
 #pragma mark - Data Models
 
 @implementation RCAssistantStep
@@ -115,6 +120,8 @@
 @property (nonatomic, strong, nullable) NSArray<NSString *> *cachedFocus;
 @property (nonatomic, strong, nullable) NSArray<NSDictionary<NSString *, id> *> *cachedRemoteClients;
 @property (nonatomic, strong, nullable) NSMutableDictionary<NSString *, NSNumber *> *cachedAddOnActions;
+@property (nonatomic, strong, nullable) NSArray<NSDictionary<NSString *, id> *> *cachedAddOnPhrases;
+@property (nonatomic, assign) BOOL loadedAddOnPhrases;
 @property (nonatomic, assign) BOOL loadedApps;
 @property (nonatomic, assign) BOOL loadedTriggers;
 @property (nonatomic, assign) BOOL loadedBluetooth;
@@ -186,6 +193,14 @@
     return has;
 }
 
+- (NSArray<NSDictionary<NSString *, id> *> *)addOnPhrases {
+    if (!self.loadedAddOnPhrases) {
+        self.loadedAddOnPhrases = YES;
+        self.cachedAddOnPhrases = self.inner.addOnPhrasesProvider ? (self.inner.addOnPhrasesProvider() ?: @[]) : @[];
+    }
+    return self.cachedAddOnPhrases;
+}
+
 @end
 
 #pragma mark - Safety Allowlist & Blocklist
@@ -211,6 +226,11 @@ static BOOL RCIsHardBlockedCommand(NSString *trimmed, NSString * _Nullable * _Nu
     NSString *lower = [trimmed lowercaseString];
 
     if (RCIsAllowedAssistantMusicPlayerCmd(lower)) {
+        return NO;
+    }
+
+    // OCR tap-by-text is the one "screen ..." command the assistant may run.
+    if ([lower hasPrefix:@"screen tap "]) {
         return NO;
     }
 
@@ -338,7 +358,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
     // Restrict button commands to safe hardware button names or button triggers pause/resume.
     if ([lower hasPrefix:@"button "]) {
         NSString *arg = RCTrimmed([lower substringFromIndex:7]);
-        if ([@[@"power", @"lock", @"home", @"volup", @"voldown", @"mute", @"siri"] containsObject:arg]) {
+        if ([@[@"power", @"lock", @"home", @"volup", @"voldown", @"mute", @"siri", @"back"] containsObject:arg]) {
             return YES;
         }
         if ([arg hasPrefix:@"triggers "]) {
@@ -352,7 +372,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
     }
 
     NSArray<NSString *> *exactSafe = @[
-        @"lock", @"unlock", @"is-locked", @"lock status",
+        @"lock", @"unlock", @"lock-toggle", @"is-locked", @"lock status",
         @"play", @"pause", @"toggle", @"next", @"prev", @"previous",
         @"vol up", @"vol down", @"home", @"switcher", @"app switcher",
         @"previous app", @"last app",
@@ -363,7 +383,10 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"carplay status", @"watch status", @"watch charging", @"watch battery",
         @"tweaks", @"screenshot",
         @"battery", @"battery status", @"clear-notifications",
-        @"kill current", @"siri", @"haptic", @"is-playing", @"player status",
+        @"kill current", @"safari close-tabs",
+        @"safari clear-history last-hour", @"safari clear-history today",
+        @"safari clear-history today-and-yesterday", @"safari clear-history all-time",
+        @"siri", @"haptic", @"is-playing", @"player status",
         @"player transfer", @"player pull", @"player handoff"
     ];
     if ([exactSafe containsObject:lower]) return YES;
@@ -377,7 +400,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
         @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
-        @"anc", @"audiomix", @"audiohandoff", @"haptics", @"focus", @"airplay",
+        @"anc", @"audiomix", @"haptics", @"focus", @"airplay",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
         @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
@@ -385,6 +408,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"zefy album ", @"zefy artist ",
         @"music name ", @"music queue ", @"music append ", @"music love",
         @"mixer volume ", @"mixer playback ",
+        @"screen tap ",
         @"open ", @"kill ", @"trigger ", @"shortcut:"
     ];
 
@@ -397,6 +421,9 @@ BOOL RCAssistantValidateCommand(NSString *command,
             if (RCHasPrefixToken(lower, prefix)) return YES;
         }
     }
+
+    // An add-on action that declared assistant phrases may run through the assistant (opt-in per action)
+    if (sAddOnAssistantActionChecker && sAddOnAssistantActionChecker(lower)) return YES;
 
     if (outRejectReason) {
         *outRejectReason = [NSString stringWithFormat:@"Command '%@' is not in the assistant allowlist", trimmed];
@@ -1669,6 +1696,9 @@ static RCAssistantStep * _Nullable RCTryQuickSystemActions(NSString *clause) {
             @"press home button", @"hit home", @"hit home button", @"tap home", @"tap home button",
             @"home button", @"exit app", @"leave app"
         ],
+        @"button back": @[
+            @"go back", @"back"
+        ],
         @"switcher": @[
             @"switcher", @"app switcher", @"open app switcher", @"recent apps",
             @"show recent apps", @"open switcher", @"show switcher", @"show app switcher",
@@ -1808,7 +1838,8 @@ static RCAssistantStep * _Nullable RCTryHardwareButton(NSString *clause) {
         @"volume up": @"volup", @"vol up": @"volup", @"volup": @"volup",
         @"volume down": @"voldown", @"vol down": @"voldown", @"voldown": @"voldown",
         @"mute": @"mute", @"ringer": @"mute",
-        @"siri": @"siri"
+        @"siri": @"siri",
+        @"back": @"back"
     };
     NSString *btn = btnMap[target];
     if (!btn) return nil;
@@ -2025,12 +2056,6 @@ static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clau
     }
     if ([clause isEqualToString:@"check handoff"] || [clause isEqualToString:@"player handoff"]) {
         return RCQueryStep(@"player_handoff", @"player handoff", @"Check player handoff", 0.96);
-    }
-    if ([clause containsString:@"audio handoff"] || [clause containsString:@"audiohandoff"] ||
-        [clause containsString:@"automatic audio switching"] || [clause containsString:@"audio switching"]) {
-        NSString *arg = (verb == RCAssistantVerbOff) ? @"off" : (verb == RCAssistantVerbOn ? @"on" : @"toggle");
-        return RCStep(@"audiohandoff", [@"audiohandoff " stringByAppendingString:arg],
-                      [NSString stringWithFormat:@"Turn %@ audio handoff", arg], 0.95);
     }
     if ([clause hasPrefix:@"haptics "] || [target isEqualToString:@"haptics"] || [clause hasPrefix:@"set haptics"]) {
         NSString *mode = nil;
@@ -2474,6 +2499,26 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     NSString *cleanTarget = RCStripLeadingArticle(target);
     if (!cleanTarget.length) return nil;
 
+    // Primary rule: "close safari tabs" (any word order, optional "all") is the
+    // phone's safari close-tabs command — not killing Safari. Checked before
+    // app matching so the app-name fuzzy score never sees the extra "tabs".
+    if (verb == RCAssistantVerbClose) {
+        NSArray<NSString *> *words = [cleanTarget componentsSeparatedByString:@" "];
+        BOOL hasSafari = [words containsObject:@"safari"];
+        BOOL hasTab = [words containsObject:@"tabs"] || [words containsObject:@"tab"];
+        if (hasSafari && hasTab) {
+            RCAssistantStep *step = RCStep(@"safari_close_tabs", @"safari close-tabs", @"Close all Safari tabs", 0.98);
+            RCAssistantPlan *plan = [[RCAssistantPlan alloc] init];
+            plan.ok = YES;
+            plan.matched = YES;
+            plan.code = @"ok";
+            plan.normalizedText = norm;
+            plan.steps = @[step];
+            plan.spokenReply = @"Closed all Safari tabs";
+            return plan;
+        }
+    }
+
     NSDictionary<NSString *, id> *best = nil;
     NSArray<NSDictionary<NSString *, id> *> *alts = nil;
     BOOL ambiguous = NO;
@@ -2481,7 +2526,25 @@ static RCAssistantPlan * _Nullable RCTryAppCommand(RCAssistantVerb verb,
     RCResolveAppTarget(cleanTarget, memo, policy, YES, (verb == RCAssistantVerbClose),
                        &best, &alts, &ambiguous, &apps);
 
-    return RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+    RCAssistantPlan *appPlan = RCBuildAppPlan(verb, cleanTarget, best, alts, ambiguous, apps, norm);
+    if (appPlan) return appPlan;
+
+    // Secondary pass, deliberately narrow: retry once after dropping filler
+    // words that never change which app is meant ("close all youtube",
+    // "open spotify app"). Object words like "tabs" are NOT dropped here —
+    // closing an app's tabs is not closing the app.
+    NSString *retry = cleanTarget;
+    if ([retry hasPrefix:@"all "]) retry = [retry substringFromIndex:4];
+    if ([retry hasSuffix:@" app"]) retry = [retry substringToIndex:retry.length - 4];
+    retry = RCStripLeadingArticle(RCTrimmed(retry));
+    if (retry.length && ![retry isEqualToString:cleanTarget]) {
+        best = nil; alts = nil; ambiguous = NO; apps = nil;
+        RCResolveAppTarget(retry, memo, policy, YES, (verb == RCAssistantVerbClose),
+                           &best, &alts, &ambiguous, &apps);
+        return RCBuildAppPlan(verb, retry, best, alts, ambiguous, apps, norm);
+    }
+
+    return nil;
 }
 
 static RCAssistantPlan * _Nullable RCTryBareAppOpen(NSString *clause,
@@ -3394,11 +3457,23 @@ static RCAssistantPlan * _Nullable RCBuildMixerAppVolumePlan(NSString *clause,
     return RCPlanFromStep(step, clause, spokenForName(displayName));
 }
 
+// "volume spotify" -> "spotify" (bare word order without of/for/in/on)
+static NSString *RCStripLeadingVolumeWord(NSString *s) {
+    NSString *cur = RCStripLeadingArticle(s);
+    for (NSString *w in @[@"volume", @"vol", @"sound", @"audio"]) {
+        NSString *prefix = [w stringByAppendingString:@" "];
+        if ([cur hasPrefix:prefix] && cur.length > prefix.length) {
+            return RCTrimmed([cur substringFromIndex:prefix.length]);
+        }
+    }
+    return cur;
+}
+
 static RCAssistantPlan * _Nullable RCTryMixerAppVolumeQuery(NSString *clause,
                                                              RCAssistantMemoContext *memo,
                                                              RCAssistantPolicy *policy) {
     NSArray<NSString *> *patterns = @[
-        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$",
+        @"^(?:what\\s+is|check|tell\\s+me|how\\s+loud\\s+is)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+)$",
         @"^(?:what\\s+is|check|tell\\s+me)\\s+(.+?)\\s+(?:volume|vol|sound|audio)(?:\\s+level)?$",
         @"^(.+?)\\s+(?:volume|vol|sound|audio)\\s+status$",
     ];
@@ -3460,7 +3535,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
     // 2. "set|change|make|put|adjust [the|my] volume (of|for|in|on) <app> (to|at) <val>"
     if (!appQuery) {
         NSRegularExpression *reOfSet = [NSRegularExpression regularExpressionWithPattern:
-            @"^(?:set|change|make|put|adjust)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+?)\\s+(?:to|at)\\s+(\\S+)$"
+            @"^(?:set|change|make|put|adjust)\\s+(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+?)\\s+(?:to|at)\\s+(\\S+)$"
             options:NSRegularExpressionCaseInsensitive error:nil];
         NSTextCheckingResult *m = [reOfSet firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
         if (m) {
@@ -3507,6 +3582,8 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
             NSArray<NSString *> *ofGrp = nil;
             if (RCClauseMatchesRegex(rawQ, @"^(?:(?:the|my)\\s+)?(?:volume|vol|sound|audio)\\s+(?:of|for|in|on)\\s+(.+)$", &ofGrp)) {
                 rawQ = ofGrp[0];
+            } else {
+                rawQ = RCStripLeadingVolumeWord(rawQ);
             }
             NSString *q = RCStripPossessiveS(RCStripLeadingArticle(rawQ));
             NSInteger n = [grp[1] integerValue];
@@ -3515,6 +3592,37 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
                 deltaPct = sign * n;
             }
             break;
+        }
+    }
+
+    // 3.6. "volume <val> <app>": "volume 50 music", "volume 75% youtube"
+    // The volume word allows typos/plurals ("volumem 100% music", "volumes 50 music").
+    if (!appQuery) {
+        NSRegularExpression *reValApp = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:volum\\w*|vol|sound|audio)\\s+(\\S+)\\s+(.+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [reValApp firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:2]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:1]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
+        }
+    }
+
+    // 3.7. Value-first: "100% volume music", "set 50 volume youtube"
+    if (!appQuery) {
+        NSRegularExpression *rePctVolApp = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:(?:set|change|make|put|adjust)\\s+)?(\\S+)\\s+(?:volum\\w*|vol|sound|audio)\\s+(?:(?:of|for|in|on)\\s+)?(.+)$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *m = [rePctVolApp firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+        if (m) {
+            NSString *q = RCStripPossessiveS(RCStripLeadingArticle([clause substringWithRange:[m rangeAtIndex:2]]));
+            NSString *valStr = [clause substringWithRange:[m rangeAtIndex:1]];
+            if (!RCIsSystemVolumeTarget(q) && RCParseMixerVolumeValue(valStr, &pct, &modeWord)) {
+                appQuery = q;
+            }
         }
     }
 
@@ -3532,7 +3640,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppVolume(NSString *clause,
                 modeWord = dir;
             }
         } else {
-            NSString *trimmedTarget = RCStripLeadingArticle(target);
+            NSString *trimmedTarget = RCStripLeadingVolumeWord(target);
             for (NSString *suf in @[@" volume", @" vol", @" sound", @" audio"]) {
                 if ([trimmedTarget hasSuffix:suf] && trimmedTarget.length > suf.length) {
                     trimmedTarget = RCTrimmed([trimmedTarget substringToIndex:trimmedTarget.length - suf.length]);
@@ -3695,6 +3803,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:next|skip)\\s+(?:track|song|video|episode)$");
+        // Bare trailing player, no preposition: "next track spotify", "next music"
+        if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(.+)$");
         if (m.length) {
             cmdWord = @"next";
             appQuery = m;
@@ -3706,6 +3817,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
         NSString *m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^go\\s+back\\s+(?:a\\s+(?:song|track)\\s+)?(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:previous|prev)\\s+(?:track|song|video|episode)$");
+        // Bare trailing player, no preposition: "prev track youtube", "previous music"
+        if (!m) m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
+        if (!m) m = firstMatch(clause, @"^(?:previous|prev)\\s+(.+)$");
         if (m.length) {
             cmdWord = @"previous";
             appQuery = m;
@@ -3735,7 +3849,33 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord || !appQuery.length) return nil;
 
     appQuery = RCStripPossessiveS(RCStripLeadingArticle(appQuery));
-    if (RCIsSystemPlaybackTarget(appQuery)) return nil;
+    if (RCIsSystemPlaybackTarget(appQuery)) {
+        // Generic music word ("next music", "next track music"): plain
+        // now-playing transport, same as bare "next track". Other system
+        // targets (timer, watch face, liked songs...) still fall through
+        // to their own stages below.
+        BOOL genericMusicWord = [@[@"music", @"playback", @"audio", @"media", @"song", @"track", @"video", @"episode", @"it", @"all", @"everything"] containsObject:appQuery];
+        if (!genericMusicWord || !([cmdWord isEqualToString:@"next"] || [cmdWord isEqualToString:@"previous"])) return nil;
+        NSString *sysCmd = cmdWord;
+        NSString *sysSummary = nil;
+        NSString *sysSpoken = nil;
+        if ([cmdWord isEqualToString:@"play"]) {
+            sysSummary = @"Resume playback"; sysSpoken = @"Resumed playback";
+        } else if ([cmdWord isEqualToString:@"pause"]) {
+            sysSummary = @"Pause playback"; sysSpoken = @"Paused playback";
+        } else if ([cmdWord isEqualToString:@"toggle"]) {
+            sysSummary = @"Toggle play/pause"; sysSpoken = @"Toggled play/pause";
+        } else if ([cmdWord isEqualToString:@"next"]) {
+            sysSummary = @"Skip to next track"; sysSpoken = @"Skipped to next track";
+        } else if ([cmdWord isEqualToString:@"previous"]) {
+            sysCmd = @"prev";
+            sysSummary = @"Previous track"; sysSpoken = @"Went to previous track";
+        }
+        if (sysSummary) {
+            return RCPlanFromStep(RCStep([NSString stringWithFormat:@"media_%@", cmdWord], sysCmd, sysSummary, 0.96), clause, sysSpoken);
+        }
+        return nil;
+    }
 
     NSString *targetId = nil;
     NSString *displayName = nil;
@@ -3824,6 +3964,36 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     RCAssistantStep *step = RCAddOnStep(intent, cmd, summary, score);
     step.matchedTarget = displayName;
     return RCPlanFromStep(step, clause, spoken);
+}
+
+// Add-on-declared assistant phrases ("assistantPhrases" in the add-on file): an exact match of
+// the cleaned clause runs the add-on action. {device} expands to this device (iphone/ipad), so
+// "move headphones to {device}" only matches on the device it names. A trailing {input} instead
+// captures the rest of the clause ("connect headphones to {input}" -> "... -- mac mini"); entries
+// are tried in add-on order, so an exact local phrase listed first beats a later capture phrase.
+static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
+                                                                RCAssistantMemoContext *memo) {
+    NSString *device = (memo.inner.deviceKind.length ? memo.inner.deviceKind : @"iPhone").lowercaseString;
+    for (NSDictionary *entry in [memo addOnPhrases]) {
+        NSString *phrase = entry[@"phrase"];
+        NSString *command = entry[@"command"];
+        if (![phrase isKindOfClass:[NSString class]] || ![command isKindOfClass:[NSString class]] || !phrase.length || !command.length) continue;
+        NSString *expanded = [phrase stringByReplacingOccurrencesOfString:@"{device}" withString:device];
+        NSString *intent = [entry[@"intent"] isKindOfClass:[NSString class]] && [entry[@"intent"] length] ? entry[@"intent"] : @"addon_phrase";
+        NSString *summary = [entry[@"name"] isKindOfClass:[NSString class]] && [entry[@"name"] length] ? entry[@"name"] : command;
+        if ([entry[@"capture"] boolValue]) {
+            NSString *prefix = RCAssistantNormalizeUtterance([expanded stringByReplacingOccurrencesOfString:@"{input}" withString:@""]);
+            if (!prefix.length || ![clause hasPrefix:[prefix stringByAppendingString:@" "]]) continue;
+            NSString *captureText = RCTrimmed([clause substringFromIndex:prefix.length + 1]);
+            if (!captureText.length) continue;
+            RCAssistantStep *step = RCAddOnStep(intent, [NSString stringWithFormat:@"%@ -- %@", command, captureText], summary, 0.97);
+            return RCPlanFromStep(step, clause, summary);
+        }
+        if (![RCAssistantNormalizeUtterance(expanded) isEqualToString:clause]) continue;
+        RCAssistantStep *step = RCAddOnStep(intent, command, summary, 0.97);
+        return RCPlanFromStep(step, clause, summary);
+    }
+    return nil;
 }
 
 #pragma mark - Single-Clause Parser
@@ -4318,6 +4488,8 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         @"unlock", @"unlock iphone", @"unlock phone", @"unlock my iphone",
         @"unlock my phone", @"unlock the iphone", @"unlock the phone",
         @"unlock ipad", @"unlock my ipad", @"unlock device", @"unlock screen",
+        @"iphone unlock", @"phone unlock", @"ipad unlock", @"device unlock", @"screen unlock",
+        @"my iphone unlock", @"my phone unlock", @"the iphone unlock", @"the phone unlock",
         @"get into my phone", @"get into my iphone", @"let me in", nil];
     if ([unlockPhrases containsObject:clause]) {
         if (!policy.allowUnlock) {
@@ -4337,7 +4509,8 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     NSSet<NSString *> *wakePhrases = [NSSet setWithObjects:
         @"wake", @"wake up", @"wake phone", @"wake iphone", @"wake ipad",
         @"wake my phone", @"wake my iphone", @"wake screen", @"wake up screen",
-        @"turn on screen", @"turn screen on", @"screen on", nil];
+        @"turn on screen", @"turn screen on", @"screen on",
+        @"iphone on", @"phone on", @"ipad on", @"device on", @"iphone wake", @"phone wake", nil];
     if ([wakePhrases containsObject:clause]) {
         RCAssistantStep *step = RCStep(@"wake_screen", @"unlock", [NSString stringWithFormat:@"Wake %@", deviceName], 0.98);
         return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Woke %@", deviceName]);
@@ -4347,10 +4520,23 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         @"lock", @"lock phone", @"lock iphone", @"lock ipad",
         @"lock my phone", @"lock my iphone", @"lock the phone", @"lock the iphone",
         @"lock screen", @"lock device", @"sleep screen", @"turn off screen",
-        @"turn screen off", @"screen off", nil];
+        @"turn screen off", @"screen off",
+        @"iphone lock", @"phone lock", @"ipad lock", @"device lock",
+        @"my iphone lock", @"my phone lock", @"the iphone lock", @"the phone lock",
+        @"iphone off", @"phone off", @"ipad off", @"device off", nil];
     if ([lockPhrases containsObject:clause]) {
         RCAssistantStep *step = RCStep(@"lock_device", @"lock", [NSString stringWithFormat:@"Lock %@", deviceName], 0.99);
         return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Locked %@", deviceName]);
+    }
+
+    // Bare lock-toggle only wakes (never enters the passcode) when locked, and locks when unlocked.
+    NSSet<NSString *> *toggleLockPhrases = [NSSet setWithObjects:
+        @"iphone toggle", @"phone toggle", @"ipad toggle", @"device toggle",
+        @"toggle iphone", @"toggle phone", @"toggle ipad", @"toggle device",
+        @"toggle lock", @"lock toggle", nil];
+    if ([toggleLockPhrases containsObject:clause]) {
+        RCAssistantStep *step = RCStep(@"lock_toggle", @"lock-toggle", [NSString stringWithFormat:@"Toggle %@ lock", deviceName], 0.99);
+        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Toggled %@ lock", deviceName]);
     }
 
     if ([clause isEqualToString:@"is phone locked"] || [clause isEqualToString:@"is iphone locked"] ||
@@ -4358,6 +4544,59 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         [clause isEqualToString:@"is locked"]) {
         RCAssistantStep *step = RCQueryStep(@"lock_status", @"is-locked", @"Check lock status", 0.98);
         return RCPlanFromStep(step, clause, @"Checking lock status");
+    }
+
+    // "tap <text>" — and press/click/hit/push <text> button — taps the first
+    // on-screen element with that visible text, via OCR screen tap. This one
+    // general rule covers "tap Romain Courtois", "press cancel button" and
+    // friends; there is no cancel-specific path. Coordinates keep the tap
+    // block below, and known hardware button names map to their commands.
+    {
+        NSString *tapVerb = nil;
+        NSString *rest = nil;
+        for (NSString *v in @[@"tap ", @"press ", @"click ", @"hit ", @"push "]) {
+            if ([clause hasPrefix:v]) {
+                tapVerb = v;
+                rest = RCStripLeadingArticle(RCTrimmed([clause substringFromIndex:v.length]));
+                break;
+            }
+        }
+        if (rest.length && ([tapVerb isEqualToString:@"tap "] || [rest hasSuffix:@" button"])) {
+            NSArray<NSString *> *restWords = [rest componentsSeparatedByString:@" "];
+            BOOL allNumeric = restWords.count > 0;
+            for (NSString *w in restWords) {
+                unichar c = w.length ? [w characterAtIndex:0] : 0;
+                if (!((c >= '0' && c <= '9') || c == '-')) { allNumeric = NO; break; }
+            }
+            if (!allNumeric) {
+                NSDictionary<NSString *, NSArray<NSString *> *> *tapButtons = @{
+                    @"home": @[@"home", @"Go Home"], @"home button": @[@"home", @"Go Home"],
+                    @"power": @[@"button power", @"Press power button"], @"side button": @[@"button power", @"Press power button"],
+                    @"lock": @[@"button lock", @"Press lock button"],
+                    @"siri": @[@"siri", @"Activate Siri"],
+                    @"volume up": @[@"button volup", @"Press volume up button"], @"volume up button": @[@"button volup", @"Press volume up button"],
+                    @"volume down": @[@"button voldown", @"Press volume down button"], @"volume down button": @[@"button voldown", @"Press volume down button"],
+                    @"mute": @[@"button mute", @"Press mute button"]
+                };
+                NSArray<NSString *> *btn = tapButtons[rest];
+                NSString *needle = rest;
+                if (!btn && [needle hasSuffix:@" button"]) {
+                    needle = RCTrimmed([needle substringToIndex:needle.length - 7]);
+                    btn = tapButtons[needle];
+                }
+                if (btn) {
+                    return RCPlanFromStep(RCStep(@"tap_button", btn[0], btn[1], 0.97), clause, btn[1]);
+                }
+                if (needle.length) {
+                    NSString *escaped = [[needle stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
+                                         stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+                    return RCPlanFromStep(RCStep(@"tap_text",
+                                                 [NSString stringWithFormat:@"screen tap \"%@\"", escaped],
+                                                 [NSString stringWithFormat:@"Tap \"%@\"", [needle capitalizedString]], 0.95),
+                                          clause, [NSString stringWithFormat:@"Tapped %@", needle]);
+                }
+            }
+        }
     }
 
     // 3. Explicit hard-blocked commands (never fall through to app/trigger fuzzy matching)
@@ -4368,6 +4607,33 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         return RCPlanError(@"blocked", YES, clause,
                            blockReason ?: @"That command is blocked from the assistant",
                            @"That command is not allowed via the assistant");
+    }
+
+    // 3b. Safari history clearing: "clear safari history for today" and friends.
+    // Token-based, so word order and filler ("for", "from", "all") don't matter.
+    // Only the four ranges the phone accepts; bare "clear safari history" means all time.
+    {
+        NSArray<NSString *> *sWords = [clause componentsSeparatedByString:@" "];
+        BOOL sHasSafari = [sWords containsObject:@"safari"];
+        BOOL sHasHistory = [sWords containsObject:@"history"];
+        BOOL sHasClear = [sWords containsObject:@"clear"] || [sWords containsObject:@"erase"] ||
+                         [sWords containsObject:@"delete"] || [sWords containsObject:@"wipe"] ||
+                         [sWords containsObject:@"remove"];
+        if (sHasSafari && sHasHistory && sHasClear) {
+            NSString *range = @"all-time";
+            NSString *rangeLabel = @"all time";
+            if (([sWords containsObject:@"last"] && [sWords containsObject:@"hour"]) || [sWords containsObject:@"1h"]) {
+                range = @"last-hour"; rangeLabel = @"last hour";
+            } else if ([sWords containsObject:@"yesterday"]) {
+                range = @"today-and-yesterday"; rangeLabel = @"today and yesterday";
+            } else if ([sWords containsObject:@"today"]) {
+                range = @"today"; rangeLabel = @"today";
+            }
+            RCAssistantStep *step = RCStep(@"safari_clear_history",
+                                           [NSString stringWithFormat:@"safari clear-history %@", range],
+                                           [NSString stringWithFormat:@"Clear Safari history (%@)", rangeLabel], 0.98);
+            return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Cleared Safari history (%@)", rangeLabel]);
+        }
     }
 
     // 4. Quick system, navigation, camera, hardware buttons, orientation, status queries
@@ -4466,6 +4732,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantStep *extraStep = RCTryTweaksWatchCameraControls(clause, verb, target, memo);
     if (extraStep) return RCPlanFromStep(extraStep, clause, extraStep.summary);
 
+    // 12.5. Add-on-declared assistant phrases (built-ins above win; exact match only)
+    RCAssistantPlan *addOnPhrasePlan = RCTryAddOnAssistantPhrases(clause, memo);
+    if (addOnPhrasePlan) return addOnPhrasePlan;
+
     // 13. Flashlight
     RCAssistantStep *flashStep = RCTryFlashlight(clause, verb, target, value);
     if (flashStep) return RCPlanFromStep(flashStep, clause, flashStep.summary);
@@ -4555,6 +4825,35 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
                                                        (verb == RCAssistantVerbDisconnect ? @"bt_disconnect" : @"bt_connect"),
                                                        cmdPrefix, verbLabel, clause);
         if (btPlan) return btPlan;
+    }
+
+    // 15b. AirPlay bare device name / connect-to-device, after Bluetooth so
+    // "connect airpods" stays Bluetooth without an AirPlay scan. Gated on an
+    // explicit connect verb or the word "speaker" so unrelated phrases never
+    // trigger an AirPlay scan. Bare names ("computer speaker", "iphone
+    // computer speakers") connect too — the trigger fallback at stage 17
+    // would otherwise hijack them (and may be blocked).
+    {
+        BOOL wantsAirplayConnect = (verb == RCAssistantVerbConnect &&
+                                    ![clause containsString:@"bluetooth"] && ![clause containsString:@"bt "]);
+        NSString *airQuery = nil;
+        if (wantsAirplayConnect) {
+            airQuery = target;
+        } else if (verb == RCAssistantVerbNone && [clause containsString:@"speaker"]) {
+            airQuery = clause;
+            if ([airQuery hasPrefix:@"iphone "]) airQuery = [airQuery substringFromIndex:7];
+            airQuery = RCStripLeadingArticle(airQuery);
+        }
+        if (airQuery.length) {
+            RCAssistantPlan *airPlan = RCTryNamedDeviceList(airQuery, [memo airplayDevices], policy.minDeviceScore,
+                                                            @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
+            if (!airPlan && [airQuery hasSuffix:@"speakers"]) {
+                NSString *singular = [airQuery substringToIndex:airQuery.length - 1];
+                airPlan = RCTryNamedDeviceList(singular, [memo airplayDevices], policy.minDeviceScore,
+                                               @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
+            }
+            if (airPlan) return airPlan;
+        }
     }
 
     // 16. Apps & Web Clips (fuzzy)
