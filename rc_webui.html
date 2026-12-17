@@ -194,6 +194,13 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .title-app-icon {
+      flex: 0 0 auto;
+      width: 38px; height: 38px;
+      display: block;
+      pointer-events: none;
+      -webkit-user-select: none; user-select: none;
+    }
     .holiday-gift {
       position: relative;
       flex: 0 0 auto;
@@ -231,6 +238,7 @@
     }
     @media (max-width: 360px) {
       .main-title-row { gap: 9px; padding-left: 14px; padding-right: 14px; }
+      .title-app-icon { width: 32px; height: 32px; }
       .holiday-gift { width: 32px; height: 32px; }
       .holiday-gift svg, .holiday-gift img {
       margin-top: 2px; width: 30px; height: 30px; }
@@ -2618,6 +2626,7 @@
 <div class="page-content">
   <div id="conn-banner">⚠ Unable to connect to device</div>
   <div class="main-title-row">
+    <img class="title-app-icon" src="/apple-touch-icon.png" alt="" aria-hidden="true">
     <h1 class="large-title" id="main-large-title">RemoteCompanion</h1>
   </div>
   <div class="category-bar-wrap"><div class="category-bar" id="category-bar"></div></div>
