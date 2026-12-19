@@ -213,20 +213,29 @@ static BOOL rcao_word_list(NSString *text) {
         && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
 }
 
-// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device} at most
-// once, or {input} once at the end (capturing the rest of what was said), and no other braces
+// A RemoteCompanion Assistant phrase: lowercase words (an apostrophe is allowed), with {device}
+// and/or {input} each at most once, each as a standalone word, and at least one literal word.
 static BOOL rcao_is_assistant_phrase(NSString *phrase) {
     if (!rcao_is_string(phrase) || phrase.length > 120) return NO;
     NSUInteger devices = [[phrase componentsSeparatedByString:@"{device}"] count] - 1;
     NSUInteger inputs = [[phrase componentsSeparatedByString:@"{input}"] count] - 1;
-    if (devices > 1 || inputs > 1 || (devices && inputs)) return NO;
-    if (inputs && ![phrase hasSuffix:@" {input}"]) return NO;
+    if (devices > 1 || inputs > 1) return NO;
     NSString *text = [[phrase stringByReplacingOccurrencesOfString:@"{device}" withString:@"iphone"]
                       stringByReplacingOccurrencesOfString:@"{input}" withString:@"here"];
     if ([text containsString:@"{"] || [text containsString:@"}"]) return NO;
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-. '"];
-    return [text rangeOfCharacterFromSet:allowed.invertedSet].location == NSNotFound
-        && ![text hasPrefix:@" "] && ![text hasSuffix:@" "] && [text rangeOfString:@"  "].location == NSNotFound;
+    if ([text rangeOfCharacterFromSet:allowed.invertedSet].location != NSNotFound
+        || [text hasPrefix:@" "] || [text hasSuffix:@" "] || [text rangeOfString:@"  "].location != NSNotFound) {
+        return NO;
+    }
+    NSArray<NSString *> *tokens = [phrase componentsSeparatedByString:@" "];
+    NSUInteger literalCount = 0;
+    for (NSString *tok in tokens) {
+        if ([tok isEqualToString:@"{device}"] || [tok isEqualToString:@"{input}"]) continue;
+        if ([tok containsString:@"{device}"] || [tok containsString:@"{input}"]) return NO;
+        if (tok.length > 0) literalCount++;
+    }
+    return literalCount > 0;
 }
 
 // Why a step is invalid, or nil
@@ -503,7 +512,7 @@ static NSString *rcao_check_addOn(NSDictionary *addOn) {
             NSArray *phrases = action[@"assistantPhrases"];
             if (![phrases isKindOfClass:[NSArray class]] || phrases.count == 0) return [NSString stringWithFormat:@"action '%@': assistantPhrases must be a list of phrases", command];
             for (id phrase in phrases) {
-                if (!rcao_is_assistant_phrase(phrase)) return [NSString stringWithFormat:@"action '%@': assistant phrase '%@' must be lowercase words (with {device} at most once, or {input} at the end)", command, phrase];
+                if (!rcao_is_assistant_phrase(phrase)) return [NSString stringWithFormat:@"action '%@': assistant phrase '%@' must be lowercase words (with {device} and/or {input} each at most once as whole words, plus at least one word)", command, phrase];
                 if ([assistantPhrases containsObject:phrase]) return [NSString stringWithFormat:@"action '%@': two assistant phrases are '%@'", command, phrase];
                 [assistantPhrases addObject:phrase];
             }

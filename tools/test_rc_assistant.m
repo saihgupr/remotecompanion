@@ -81,6 +81,9 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
         if ([addOnId isEqualToString:@"cookbook"]) {
             return [@"switch" isEqualToString:command];
         }
+        if ([addOnId isEqualToString:@"xfinity"]) {
+            return [@"tune" isEqualToString:command];
+        }
         return NO;
     };
     ctx.addOnPhrasesProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
@@ -92,6 +95,11 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
             @{ @"phrase": @"connect headphones to {input}", @"command": @"handoff summon", @"name": @"Summon Headphones to Device", @"intent": @"addon_handoff_summon", @"capture": @YES },
             @{ @"phrase": @"turn on audio handoff", @"command": @"handoff switch on", @"name": @"Automatic Switching On", @"intent": @"addon_handoff_switch_on" },
             @{ @"phrase": @"turn off audio handoff", @"command": @"handoff switch off", @"name": @"Automatic Switching Off", @"intent": @"addon_handoff_switch_off" },
+            @{ @"phrase": @"play {input} on xfinity stream", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"play {input} on stream on {device}", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"play {input} on stream", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"watch {input} on {device}", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"{input} on xfinity", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
         ];
     };
     return ctx;
@@ -504,6 +512,27 @@ int main(void) {
         assertStepCmd(@"turn on audio handoff", ctx, pol, @"handoff switch on", @"addon_phrase_switch_on");
         assertStepCmd(@"turn off audio handoff", ctx, pol, @"handoff switch off", @"addon_phrase_switch_off");
         assertStepCmd(@"connect headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_local_beats_capture");
+
+        // Middle/leading {input}, combined {device}+{input}, and winning over default music player fallback
+        assertStepCmd(@"play relaxing vibes on stream", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_play");
+        assertStepCmd(@"play relaxing vibes on xfinity stream", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_order");
+        assertStepCmd(@"play relaxing vibes on stream on iphone", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_device_and_input_match");
+        RCAssistantContext *emptyClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        emptyClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
+        assertStepCmd(@"watch relaxing vibes on iphone", emptyClientsCtx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_device_and_input_match_exact");
+        RCAssistantPlan *wrongDeviceInput = RCAssistantParse(@"watch relaxing vibes on ipad", emptyClientsCtx, pol);
+        check(!(wrongDeviceInput.ok && wrongDeviceInput.steps.count &&
+                [wrongDeviceInput.steps[0].command isEqualToString:@"xfinity tune -- relaxing vibes"]),
+              @"addon_phrase_device_and_input_mismatch",
+              [NSString stringWithFormat:@"ok=%d cmd=%@", wrongDeviceInput.ok, wrongDeviceInput.steps.count ? wrongDeviceInput.steps[0].command : @"<none>"]);
+        assertStepCmd(@"play relaxing vibes on stream on ipad", ctx, pol, @"rc-run-sync 11111111-1111-1111-1111-111111111111 xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_remote_device");
+        assertStepCmd(@"relaxing vibes on xfinity", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_leading_input");
+        assertTwoStepCmds(@"play jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"addon_phrase_spotify_still_wins");
+        // Empty middle capture must not match
+        RCAssistantPlan *emptyMiddle = RCAssistantParse(@"play on stream", ctx, pol);
+        check(!(emptyMiddle.ok && emptyMiddle.steps.count && [emptyMiddle.steps[0].command hasPrefix:@"xfinity tune"]),
+              @"addon_phrase_empty_middle_no_match",
+              [NSString stringWithFormat:@"ok=%d cmd=%@", emptyMiddle.ok, emptyMiddle.steps.count ? emptyMiddle.steps[0].command : @"<none>"]);
 
         // On an iPad context the same phrase does match
         RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);

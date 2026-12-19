@@ -44,7 +44,7 @@
         },
         "run": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" } },
         "banner": { "oneOf": [ { "type": "boolean" }, { "$ref": "#/definitions/banner" } ] },
-        "assistantPhrases": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Spoken phrases that run this action through the RemoteCompanion Assistant (rc ask). Lowercase words; {device} (at most once) stands for the device the phrase is spoken to (iphone or ipad), or a trailing {input} passes the rest of what was said as the action's input. Exact match after the assistant's normal cleanup." }
+        "assistantPhrases": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Spoken phrases that run this action through the RemoteCompanion Assistant (rc ask). Lowercase words; {device} (at most once) stands for the device the phrase is spoken to (iphone or ipad), and {input} (at most once, anywhere as a whole word) passes the matching words as the action's input. Exact match after the assistant's normal cleanup." }
       }
     },
     "option": {

@@ -172,18 +172,24 @@ An action can opt in to the RemoteCompanion Assistant by listing the exact thing
   "assistantPhrases": [ "connect headphones here", "move headphones to {device}" ], ... }
 ```
 
-Each phrase is lowercase words (up to 120 letters; an apostrophe is allowed). `{device}` may appear
-at most once and stands for the device the phrase is spoken to (`iphone` or `ipad`), so
+Each phrase is lowercase words (up to 120 letters; an apostrophe is allowed). `{device}` and `{input}`
+may each appear at most once as standalone words, alongside at least one literal word. `{device}`
+stands for the device the phrase is spoken to (`iphone` or `ipad`), so
 `"move headphones to {device}"` matches on the iPhone when someone says "move headphones to iphone"
-and on the iPad when they say "move headphones to ipad" — and not on the other device. Instead, a
-trailing `{input}` captures the rest of what was said as the action's input
-(`"connect headphones to {input}"` runs `handoff summon -- mac mini` for "connect headphones to
-mac mini"); an action with an input gets the capture after `--`, so choice words in it stay text.
+and on the iPad when they say "move headphones to ipad" — and not on the other device. `{input}`
+can sit at the start, middle, or end of a phrase and captures the matching words as the action's
+input (`"connect headphones to {input}"` runs `handoff summon -- mac mini` for "connect headphones
+to mac mini", and `"play {input} on stream"` runs `xfinity tune -- relaxing vibes` for "play
+relaxing vibes on stream"); an action with an input gets the capture after `--`, so choice words in
+it stay text.
 Phrases are tried in file order. The phrase is
 matched exactly, after the RemoteCompanion Assistant's usual cleanup (lowercase, wake-word and politeness
 prefixes, spoken numbers), and it works as one part of a multi-step phrase ("move headphones here and
 lock phone"). Built-in commands are tried first, so a phrase that a built-in command already answers
-runs the built-in instead. Two actions in one add-on may not claim the same phrase.
+runs the built-in instead — except that add-on phrases starting with `play ` are checked before the
+wildcard default-music-player fallback (`play <anything>`), so `"play relaxing vibes on stream"`
+reaches the add-on instead of Spotify or Apple Music. Two actions in one add-on may not claim the
+same phrase.
 
 Declaring phrases is also the opt-in to the assistant's command safety list: only an action with
 `assistantPhrases` may be run through the assistant, named in a routine, or used by a fallback —

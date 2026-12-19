@@ -62,19 +62,27 @@ def is_word(v):
 
 
 def is_assistant_phrase(v):
-    """rcao_is_assistant_phrase: lowercase words, {device} at most once or {input} once at the
-    end, and no other braces"""
+    """rcao_is_assistant_phrase: lowercase words, {device} and/or {input} each at most once as
+    whole words, plus at least one literal word, and no other braces"""
     if not is_string(v) or len(v) > 120:
         return False
     devices, inputs = v.count("{device}"), v.count("{input}")
-    if devices > 1 or inputs > 1 or (devices and inputs):
-        return False
-    if inputs and not v.endswith(" {input}"):
+    if devices > 1 or inputs > 1:
         return False
     text = v.replace("{device}", "iphone").replace("{input}", "here")
     if "{" in text or "}" in text:
         return False
-    return re.fullmatch(r"[a-z0-9][a-z0-9 .'-]*", text) is not None and not text.endswith(" ") and "  " not in text
+    if re.fullmatch(r"[a-z0-9][a-z0-9 .'-]*", text) is None or text.endswith(" ") or "  " in text:
+        return False
+    literal_count = 0
+    for tok in v.split(" "):
+        if tok in ("{device}", "{input}"):
+            continue
+        if "{device}" in tok or "{input}" in tok:
+            return False
+        if tok:
+            literal_count += 1
+    return literal_count > 0
 
 
 def is_option_id(v):
@@ -304,7 +312,7 @@ def check_addon(a):
                 return "action '%s': assistantPhrases must be a list of phrases" % command
             for phrase in phrases:
                 if not is_assistant_phrase(phrase):
-                    return "action '%s': assistant phrase '%s' must be lowercase words (with {device} at most once, or {input} at the end)" % (command, fmt(phrase))
+                    return "action '%s': assistant phrase '%s' must be lowercase words (with {device} and/or {input} each at most once as whole words, plus at least one word)" % (command, fmt(phrase))
                 if phrase in assistant_phrases:
                     return "action '%s': two assistant phrases are '%s'" % (command, phrase)
                 assistant_phrases.add(phrase)

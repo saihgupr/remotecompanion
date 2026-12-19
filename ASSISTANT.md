@@ -195,10 +195,12 @@ Requires Mixer with its RemoteCompanion add-on (`mixer`). Common short app alias
 
 An add-on can teach the assistant its own phrases by listing `assistantPhrases` on an action in its
 JSON file — no RemoteCompanion change needed. The phrase must match exactly (after the usual
-cleanup), and `{device}` in a phrase stands for the device being spoken to, so
-`"move headphones to {device}"` works on the iPhone and the iPad but not cross-device. Built-in
-commands are tried first. Only actions that declare phrases may run through the assistant or be
-named in a routine.
+cleanup), `{device}` in a phrase stands for the device being spoken to (so `"move headphones to {device}"`
+works on the iPhone and the iPad but not cross-device), and `{input}` can sit at the start, middle,
+or end as a whole word to pass the matching words as the action's input (for example
+`"play {input} on stream"`). Built-in commands are tried first, except add-on phrases starting with
+`play ` are checked before the wildcard default-music-player fallback. Only actions that declare
+phrases may run through the assistant or be named in a routine.
 
 AudioHandoff uses this: with its add-on installed, `"move headphones here"`,
 `"connect headphones to iphone"` (said to the iPhone) or `"move headphones to ipad"` (said to the

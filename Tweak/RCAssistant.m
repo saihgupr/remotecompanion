@@ -3961,9 +3961,10 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
 
 // Add-on-declared assistant phrases ("assistantPhrases" in the add-on file): an exact match of
 // the cleaned clause runs the add-on action. {device} expands to this device (iphone/ipad), so
-// "move headphones to {device}" only matches on the device it names. A trailing {input} instead
-// captures the rest of the clause ("connect headphones to {input}" -> "... -- mac mini"); entries
-// are tried in add-on order, so an exact local phrase listed first beats a later capture phrase.
+// "move headphones to {device}" only matches on the device it names. {input} may appear at the
+// start, middle or end of a phrase and captures the matching words ("play {input} on stream" ->
+// "... -- relaxing vibes"); entries are tried in add-on order, so an exact local phrase listed
+// first beats a later capture phrase.
 static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
                                                                 RCAssistantMemoContext *memo) {
     NSString *device = (memo.inner.deviceKind.length ? memo.inner.deviceKind : @"iPhone").lowercaseString;
@@ -3975,12 +3976,27 @@ static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
         NSString *intent = [entry[@"intent"] isKindOfClass:[NSString class]] && [entry[@"intent"] length] ? entry[@"intent"] : @"addon_phrase";
         NSString *summary = [entry[@"name"] isKindOfClass:[NSString class]] && [entry[@"name"] length] ? entry[@"name"] : command;
         if ([entry[@"capture"] boolValue]) {
-            NSString *prefix = RCAssistantNormalizeUtterance([expanded stringByReplacingOccurrencesOfString:@"{input}" withString:@""]);
-            if (!prefix.length || ![clause hasPrefix:[prefix stringByAppendingString:@" "]]) continue;
-            NSString *captureText = RCTrimmed([clause substringFromIndex:prefix.length + 1]);
+            NSRange inputRange = [expanded rangeOfString:@"{input}"];
+            if (inputRange.location == NSNotFound) continue;
+            NSString *prefix = RCAssistantNormalizeUtterance([expanded substringToIndex:inputRange.location]);
+            NSString *suffix = RCAssistantNormalizeUtterance([expanded substringFromIndex:NSMaxRange(inputRange)]);
+            if (!prefix.length && !suffix.length) continue;
+            NSString *work = clause;
+            if (prefix.length) {
+                NSString *lead = [prefix stringByAppendingString:@" "];
+                if (![work hasPrefix:lead]) continue;
+                work = [work substringFromIndex:lead.length];
+            }
+            if (suffix.length) {
+                NSString *trail = [@" " stringByAppendingString:suffix];
+                if (![work hasSuffix:trail]) continue;
+                work = [work substringToIndex:work.length - trail.length];
+            }
+            NSString *captureText = RCTrimmed(work);
             if (!captureText.length) continue;
-            RCAssistantStep *step = RCAddOnStep(intent, [NSString stringWithFormat:@"%@ -- %@", command, captureText], summary, 0.97);
-            return RCPlanFromStep(step, clause, summary);
+            NSString *label = [NSString stringWithFormat:@"%@: %@", summary, captureText];
+            RCAssistantStep *step = RCAddOnStep(intent, [NSString stringWithFormat:@"%@ -- %@", command, captureText], label, 0.97);
+            return RCPlanFromStep(step, clause, label);
         }
         if (![RCAssistantNormalizeUtterance(expanded) isEqualToString:clause]) continue;
         RCAssistantStep *step = RCAddOnStep(intent, command, summary, 0.97);
@@ -4654,6 +4670,13 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
 
     RCAssistantPlan *mixerPlaybackPlan = RCTryMixerAppPlayback(clause, memo, policy);
     if (mixerPlaybackPlan) return mixerPlaybackPlan;
+
+    // Let add-on assistant phrases claim "play ..." (e.g. "play {input} on stream")
+    // before the wildcard default-player fallback swallows the whole utterance.
+    if ([clause hasPrefix:@"play "] && clause.length > 5) {
+        RCAssistantPlan *addOnPlayPlan = RCTryAddOnAssistantPhrases(clause, memo);
+        if (addOnPlayPlan) return addOnPlayPlan;
+    }
 
     RCAssistantPlan *defaultMediaPlan = RCTryDefaultMediaPlayByName(clause, memo);
     if (defaultMediaPlan) return defaultMediaPlan;
