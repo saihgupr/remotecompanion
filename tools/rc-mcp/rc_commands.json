@@ -205,6 +205,10 @@
   {"command": "screen wait \"Text\" <seconds>", "args": "text seconds", "description": "Wait until text shows, then until the screen settles", "category": "Screen", "example": "screen wait \"Done\" 10", "status": ""},
   {"command": "screen copy", "args": "", "description": "Copy every line of text on the screen to the clipboard", "category": "Screen", "example": "screen copy", "status": ""},
   {"command": "screen copy rect <seconds>", "args": "seconds", "description": "Drag a box over text and copy those lines", "category": "Screen", "example": "screen copy rect 20", "status": ""},
+  {"command": "scan camera <seconds>", "args": "[seconds]", "description": "Open the live camera text scanner (2x lens with 1x toggle, tap highlighted text or Copy All) and return the copied text", "category": "Screen", "example": "scan camera 60", "status": ""},
+  {"command": "scan photo <seconds>", "args": "[seconds]", "description": "Pick a photo, select text with OCR (tap, drag a box, or Copy All), copy it, and return it", "category": "Screen", "example": "scan photo 60", "status": ""},
+  {"command": "scan clipboard", "args": "", "description": "Read text from the image on the clipboard, copy it, and return it", "category": "Screen", "example": "scan clipboard", "status": ""},
+  {"command": "scan file <path>", "args": "path", "description": "Read text from an image file on disk, copy it, and return it", "category": "Screen", "example": "scan file /var/mobile/tmp/photo.jpg", "status": ""},
 
   {"command": "gesture tap X Y", "args": "x y", "description": "A real touchscreen tap at x, y in points", "category": "Gestures", "example": "gesture tap 195 422", "status": ""},
   {"command": "gesture hold X Y <seconds>", "args": "x y seconds", "description": "Hold a finger at x, y", "category": "Gestures", "example": "gesture hold 195 422 0.8", "status": ""},

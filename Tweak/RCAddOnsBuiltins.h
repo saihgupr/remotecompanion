@@ -90,6 +90,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"run history ",
     @"run history all ",
     @"safari ",
+    @"scan ",
     @"screen ",
     @"screenrecord ",
     @"sd ",
