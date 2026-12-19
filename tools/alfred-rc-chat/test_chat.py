@@ -786,6 +786,60 @@ class BackendTests(unittest.TestCase):
         finally:
             self.chat.available_devices = orig_avail
 
+    def test_prompt_history_navigation(self):
+        self.call("boot", "")
+        # Empty history is a no-op.
+        self.assertEqual(self.call("histprev", "draft"), {})
+        self.assertEqual(self.call("histnext", "draft"), {})
+
+        self.call("begin", "first")
+        self.call("ask")
+        self.call("begin", "second")
+        self.call("ask")
+        self.call("begin", "second")  # consecutive duplicate collapsed
+        self.call("ask")
+        self.call("new")
+        self.call("begin", "third")
+        self.call("ask")
+
+        # ↑ stashes draft and recalls newest across chats.
+        out = self.call("histprev", "unsent draft")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "third")
+        self.assertEqual(out["update"]["ids"]["phase"]["text"], "History 3/3")
+
+        out = self.call("histprev", "third")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "second")
+        self.assertEqual(out["update"]["ids"]["phase"]["text"], "History 2/3")
+
+        out = self.call("histprev", "second")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "first")
+        self.assertEqual(out["update"]["ids"]["phase"]["text"], "History 1/3")
+
+        # Clamps at oldest entry.
+        out = self.call("histprev", "first")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "first")
+
+        # ↓ walks forward and restores the stashed draft past newest.
+        out = self.call("histnext", "first")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "second")
+        out = self.call("histnext", "second")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "third")
+        out = self.call("histnext", "third")
+        self.assertEqual(out["update"]["ids"]["composer"]["text"], "unsent draft")
+        self.assertEqual(out["update"]["ids"]["phase"]["text"], "")
+
+        # ↓ with no active history browse is a no-op.
+        self.assertEqual(self.call("histnext", "unsent draft"), {})
+
+        # Multi-line live draft leaves ↑ alone.
+        self.assertEqual(self.call("histprev", "line 1\nline 2"), {})
+
+        # Sending resets history cursor.
+        self.call("histprev", "abc")
+        self.call("begin", "fourth")
+        self.assertIsNone(self.read_state()["hist_idx"])
+        self.assertEqual(self.read_state()["hist_stash"], "")
+
     def test_unknown_action_and_long_title(self):
         self.assertEqual(self.call("nonsense"), {})
         out = self.call("boot", "")

@@ -945,6 +945,30 @@
                         "width": 1,
                         "colour": "hairlineStrong"
                       },
+                      "shortcuts": [
+                        {
+                          "shortcut": "↑",
+                          "action": {
+                            "type": "script",
+                            "src": "scripts/chat.py",
+                            "args": [
+                              "histprev",
+                              "{value:composer.text}"
+                            ]
+                          }
+                        },
+                        {
+                          "shortcut": "↓",
+                          "action": {
+                            "type": "script",
+                            "src": "scripts/chat.py",
+                            "args": [
+                              "histnext",
+                              "{value:composer.text}"
+                            ]
+                          }
+                        }
+                      ],
                       "components": [
                         {
                           "id": "composer",
@@ -1163,7 +1187,7 @@
                       },
                       "id": "footerkeys",
                       "type": "label",
-                      "text": "Return to send  ·  ⇧Return new line",
+                      "text": "↑↓ history  ·  Return send  ·  ⇧Return new line",
                       "colour": "subtle",
                       "font": {
                         "size": 10

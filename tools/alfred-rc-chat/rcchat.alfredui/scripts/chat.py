@@ -14,6 +14,8 @@ Modes:
   delete <id>       remove a conversation
   copy              copy the current transcript
   reveal            open the workflow data folder
+  histprev <text>   step backwards through sent prompt history (↑)
+  histnext <text>   step forwards through history back to the draft (↓)
   filter <query>    filter recent chats by title or message text
   devicemenu        open popup menu to switch between rc / rc-ipad
   setdevice <path>  switch active rc binary without closing the window
@@ -112,6 +114,8 @@ def default_state():
         "rc_bin": default_rc_bin(),
         "transport_error": False,
         "filter": "",
+        "hist_idx": None,
+        "hist_stash": "",
         "conversations": [],
         "pending": None,
     }
@@ -128,11 +132,16 @@ def load_state():
         return default_state()
 
     state = default_state()
-    for key in ("version", "active", "rc_bin", "transport_error", "filter", "conversations", "pending"):
+    for key in ("version", "active", "rc_bin", "transport_error", "filter", "hist_idx", "hist_stash", "conversations", "pending"):
         if key in data:
             state[key] = data[key]
     if not isinstance(state.get("filter"), str):
         state["filter"] = ""
+    if not isinstance(state.get("hist_stash"), str):
+        state["hist_stash"] = ""
+    hist_idx = state.get("hist_idx")
+    if isinstance(hist_idx, bool) or not isinstance(hist_idx, int) or hist_idx < 0:
+        state["hist_idx"] = None
     if not isinstance(state.get("active"), str):
         state["active"] = ""
     if not isinstance(state.get("rc_bin"), str) or not state["rc_bin"].strip():
@@ -809,12 +818,95 @@ def build_update(state, clear_composer=False):
 # Modes
 # ---------------------------------------------------------------------------
 
+def prompt_history(state):
+    """All sent user prompts across chats, oldest first, adjacent duplicates collapsed."""
+    entries = []
+    for conv in state.get("conversations", []):
+        for message in conv.get("messages") or []:
+            if message.get("role") != "user":
+                continue
+            text = str(message.get("text") or "").strip()
+            if not text:
+                continue
+            entries.append((float(message.get("ts") or 0), text))
+    entries.sort(key=lambda item: item[0])
+    out = []
+    for _, text in entries:
+        if out and out[-1] == text:
+            continue
+        out.append(text)
+    return out
+
+
+def history_step_flow(direction, current_text):
+    current = str(current_text or "")
+    with state_lock():
+        state = load_state()
+        history = prompt_history(state)
+        if not history:
+            return {}
+        idx = state.get("hist_idx")
+        if direction == "prev":
+            if idx is None:
+                if "\n" in current:
+                    return {}
+                state["hist_stash"] = current
+                idx = len(history) - 1
+            elif idx >= len(history):
+                idx = len(history) - 1
+            elif idx > 0:
+                idx -= 1
+            state["hist_idx"] = idx
+            save_state(state)
+            return {
+                "update": {
+                    "relayout": True,
+                    "ids": {
+                        "composer": {"text": history[idx]},
+                        "phase": {"text": "History %d/%d" % (idx + 1, len(history)), "colour": COL_DIM},
+                    },
+                }
+            }
+
+        # direction == "next"
+        if idx is None:
+            return {}
+        if idx < len(history) - 1:
+            idx += 1
+            state["hist_idx"] = idx
+            save_state(state)
+            return {
+                "update": {
+                    "relayout": True,
+                    "ids": {
+                        "composer": {"text": history[idx]},
+                        "phase": {"text": "History %d/%d" % (idx + 1, len(history)), "colour": COL_DIM},
+                    },
+                }
+            }
+        draft = state.get("hist_stash") or ""
+        state["hist_idx"] = None
+        state["hist_stash"] = ""
+        save_state(state)
+        return {
+            "update": {
+                "relayout": True,
+                "ids": {
+                    "composer": {"text": draft},
+                    "phase": phase_idle(state),
+                },
+            }
+        }
+
+
 def boot_flow(query):
     query = str(query or "").strip()
     with state_lock():
         state = load_state()
         state["pending"] = None
         state["filter"] = ""
+        state["hist_idx"] = None
+        state["hist_stash"] = ""
         now = time.time()
         if query:
             conv = new_conversation(title_from_prompt(query), now)
@@ -858,6 +950,8 @@ def _begin_locked(state, prompt):
         state["conversations"].append(conv)
     append_message(state, conv, {"role": "user", "text": prompt, "ts": now})
     state["transport_error"] = False
+    state["hist_idx"] = None
+    state["hist_stash"] = ""
     state["pending"] = {
         "id": "r_" + uuid.uuid4().hex[:10],
         "conversation_id": conv["id"],
@@ -1018,6 +1112,8 @@ def new_flow():
             }
             return update
         state["active"] = ""
+        state["hist_idx"] = None
+        state["hist_stash"] = ""
         save_state(state)
         return build_update(state, clear_composer=True)
 
@@ -1397,6 +1493,10 @@ def dispatch(action, args):
         return delete_flow(args[0] if args else "")
     if action == "copy":
         return copy_flow()
+    if action == "histprev":
+        return history_step_flow("prev", args[0] if args else "")
+    if action == "histnext":
+        return history_step_flow("next", args[0] if args else "")
     if action == "filter":
         return filter_flow(args[0] if args else "")
     if action == "devicemenu":
