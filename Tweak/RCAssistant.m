@@ -1438,7 +1438,8 @@ static RCAssistantStep * _Nullable RCTryMedia(NSString *clause) {
     }
     if ([clause isEqualToString:@"what is playing"] || [clause isEqualToString:@"now playing"] ||
         [clause isEqualToString:@"current song"] || [clause isEqualToString:@"what song is this"] ||
-        [clause isEqualToString:@"whats playing"]) {
+        [clause isEqualToString:@"whats playing"] || [clause isEqualToString:@"player info"] ||
+        [clause isEqualToString:@"player status"]) {
         return RCQueryStep(@"media_info", @"player info", @"Check what is playing", 0.98);
     }
     if ([@[

@@ -220,6 +220,8 @@ int main(void) {
         assertStepCmd(@"pause music", ctx, pol, @"pause", @"media_pause");
         assertStepCmd(@"next song", ctx, pol, @"next", @"media_next");
         assertStepCmd(@"what's playing", ctx, pol, @"player info", @"media_info");
+        assertStepCmd(@"player info", ctx, pol, @"player info", @"media_info_literal");
+        assertStepCmd(@"player status", ctx, pol, @"player info", @"media_info_status");
         assertStepCmd(@"like this song", ctx, pol, @"player like", @"media_like");
         assertStepCmd(@"take a screenshot", ctx, pol, @"screenshot", @"screenshot");
         assertStepCmd(@"how much battery", ctx, pol, @"battery status", @"battery_status");

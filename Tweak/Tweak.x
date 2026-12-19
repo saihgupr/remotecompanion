@@ -17246,8 +17246,23 @@ static NSString *rc_assistant_humanize_player_info(NSString *rawOut) {
     id stateVal = info[@"state"];
     if (![titleVal isKindOfClass:[NSString class]] || ![stateVal isKindOfClass:[NSString class]]) return nil;
     NSString *title = [titleVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (title.length == 0) return @"Nothing is playing";
     NSString *state = [stateVal stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *app = [info[@"app"] isKindOfClass:[NSString class]]
+        ? [info[@"app"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        : @"";
+    BOOL hasApp = (app.length > 0 && ![app isEqualToString:@"Nothing"]);
+    if (title.length == 0) {
+        if (hasApp && [state isEqualToString:@"Playing"]) {
+            return [NSString stringWithFormat:@"Playing on %@", app];
+        }
+        if (hasApp && [state isEqualToString:@"Paused"]) {
+            return [NSString stringWithFormat:@"Paused on %@", app];
+        }
+        if (hasApp && [state isEqualToString:@"Remote"]) {
+            return [NSString stringWithFormat:@"Playing remotely on %@", app];
+        }
+        return @"Nothing is playing";
+    }
     NSMutableString *out = [NSMutableString string];
     if ([@[@"Playing", @"Paused", @"Stopped"] containsObject:state]) {
         [out appendFormat:@"%@: %@", state, title];
@@ -17260,9 +17275,8 @@ static NSString *rc_assistant_humanize_player_info(NSString *rawOut) {
     if ([artistVal isKindOfClass:[NSString class]] && [artistVal length] > 0) {
         [out appendFormat:@" by %@", artistVal];
     }
-    id appVal = info[@"app"];
-    if ([appVal isKindOfClass:[NSString class]] && [appVal length] > 0 && ![appVal isEqualToString:@"Nothing"]) {
-        [out appendFormat:@" on %@", appVal];
+    if (hasApp) {
+        [out appendFormat:@" on %@", app];
     }
     return [out copy];
 }
@@ -20553,14 +20567,20 @@ static NSString *handle_command(NSString *cmd) {
         NSInteger port = [targetClient[@"port"] integerValue];
         if (port <= 0 || port > 65535) port = 8080;
         if (components.port == nil) components.port = @(port);
-        components.path = @"/api/command";
-        components.query = nil;
-        NSCharacterSet *unreserved = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
-        NSString *encodedCmd = [remoteCmd stringByAddingPercentEncodingWithAllowedCharacters:unreserved];
-        if (!encodedCmd) {
-            return [NSString stringWithFormat:@"Error: Could not encode the command for '%@'\n", clientId];
+        BOOL isNowPlayingQuery = (synchronous && [[remoteCmd lowercaseString] isEqualToString:@"player info"]);
+        if (isNowPlayingQuery) {
+            components.path = @"/api/nowplaying";
+            components.query = nil;
+        } else {
+            components.path = @"/api/command";
+            components.query = nil;
+            NSCharacterSet *unreserved = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+            NSString *encodedCmd = [remoteCmd stringByAddingPercentEncodingWithAllowedCharacters:unreserved];
+            if (!encodedCmd) {
+                return [NSString stringWithFormat:@"Error: Could not encode the command for '%@'\n", clientId];
+            }
+            components.percentEncodedQueryItems = @[[NSURLQueryItem queryItemWithName:@"cmd" value:encodedCmd]];
         }
-        components.percentEncodedQueryItems = @[[NSURLQueryItem queryItemWithName:@"cmd" value:encodedCmd]];
         NSURL *url = components.URL;
         if (!url) {
             return [NSString stringWithFormat:@"Error: Could not build a URL for '%@'\n", clientId];
@@ -20570,11 +20590,11 @@ static NSString *handle_command(NSString *cmd) {
         SRLog(@"[RCRemote] Executing remote RC command on %@: %@", clientName, remoteCmd);
 
         NSString *token = targetClient[@"token"] ?: @"";
-        NSTimeInterval timeout = synchronous ? 20.0 : 8.0;
+        NSTimeInterval timeout = isNowPlayingQuery ? 8.0 : (synchronous ? 20.0 : 8.0);
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
                                                               cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                           timeoutInterval:timeout];
-        request.HTTPMethod = @"POST";
+        request.HTTPMethod = isNowPlayingQuery ? @"GET" : @"POST";
         if (token.length > 0) {
             [request setValue:[NSString stringWithFormat:@"Bearer %@", token] forHTTPHeaderField:@"Authorization"];
         }
@@ -20593,18 +20613,22 @@ static NSString *handle_command(NSString *cmd) {
                 if (synchronous) syncResult = [NSString stringWithFormat:@"Error: %@ did not answer: %@\n", clientName, error.localizedDescription ?: @"connection failed"];
             } else {
                 NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
-                NSString *reply = data.length > 0 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"";
-                if (reply.length > 300) reply = [[reply substringToIndex:300] stringByAppendingString:@"..."];
+                NSString *fullReply = data.length > 0 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"";
+                NSString *reply = fullReply.length > 300 ? [[fullReply substringToIndex:300] stringByAppendingString:@"..."] : fullReply;
                 NSInteger status = http.statusCode;
                 if (status >= 200 && status < 300) {
                     SRLog(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");
                     if (synchronous) {
-                        // A plain acknowledgement is noise in chat output; stay silent
-                        // on it and only surface replies that carry real content.
-                        id parsedAck = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-                        id okValue = [parsedAck isKindOfClass:[NSDictionary class]] ? parsedAck[@"ok"] : nil;
-                        BOOL ackOk = [okValue isKindOfClass:[NSNumber class]] && [okValue boolValue];
-                        syncResult = ackOk ? @"" : (reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status]);
+                        if (isNowPlayingQuery) {
+                            syncResult = fullReply.length ? [fullReply stringByAppendingString:@"\n"] : @"";
+                        } else {
+                            // A plain acknowledgement is noise in chat output; stay silent
+                            // on it and only surface replies that carry real content.
+                            id parsedAck = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                            id okValue = [parsedAck isKindOfClass:[NSDictionary class]] ? parsedAck[@"ok"] : nil;
+                            BOOL ackOk = [okValue isKindOfClass:[NSNumber class]] && [okValue boolValue];
+                            syncResult = ackOk ? @"" : (reply.length ? [reply stringByAppendingString:@"\n"] : [NSString stringWithFormat:@"%@ answered %ld\n", clientName, (long)status]);
+                        }
                     }
                 } else {
                     SRLogMin(@"[RCRemote] Command on %@ -> %ld %@", clientName, (long)status, reply ?: @"");

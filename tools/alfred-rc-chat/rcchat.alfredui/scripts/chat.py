@@ -27,6 +27,7 @@ the `rc` CLI so it follows the user's existing SSH / socket setup.
 import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -513,11 +514,86 @@ def welcome_markdown(greeting=False):
     ) % title
 
 
+_DEVICE_SUFFIX_RE = re.compile(r"^(.*?)\s+on\s+(?:the\s+|my\s+)?(iphone|ipad)\s*[?.!]*$", re.IGNORECASE)
+_HANDOFF_KEYWORDS = ("transfer", "pull ", "handoff", "hand off", "move playback")
+_POWER_TAIL_WORDS = ("turn", "switch", "power", "toggle")
+
+
+def resolve_prompt_target(prompt, state):
+    """Route explicit trailing 'on iphone' / 'on ipad' directly to that local rc binary."""
+    text = str(prompt or "").strip()
+    lower = text.lower()
+    if not text or any(k in lower for k in _HANDOFF_KEYWORDS):
+        return text, state.get("rc_bin"), None
+    match = _DEVICE_SUFFIX_RE.match(text)
+    if not match:
+        return text, state.get("rc_bin"), None
+    stripped = match.group(1).strip()
+    target_key = match.group(2).lower()
+    if not stripped:
+        return text, state.get("rc_bin"), None
+    last_word = stripped.split()[-1].lower()
+    if last_word in _POWER_TAIL_WORDS:
+        return text, state.get("rc_bin"), None
+    # Prefer an exact local wrapper matching the named device.
+    for path in available_devices(state):
+        if device_label(path).lower() == target_key:
+            return stripped, path, device_label(path)
+    return text, state.get("rc_bin"), None
+
+
+def display_command(command, matched_target=""):
+    cmd = str(command or "").strip()
+    target = str(matched_target or "").strip()
+    for prefix in ("rc-run-sync ", "rc-run "):
+        if cmd.startswith(prefix):
+            rest = cmd[len(prefix):]
+            parts = rest.split(" ", 1)
+            if len(parts) == 2 and parts[0]:
+                inner = parts[1].strip()
+                return "%s on %s" % (inner, target) if target else inner
+    return cmd
+
+
+def humanize_player_output(raw):
+    text = str(raw or "").strip()
+    if not text.startswith("{"):
+        return None
+    try:
+        info = json.loads(text)
+    except Exception:
+        return None
+    if not isinstance(info, dict) or "state" not in info or "title" not in info:
+        return None
+    title = str(info.get("title") or "").strip()
+    state = str(info.get("state") or "").strip()
+    artist = str(info.get("artist") or "").strip()
+    app = str(info.get("app") or "").strip()
+    has_app = bool(app and app != "Nothing")
+    if not title:
+        if has_app and state in ("Playing", "Paused"):
+            return "%s on %s" % (state, app)
+        if has_app and state == "Remote":
+            return "Playing remotely on %s" % app
+        return "Nothing is playing"
+    if state in ("Playing", "Paused", "Stopped"):
+        out = "%s: %s" % (state, title)
+    elif state == "Remote":
+        out = "Playing remotely: %s" % title
+    else:
+        out = title
+    if artist:
+        out += " by %s" % artist
+    if has_app:
+        out += " on %s" % app
+    return out
+
+
 def step_lines(step, reply=""):
     if not isinstance(step, dict):
         return []
     summary = step.get("summary") or step.get("intent") or "Step"
-    command = step.get("command") or ""
+    command = display_command(step.get("command") or "", step.get("matchedTarget") or "")
     output = step.get("output")
 
     failed = isinstance(output, str) and output.startswith("Error:")
@@ -528,8 +604,10 @@ def step_lines(step, reply=""):
         line += "  " + code_span(command)
     lines = [line]
     if isinstance(output, str) and output.strip():
-        if failed or output.strip().lower() != str(reply or "").strip().lower():
-            lines.append(quote_md(output, limit=14))
+        pretty = None if failed else humanize_player_output(output)
+        shown = pretty if pretty is not None else output
+        if failed or shown.strip().lower() != str(reply or "").strip().lower():
+            lines.append(quote_md(shown, limit=14))
     elif output is not None and not isinstance(output, str) and str(output).strip():
         lines.append(quote_md(str(output), limit=14))
     return lines
@@ -549,6 +627,10 @@ def assistant_markdown(message):
     error = str(message.get("error") or "").strip()
     steps = message.get("steps") if isinstance(message.get("steps"), list) else []
     alternatives = message.get("alternatives") if isinstance(message.get("alternatives"), list) else []
+    if reply.lower() == "nothing is playing" and len(steps) == 1 and isinstance(steps[0], dict):
+        pretty = humanize_player_output(steps[0].get("output"))
+        if pretty:
+            reply = pretty
 
     lines = []
     if transport:
@@ -800,12 +882,19 @@ def ask_flow():
             return None
         request_id = pending.get("id")
         conversation_id = pending.get("conversation_id")
-        prompt = str(pending.get("prompt") or "")
-        configured_bin = state.get("rc_bin")
+        raw_prompt = str(pending.get("prompt") or "")
+        prompt, configured_bin, routed_device = resolve_prompt_target(raw_prompt, state)
 
     result = run_rc(prompt, configured_bin=configured_bin)
     if not isinstance(result, dict):
         result = {}
+    if routed_device:
+        for step in (result.get("steps") if isinstance(result.get("steps"), list) else []):
+            if isinstance(step, dict):
+                step.setdefault("matchedTarget", routed_device)
+                summary = str(step.get("summary") or "").strip()
+                if summary and routed_device.lower() not in summary.lower():
+                    step["summary"] = "%s on %s" % (summary, routed_device)
 
     with state_lock():
         state = load_state()
@@ -823,16 +912,20 @@ def ask_flow():
             elapsed = result.get("_measuredMs") or 0
         reply = str(result.get("spokenReply") or "").strip()
         error = str(result.get("error") or "").strip()
+        # Upgrade raw "Nothing is playing" from older device builds when step output
+        # actually reports an active app (e.g. YouTube with empty title).
+        steps = result.get("steps") if isinstance(result.get("steps"), list) else []
+        if reply.lower() == "nothing is playing" and len(steps) == 1 and isinstance(steps[0], dict):
+            pretty = humanize_player_output(steps[0].get("output"))
+            if pretty:
+                reply = pretty
         if transport and not reply:
-            reply = "Can't reach the %s" % device_label(state)
+            reply = "Can't reach the %s" % (routed_device or device_label(state))
         if not ok and not reply:
             reply = error or "I couldn't do that."
         if ok and not reply:
             reply = "Done."
 
-        steps = result.get("steps")
-        if not isinstance(steps, list):
-            steps = []
         alternatives = result.get("alternatives")
         if not isinstance(alternatives, list):
             alternatives = []

@@ -721,6 +721,71 @@ class BackendTests(unittest.TestCase):
         mark = os.path.join(PACKAGE, "resources", "rc-mark.png")
         self.assertTrue(os.path.isfile(mark))
 
+    def test_remote_command_display_and_player_json(self):
+        step = {
+            "summary": "Check what is playing on iPad",
+            "matchedTarget": "iPad",
+            "command": "rc-run-sync 3AFA79A3-DBF7-42E9-9074-D852C0743BBF player info",
+            "output": '{"addons":["music"],"app":"YouTube","artist":"","playing":true,"state":"Playing","title":"","url":""}',
+        }
+        rendered = "\n".join(self.chat.step_lines(step, reply="Check what is playing on iPad"))
+        self.assertIn("`player info on iPad`", rendered)
+        self.assertNotIn("3AFA79A3", rendered)
+        self.assertIn("> Playing on YouTube", rendered)
+        self.assertNotIn('"addons"', rendered)
+
+        msg = {
+            "role": "assistant",
+            "ts": time.time(),
+            "ok": True,
+            "reply": "Nothing is playing",
+            "steps": [step],
+            "duration_ms": 100,
+        }
+        md = self.chat.assistant_markdown(msg)
+        self.assertIn("Playing on YouTube", md)
+        self.assertNotIn("Nothing is playing", md)
+        self.assertNotIn("> Playing on YouTube", md)
+
+    def test_inline_device_routing_phrases(self):
+        ipad_fake = os.path.join(self.tmp, "rc-ipad")
+        with open(ipad_fake, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/bash\nprintf \'{"ok":true,"spokenReply":"Playing on YouTube","steps":[{"summary":"Check what is playing","command":"player info"}],"elapsedMs":50}\\n\'\n')
+        os.chmod(ipad_fake, 0o755)
+        state = {"rc_bin": "/usr/local/bin/rc"}
+        orig_avail = self.chat.available_devices
+        self.chat.available_devices = lambda _s: [self.fake, ipad_fake]
+        try:
+            # Make self.fake identify as iPhone by path name check using explicit wrapper.
+            iphone_fake = os.path.join(self.tmp, "rc")
+            with open(iphone_fake, "w", encoding="utf-8") as handle:
+                handle.write(FAKE_RC)
+            os.chmod(iphone_fake, 0o755)
+            self.chat.available_devices = lambda _s: [iphone_fake, ipad_fake]
+
+            self.assertEqual(
+                self.chat.resolve_prompt_target("what's playing on ipad?", state),
+                ("what's playing", ipad_fake, "iPad"),
+            )
+            self.assertEqual(
+                self.chat.resolve_prompt_target("pause on the iphone", {"rc_bin": ipad_fake}),
+                ("pause", iphone_fake, "iPhone"),
+            )
+            self.assertEqual(
+                self.chat.resolve_prompt_target("turn on iphone", state)[0],
+                "turn on iphone",
+            )
+            self.assertEqual(
+                self.chat.resolve_prompt_target("transfer playback to ipad", state)[0],
+                "transfer playback to ipad",
+            )
+            self.assertEqual(
+                self.chat.resolve_prompt_target("pause on desk ipad", state)[0],
+                "pause on desk ipad",
+            )
+        finally:
+            self.chat.available_devices = orig_avail
+
     def test_unknown_action_and_long_title(self):
         self.assertEqual(self.call("nonsense"), {})
         out = self.call("boot", "")
