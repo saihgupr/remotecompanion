@@ -1,9 +1,9 @@
-# RC Chat — Alfred UI
+# RC Assistant — Alfred UI
 
 A native Alfred 6 UI chat for the RemoteCompanion Assistant. It is an `.alfredui`
 workflow: no web view, no browser tab, just an app-style window built with Alfred UI.
 
-![RC Chat icon](icon.png)
+![RC Assistant icon](icon.png)
 
 ## Use
 
@@ -63,7 +63,7 @@ python3 tools/alfred-rc-chat/test_chat.py   # offline, no phone needed
 
 The install script updates the existing `com.saihgupr.rcchat` workflow folder
 if there is one, otherwise installs under a fixed workflow UUID. It asks Alfred to
-reload the workflow when possible; if the keyword does not appear, reload **RC Chat**
+reload the workflow when possible; if the keyword does not appear, reload **RC Assistant**
 in Alfred Preferences > Workflows.
 
 Local history lives in:

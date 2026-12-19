@@ -42,7 +42,7 @@
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
-	<string>RC Chat</string>
+	<string>RC Assistant</string>
 	<key>objects</key>
 	<array>
 		<dict>
@@ -55,7 +55,7 @@
 				<key>subtext</key>
 				<string>Chat with RemoteCompanion — type a request or open empty</string>
 				<key>text</key>
-				<string>RC Chat</string>
+				<string>RC Assistant</string>
 				<key>withspace</key>
 				<true/>
 			</dict>
@@ -100,9 +100,9 @@
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>RC Chat
+	<string>RC Assistant
 
-rcchat                open RC Chat
+rcchat                open RC Assistant
 rcchat &lt;request&gt;      open and send a request straight away
 
 A native Alfred UI chat for the RemoteCompanion Assistant. It keeps local

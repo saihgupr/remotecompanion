@@ -43,7 +43,7 @@
   },
   "window": {
     "id": "RCChatWindow",
-    "title": "RC Chat",
+    "title": "RC Assistant",
     "appearance": "dark",
     "blur": true,
     "size": {
@@ -278,7 +278,7 @@
                                 "position": "centre"
                               },
                               "type": "label",
-                              "text": "RC Chat",
+                              "text": "RC Assistant",
                               "colour": "text",
                               "font": {
                                 "size": 14,
@@ -893,7 +893,7 @@
                   },
                   "id": "transcript",
                   "type": "markdownarea",
-                  "text": "**Welcome to RC Chat**\nThe RemoteCompanion Assistant, right inside Alfred.\n\nDescribe what you want your setup to do. RC Chat resolves it into steps, runs your enabled actions and routines, and keeps each conversation on this Mac.\n\n- **What's playing?**\n- **Run my evening routine**\n- **Turn on Focus and set brightness to 20%**\n\nType below and press `Return`.\n\n`⌘N` new chat  ·  `⌘,` settings  ·  `⌘⇧C` copy transcript",
+                  "text": "**Welcome to RC Assistant**\nThe RemoteCompanion Assistant, right inside Alfred.\n\nDescribe what you want your setup to do. RC Assistant resolves it into steps, runs your enabled actions and routines, and keeps each conversation on this Mac.\n\n- **What's playing?**\n- **Run my evening routine**\n- **Turn on Focus and set brightness to 20%**\n\nType below and press `Return`.\n\n`⌘N` new chat  ·  `⌘,` settings  ·  `⌘⇧C` copy transcript",
                   "font": {
                     "size": 13.5
                   },

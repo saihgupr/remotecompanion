@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install or update RC Chat in Alfred's workflow folder.
+# Install or update RC Assistant in Alfred's workflow folder.
 # Usage: ./install.sh [target-workflow-folder]
 
 set -euo pipefail
@@ -38,7 +38,7 @@ cp -Rp "$HERE/rcchat.alfredui" "$TARGET/rcchat.alfredui"
 find "$TARGET/rcchat.alfredui" -name '__pycache__' -type d -prune -exec rm -rf {} +
 chmod +x "$TARGET/rcchat.alfredui/scripts/chat.py"
 
-echo "Installed RC Chat into $TARGET"
+echo "Installed RC Assistant into $TARGET"
 
 # Ask a running Alfred to pick up the new workflow. Best effort only.
 if command -v osascript >/dev/null 2>&1; then

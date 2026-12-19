@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for the RC Chat Alfred UI workflow.
+"""Offline checks for the RC Assistant Alfred UI workflow.
 
 Run: python3 tools/alfred-rc-chat/test_chat.py
 
@@ -106,7 +106,7 @@ class UIConfigTests(unittest.TestCase):
     def test_json_and_plist_are_valid(self):
         self.assertEqual(self.ui["bundleid"], "com.saihgupr.rcchat")
         self.assertEqual(self.info["bundleid"], self.ui["bundleid"])
-        self.assertEqual(self.info["name"], "RC Chat")
+        self.assertEqual(self.info["name"], "RC Assistant")
         self.assertEqual(self.problems, [])
 
     def test_ids_are_unique(self):
@@ -498,7 +498,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(ids["chattitle"]["text"], "New chat")
         self.assertEqual(ids["sessions"]["select"], "")
         self.assertEqual(ids["composer"]["text"], "")
-        self.assertIn("Welcome to RC Chat", ids["transcript"]["text"])
+        self.assertIn("Welcome to RC Assistant", ids["transcript"]["text"])
 
         self.call("begin", "two steps")
         self.call("ask")
@@ -532,7 +532,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(out["update"]["ids"]["chattitle"]["text"], "New chat")
         self.assertEqual(out["update"]["ids"]["sessions"]["data"]["src"], [])
         self.assertEqual(out["update"]["ids"]["sidecount"]["text"], "0 chats")
-        self.assertIn("Welcome to RC Chat", out["update"]["ids"]["transcript"]["text"])
+        self.assertIn("Welcome to RC Assistant", out["update"]["ids"]["transcript"]["text"])
 
     def test_empty_send_is_ignored(self):
         self.call("boot", "")
@@ -582,7 +582,7 @@ class BackendTests(unittest.TestCase):
 
         out = self.call("copy")
         self.assertEqual(out["copy"]["type"], "text")
-        self.assertIn("Welcome to RC Chat", out["copy"]["src"])
+        self.assertIn("Welcome to RC Assistant", out["copy"]["src"])
         self.assertEqual(out["update"]["ids"]["phase"]["text"], "Transcript copied to clipboard")
 
         self.call("begin", "what's playing")
@@ -706,6 +706,16 @@ class BackendTests(unittest.TestCase):
 
         bad = self.call("setdevice", "/no/such/device")
         self.assertIn("Not an executable", bad["update"]["ids"]["phase"]["text"])
+
+        # Confirm ask() actually executes the saved rc_bin when RC_CHAT_BIN is unset.
+        os.environ.pop("RC_CHAT_BIN", None)
+        with open(ipad_fake, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/bash\nprintf \'{"ok":true,"spokenReply":"Answered from iPad","steps":[],"elapsedMs":42}\\n\'\n')
+        os.chmod(ipad_fake, 0o755)
+        self.call("setdevice", ipad_fake)
+        self.call("begin", "ping")
+        out = self.call("ask")
+        self.assertIn("Answered from iPad", out["update"]["ids"]["transcript"]["text"])
 
     def test_rc_mark_asset_exists(self):
         mark = os.path.join(PACKAGE, "resources", "rc-mark.png")

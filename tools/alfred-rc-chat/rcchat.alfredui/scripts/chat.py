@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RC Chat - backend for the Alfred UI RemoteCompanion Assistant chat.
+"""RC Assistant - backend for the Alfred UI RemoteCompanion Assistant chat.
 
 The UI calls this script for every event, passing a mode as the first
 argument. Each mode prints a single Alfred UI JSON action object on stdout.
@@ -37,7 +37,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime
 
-APP_NAME = "RC Chat"
+APP_NAME = "RC Assistant"
 BUNDLE_ID = "com.saihgupr.rcchat"
 DEFAULT_RC = "/usr/local/bin/rc"
 DEFAULT_DATA = "~/Library/Application Support/Alfred/Workflow Data/" + BUNDLE_ID
@@ -410,16 +410,17 @@ def parse_rc_json(raw):
     return None
 
 
-def run_rc(prompt):
-    """Run `rc ask --json` and always return a dict describing what happened."""
+def run_rc(prompt, configured_bin=None):
+    """Run `<rc_bin> ask --json` and always return a dict describing what happened."""
     started = time.time()
-    bin_path = resolve_rc_bin()
+    bin_path = resolve_rc_bin(configured_bin)
+    target = device_label(configured_bin or bin_path or DEFAULT_RC)
     if not bin_path:
         return {
             "ok": False,
             "transport_error": True,
             "code": "rc_not_found",
-            "error": "The rc command wasn't found. Open Settings and set its path.",
+            "error": "The %s command wasn't found. Open Settings and set its path." % os.path.basename(str(configured_bin or DEFAULT_RC)),
             "elapsedMs": 0,
         }
 
@@ -438,7 +439,7 @@ def run_rc(prompt):
             "ok": False,
             "transport_error": True,
             "code": "timeout",
-            "error": "The iPhone didn't answer within %d seconds." % int(RC_TIMEOUT),
+            "error": "The %s didn't answer within %d seconds." % (target, int(RC_TIMEOUT)),
             "elapsedMs": int((time.time() - started) * 1000),
         }
     except FileNotFoundError:
@@ -497,11 +498,11 @@ def welcome_markdown(greeting=False):
         hello = "Good afternoon"
     else:
         hello = "Good evening"
-    title = "**%s**" % hello if greeting else "**Welcome to RC Chat**"
+    title = "**%s**" % hello if greeting else "**Welcome to RC Assistant**"
     return (
         "%s\n"
         "The RemoteCompanion Assistant, right inside Alfred.\n\n"
-        "Describe what you want your setup to do. RC Chat resolves it into "
+        "Describe what you want your setup to do. RC Assistant resolves it into "
         "steps, runs your enabled actions and routines, and keeps each "
         "conversation on this Mac.\n\n"
         "- **What's playing?**\n"
@@ -800,8 +801,9 @@ def ask_flow():
         request_id = pending.get("id")
         conversation_id = pending.get("conversation_id")
         prompt = str(pending.get("prompt") or "")
+        configured_bin = state.get("rc_bin")
 
-    result = run_rc(prompt)
+    result = run_rc(prompt, configured_bin=configured_bin)
     if not isinstance(result, dict):
         result = {}
 
@@ -822,7 +824,7 @@ def ask_flow():
         reply = str(result.get("spokenReply") or "").strip()
         error = str(result.get("error") or "").strip()
         if transport and not reply:
-            reply = "Can't reach the iPhone"
+            reply = "Can't reach the %s" % device_label(state)
         if not ok and not reply:
             reply = error or "I couldn't do that."
         if ok and not reply:
@@ -1082,7 +1084,7 @@ def settings_flow():
                     },
                     {
                         "type": "label",
-                        "text": "RC Chat talks to your iPhone through the rc command line on this Mac.",
+                        "text": "RC Assistant talks to your iPhone or iPad through the rc command line on this Mac.",
                         "font": {"size": 12},
                         "colour": "#A1A1AA",
                         "linebreak": "wordwrap",
@@ -1332,7 +1334,7 @@ def recover_ask(exc):
                     "ts": now,
                     "ok": False,
                     "transport_error": True,
-                    "reply": "RC Chat hit an error",
+                    "reply": "RC Assistant hit an error",
                     "error": str(exc) or "Unexpected error",
                     "code": "internal_error",
                     "steps": [],
