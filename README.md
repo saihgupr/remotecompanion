@@ -1,18 +1,17 @@
 # RemoteCompanion <img src="docs/images/Icon.png" width="80" align="right" alt="RemoteCompanion" />
 
-RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
+RemoteCompanion provides fast, scriptable system control for modern jailbroken iOS (iOS 14–17, with partial iOS 26 support) across rootless, rootful, and RootHide environments. It lets you bind physical gestures, hardware buttons, and device or location events—or send commands remotely from your computer—to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What's New in v4.7.0**
-> - **Annotate and send to your editor**: freeze a screenshot, mark it up, and send it with a note to OpenCode or Antigravity over SSH. OpenCode Auto-Send queues it in the active session.
-> - **Apple Watch actions and triggers**: Theater, Silent, Wake on Raise, Water Lock, Always On, and face switching, with Connected, Disconnected, and Face Changed triggers plus Watch Only notifications.
-> - **Real touch gestures and screen text**: new gesture commands drive the touchscreen itself, and Copy, Tap, and Wait actions work on any text drawn on screen.
-> - **Control Center buttons**: create named buttons with icons that run action sequences straight from Control Center. Needs CCSupport and iOS 17 or earlier.
-> - **Native Apple timers**: real Clock timers that sync with the Lock Screen, Control Center, and Apple Watch, with pause, resume, stop, and status.
-> - **New triggers**: Airplane Mode On and Off, physical orientation from the accelerometer, Long Press App Icon, Set Orientation action, and Action Sequence Edited.
-> - **Add-ons and full backup**: one JSON file per add-on in the AddOns folder, plus Export and Import that carry the whole config to a new device (`rc export` / `rc import`).
-> - **Smaller polish**: standard iOS notifications with buttons and tap triggers, compact trigger menu, remote control of a second device, and clearer Home Assistant names.
-> - **Sequence editor**: undo and redo up to 50 steps, swipe a row to copy, paste or cut, nested cards that indent to their block, and a Test button on SSH hosts.
+> **What's New in v4.9.0**
+> - **Location triggers**: run a trigger when arriving at or leaving a place picked on a map (requires Always location access).
+> - **Transfer and pull playback**: hand off YouTube, Apple Music (via MusicRemote), or Spotify (via Zefy Reborn) between Remote RC devices at the same position (`rc player transfer|pull|seek|info|handoff`).
+> - **3-, 4- and 5-finger gestures**: every multi-finger tap, swipe, rotation and bar slide now supports 2 to 5 fingers, with a Fingers menu option and shared trigger catalog.
+> - **Authenticate & Require Face ID / Touch ID**: add an Authenticate step (or toggle Require Face ID / Touch ID in a trigger's More menu) before the next actions run.
+> - **Audio to iPhone / iPad**: switch output straight back to the device speaker with `rc airplay iphone` or `airplay disconnect`.
+> - **Brightness steps & conditions**: `rc brightness up|down [N]`, On Lock Screen and On Home Screen conditions, and multi-app Front Application matching.
+> - **iOS Tweaks & Layout**: Keep Audio When Locked, Hide AssistiveTouch Button, Remove Top Gap in Control Center, Disable Wake Screen on Power / Disable Charging Haptics, Version History, Category Bar Off, Condition picker layout, Glass/Dots/Card index rail styles, 2-finger distances, and Status Bar Double Tap timing.
+> - **Web UI & reliability**: multi-select actions, undo/redo, picker auto-focus, nested cards, API token toast/save fix, iOS 14 `arm64e` load fix, Watch iOS 17 fixes, NFC pause fix, and status bar double-tap scroll-to-top handling.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -26,39 +25,32 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
-  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
-  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
-  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
-  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
+  <img src="docs/images/4.9.0/01-whats-new.png" width="160" alt="What's New in 4.9" />
+  <img src="docs/images/4.9.0/03-new-trigger.png" width="160" alt="New Trigger menu with Location" />
+  <img src="docs/images/4.9.0/04-location-trigger.png" width="160" alt="Location trigger editor" />
+  <img src="docs/images/4.9.0/06-layout.png" width="160" alt="Layout settings with Category Bar Off and Index Bar styles" />
+  <img src="docs/images/4.9.0/07-swipe-triggers.png" width="160" alt="Swipe Triggers sliders and locks" />
 </p>
 
 ## Features
-- **Hardware Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), or the Ringer Switch.
-- **Only Unlock Out of Pocket**: an off-by-default option in Settings > Security that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
-- **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
-- **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
-- **Multi-Finger Gestures**: tap, swipe in four directions, rotate either way, slide down from the status bar and slide up from the bottom bar, with two to five fingers. Every gesture is a kind plus a count: the New Trigger menu lists the nine gestures by name (Finger Tap, Finger Swipe Left, and so on), asks how many fingers when one is added and opens that count if it already exists, so two-, three- and four-finger versions of one gesture sit side by side without a row per count. Slides fire by distance with a widened landing zone, and an optional Lock Scrolling During Gestures toggle keeps lists still.
-- **Compact Layout and Trigger Icons**: Triggers, Select Action and Settings > Banners can each show a grid of tiles instead of a list (Settings > Layout, list stays default). Button and gesture triggers show a small phone or screen-area icon, app triggers show the app icon, and "Screen Gestures" now reads "Status Bar".
-- **Copy and Paste Actions**: select actions in a trigger's ••• menu to copy or delete together, then paste into any trigger. An If block brings its whole block, and the clipboard survives closing the app.
-- **Loops and Waits**: Repeat and Repeat While blocks, Exit Repeat and Wait Until, with `{round}` for the current round and nesting inside If blocks.
-- **Running and Run History**: see what is running now, stop one run or all, follow a run with the current action highlighted, and keep the last 0 to 50 runs per trigger with the actions as they ran.
-- **Stop Trigger Picker**: choose the trigger to stop from a searchable list with icons and sections, instead of one long action sheet.
-- **Notification Banners on the Lock Screen**: notification banners show over the lock screen, can wait until the screen turns on with Wait Until Screen Turns On, and can wake the screen with the Wake Screen switch.
-- **Variables**: the Set Variable action saves a value, `{name}` in action text becomes its value, a Variable condition compares it, and Settings > Variables lists saved values.
-- **App Quick Action**: pick an app, then one of its registered shortcuts read live from SpringBoard, with same-type shortcuts told apart and stale entries reported instead of run.
-- **Excluded Apps**: Settings > Excluded Apps lists every trigger that has actions and sets the apps where each trigger does not fire.
-- **Universal Search**: Instantly find triggers, actions, shortcuts, and devices with integrated search bars in every picker.
-- **Cross-Version Support**: Supports iOS 14 through iOS 17, with partial iOS 26 support, across Rootless, Rootful, and RootHide environments.
-- **Advanced Automation**: Full support for NFC tags, custom Lua scripts (with `objc_call` support), and native Siri integration.
-- **Remote RC Actions**: add another device's IP and Web UI port under Settings > Integrations > Remote RC Clients, then pick any regular action from the normal list and run it there over HTTP, with no SSH or Shortcuts setup.
-- **iPad Experience**: Native landscape orientation and optimized layouts for iPad power users.
-- **Live Discovery**: Discovery-based live lists for nearby AirPlay and Bluetooth hardware.
-- **Trigger Favorites**: Mark any trigger as a favorite for instant access at the top of the picker.
-- **Web UI Light Mode**: the Web UI follows system appearance with a full light palette, dark theme unchanged.
-- **Web UI Security Hardening**: optional API token in Settings > Web UI > Access (and `rc webui token`) that gates privileged `/api/command` calls, privileged triggers, and TestKit runs. Sensitive secrets in `/api/config` are masked for unauthenticated callers, CORS rejects public web origins, and trigger config is saved with restrictive `0600` permissions.
-- **REST API Actions**: Add a **REST API Call...** action to any trigger to call a URL of your choice, with its method, headers and body. Empty by default, so it can call a webhook, a local service, or RemoteCompanion's own API.
-- **True Multitasking**: Concurrent server handling powered by GCD—zero battery drain, zero blocking.
+- **Hardware & Touch Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), the Ringer Switch, or named Control Center buttons (requires CCSupport, iOS 17 or earlier).
+- **Location, System & Event Triggers**: Location (arrive at or leave a place picked on a map, requires Always location access), Chained Triggers, Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (1–100%), Focus on/off, Apple Watch (Connected / Disconnected / Face Changed / Ping iPhone), Long Press App Icon, and Action Sequence Edited.
+- **Multi-Finger & Zone Gestures**: Tap, swipe in four directions, rotate either way, slide down from the status bar and slide up from the bottom bar with 2–5 fingers, plus per-zone status bar taps/double-taps/swipes, Top Swipe Down, and Bottom Swipe Down. Configurable distances and timings in Settings > Swipe Triggers and Adjust on Screen, with a gesture recorder (0.5x–3x playback).
+- **Transfer & Pull Playback**: Hand off YouTube (built in), Apple Music (via MusicRemote), or Spotify (via Zefy Reborn) between Remote RC devices at the same position (`rc player transfer|pull|seek|info|handoff`).
+- **Audio to iPhone / iPad**: Switch output straight back to the device speaker from AirPlay, Bluetooth, or CarPlay with `rc airplay iphone` or `airplay disconnect`.
+- **Authenticate & Biometric Gating**: Add an Authenticate step (or toggle Require Face ID / Touch ID in a trigger's More menu) to require Face ID, Touch ID, or device passcode before the next actions run. Only Unlock Out of Pocket (Settings > Security) skips unlocking while the proximity sensor is covered.
+- **Text on Screen & Native Timers**: Read, copy, tap, or wait for drawn text on screen with OCR (and check it in If), and start/pause/resume/stop real Clock timers synced to the Lock Screen and Apple Watch.
+- **Loops, Menus & Conditions**: Repeat, Repeat While, Exit Repeat, Wait Until, and Choose from Menu blocks (`{menu}`, `{round}`), nested inside If blocks. Conditions include On Lock Screen, On Home Screen, multi-app Front Application, Dynamic Island, Control Center, Notification Center, and Variables (`{name}`).
+- **Layout, Index Rail & History**: List or Compact tile grids with per-screen settings in Settings > Layout (Triggers, New Trigger, Select Action, Conditions, Banners, Icons), Category Bar Off, Plain/Glass/Dots/Card index rail styles, letter tags, search in Notification Banners, and Version History at the top of Settings.
+- **iOS Tweaks**: Optional switches in Settings > iOS Tweaks (all off by default): Disable Wake Screen on Power, Disable Charging Haptics, Disable Vibration When Unlocked, Send to Watch When Unlocked, Keep Audio Playing When Locked, Hide AssistiveTouch Button, and Remove Top Gap in Control Center.
+- **Activity, History & Test Kit**: See live runs under Settings > Diagnostics > Activity, stop one run or all, follow a run step by step, keep 0–50 past runs per trigger, and verify triggers/actions/conditions with Test Kit and its Coverage checklist.
+- **Copy, Paste & Multi-Select**: Copy, duplicate, undo/redo, and delete actions across triggers (If/Repeat/Menu blocks included).
+- **Notification Banners & Real Notifications**: Lock-screen banners with Wait Until Screen Turns On and Wake Screen, plus standard iOS notifications with buttons, tap triggers, and Watch Only delivery.
+- **App Quick Action & Excluded Apps**: Pick an app's live SpringBoard shortcuts, and exclude triggers per app in Settings > Excluded Apps or each trigger's More menu.
+- **Add-ons & Full Backup**: Drop-in JSON add-ons extend actions, conditions, triggers, and banners without a respring. Export/Import saves everything in one file, excluding passwords and tokens by default.
+- **Integrations & Remote RC**: Home Assistant, Keyboard Maestro, MQTT pub/sub triggers, SSH hosts, REST API Call actions, and Remote RC actions targeting another device over HTTP.
+- **Web UI Light Mode & Security**: System-matching light/dark Web UI with optional API token gating (`rc webui token`), secret masking in `/api/config`, strict CORS origin checks, and `0600` config permissions.
+- **Cross-Version & iPad Support**: Supports iOS 14–17 (partial iOS 26) across Rootless, Rootful, and RootHide, with native iPad landscape layout and live AirPlay/Bluetooth discovery.
 
 ---
 
@@ -79,15 +71,16 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 > **To Enable**: Toggle **Web UI** in the RemoteCompanion Settings (Gear icon) or use the command `rc webui on`.
 
 ### Key Features
-- **Visual Workflow Editor**: Build complex action sequences with an intuitive drag-and-drop interface.
+- **Visual Workflow Editor**: Build complex action sequences with drag-and-drop, nested card indentation, multi-select Copy/Delete/Paste, Undo/Redo, Choose from Menu editor, and Require Face ID / Touch ID gating.
+- **Fast Picker Navigation**: Search fields auto-focus when opening action, condition, app, symbol, Home Assistant, or Keyboard Maestro pickers.
 - **Live Device Discovery**: Dynamically search and select installed Apps, nearby Bluetooth hardware, and Wi-Fi networks using integrated search bars.
 - **Remote Testing**: Trigger actions and troubleshoot sequences directly from your browser with live execution buttons.
+- **Settings Parity**: Manage Buttons, Swipe Triggers (with sliders and locks), NFC, Layout, Web UI, Backup (passwords/tokens excluded by default), Security, iOS Tweaks, and Diagnostics from the browser.
 - **One-Tap API Integration**: Every trigger has a dedicated **Copy API Link** button providing a direct URL to fire that trigger from any network-connected hardware or custom scripts.
-- **API Link Copying**: In the Web UI, you can swipe any trigger and tap the **Copy** icon to instantly get the full API URL (including your device's IP).
 - **Device Diagnostics & Health Dashboard**: Native iOS-styled inset grouped dashboard monitoring battery, storage, RAM, thermal state, uptime, and quick maintenance actions (Respring, UICache, Flush DNS, Clear Logs).
-- **Negligible Battery Impact**: The Web UI server is extremely efficient, consuming zero CPU cycles when idle. It uses a background thread with a blocking `accept()` loop that sits dormant until a connection is made.
-- **Configuration Management**: Import and export your entire trigger database for easy backups and migration between devices.
-- **Running and History**: A Running sheet lists live runs with Stop and Stop All, plus recent runs and the actions each one took.
+- **Negligible Battery Impact**: The Web UI server sits in a dormant blocking `accept()` loop, consuming zero CPU cycles when idle.
+- **Light & Dark Mode**: Follows system appearance with a full light palette alongside the dark theme.
+- **Activity & Run History**: A Running sheet lists live runs with Stop and Stop All, plus recent runs and the actions each one took.
 
 ---
 
@@ -118,6 +111,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc lock` - Lock the screen.
 - `rc unlock [pin]` - Wakes and unlocks the device (or wakes screen if pin omitted). With Settings > Security > Only Unlock Out of Pocket on, it skips the unlock while the proximity sensor is covered.
 - `rc lock-toggle [pin]` / `rc lock toggle [pin]` - Toggle screen lock/unlock state (unlocks with optional passcode if locked).
+- `rc authenticate [biometrics] [timeout N]` - Show the Face ID / Touch ID prompt and log the result (`biometrics` disables passcode fallback; default timeout 30 s).
 - `rc autolock [toggle|30s|1m|2m|3m|4m|5m|never|off]` / `rc display sleep [duration]` / `rc display time off` - Configure display sleep / auto-lock timeout.
 - `rc timer <duration|stop|pause|resume|status> [--label "Name"]` - Start (e.g. `20m`, `1h30m`, `45s`, `20:00`), pause, resume, stop, or inspect a real Apple Clock timer (mirrors to Lock Screen and Apple Watch).
 - `rc button [power|lock|home|volup|voldown|mute]` - Simulate physical button presses.
@@ -145,18 +139,20 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 - `rc vibration [silent-toggle|ring-toggle]` - System "Vibrate on Silent/Ring" settings.
 
 ### Tweaks
-The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every switch is off by default.
+The switches in Settings > iOS Tweaks (also on the Web UI's Tweaks screen). Every switch is off by default. `power-haptics`, `unlocked-vibration`, and `watch-notify` are omitted on iPad.
 - `rc tweaks` - List every Tweaks switch and whether it is on.
 - `rc tweaks wake-on-power [on|off|toggle]` - Keep the screen dark when a charger connects or disconnects while the display is off or dimmed.
-- `rc tweaks power-haptics [on|off|toggle]` - Stop the charging vibration and chime when power connects.
-- `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work.
-- `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked.
+- `rc tweaks power-haptics [on|off|toggle]` - Stop the charging vibration and chime when power connects (iPhone only).
+- `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work (iPhone only).
+- `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked (iPhone only).
 - `rc tweaks keep-audio [on|off|toggle]` - Keep supported video app audio playing when the phone or iPad locks, the way Picture in Picture does.
 - `rc tweaks hide-assistive-touch [on|off|toggle]` - Keep AssistiveTouch running but hide its floating button, so a connected accessory keeps working without the button on screen.
 - `rc tweaks all on|off` - Set every switch at once.
 
+*(Remove Top Gap in Control Center is configured in Settings > iOS Tweaks.)*
+
 ### Apps, URLs & Shortcuts
-- `rc nav <triggers|settings|ha|km|mqtt|add|advanced|testkit>` - Navigate directly to any RemoteCompanion panel or trigger editor (supports `remotecompanion://` deep linking URL scheme).
+- `rc nav <triggers|add|location|settings|layout|banners|buttons|swipes|nfc|webui|integrations|ha|km|mqtt|addons|backup|security|diagnostics|testkit|excluded>` - Navigate directly to any RemoteCompanion panel or trigger editor (supports `remotecompanion://` deep linking URL scheme).
 - `rc open <alias|bundleID>` (e.g., `youtube`, `spotify`, `settings`, `messages`, `home`, `photos`, `camera`, `clock`, `maps`, `calendar`, `weather`, `notes`, `reminders`, `appstore`, `mail`, `music`, `phone`, `stocks`, `calculator`, `tv`, `wallet`, `facetime`, `files`).
 - `rc kill <alias|bundleID>` - Force close an app.
 - `rc kill current` - Force close the currently focused app.
@@ -228,7 +224,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
   rc export ~/Desktop          # ~/Desktop/rc_config_20261111_0716.json
   rc export ~/Desktop/rc.json  # ~/Desktop/rc.json, overwrites if it exists
   ```
-  The export includes any saved passwords and tokens in plain text (Home Assistant, Keyboard Maestro, MQTT, SSH, and the Web UI API). Only the integrations you have set up are included. Keep backups private and treat them like passwords.
+  The export includes any saved passwords and tokens in plain text (Home Assistant, Keyboard Maestro, MQTT, SSH, and the Web UI API). Only the integrations you have set up are included. Keep backups private and treat them like passwords. In the app and Web UI, **Include Passwords and Tokens** defaults to off; via the command protocol, `backup config no-secrets` hides passwords, tokens, and typed passcodes.
 
 <details>
 <summary><b>Hardware Triggers Reference (Tweak App)</b></summary>
@@ -241,11 +237,13 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Home**: Double-tap (Touch ID), Double, Triple, or Quadruple click, **Hold**, or **Home + Power** combo.
   - **CarPlay**: Connected / Disconnected triggers.
   - **Apple Watch**: Ping iPhone (tap or hold Ping on a paired Watch).
-- **Touch ID Sensor**: **Single Tap** and **Hold (Rest Finger)** triggers. They stay quiet while iOS asks for a fingerprint itself, such as an App Store purchase, Apple Pay, an app's password sheet, or Settings > Touch ID & Passcode, where resting a finger shows the box it belongs to.
-- **NFC Triggers**: Scan physical NFC tags to run actions on screen wake (Optional toggle in Settings).
+- **Touch ID Sensor**: **Single Tap** and **Hold (Rest Finger)** triggers. They stay quiet while iOS asks for a fingerprint itself (such as an App Store purchase, Apple Pay, an Authenticate step, or Settings > Touch ID & Passcode), and resume once the prompt closes.
+- **NFC Triggers**: Scan physical NFC tags to run actions on screen wake (Optional toggle in Settings). NFC tags keep firing while button triggers are paused.
 - **Ringer Switch**: Mute, Unmute, or Toggle triggers.
+- **Control Center Button**: Named button with an SF Symbol that runs a sequence straight from Control Center (requires CCSupport, iOS 17 or earlier).
+- **Chained Triggers**: Run actions when chosen triggers happen one after another within a set window.
 - **Gestures**: 
-  - **Status Bar**: Hold (Left/Center/Right), Double-Tap, Swipe Left/Right, or a multi-finger slide down (2-5 fingers).
+  - **Status Bar**: Left/Center/Right zones for Tap, Double-Tap, Hold, and Swipe Left/Right, whole-bar Double-Tap / Swipe Left/Right, **Top Swipe Down** (Left/Center/Right), or a multi-finger slide down (2-5 fingers). Double-tap window is configurable under Swipe Triggers > Taps and Holds, and holds system scroll-to-top while waiting.
   - **Edge Gestures**: Vertical swipe on left/right edges.
   - **Multi-Finger**: Tap, Swipe Left/Right/Up/Down, Rotate Clockwise/Counter-Clockwise, Top Slide Down and Bottom Slide Up, each at 2, 3, 4 or 5 fingers. The New Trigger menu lists them by name and asks how many fingers when one is added, so a three-finger version needs no two-finger one first and each count is its own trigger. Change the count later from the trigger's More menu or the **Fingers** button on the actions screen; its actions, name and history move with it.
   - **Bottom Bar Gestures**: Swipe Left/Right, **3-Zone Swipe Up** (Left 33%, Center 34%, Right 33%), **3-Zone Swipe Down** in place of Reachability (needs Reachability on in Settings > Accessibility > Touch), or a multi-finger slide up (2-5 fingers).
@@ -253,6 +251,7 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Shake**: Fire actions when the device is physically shaken.
 - **System Events**:
   - **Scheduled**: Run actions at specific times (e.g., Daily at 4 PM).
+  - **Location**: Run when arriving at or leaving a place picked on a map (requires Location access set to Always).
   - **WiFi/Bluetooth**: Trigger actions on network or device connectivity.
   - **App Launch**: Fire actions when a specific app is opened.
   - **App Exit**: Fire actions when a specific app is switched away from.
@@ -289,6 +288,7 @@ Combine status queries with actions for smart automation:
 - **Pocket/Proximity-Awareness**: `If Proximity Sensor is Near (Covered / Pocket)` -> `Skip Action` (perfect for preventing accidental pocket flashlight activation).
 - **Orientation-Awareness**: `If Orientation is Landscape` -> `Flashlight Toggle`.
 - **Bluetooth/Wi-Fi State**: `If Wi-Fi is OFF` -> `Wi-Fi ON`.
+- **Screen & App State**: `On Lock Screen`, `On Home Screen` (treats an empty front app as Home Screen), multi-app `Front Application` matching, and `Dynamic Island` (Live Activity running / expanded).
 - **Time of Day**: `If Time is Between 22:00 and 07:00` -> `Do Not Disturb ON`.
 - **Variables**: `If Variable score is above 10` -> `Notification Banner "High score"` (set with the Set Variable action, used as `{score}` in action text).
 
@@ -721,7 +721,7 @@ RemoteCompanion implements multiple layers of protection to ensure your device r
 
 ### Apple Pay Issues
 If you experience the "Updating Cards" screen or other conflicts with Apple Pay when waking your device, you can disable the background NFC scanning feature.
-1. Go to the **Settings** tab (gear icon).
+1. Go to **Settings > NFC**.
 2. Toggle off **NFC Scanning**.
 
 This ensures the tweak does not attempt to access the NFC controller on wake, resolving conflicts with system services.

@@ -23,42 +23,34 @@
           "itemSize": "{160, 346}",
           "screenshots": [
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/01_dashboard.png",
-              "accessibilityText": "Main Dashboard"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/01-whats-new.png",
+              "accessibilityText": "What's New in 4.9"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/02_add_trigger.png",
-              "accessibilityText": "New Trigger"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/03-new-trigger.png",
+              "accessibilityText": "New Trigger Menu"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/03_action_conditions.png",
-              "accessibilityText": "Action Conditions"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/04-location-trigger.png",
+              "accessibilityText": "Location Trigger Editor"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/04_settings.png",
-              "accessibilityText": "Settings"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/05-settings.png",
+              "accessibilityText": "Settings and Version History"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/05_home_assistant.png",
-              "accessibilityText": "Home Assistant Integration"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/06-layout.png",
+              "accessibilityText": "Layout and Index Bar Styles"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/06_advanced_settings.png",
-              "accessibilityText": "Advanced Settings"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/06_keyboard_maestro.png",
-              "accessibilityText": "Keyboard Maestro Integration"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/07_testkit.png",
-              "accessibilityText": "On-Device Test Kit"
+              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/07-swipe-triggers.png",
+              "accessibilityText": "Swipe Triggers Settings"
             }
           ]
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "RemoteCompanion is a free, open-source Activator replacement and automation tweak for modern jailbroken iOS (iOS 14 - 17, with partial iOS 26 support). Bind physical hardware buttons, multi-touch gestures, NFC tags, network events, and schedules to customizable action sequences.\n\n### Key Highlights\n* **Hardware Controls**: Volume, Power, and Home button clicks, holds, and combos.\n* **Modern Gestures**: Status bar swipes/holds, edge swipes, bottom bar gestures, multi-finger gestures at 2 to 5 fingers (tap, swipes, rotations and the bar slides), and a gesture recorder with 0.5x to 3x playback.\n* **New Triggers**: Rotation, Find My Sound, Calls, Battery Level, and Focus on/off.\n* **Loops and Waits**: Repeat, Repeat While, Exit Repeat and Wait Until blocks, with `{round}` and nesting inside If blocks.\n* **Running and History**: See live runs, stop one or all, follow a run step by step, and keep per-trigger run history.\n* **Faster Building**: Compact tile layout with trigger icons, copy and paste for actions, and searchable New Trigger and Stop Trigger pickers.\n* **Toasts on the Lock Screen**: Toasts show over the lock screen, wait for the next wake, or wake the screen with the optional Wake Screen switch.\n* **Variables**: Set Variable action, `{name}` substitution in action text, Variable conditions, and a saved list in Advanced Settings.\n* **App Quick Action**: Pick an app, then one of its registered shortcuts, read live from SpringBoard.\n* **Excluded Apps**: Per-trigger app exclusions in Advanced Settings > Options, grouped like the Triggers page.\n* **Full Backup**: One file with settings, integrations, triggers, add-ons, gestures and variables, restorable on any device, plus `rc export` and `rc import`.\n* **Integrations**: Home Assistant, Keyboard Maestro, MQTT triggers, REST API calls, and Remote RC actions on another device.\n* **Browser Hub**: Full web dashboard with light mode, live runs and run history, remote control, live diagnostics, and optional API token gating for privileged commands.\n* **No Battery Drain**: Built on Grand Central Dispatch to sleep when idle."
+          "markdown": "RemoteCompanion is a free, open-source Activator replacement and automation tweak for modern jailbroken iOS (iOS 14 - 17, with partial iOS 26 support). Bind physical hardware buttons, multi-touch gestures, location events, NFC tags, network events, and schedules to customizable action sequences.\n\n### Key Highlights\n* **Hardware Controls**: Volume, Power, and Home button clicks, holds, and combos.\n* **Modern Gestures**: Status bar swipes/holds, edge swipes, bottom bar gestures, multi-finger gestures at 2 to 5 fingers (tap, swipes, rotations and the bar slides), and a gesture recorder with 0.5x to 3x playback.\n* **Rich Triggers**: Location arrive/leave, Rotation, Find My Sound, Calls, Battery Level, Focus on/off, Airplane Mode, Apple Watch, and Chained Triggers.\n* **Playback Handoff & Audio**: Transfer or pull YouTube, Apple Music, or Spotify playback between Remote RC devices, and switch audio back to the iPhone/iPad speaker.\n* **Biometric Security**: Authenticate action and Require Face ID / Touch ID toggle to gate sensitive triggers.\n* **Loops and Waits**: Repeat, Repeat While, Exit Repeat, Choose from Menu, and Wait Until blocks, with `{round}` and nesting inside If blocks.\n* **Activity and History**: See live runs, stop one or all, follow a run step by step, and keep per-trigger run history.\n* **Faster Building**: Compact tile layout with trigger icons, section index rail styles, copy and paste for actions, undo/redo, and searchable pickers.\n* **Toasts on the Lock Screen**: Toasts show over the lock screen, wait for the next wake, or wake the screen with the optional Wake Screen switch.\n* **Variables**: Set Variable action, `{name}` substitution in action text, Variable conditions, and a saved list in Settings > Variables.\n* **App Quick Action & Excluded Apps**: Pick an app's registered shortcuts live from SpringBoard, and exclude triggers per app.\n* **Full Backup**: One file with settings, integrations, triggers, add-ons, gestures and variables (passwords/tokens excluded by default), plus `rc export` and `rc import`.\n* **Integrations**: Home Assistant, Keyboard Maestro, MQTT triggers, REST API calls, and Remote RC actions on another device.\n* **Browser Hub**: Full web dashboard with light mode, live runs and run history, multi-select and undo/redo, remote control, live diagnostics, and optional API token gating.\n* **No Battery Drain**: Built on Grand Central Dispatch to sleep when idle."
         },
         {
           "class": "DepictionTableButtonView",
@@ -78,6 +70,38 @@
       "class": "DepictionStackView",
       "tabname": "Changelog",
       "views": [
+        {
+          "class": "DepictionHeaderView",
+          "title": "Version 4.9.0",
+          "useBoldText": true
+        },
+        {
+          "class": "DepictionSubheaderView",
+          "title": "Released December 20, 2026"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "### Added\n* **Location triggers**: run a trigger when arriving at or leaving a place picked on a map (requires Always location access).\n* **Transfer and pull playback**: hand off YouTube (built-in), Apple Music (via MusicRemote), or Spotify (via Zefy Reborn) between Remote RC devices at the same position (`rc player transfer|pull|seek|info|handoff`), plus Test Kit's Handoff suite.\n* **3-, 4- and 5-finger gestures**: every multi-finger tap, swipe, rotation and bar slide supports 2 to 5 fingers, with a Fingers menu option and shared trigger catalog.\n* **Authenticate & Require Face ID / Touch ID**: gate any trigger with Face ID, Touch ID, or device passcode before the next actions run (`rc authenticate`).\n* **Audio to iPhone / iPad**: switch output straight back to this device's speaker with `rc airplay iphone` or `airplay disconnect`.\n* **Brightness Up and Down**: step screen brightness from the app, Web UI, or `rc brightness up|down [N]`, with a result banner.\n* **Conditions & multi-app matching**: On Lock Screen and On Home Screen conditions, and Front Application matches any of several apps.\n* **iOS Tweaks**: Keep Audio When Locked, Hide AssistiveTouch Button, and Remove Top Gap in Control Center.\n* **Layout, timing & history**: Version History, Category Bar Off, Select Condition layout, Glass/Dots/Card index rail styles, Search in Notification Banners, 2-finger distances, Status Bar Double Tap setting, and Web UI undo/redo & multi-select.\n* **MCP capture and replay**: `rc-mcp` captures a trigger sequence and replays it with dry-run defaults.\n\n### Changed\n* Dynamic Island Tap and Hold triggers removed (Dynamic Island condition and `rc island` remain).\n* Disable Vibration When Unlocked, Disable Wake Screen on Power, and Disable Charging Haptics are now named for the tweak and default to off.\n* Copying the Web UI API token shows a toast instead of an alert.\n\n### Fixed\n* iOS 14 `arm64e` load crash fixed (`-fptrauth-objc-class-ro` disabled).\n* Watch settings on iOS 17 fixed via `siriactionsd` helper and proper reply parsing.\n* Touch ID triggers stay quiet in Settings > Touch ID & Passcode and resume once a system prompt closes.\n* Status bar double taps require two real taps and hold system scroll-to-top during the window.\n* Pausing button triggers no longer stops NFC tags.\n* On Home Screen matches an empty front app, Favorites stay in their category, iPhone-only tweaks are hidden on iPad, and AssistiveTouch stays hidden for early rockers.\n* Web UI API token changes save before reloading, Lua Script actions run (#232), app launch GPU crash fixed (#240), and import/swipe settings repaired."
+        },
+        {
+          "class": "DepictionSeparatorView"
+        },
+        {
+          "class": "DepictionHeaderView",
+          "title": "Version 4.8.0",
+          "useBoldText": true
+        },
+        {
+          "class": "DepictionSubheaderView",
+          "title": "Released December 13, 2026"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "### Added\n* **Chained Triggers**: run actions when quick triggers happen one after another within a set window, with live step icons and an Edit Steps picker.\n* **Choose from Menu**: show an interactive menu over any app or the lock screen (`{menu}` holds the choice, with icons, nesting, and an optional timeout).\n* **Dynamic Island condition**: check whether a Live Activity is running or the island is expanded (`rc island`).\n* **Section index & Letter tags**: sliding letter rail down the left edge of Triggers, alphabetical sections, and Letter Tags on any trigger.\n* **Multi-app Launch & Exit triggers**: cover multiple apps in a single App Launch or App Exit trigger.\n* **New actions**: Spotlight, Reachability, Rotate Screen Clockwise/Counterclockwise, Safari Close All Tabs and Clear History, Record Gesture from Play Gesture, Queue Playing Album/Artist, and Like/Love Playing Song.\n* **Export without passwords and tokens**: `Include Passwords and Tokens` toggle (off by default) and `rc backup config no-secrets`.\n* **Holiday Mode & Test Kit Coverage**: snowfall toggle in Settings and Web UI, plus a Coverage checklist inside Test Kit.\n\n### Changed\n* **Settings & Layout redesign**: iOS-style grouped Settings with search, screen-by-screen Layout settings with a live preview (including Icons layout), and slider controls with Reset, Undo and Lock.\n* **Inline setup & timing**: add SSH/Annotate/Remote targets directly from action lists, jump straight to Excluded Apps or trigger timing from More, quicker Touch ID Hold (0.35s) and configurable Status Bar Hold.\n\n### Fixed\n* **Web UI fixes (#251)**: API token changes save before reloading, script recovery, menu editor, fixed Settings subpages, and Control Center icon.\n* **BLE connect/disconnect & gestures (#189)**: `rc bluetooth list` and `bt connect`/`disconnect` for paired BLE devices, and non-blocking side/bottom gestures."
+        },
+        {
+          "class": "DepictionSeparatorView"
+        },
         {
           "class": "DepictionHeaderView",
           "title": "Version 4.7.0",
