@@ -701,7 +701,7 @@ class BackendTests(unittest.TestCase):
         ids = sw["update"]["ids"]
         self.assertEqual(ids["devicebtn"]["text"], "iPad")
         self.assertEqual(ids["chatsub"]["text"], "iPad · rc-ipad")
-        self.assertEqual(ids["composer"]["placeholder"], "Ask your iPad…")
+        self.assertEqual(ids["composerph"]["text"], "Ask your iPad…")
         self.assertEqual(ids["phase"]["text"], "Switched to iPad")
 
         bad = self.call("setdevice", "/no/such/device")

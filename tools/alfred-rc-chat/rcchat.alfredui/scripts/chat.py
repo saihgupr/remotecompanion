@@ -16,6 +16,7 @@ Modes:
   reveal            open the workflow data folder
   histprev <text>   step backwards through sent prompt history (↑)
   histnext <text>   step forwards through history back to the draft (↓)
+  ph <text>         toggle composer placeholder opacity
   filter <query>    filter recent chats by title or message text
   devicemenu        open popup menu to switch between rc / rc-ipad
   setdevice <path>  switch active rc binary without closing the window
@@ -809,7 +810,8 @@ def build_update(state, clear_composer=False):
         "newchat": {"enabled": not pending},
     }
     if clear_composer:
-        ids["composer"] = {"text": "", "placeholder": composer_placeholder(state)}
+        ids["composer"] = {"text": ""}
+        ids["composerph"] = {"text": composer_placeholder(state), "opacity": 1.0}
 
     return {"update": {"relayout": True, "ids": ids}}
 
@@ -863,9 +865,11 @@ def history_step_flow(direction, current_text):
                     "relayout": True,
                     "ids": {
                         "composer": {"text": history[idx]},
+                        "composerph": {"opacity": 0.0 if history[idx] else 1.0},
                         "phase": {"text": "History %d/%d" % (idx + 1, len(history)), "colour": COL_DIM},
                     },
-                }
+                },
+                "functions": {"ids": {"composer": "caretend"}},
             }
 
         # direction == "next"
@@ -880,9 +884,11 @@ def history_step_flow(direction, current_text):
                     "relayout": True,
                     "ids": {
                         "composer": {"text": history[idx]},
+                        "composerph": {"opacity": 0.0 if history[idx] else 1.0},
                         "phase": {"text": "History %d/%d" % (idx + 1, len(history)), "colour": COL_DIM},
                     },
-                }
+                },
+                "functions": {"ids": {"composer": "caretend"}},
             }
         draft = state.get("hist_stash") or ""
         state["hist_idx"] = None
@@ -893,9 +899,11 @@ def history_step_flow(direction, current_text):
                 "relayout": True,
                 "ids": {
                     "composer": {"text": draft},
+                    "composerph": {"opacity": 0.0 if draft else 1.0},
                     "phase": phase_idle(state),
                 },
-            }
+            },
+            "functions": {"ids": {"composer": "caretend"}},
         }
 
 
@@ -1230,7 +1238,7 @@ def setdevice_flow(value):
                 "chatsub": {"text": sub},
                 "statusdot": {"background": COL_SIGNAL},
                 "devicebtn": {"text": label},
-                "composer": {"placeholder": placeholder},
+                "composerph": {"text": placeholder},
                 "phase": {"text": "Switched to %s" % label, "colour": COL_MUTED},
             },
         }
@@ -1464,7 +1472,7 @@ def setbin_flow(value):
                 "chatsub": {"text": sub},
                 "statusdot": {"background": COL_SIGNAL},
                 "devicebtn": {"text": device_label({"rc_bin": resolved})},
-                "composer": {"placeholder": composer_placeholder({"rc_bin": resolved})},
+                "composerph": {"text": composer_placeholder({"rc_bin": resolved})},
                 "binstatus": {"text": "Saved", "colour": COL_TEXT},
             },
         },
@@ -1493,6 +1501,9 @@ def dispatch(action, args):
         return delete_flow(args[0] if args else "")
     if action == "copy":
         return copy_flow()
+    if action == "ph":
+        text = str(args[0] if args else "")
+        return {"update": {"ids": {"composerph": {"opacity": 0.0 if text else 1.0}}}}
     if action == "histprev":
         return history_step_flow("prev", args[0] if args else "")
     if action == "histnext":
