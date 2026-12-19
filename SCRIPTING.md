@@ -186,6 +186,10 @@ Matching ignores case: the same text first, then a line starting with it, then o
 | `screen copy` | Copies every line of text on the screen to the clipboard, one per line, and returns it (Copy All Text on Screen in the app) |
 | `screen copy rect [SECONDS]` | Grabs the screen, lets you drag a box over text with one finger, copies the touched lines to the clipboard, and returns them. Defaults to 20 seconds, at most 120 (Copy Text on Screen) |
 | `screen ocr` | Every line of text with its box in points (`--json` for JSON, `fast` for a quicker, rougher read) |
+| `scan camera [SECONDS]` | Opens RemoteCompanion's live camera text scanner (highlight boxes over text, shutter to freeze, tap a line or drag a box or Copy All). Returns the copied text and switches back to the previous app. Defaults to 60 seconds, at most 180 |
+| `scan photo [SECONDS]` | Opens the Photos picker (no photo library permission prompt on iOS 14+), runs accurate OCR with interactive tap/drag/Copy All selection, copies to the clipboard, and returns the text. Defaults to 60 seconds, at most 180 |
+| `scan clipboard` | Headlessly reads text from the image currently on the clipboard, copies the text to the clipboard, and returns it |
+| `scan file <PATH>` | Headlessly reads text from an image file on disk (EXIF orientation aware), copies the text to the clipboard, and returns it |
 
 The **Text on Screen** condition (in If and Wait Until) is true while the text shows.
 

@@ -1,6 +1,7 @@
 #include <poll.h>
 #import <Foundation/Foundation.h>
 #import "RCScreen.h"
+#import "RCScan.h"
 #import "RCDevAnnotate.h"
 #import "RCSpawn.h"
 #import <UIKit/UIKit.h>
@@ -5849,6 +5850,8 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
         if ([cmd hasPrefix:prefix]) return YES;
     }
     if ([cmd isEqualToString:@"screen copy rect"] || [cmd hasPrefix:@"screen copy rect "]) return YES;
+    if ([cmd isEqualToString:@"scan camera"] || [cmd hasPrefix:@"scan camera "] ||
+        [cmd isEqualToString:@"scan photo"] || [cmd hasPrefix:@"scan photo "]) return YES;
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
                                          @"player queue album", @"player queue artist", @"player like", @"player love",
@@ -20766,6 +20769,10 @@ static NSString *handle_command(NSString *cmd) {
     // screen capture [PATH] [SCALE] [QUALITY]: a JPEG of the screen (RCScreen.m)
     } else if ([cleanCmd hasPrefix:@"screen "]) {
         return RCScreenCommand(cleanCmd);
+
+    // scan camera|photo|clipboard|file ... (RCScan.m)
+    } else if ([cleanCmd isEqualToString:@"scan"] || [cleanCmd hasPrefix:@"scan "]) {
+        return RCScanCommand(cleanCmd);
 
     // dev-annotate <json>: Developer Mode annotation overlay + delivery over SSH (RCDevAnnotate.m)
     } else if ([cleanCmd isEqualToString:@"dev-annotate"] || [cleanCmd hasPrefix:@"dev-annotate "]) {

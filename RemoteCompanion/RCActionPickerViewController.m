@@ -290,7 +290,9 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Open Camera", @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
             @{ @"name": @"Open Video Camera", @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
             @{ @"name": @"Camera Shutter / Snap", @"command": @"camera shutter", @"icon": @"camera.circle.fill" },
-            @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" }
+            @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" },
+            @{ @"name": @"Scan Text from Camera", @"command": @"scan camera", @"icon": ([UIImage systemImageNamed:@"text.viewfinder"] ? @"text.viewfinder" : @"camera.viewfinder"), @"keywords": @"ocr vision camera scan live text copy clipboard" },
+            @{ @"name": @"Scan Text from Photo", @"command": @"scan photo", @"icon": ([UIImage systemImageNamed:@"photo.on.rectangle"] ? @"photo.on.rectangle" : @"photo"), @"keywords": @"ocr vision photo image gallery library text copy clipboard" }
         ],
         // Apps & Navigation
         @[

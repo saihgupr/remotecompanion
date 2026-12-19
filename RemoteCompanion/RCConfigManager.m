@@ -2812,6 +2812,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         // Touch gestures with coordinates
         } else if ([RCScreenActions nameForCommand:originalCmd]) {
             result = [RCScreenActions nameForCommand:originalCmd]; // the text as typed, not lowercased
+        } else if ([cmd isEqualToString:@"scan camera"] || [cmd hasPrefix:@"scan camera "]) {
+            result = @"Scan Text from Camera";
+        } else if ([cmd isEqualToString:@"scan photo"] || [cmd hasPrefix:@"scan photo "]) {
+            result = @"Scan Text from Photo";
+        } else if ([cmd isEqualToString:@"scan clipboard"]) {
+            result = @"Scan Text from Clipboard";
+        } else if ([cmd hasPrefix:@"scan file "]) {
+            result = @"Scan Text from File";
         } else if ([cmd hasPrefix:@"gesture record-toggle"]) {
             result = @"Record Gesture";
         } else if ([RCGesturesViewController gestureForCommand:originalCmd]) {
@@ -3030,6 +3038,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"gesture play"]) return @"hand.draw.fill";
     NSString *screenIcon = [RCScreenActions iconForCommand:cmd];
     if (screenIcon) return screenIcon;
+    if ([cmd isEqualToString:@"scan camera"] || [cmd hasPrefix:@"scan camera "]) {
+        return [UIImage systemImageNamed:@"text.viewfinder"] ? @"text.viewfinder" : @"camera.viewfinder";
+    }
+    if ([cmd isEqualToString:@"scan photo"] || [cmd hasPrefix:@"scan photo "]) {
+        return [UIImage systemImageNamed:@"photo.on.rectangle"] ? @"photo.on.rectangle" : @"photo";
+    }
+    if ([cmd isEqualToString:@"scan clipboard"]) return @"doc.on.clipboard";
+    if ([cmd hasPrefix:@"scan file "]) return @"doc.text.magnifyingglass";
     if ([cmd hasPrefix:@"gesture record-toggle"]) return @"record.circle";
     if ([cmd hasPrefix:@"tap "]) return @"hand.tap.fill";
     if ([cmd hasPrefix:@"hold "]) return @"hand.point.up.left.fill";

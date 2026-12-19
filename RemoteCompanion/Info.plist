@@ -60,6 +60,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>RemoteCompanion uses the camera to scan and copy text from what you point it at.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>RemoteCompanion connects to other devices running the RemoteCompanion Web UI.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

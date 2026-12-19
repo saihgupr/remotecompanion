@@ -5212,6 +5212,7 @@ const CMD_NAMES = {
   'camera cinematic':'Open Camera (Cinematic)','camera pano':'Open Camera (Pano)',
   'camera shutter':'Camera Shutter / Snap','camera snap':'Camera Shutter / Snap',
   'camera record':'Camera Record Toggle','camera record toggle':'Camera Record Toggle',
+  'scan camera':'Scan Text from Camera','scan photo':'Scan Text from Photo','scan clipboard':'Scan Text from Clipboard',
   'sneakycam photo':'SneakyCam Photo','sneakycam takephoto':'SneakyCam Photo','sneakycam video':'SneakyCam Video','sneakycam startstopvideo':'SneakyCam Video','sneakycam record':'SneakyCam Video',
   'lock':'Lock Device','unlock':'Unlock Device (Ask for Passcode)','lock-toggle':'Lock Toggle (Ask for Passcode)','lock toggle':'Lock Toggle (Ask for Passcode)','unlock-passcode forget':'Forget Saved Passcode',
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
@@ -5627,6 +5628,10 @@ function nameForCmd(cmd) {
   }
   if (lowCmd.startsWith('sneakycam photo') || lowCmd === 'sneakycam takephoto') return 'SneakyCam Photo';
   if (lowCmd.startsWith('sneakycam video') || lowCmd === 'sneakycam record' || lowCmd === 'sneakycam startstopvideo') return 'SneakyCam Video';
+  if (lowCmd === 'scan camera' || lowCmd.startsWith('scan camera ')) return 'Scan Text from Camera';
+  if (lowCmd === 'scan photo' || lowCmd.startsWith('scan photo ')) return 'Scan Text from Photo';
+  if (lowCmd === 'scan clipboard') return 'Scan Text from Clipboard';
+  if (lowCmd.startsWith('scan file ')) return 'Scan Text from File';
   if (lowCmd === 'dance party' || lowCmd === 'dance party toggle') return 'Dance Party';
   if (lowCmd === 'dance party on') return 'Dance Party On';
   if (lowCmd === 'dance party off') return 'Dance Party Off';
@@ -5914,6 +5919,10 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('snapper')) return { icon:'crop', cls:'icon-purple' };
   if (lowCmd === 'camera record') return { icon:'videocam_circle_fill', cls:'icon-indigo' };
   if (lowCmd === 'camera shutter') return { icon:'camera_circle_fill', cls:'icon-indigo' };
+  if (lowCmd === 'scan camera' || lowCmd.startsWith('scan camera ')) return { icon:'camera_viewfinder', cls:'icon-yellow' };
+  if (lowCmd === 'scan photo' || lowCmd.startsWith('scan photo ')) return { icon:'photo_fill', cls:'icon-yellow' };
+  if (lowCmd === 'scan clipboard') return { icon:'doc_text', cls:'icon-yellow' };
+  if (lowCmd.startsWith('scan file ')) return { icon:'doc_text', cls:'icon-yellow' };
   if (lowCmd.startsWith('camera') || lowCmd.startsWith('open camera')) {
     if (lowCmd.includes('flash') || lowCmd.includes('torch')) return { icon:'bolt_fill', cls:'icon-orange' };
     if (lowCmd.includes('front') || lowCmd.includes('selfie')) return { icon:'person_fill', cls:'icon-blue' };
@@ -6011,6 +6020,8 @@ const ACTION_SECTIONS = [
     { name:'Open Video Camera…', cmd:'__CAMERA_VIDEO_PICKER__', icon:'videocam_fill', needs_input:true },
     { name:'Camera Shutter / Snap', cmd:'camera shutter', icon:'camera_circle_fill' },
     { name:'Camera Record Toggle', cmd:'camera record', icon:'videocam_circle_fill' },
+    { name:'Scan Text from Camera', cmd:'scan camera', icon:'camera_viewfinder', keywords:'ocr vision camera scan live text copy clipboard' },
+    { name:'Scan Text from Photo', cmd:'scan photo', icon:'photo_fill', keywords:'ocr vision photo image gallery library text copy clipboard' },
   ]},
   { title:'Apps & Navigation', actions:[
     { name:'Open App…',         cmd:'__OPEN_APP__',  icon:'square_grid_2x2_fill', needs_input:true },
