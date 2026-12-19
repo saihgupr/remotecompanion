@@ -18,6 +18,10 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
     BOOL _cameraRunning;
     BOOL _capturingPhoto;
     BOOL _torchOn;
+    BOOL _has2xLens;
+    BOOL _using2xLens;
+    CGFloat _zoom1xFactor;
+    CGFloat _zoom2xFactor;
     NSTimeInterval _lastLiveSubmit;
     CGSize _lastLiveFrameSize;
     BOOL _isDragging;
@@ -60,6 +64,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
 @property (nonatomic, strong) UIButton *shutterButton;
 @property (nonatomic, strong) UIButton *grabAllButton;
 @property (nonatomic, strong) UIButton *retakeButton;
+@property (nonatomic, strong) UIButton *zoomButton;
 @property (nonatomic, strong) UILabel *hintLabel;
 @property (nonatomic, strong) RCToastPillView *toastPill;
 
@@ -170,6 +175,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
     CGFloat barH = 92.0;
     self.bottomBar.frame = CGRectMake(0, bounds.size.height - barH - bottomPad, bounds.size.width, barH);
     self.hintLabel.frame = CGRectMake(24.0, self.bottomBar.frame.origin.y - 34.0, bounds.size.width - 48.0, 24.0);
+    self.zoomButton.frame = CGRectMake((bounds.size.width - 42.0) * 0.5, self.hintLabel.frame.origin.y - 50.0, 42.0, 42.0);
 
     CGFloat midY = barH * 0.5;
     if (_showingReview) {
@@ -273,6 +279,15 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
     self.hintLabel.userInteractionEnabled = NO;
     [self.view addSubview:self.hintLabel];
 
+    self.zoomButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.zoomButton.layer.cornerRadius = 21.0;
+    self.zoomButton.layer.borderWidth = 0.75;
+    self.zoomButton.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:13.0 weight:UIFontWeightBold];
+    self.zoomButton.hidden = YES;
+    [self.zoomButton addTarget:self action:@selector(zoomToggleTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self updateZoomButtonStyle];
+    [self.view addSubview:self.zoomButton];
+
     self.bottomBar = [[UIView alloc] init];
     [self.view addSubview:self.bottomBar];
 
@@ -335,12 +350,14 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
 
     if (_showingReview) {
         self.torchButton.hidden = YES;
+        self.zoomButton.hidden = YES;
         [self.retakeButton setTitle:(_initialMode == RCScanModePhoto ? @"Photos" : @"Retake") forState:UIControlStateNormal];
         BOOL hasText = self.reviewLines.count > 0;
         self.grabAllButton.hidden = !hasText;
         self.hintLabel.text = hasText ? @"Tap a highlight or drag over text to copy" : @"";
     } else {
         self.torchButton.hidden = !(self.videoDevice && self.videoDevice.hasTorch);
+        self.zoomButton.hidden = !_has2xLens;
         BOOL hasLive = self.liveLines.count > 0;
         self.grabAllButton.hidden = !hasLive;
         self.hintLabel.text = hasLive ? @"Tap shutter to select or Copy All" : @"Point camera at text";
@@ -415,6 +432,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
         [stack.trailingAnchor constraintLessThanOrEqualToAnchor:self.permissionOverlay.trailingAnchor constant:-32],
     ]];
     self.shutterButton.hidden = YES;
+    self.zoomButton.hidden = YES;
     self.hintLabel.text = @"";
 }
 
@@ -452,9 +470,20 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
         return;
     }
     dispatch_async(self.sessionQueue, ^{
-        AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
-                                                                     mediaType:AVMediaTypeVideo
-                                                                      position:AVCaptureDevicePositionBack];
+        // Prefer virtual multi-camera devices so optical 2x/telephoto and 1x switching work seamlessly.
+        NSArray<AVCaptureDeviceType> *types = @[
+            AVCaptureDeviceTypeBuiltInTripleCamera,
+            AVCaptureDeviceTypeBuiltInDualCamera,
+            AVCaptureDeviceTypeBuiltInDualWideCamera,
+            AVCaptureDeviceTypeBuiltInWideAngleCamera,
+        ];
+        AVCaptureDeviceDiscoverySession *discovery = [AVCaptureDeviceDiscoverySession
+            discoverySessionWithDeviceTypes:types
+                                  mediaType:AVMediaTypeVideo
+                                   position:AVCaptureDevicePositionBack];
+        AVCaptureDevice *device = discovery.devices.firstObject ?: [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
+                                                                                                      mediaType:AVMediaTypeVideo
+                                                                                                       position:AVCaptureDevicePositionBack];
         if (!device) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self showCameraUnavailableWithTitle:@"No Camera Available"
@@ -492,7 +521,38 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
         if ([session canAddOutput:photoOut]) [session addOutput:photoOut];
 
         [session commitConfiguration];
+
+        // Compute 1x and 2x factors after activeFormat is locked in by sessionPreset.
+        CGFloat zoom1x = 1.0;
+        CGFloat zoom2x = 1.0;
+        BOOL has2x = NO;
+        NSArray<NSNumber *> *switchOvers = device.virtualDeviceSwitchOverVideoZoomFactors;
+        if ([device.deviceType isEqualToString:AVCaptureDeviceTypeBuiltInTripleCamera]) {
+            zoom1x = (switchOvers.firstObject.doubleValue > 1.0) ? switchOvers.firstObject.doubleValue : 2.0;
+            zoom2x = zoom1x * 2.0;
+            has2x = (zoom2x <= device.maxAvailableVideoZoomFactor && zoom2x > zoom1x + 0.01);
+        } else if ([device.deviceType isEqualToString:AVCaptureDeviceTypeBuiltInDualCamera]) {
+            zoom1x = 1.0;
+            zoom2x = (switchOvers.firstObject.doubleValue > 1.0) ? switchOvers.firstObject.doubleValue : 2.0;
+            has2x = (zoom2x <= device.maxAvailableVideoZoomFactor && zoom2x > zoom1x + 0.01);
+        } else if ([device.deviceType isEqualToString:AVCaptureDeviceTypeBuiltInDualWideCamera]) {
+            zoom1x = (switchOvers.firstObject.doubleValue > 1.0) ? switchOvers.firstObject.doubleValue : 2.0;
+        }
+
+        CGFloat initialZoom = has2x ? zoom2x : zoom1x;
+        initialZoom = MAX(device.minAvailableVideoZoomFactor, MIN(initialZoom, device.maxAvailableVideoZoomFactor));
+        if (fabs(device.videoZoomFactor - initialZoom) > 0.01 && [device lockForConfiguration:nil]) {
+            device.videoZoomFactor = initialZoom;
+            [device unlockForConfiguration];
+        }
+
         [session startRunning];
+
+        // Some formats reset videoZoomFactor on startRunning; enforce initial lens once live.
+        if (fabs(device.videoZoomFactor - initialZoom) > 0.05 && [device lockForConfiguration:nil]) {
+            device.videoZoomFactor = initialZoom;
+            [device unlockForConfiguration];
+        }
 
         dispatch_async(dispatch_get_main_queue(), ^{
             self.videoDevice = device;
@@ -500,6 +560,11 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
             self.videoOutput = videoOut;
             self.photoOutput = photoOut;
             self->_cameraRunning = YES;
+            self->_zoom1xFactor = zoom1x;
+            self->_zoom2xFactor = zoom2x;
+            self->_has2xLens = has2x;
+            self->_using2xLens = has2x;
+            [self updateZoomButtonStyle];
 
             [self.permissionOverlay removeFromSuperview];
             self.permissionOverlay = nil;
@@ -974,6 +1039,40 @@ didFinishProcessingPhoto:(AVCapturePhoto *)photo
                 autoHide:1.1];
     if (_showingReview && self.reviewImage) {
         [self runReviewOCR];
+    }
+}
+
+- (void)zoomToggleTapped {
+    if (!_has2xLens || !self.videoDevice) return;
+    _using2xLens = !_using2xLens;
+    CGFloat target = _using2xLens ? _zoom2xFactor : _zoom1xFactor;
+    UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [haptic impactOccurred];
+    self.liveLines = @[];
+    [self updateLiveBoxes];
+    [self updateZoomButtonStyle];
+    AVCaptureDevice *device = self.videoDevice;
+    dispatch_async(self.sessionQueue, ^{
+        CGFloat clamped = MAX(device.minAvailableVideoZoomFactor, MIN(target, device.maxAvailableVideoZoomFactor));
+        if ([device lockForConfiguration:nil]) {
+            [device cancelVideoZoomRamp];
+            [device rampToVideoZoomFactor:clamped withRate:18.0];
+            [device unlockForConfiguration];
+        }
+    });
+}
+
+- (void)updateZoomButtonStyle {
+    if (_using2xLens) {
+        self.zoomButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
+        self.zoomButton.layer.borderColor = [UIColor colorWithRed:1.0 green:0.84 blue:0.04 alpha:0.85].CGColor;
+        [self.zoomButton setTitleColor:[UIColor colorWithRed:1.0 green:0.84 blue:0.04 alpha:1.0] forState:UIControlStateNormal];
+        [self.zoomButton setTitle:@"2×" forState:UIControlStateNormal];
+    } else {
+        self.zoomButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+        self.zoomButton.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
+        [self.zoomButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        [self.zoomButton setTitle:@"1×" forState:UIControlStateNormal];
     }
 }
 
