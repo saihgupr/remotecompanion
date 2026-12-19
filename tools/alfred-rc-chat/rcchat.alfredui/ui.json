@@ -967,31 +967,28 @@
                               "{value:composer.text}"
                             ]
                           }
-                        },
-                        {
-                          "shortcut": "↩︎",
-                          "action": [
-                            {
-                              "type": "script",
-                              "src": "scripts/chat.py",
-                              "args": [
-                                "begin",
-                                "{value:composer.text}"
-                              ]
-                            },
-                            {
-                              "type": "script",
-                              "src": "scripts/chat.py",
-                              "args": [
-                                "ask"
-                              ],
-                              "async": true
-                            }
-                          ]
                         }
                       ],
                       "components": [
                         {
+                          "id": "composer",
+                          "type": "textfield",
+                          "text": "",
+                          "placeholder": "Ask your iPhone…",
+                          "multiline": true,
+                          "bordered": false,
+                          "background": "#00000000",
+                          "focusring": false,
+                          "font": {
+                            "size": 13.5
+                          },
+                          "colour": "text",
+                          "placeholdercolour": "faint",
+                          "textinsets": {
+                            "horizontal": 8,
+                            "vertical": 6
+                          },
+                          "focus": true,
                           "constraints": {
                             "grid": {
                               "col": 0,
@@ -1003,55 +1000,25 @@
                               "height": 32
                             }
                           },
-                          "type": "view",
-                          "layout": "stack",
-                          "components": [
+                          "events": [
                             {
-                              "id": "composerph",
-                              "type": "label",
-                              "text": "Ask your iPhone…",
-                              "colour": "faint",
-                              "font": {
-                                "size": 13.5
-                              },
-                              "opacity": 1.0,
-                              "constraints": {
-                                "position": "left",
-                                "insets": {
-                                  "left": 13
-                                }
-                              }
-                            },
-                            {
-                              "id": "composer",
-                              "type": "textarea",
-                              "text": "",
-                              "editable": true,
-                              "selectable": true,
-                              "bordertype": "none",
-                              "background": "#00000000",
-                              "colour": "text",
-                              "font": {
-                                "size": 13.5
-                              },
-                              "textinsets": {
-                                "horizontal": 8,
-                                "vertical": 8
-                              },
-                              "autoadjustcontentinsets": false,
-                              "disableallsubstitutions": true,
-                              "focus": true,
-                              "events": [
+                              "triggers": "actioned",
+                              "action": [
                                 {
-                                  "triggers": "changed",
-                                  "action": {
-                                    "type": "script",
-                                    "src": "scripts/chat.py",
-                                    "args": [
-                                      "ph",
-                                      "{value:composer.text}"
-                                    ]
-                                  }
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "begin",
+                                    "{value:composer.text}"
+                                  ]
+                                },
+                                {
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "ask"
+                                  ],
+                                  "async": true
                                 }
                               ]
                             }
