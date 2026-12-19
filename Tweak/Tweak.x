@@ -14073,7 +14073,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"stop trigger <key>", @"Stop a running trigger sequence"],
             @[@"delay <seconds|5m|2h>", @"Wait before the next action"],
             @[@"gesture <verb> ...", @"record, play, list, trim, rename, export"],
-            @[@"tap <x> <y>", @"Tap a screen point"],
+            @[@"tap <x> <y> | tap \"Text\"", @"Tap a screen point or visible text"],
             @[@"hold <x> <y> [ms]", @"Hold a screen point"],
             @[@"swipe <x1> <y1> <x2> <y2>", @"Swipe between two points"],
             @[@"var <verb> ...", @"list, get, set, add, delete, clear"],
@@ -20817,19 +20817,23 @@ static NSString *handle_command(NSString *cmd) {
         NSData *respData = [NSJSONSerialization dataWithJSONObject:resp options:0 error:nil];
         return [[NSString alloc] initWithData:respData encoding:NSUTF8StringEncoding];
 
-    // tap x y
+    // tap x y | tap "Text"
     } else if ([cleanCmd hasPrefix:@"tap "]) {
-        NSArray<NSString *> *parts = rc_split_whitespace([cleanCmd substringFromIndex:4]);
-        if (parts.count >= 2) {
-            double px = [parts[0] doubleValue];
-            double py = [parts[1] doubleValue];
+        NSString *arg = [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSArray<NSString *> *parts = rc_split_whitespace(arg);
+        double px = 0, py = 0;
+        if (parts.count >= 2 && rc_number_from_text(parts[0], &px) && rc_number_from_text(parts[1], &py)) {
             rc_load_touch_symbols();
             dispatch_async(rc_touch_queue(), ^{
                 rc_simulate_tap(px, py);
             });
             return @"Tap sent via IOHIDEvent\n";
         }
-        return @"Usage: tap x y\n";
+        if (parts.count == 1 && rc_number_from_text(parts[0], &px)) {
+            return @"Usage: tap <x> <y> | tap \"Text\"\n";
+        }
+        if (arg.length) return RCScreenTapText(arg);
+        return @"Usage: tap <x> <y> | tap \"Text\"\n";
 
     // hold x y [ms]
     } else if ([cleanCmd hasPrefix:@"hold "]) {

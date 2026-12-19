@@ -217,7 +217,7 @@
   {"command": "gesture swipe2 X1 Y1 X2 Y2 <seconds>", "args": "x1 y1 x2 y2 seconds", "description": "A two-finger swipe, e.g. to pan a map", "category": "Gestures", "example": "gesture swipe2 195 600 195 300", "status": ""},
   {"command": "gesture pinch X Y <scale>", "args": "x y scale", "description": "Two fingers around x, y: above 1 zooms in, below 1 out", "category": "Gestures", "example": "gesture pinch 195 422 2", "status": ""},
   {"command": "gesture rotate X Y <degrees>", "args": "x y degrees", "description": "Two fingers turning around x, y", "category": "Gestures", "example": "gesture rotate 195 422 90", "status": ""},
-  {"command": "tap X Y", "args": "x y", "description": "The older tap command, sent as a HID event", "category": "Gestures", "example": "tap 195 422", "status": ""},
+  {"command": "tap X Y", "args": "x y", "description": "The older tap command, sent as a HID event; text instead of x y taps it on screen as screen tap does", "category": "Gestures", "example": "tap 195 422", "status": ""},
   {"command": "hold X Y <milliseconds>", "args": "x y milliseconds", "description": "The older hold command", "category": "Gestures", "example": "hold 195 422 800", "status": ""},
   {"command": "swipe X1 Y1 X2 Y2", "args": "x1 y1 x2 y2", "description": "The older swipe command", "category": "Gestures", "example": "swipe 195 700 195 200", "status": ""},
   {"command": "swipeU", "args": "", "description": "Swipe up", "category": "Gestures", "example": "swipeU", "status": ""},

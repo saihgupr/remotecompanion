@@ -615,6 +615,19 @@ static NSString *rc_screen_text_command(NSString *verb, NSString *arg) {
     return nil;
 }
 
+NSString *RCScreenTapText(NSString *text) {
+    text = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!text.length) return @"Usage: tap <x> <y> | tap \"Text\"\n";
+    if ([NSThread isMainThread]) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *reply = rc_screen_text_command(@"tap", text);
+            SRLog(@"[Screen] tap %@: %@", text, [reply stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]]);
+        });
+        return [NSString stringWithFormat:@"Started: tap %@\n", text];
+    }
+    return rc_screen_text_command(@"tap", text) ?: [NSString stringWithFormat:@"Error: \"%@\" isn't on the screen\n", text];
+}
+
 NSString *RCScreenCommand(NSString *cmd) {
     NSString *rest = [cmd substringFromIndex:MIN(cmd.length, (NSUInteger)7)]; // after "screen "
     NSArray *words = [rest componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];

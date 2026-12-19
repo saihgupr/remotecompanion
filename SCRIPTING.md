@@ -146,6 +146,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | Command | What it does |
 |---|---|
 | `tap 195 422` | Tap at x=195, y=422 |
+| `tap "Wi-Fi"` | Tap visible text on the screen, the same as `screen tap "Wi-Fi"` |
 | `hold 195 422 800` | Hold at x=195, y=422 for 800ms |
 | `swipe 195 700 195 200` | Swipe from (195,700) to (195,200) |
 
