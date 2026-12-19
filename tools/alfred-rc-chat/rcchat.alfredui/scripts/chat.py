@@ -14,6 +14,9 @@ Modes:
   delete <id>       remove a conversation
   copy              copy the current transcript
   reveal            open the workflow data folder
+  filter <query>    filter recent chats by title or message text
+  devicemenu        open popup menu to switch between rc / rc-ipad
+  setdevice <path>  switch active rc binary without closing the window
   settings          show the settings sheet
   setbin <path>     save the rc command path
 
@@ -43,10 +46,12 @@ LOG_PATH = "~/Library/Logs/rc-chat.log"
 STALE_PENDING = 75.0
 RC_TIMEOUT = 55.0
 
-# Neutral palette for the JSON updates. The colours themselves live in ui.json.
-COL_TEXT = "#F5F5F5"
-COL_MUTED = "#A0A0A0"
-COL_DIM = "#8E8E8E"
+# Minimal Monolith palette for dynamic updates (matches ui.json tokens).
+COL_TEXT = "#F5F5F7"
+COL_MUTED = "#A1A1AA"
+COL_DIM = "#7C7C84"
+COL_SUBTLE = "#5C5C62"
+COL_SIGNAL = "#30D158"
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +110,7 @@ def default_state():
         "active": "",
         "rc_bin": default_rc_bin(),
         "transport_error": False,
+        "filter": "",
         "conversations": [],
         "pending": None,
     }
@@ -121,9 +127,11 @@ def load_state():
         return default_state()
 
     state = default_state()
-    for key in ("version", "active", "rc_bin", "transport_error", "conversations", "pending"):
+    for key in ("version", "active", "rc_bin", "transport_error", "filter", "conversations", "pending"):
         if key in data:
             state[key] = data[key]
+    if not isinstance(state.get("filter"), str):
+        state["filter"] = ""
     if not isinstance(state.get("active"), str):
         state["active"] = ""
     if not isinstance(state.get("rc_bin"), str) or not state["rc_bin"].strip():
@@ -332,12 +340,54 @@ def resolve_rc_bin(configured=None, allow_env=True, for_save=False):
 
 
 def rc_bin_name(state):
-    resolved = resolve_rc_bin(state.get("rc_bin")) or state.get("rc_bin") or "rc"
+    configured = str(state.get("rc_bin") or "").strip()
+    if configured:
+        return os.path.basename(configured)
+    resolved = resolve_rc_bin(configured) or "rc"
     return os.path.basename(resolved)
 
 
+def device_label(state_or_bin):
+    raw = state_or_bin.get("rc_bin") if isinstance(state_or_bin, dict) else state_or_bin
+    name = os.path.basename(str(raw or "rc")).lower()
+    if "ipad" in name:
+        return "iPad"
+    if name in ("rc", "rc-iphone"):
+        return "iPhone"
+    return os.path.basename(str(raw or "rc"))
+
+
+def composer_placeholder(state):
+    return "Ask your %s…" % device_label(state)
+
+
 def subtitle(state):
-    return "RemoteCompanion Assistant · via %s" % rc_bin_name(state)
+    label = device_label(state)
+    name = rc_bin_name(state)
+    if label.lower() == name.lower():
+        return label
+    return "%s · %s" % (label, name)
+
+
+def available_devices(state):
+    candidates = []
+    seen = set()
+    for path in (
+        "/usr/local/bin/rc",
+        "/usr/local/bin/rc-ipad",
+        shutil.which("rc"),
+        shutil.which("rc-ipad"),
+        state.get("rc_bin"),
+    ):
+        if not path:
+            continue
+        expanded = os.path.abspath(os.path.expanduser(str(path)))
+        if expanded in seen:
+            continue
+        if os.path.isfile(expanded) and os.access(expanded, os.X_OK):
+            seen.add(expanded)
+            candidates.append(expanded)
+    return candidates
 
 
 def parse_rc_json(raw):
@@ -462,7 +512,7 @@ def welcome_markdown(greeting=False):
     ) % title
 
 
-def step_lines(step):
+def step_lines(step, reply=""):
     if not isinstance(step, dict):
         return []
     summary = step.get("summary") or step.get("intent") or "Step"
@@ -477,7 +527,8 @@ def step_lines(step):
         line += "  " + code_span(command)
     lines = [line]
     if isinstance(output, str) and output.strip():
-        lines.append(quote_md(output, limit=14))
+        if failed or output.strip().lower() != str(reply or "").strip().lower():
+            lines.append(quote_md(output, limit=14))
     elif output is not None and not isinstance(output, str) and str(output).strip():
         lines.append(quote_md(str(output), limit=14))
     return lines
@@ -488,21 +539,22 @@ def assistant_markdown(message):
     transport = bool(message.get("transport_error"))
     stamp = fmt_time(message.get("ts"))
     ms = message.get("duration_ms") or 0
-    bits = ["**RC Chat**", stamp]
+    bits = [stamp]
     if ms:
         bits.append(duration_label(ms))
-    lines = ["  ·  ".join(bits)]
+    meta = "  ·  ".join(bits)
 
     reply = str(message.get("reply") or "").strip()
     error = str(message.get("error") or "").strip()
     steps = message.get("steps") if isinstance(message.get("steps"), list) else []
     alternatives = message.get("alternatives") if isinstance(message.get("alternatives"), list) else []
 
+    lines = []
     if transport:
         if not reply:
             reply = "Can't reach the iPhone"
-        lines.append("**%s**" % escape_md(reply))
-        lines.append("Make sure RemoteCompanion is running and this Mac can reach your phone, then try again.")
+        lines.append("**%s**  ·  %s" % (escape_md(reply), meta))
+        lines.append("Make sure RemoteCompanion is running and this Mac can reach your device, then try again.")
         if error and error.lower() != reply.lower():
             lines.append(quote_md(error, limit=8))
         return "\n\n".join(lines)
@@ -510,17 +562,17 @@ def assistant_markdown(message):
     if not ok:
         if not reply:
             reply = error or "I couldn't do that"
-        lines.append(escape_md(reply))
+        lines.append("%s  ·  %s" % (escape_md(reply), meta))
         if error and error.lower() != reply.lower():
             lines.append(quote_md(error, limit=8))
     else:
         if not reply:
-            reply = "Done." if steps else "Done."
-        lines.append(escape_md(reply))
+            reply = "Done."
+        lines.append("%s  ·  %s" % (escape_md(reply), meta))
 
     if steps:
         for step in steps:
-            step_block = step_lines(step)
+            step_block = step_lines(step, reply=reply)
             if step_block:
                 lines.append("\n\n".join(step_block))
 
@@ -541,6 +593,18 @@ def assistant_markdown(message):
     return "\n\n".join(lines)
 
 
+def user_markdown(message):
+    stamp = fmt_time(message.get("ts"))
+    text = str(message.get("text") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    lines = text.split("\n")
+    first = escape_md(lines[0]) if lines else ""
+    out = "**›  %s**  ·  %s" % (first, stamp)
+    if len(lines) > 1:
+        rest = "\n".join(escape_md(line) for line in lines[1:])
+        out += "\n" + rest
+    return out
+
+
 def build_markdown(state, conv, pending=None):
     if conv is None or not conv.get("messages"):
         return welcome_markdown(greeting=False)
@@ -549,14 +613,12 @@ def build_markdown(state, conv, pending=None):
     for message in conv.get("messages", []):
         role = message.get("role")
         if role == "user":
-            stamp = fmt_time(message.get("ts"))
-            text = str(message.get("text") or "")
-            blocks.append("**You**  ·  %s\n\n%s" % (stamp, quote_md(text)))
+            blocks.append(user_markdown(message))
         elif role == "assistant":
             blocks.append(assistant_markdown(message))
 
     if pending and pending.get("conversation_id") == conv.get("id"):
-        blocks.append("**RC Chat**  ·  Thinking…\n\n_Preparing a reply…_")
+        blocks.append("_Thinking…_")
 
     return "\n\n".join(blocks)
 
@@ -565,46 +627,69 @@ def build_markdown(state, conv, pending=None):
 # Sessions, status and full UI updates
 # ---------------------------------------------------------------------------
 
-def session_rows(state, now=None):
+def matches_filter(conv, query):
+    needle = str(query or "").strip().lower()
+    if not needle:
+        return True
+    if needle in str(conv.get("title") or "").lower():
+        return True
+    for message in conv.get("messages") or []:
+        hay = "%s %s" % (message.get("text") or "", message.get("reply") or "")
+        if needle in hay.lower():
+            return True
+    return False
+
+
+def session_rows(state, now=None, query=None):
     now = time.time() if now is None else now
+    if query is None:
+        query = state.get("filter") or ""
     rows = []
     for conv in sorted(state.get("conversations", []), key=lambda item: float(item.get("updated") or 0), reverse=True):
-        messages = conv.get("messages") or []
-        count = len(messages)
+        if not matches_filter(conv, query):
+            continue
         updated = float(conv.get("updated") or 0)
         active = conv.get("id") == state.get("active")
         rows.append({
             "uid": conv.get("id") or "",
             "sessiontitle.text": conv.get("title") or "New chat",
-            "sessionsub.text": "%s  ·  %s  ·  %s" % (
-                plural(count, "message"), fmt_time(updated), fmt_age(updated, now)),
-            "sessiondot.text": "●" if active else "",
-            "sessiondot.colour": COL_TEXT if active else "#00000000",
+            "sessiontitle.colour": COL_TEXT if active else COL_MUTED,
+            "sessionage.text": fmt_age(updated, now),
+            "sessionage.colour": COL_MUTED if active else COL_SUBTLE,
         })
     return rows
 
 
 def phase_idle(state):
     if state.get("transport_error"):
-        return {"text": "Can't reach the iPhone", "colour": COL_DIM}
+        return {"text": "Can't reach %s" % device_label(state), "colour": COL_DIM}
     return {"text": "", "colour": COL_MUTED}
 
 
 def build_update(state, clear_composer=False):
     conv = active_conversation(state)
     pending = state.get("pending") if isinstance(state.get("pending"), dict) else None
-    rows = session_rows(state)
+    needle = state.get("filter") or ""
+    rows = session_rows(state, query=needle)
     if conv is None:
         title = "New chat"
+        meta = ""
     else:
         title = conv.get("title") or "New chat"
+        count = len(conv.get("messages") or [])
+        meta = plural(count, "message") if count else ""
 
     if pending:
         phase = {"text": "Thinking… 0.0s", "colour": COL_TEXT}
         activity = {"opacity": 1.0, "progress": 0.08}
+        dot_col = COL_SIGNAL
     else:
         phase = phase_idle(state)
         activity = {"opacity": 0.0, "progress": 0.0}
+        dot_col = COL_DIM if state.get("transport_error") else COL_SIGNAL
+
+    side_total = len(state.get("conversations", []))
+    side_text = plural(len(rows), "match") if needle.strip() else plural(side_total, "chat")
 
     ids = {
         "transcript": {
@@ -612,7 +697,10 @@ def build_update(state, clear_composer=False):
             "behaviour": {"mode": "replace", "scroll": "end"},
         },
         "chattitle": {"text": title},
+        "chatmeta": {"text": meta},
         "chatsub": {"text": subtitle(state)},
+        "statusdot": {"background": dot_col},
+        "devicebtn": {"text": device_label(state)},
         "phase": phase,
         "activity": activity,
         "sessions": {
@@ -622,12 +710,14 @@ def build_update(state, clear_composer=False):
             },
             "select": conv.get("id", "") if conv else "",
         },
-        "sidecount": {"text": plural(len(state.get("conversations", [])), "chat")},
+        "sidecount": {"text": side_text},
+        "filterclear": {"opacity": 1.0 if needle.strip() else 0.0},
         "send": {"enabled": not pending},
+        "sendwrap": {"opacity": 0.35 if pending else 1.0},
         "newchat": {"enabled": not pending},
     }
     if clear_composer:
-        ids["composer"] = {"text": ""}
+        ids["composer"] = {"text": "", "placeholder": composer_placeholder(state)}
 
     return {"update": {"relayout": True, "ids": ids}}
 
@@ -641,6 +731,7 @@ def boot_flow(query):
     with state_lock():
         state = load_state()
         state["pending"] = None
+        state["filter"] = ""
         now = time.time()
         if query:
             conv = new_conversation(title_from_prompt(query), now)
@@ -862,6 +953,99 @@ def copy_flow():
         }
 
 
+def filter_flow(query):
+    needle = str(query or "")
+    with state_lock():
+        state = load_state()
+        state["filter"] = needle
+        save_state(state)
+        rows = session_rows(state, query=needle)
+        conv = active_conversation(state)
+        side_total = len(state.get("conversations", []))
+        side_text = plural(len(rows), "match") if needle.strip() else plural(side_total, "chat")
+        selected = conv.get("id", "") if conv and any(r["uid"] == conv.get("id") for r in rows) else ""
+    return {
+        "update": {
+            "ids": {
+                "sessions": {
+                    "data": {"type": "basic", "src": rows},
+                    "select": selected,
+                },
+                "sidecount": {"text": side_text},
+                "filterclear": {"opacity": 1.0 if needle.strip() else 0.0},
+            }
+        }
+    }
+
+
+def devicemenu_flow():
+    with state_lock():
+        state = load_state()
+        current = os.path.abspath(os.path.expanduser(resolve_rc_bin(state.get("rc_bin")) or state.get("rc_bin") or ""))
+        devices = available_devices(state)
+    menu = []
+    for path in devices:
+        label = device_label(path)
+        name = os.path.basename(path)
+        prefix = "✓ " if path == current else "   "
+        title = "%s%s  (%s)" % (prefix, label, name) if label.lower() != name.lower() else "%s%s" % (prefix, label)
+        menu.append({
+            "text": title,
+            "action": {
+                "type": "script",
+                "src": "scripts/chat.py",
+                "args": ["setdevice", path],
+            },
+        })
+    if menu:
+        menu.append({"type": "separator"})
+    menu.append({
+        "text": "Settings…",
+        "action": {
+            "type": "script",
+            "src": "scripts/chat.py",
+            "args": ["settings"],
+        },
+    })
+    return {"popupmenu": {"src": "devicebtn", "menu": menu}}
+
+
+def setdevice_flow(value):
+    text = str(value or "").strip()
+    resolved = resolve_rc_bin(text, allow_env=False, for_save=True) if text else None
+    if not resolved:
+        return {
+            "update": {
+                "ids": {
+                    "phase": {
+                        "text": "Not an executable command: %s" % (text or "(empty)"),
+                        "colour": COL_MUTED,
+                    }
+                }
+            }
+        }
+    with state_lock():
+        state = load_state()
+        state["rc_bin"] = resolved
+        state["transport_error"] = False
+        save_state(state)
+        sub = subtitle(state)
+        label = device_label(state)
+        placeholder = composer_placeholder(state)
+    return {
+        "update": {
+            "relayout": True,
+            "ids": {
+                "chatsub": {"text": sub},
+                "statusdot": {"background": COL_SIGNAL},
+                "devicebtn": {"text": label},
+                "composer": {"placeholder": placeholder},
+                "phase": {"text": "Switched to %s" % label, "colour": COL_MUTED},
+            },
+        }
+    }
+
+
 def reveal_flow():
     directory = data_dir()
     return {"open": {"type": "file", "src": directory}}
@@ -882,7 +1066,7 @@ def settings_flow():
         "direction": "vertical",
         "spacing": 14,
         "padding": 20,
-        "background": "#1E1E1E",
+        "background": "#141416",
         "components": [
             {
                 "type": "view",
@@ -894,13 +1078,13 @@ def settings_flow():
                         "type": "label",
                         "text": "Settings",
                         "font": {"size": 18, "weight": "semibold"},
-                        "colour": "#F5F5F5",
+                        "colour": "#F5F5F7",
                     },
                     {
                         "type": "label",
                         "text": "RC Chat talks to your iPhone through the rc command line on this Mac.",
                         "font": {"size": 12},
-                        "colour": "#A0A0A0",
+                        "colour": "#A1A1AA",
                         "linebreak": "wordwrap",
                     },
                 ],
@@ -937,7 +1121,7 @@ def settings_flow():
                                 "textinsets": {"horizontal": 8, "vertical": 6},
                                 "placeholder": "/usr/local/bin/rc",
                                 "placeholdercolour": "#8E8E8E",
-                                "colour": "#F5F5F5",
+                                "colour": "#F5F5F7",
                             }
                         ],
                     },
@@ -952,7 +1136,7 @@ def settings_flow():
                         "type": "label",
                         "text": data_path,
                         "font": {"size": 10.5, "monospaced": True},
-                        "colour": "#A0A0A0",
+                        "colour": "#A1A1AA",
                         "linebreak": "truncatemiddle",
                     },
                     {
@@ -966,7 +1150,7 @@ def settings_flow():
                         "type": "label",
                         "text": "%s  ·  %s" % (plural(chat_count, "chat"), plural(message_count, "message")),
                         "font": {"size": 12},
-                        "colour": "#A0A0A0",
+                        "colour": "#A1A1AA",
                     },
                 ],
             },
@@ -1087,6 +1271,9 @@ def setbin_flow(value):
             "relayout": True,
             "ids": {
                 "chatsub": {"text": sub},
+                "statusdot": {"background": COL_SIGNAL},
+                "devicebtn": {"text": device_label({"rc_bin": resolved})},
+                "composer": {"placeholder": composer_placeholder({"rc_bin": resolved})},
                 "binstatus": {"text": "Saved", "colour": COL_TEXT},
             },
         },
@@ -1115,6 +1302,12 @@ def dispatch(action, args):
         return delete_flow(args[0] if args else "")
     if action == "copy":
         return copy_flow()
+    if action == "filter":
+        return filter_flow(args[0] if args else "")
+    if action == "devicemenu":
+        return devicemenu_flow()
+    if action == "setdevice":
+        return setdevice_flow(args[0] if args else "")
     if action == "reveal":
         return reveal_flow()
     if action == "settings":

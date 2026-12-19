@@ -200,8 +200,11 @@ class UIConfigTests(unittest.TestCase):
         self.assertTrue(palette)
         for name, value in palette.items():
             self.assertRegex(value, r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$", name)
+            if name == "signal":
+                self.assertEqual(value.upper(), "#30D158")
+                continue
             red, green, blue = int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
-            self.assertEqual((red, green, blue), (red, red, red), "%s is not grey" % name)
+            self.assertLessEqual(max(red, green, blue) - min(red, green, blue), 10, "%s is not neutral graphite" % name)
 
     def test_clean_chat_controls(self):
         # Quick prompts, Preview mode and the idle Ready pill were removed.
@@ -394,6 +397,8 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(ids["newchat"]["enabled"])
         self.assertEqual(ids["activity"]["opacity"], 0.0)
         text = ids["transcript"]["text"]
+        self.assertIn("**›  what's playing**", text)
+        self.assertNotIn("> what's playing", text)
         self.assertIn("So What by Miles Davis", text)
         self.assertIn("✓ **Check what is playing**", text)
         self.assertIn("`player info`", text)
@@ -401,6 +406,9 @@ class BackendTests(unittest.TestCase):
         self.assertNotIn("Thinking…", text)
         self.assertEqual(len(ids["sessions"]["data"]["src"]), 1)
         self.assertEqual(ids["sessions"]["select"], self.read_state()["active"])
+        self.assertEqual(ids["chatmeta"]["text"], "2 messages")
+        self.assertEqual(ids["statusdot"]["background"], "#30D158")
+        self.assertEqual(ids["sendwrap"]["opacity"], 1.0)
 
         state = self.read_state()
         self.assertIsNone(state["pending"])
@@ -443,7 +451,8 @@ class BackendTests(unittest.TestCase):
         text = ids["transcript"]["text"]
         self.assertIn("**Can't reach the iPhone**", text)
         self.assertIn("Cannot connect to iPhone", text)
-        self.assertEqual(ids["phase"]["text"], "Can't reach the iPhone")
+        self.assertEqual(ids["phase"]["text"], "Can't reach iPhone")
+        self.assertEqual(ids["statusdot"]["background"], "#7C7C84")
         self.assertEqual(ids["activity"]["opacity"], 0.0)
         self.assertIsNone(self.read_state()["pending"])
 
@@ -451,6 +460,7 @@ class BackendTests(unittest.TestCase):
         out = self.call("ask")
         ids = out["update"]["ids"]
         self.assertEqual(ids["phase"]["text"], "")
+        self.assertEqual(ids["statusdot"]["background"], "#30D158")
         self.assertIn("So What by Miles Davis", ids["transcript"]["text"])
 
     def test_double_send_is_ignored_while_pending(self):
@@ -499,8 +509,8 @@ class BackendTests(unittest.TestCase):
         rows = self.call("select", first)["update"]["ids"]["sessions"]["data"]["src"]
         by_uid = {row["uid"]: row for row in rows}
         self.assertEqual(set(by_uid), {first, second})
-        self.assertEqual(by_uid[first]["sessiondot.text"], "●")
-        self.assertEqual(by_uid[second]["sessiondot.text"], "")
+        self.assertEqual(by_uid[first]["sessiontitle.colour"], "#F5F5F7")
+        self.assertEqual(by_uid[second]["sessiontitle.colour"], "#A1A1AA")
         self.assertEqual(rows[0]["uid"], second)
 
         out = self.call("select", first)
@@ -558,7 +568,8 @@ class BackendTests(unittest.TestCase):
 
         out = self.call("pulse")
         ids = out["update"]["ids"]
-        self.assertEqual(ids["phase"]["text"], "Can't reach the iPhone")
+        self.assertEqual(ids["phase"]["text"], "Can't reach iPhone")
+        self.assertEqual(ids["statusdot"]["background"], "#7C7C84")
         self.assertEqual(ids["activity"]["opacity"], 0.0)
         self.assertIn("The request timed out", ids["transcript"]["text"])
         self.assertIsNone(self.read_state()["pending"])
@@ -624,7 +635,8 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(out["sheet"]["close"], "settingssheet")
         self.assertEqual(out["update"]["ids"]["binstatus"]["text"], "Saved")
         self.assertEqual(self.read_state()["rc_bin"], self.fake)
-        self.assertIn("via fake-rc", out["update"]["ids"]["chatsub"]["text"])
+        self.assertEqual(out["update"]["ids"]["chatsub"]["text"], "fake-rc")
+        self.assertEqual(out["update"]["ids"]["devicebtn"]["text"], "fake-rc")
 
         # The saved path is used for the next request.
         self.call("begin", "what's playing")
@@ -637,7 +649,8 @@ class BackendTests(unittest.TestCase):
         self.call("begin", "what's playing")
         out = self.call("ask")
         ids = out["update"]["ids"]
-        self.assertEqual(ids["phase"]["text"], "Can't reach the iPhone")
+        self.assertEqual(ids["phase"]["text"], "Can't reach iPhone")
+        self.assertEqual(ids["statusdot"]["background"], "#7C7C84")
         self.assertIn("**Can't reach the iPhone**", ids["transcript"]["text"])
         self.assertIn("missing-rc", ids["transcript"]["text"])
 
@@ -653,8 +666,50 @@ class BackendTests(unittest.TestCase):
         os.chmod(self.fake, 0o755)
         self.call("begin", "what's playing")
         out = self.call("ask")
-        self.assertEqual(out["update"]["ids"]["phase"]["text"], "Can't reach the iPhone")
+        self.assertEqual(out["update"]["ids"]["phase"]["text"], "Can't reach iPhone")
         self.assertIn("not json at all", out["update"]["ids"]["transcript"]["text"])
+
+    def test_filter_and_device_menu(self):
+        self.call("boot", "")
+        self.call("begin", "what's playing")
+        self.call("ask")
+        self.call("new")
+        self.call("begin", "two steps")
+        self.call("ask")
+
+        out = self.call("filter", "Miles")
+        ids = out["update"]["ids"]
+        self.assertEqual(len(ids["sessions"]["data"]["src"]), 1)
+        self.assertEqual(ids["sidecount"]["text"], "1 match")
+        self.assertEqual(ids["filterclear"]["opacity"], 1.0)
+
+        out = self.call("filter", "")
+        ids = out["update"]["ids"]
+        self.assertEqual(len(ids["sessions"]["data"]["src"]), 2)
+        self.assertEqual(ids["sidecount"]["text"], "2 chats")
+        self.assertEqual(ids["filterclear"]["opacity"], 0.0)
+
+        menu_out = self.call("devicemenu")
+        self.assertEqual(menu_out["popupmenu"]["src"], "devicebtn")
+        self.assertTrue(any(item.get("text") == "Settings…" for item in menu_out["popupmenu"]["menu"]))
+
+        ipad_fake = os.path.join(self.tmp, "rc-ipad")
+        with open(ipad_fake, "w", encoding="utf-8") as handle:
+            handle.write(FAKE_RC)
+        os.chmod(ipad_fake, 0o755)
+        sw = self.call("setdevice", ipad_fake)
+        ids = sw["update"]["ids"]
+        self.assertEqual(ids["devicebtn"]["text"], "iPad")
+        self.assertEqual(ids["chatsub"]["text"], "iPad · rc-ipad")
+        self.assertEqual(ids["composer"]["placeholder"], "Ask your iPad…")
+        self.assertEqual(ids["phase"]["text"], "Switched to iPad")
+
+        bad = self.call("setdevice", "/no/such/device")
+        self.assertIn("Not an executable", bad["update"]["ids"]["phase"]["text"])
+
+    def test_rc_mark_asset_exists(self):
+        mark = os.path.join(PACKAGE, "resources", "rc-mark.png")
+        self.assertTrue(os.path.isfile(mark))
 
     def test_unknown_action_and_long_title(self):
         self.assertEqual(self.call("nonsense"), {})

@@ -16,15 +16,21 @@
     }
   },
   "colours": {
-    "surface": "#1C1C1CE6",
-    "sidebar": "#141414C4",
-    "card": "#FFFFFF0D",
-    "hairline": "#FFFFFF14",
-    "text": "#F5F5F5",
-    "body": "#E8E8E8",
-    "muted": "#A0A0A0",
-    "faint": "#8E8E8E",
-    "accent": "#3D3D3D"
+    "surface": "#141416EC",
+    "sidebar": "#0F0F11E8",
+    "elevated": "#1C1C20",
+    "pill": "#FFFFFF14",
+    "card": "#FFFFFF0B",
+    "hairline": "#FFFFFF0F",
+    "hairlineStrong": "#FFFFFF1F",
+    "text": "#F5F5F7",
+    "body": "#E5E5EA",
+    "muted": "#A1A1AA",
+    "faint": "#7C7C84",
+    "subtle": "#5C5C62",
+    "inverted": "#111113",
+    "signal": "#30D158",
+    "signalOff": "#7C7C84"
   },
   "pulse": {
     "src": "scripts/chat.py",
@@ -42,14 +48,14 @@
     "blur": true,
     "size": {
       "width": 920,
-      "height": 760
+      "height": 720
     },
     "minsize": {
       "width": 740,
-      "height": 580
+      "height": 540
     },
     "maxsize": {
-      "width": 1200,
+      "width": 1240,
       "height": 1100
     },
     "fullsizecontentview": true,
@@ -127,7 +133,7 @@
           "constraints": {
             "region": "left",
             "size": {
-              "width": 244
+              "width": 220
             }
           },
           "id": "sidebar",
@@ -165,172 +171,281 @@
                   "spacing": 0,
                   "components": [
                     {
+                      "type": "view",
+                      "layout": "border",
                       "constraints": {
                         "size": {
-                          "height": 34
+                          "height": 38
+                        },
+                        "insets": {
+                          "right": 10
                         }
                       },
-                      "type": "view",
-                      "components": []
+                      "components": [
+                        {
+                          "constraints": {
+                            "region": "right",
+                            "position": "centre",
+                            "size": {
+                              "width": 26,
+                              "height": 26
+                            }
+                          },
+                          "id": "newchat",
+                          "type": "button",
+                          "image": {
+                            "type": "symbol",
+                            "src": "square.and.pencil"
+                          },
+                          "bordered": false,
+                          "contenttintcolour": "faint",
+                          "tooltip": "New Chat (⌘N)",
+                          "accessibility": {
+                            "label": "New Chat"
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": {
+                                "type": "script",
+                                "src": "scripts/chat.py",
+                                "args": [
+                                  "new"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
                     },
                     {
                       "type": "view",
                       "layout": "border",
-                      "spacing": 10,
-                      "padding": 14,
+                      "constraints": {
+                        "size": {
+                          "height": 42
+                        },
+                        "insets": {
+                          "left": 12,
+                          "right": 12
+                        }
+                      },
                       "components": [
                         {
                           "constraints": {
-                            "region": "left"
+                            "region": "left",
+                            "position": "centre"
                           },
                           "type": "view",
                           "layout": "inline",
-                          "spacing": 10,
+                          "direction": "horizontal",
+                          "spacing": 9,
                           "components": [
                             {
                               "constraints": {
+                                "position": "centre",
                                 "size": {
-                                  "width": 38,
-                                  "height": 38
+                                  "width": 24,
+                                  "height": 24
                                 }
                               },
                               "type": "view",
                               "layout": "stack",
-                              "background": "accent",
-                              "cornerradius": 11,
+                              "cornerradius": 6,
+                              "border": {
+                                "width": 1,
+                                "colour": "hairlineStrong"
+                              },
                               "components": [
                                 {
                                   "constraints": {
-                                    "position": "centre"
+                                    "position": "centre",
+                                    "size": {
+                                      "width": 24,
+                                      "height": 24
+                                    }
                                   },
                                   "type": "imageview",
                                   "image": {
-                                    "type": "symbol",
-                                    "src": "bubble.left.and.text.bubble.right.fill",
-                                    "size": {
-                                      "width": 22
-                                    }
-                                  },
-                                  "contenttintcolour": "#FFFFFF"
-                                }
-                              ],
-                              "border": {
-                                "width": 1,
-                                "colour": "#FFFFFF12"
-                              }
-                            },
-                            {
-                              "type": "view",
-                              "layout": "inline",
-                              "direction": "vertical",
-                              "spacing": 1,
-                              "components": [
-                                {
-                                  "type": "label",
-                                  "text": "RC Chat",
-                                  "colour": "text",
-                                  "font": {
-                                    "size": 16,
-                                    "weight": "semibold"
-                                  }
-                                },
-                                {
-                                  "type": "label",
-                                  "text": "RemoteCompanion",
-                                  "colour": "faint",
-                                  "font": {
-                                    "size": 10.5
+                                    "type": "file",
+                                    "src": "resources/rc-mark.png"
                                   }
                                 }
                               ]
+                            },
+                            {
+                              "constraints": {
+                                "position": "centre"
+                              },
+                              "type": "label",
+                              "text": "RC Chat",
+                              "colour": "text",
+                              "font": {
+                                "size": 14,
+                                "weight": "semibold"
+                              }
                             }
                           ]
-                        },
-                        {
-                          "constraints": {
-                            "region": "right"
-                          },
-                          "type": "view",
-                          "components": []
                         }
                       ]
                     },
                     {
                       "type": "view",
                       "layout": "stack",
-                      "padding": 14,
+                      "constraints": {
+                        "insets": {
+                          "left": 10,
+                          "right": 10,
+                          "top": 2,
+                          "bottom": 14
+                        }
+                      },
                       "components": [
                         {
-                          "constraints": {
-                            "size": {
-                              "height": 40
-                            }
-                          },
                           "type": "view",
-                          "layout": "inline",
-                          "background": "accent",
-                          "cornerradius": 11,
+                          "layout": "stack",
+                          "background": "card",
+                          "cornerradius": 8,
+                          "border": {
+                            "width": 1,
+                            "colour": "hairline"
+                          },
                           "components": [
                             {
                               "type": "imageview",
                               "image": {
                                 "type": "symbol",
-                                "src": "square.and.pencil",
+                                "src": "magnifyingglass",
                                 "size": {
-                                  "width": 15
+                                  "width": 12
                                 }
                               },
-                              "contenttintcolour": "#FFFFFF"
+                              "contenttintcolour": "subtle",
+                              "constraints": {
+                                "position": "left",
+                                "insets": {
+                                  "left": 9
+                                }
+                              }
                             },
                             {
-                              "id": "newchat",
-                              "type": "button",
-                              "text": "New Chat",
-                              "bordered": false,
-                              "contenttintcolour": "#FFFFFF",
+                              "id": "filter",
+                              "type": "textfield",
+                              "text": "",
+                              "placeholder": "Filter…",
                               "font": {
-                                "size": 12.5,
-                                "weight": "semibold"
+                                "size": 11.5
                               },
-                              "tooltip": "Start a new chat (⌘N)",
+                              "colour": "text",
+                              "placeholdercolour": "subtle",
+                              "bordered": false,
+                              "background": "#00000000",
+                              "focusring": false,
+                              "textinsets": {
+                                "horizontal": 26,
+                                "vertical": 6
+                              },
                               "events": [
+                                {
+                                  "triggers": "typingstopped",
+                                  "action": {
+                                    "type": "script",
+                                    "src": "scripts/chat.py",
+                                    "args": [
+                                      "filter",
+                                      "{value:filter.text}"
+                                    ]
+                                  }
+                                },
                                 {
                                   "triggers": "actioned",
                                   "action": {
                                     "type": "script",
                                     "src": "scripts/chat.py",
                                     "args": [
-                                      "new"
+                                      "filter",
+                                      "{value:filter.text}"
                                     ]
                                   }
                                 }
                               ]
+                            },
+                            {
+                              "id": "filterclear",
+                              "type": "button",
+                              "bordered": false,
+                              "image": {
+                                "type": "symbol",
+                                "src": "xmark.circle.fill"
+                              },
+                              "contenttintcolour": "subtle",
+                              "tooltip": "Clear filter",
+                              "accessibility": {
+                                "label": "Clear filter"
+                              },
+                              "opacity": 0.0,
+                              "constraints": {
+                                "position": "right",
+                                "insets": {
+                                  "right": 7
+                                },
+                                "size": {
+                                  "width": 16,
+                                  "height": 16
+                                }
+                              },
+                              "events": [
+                                {
+                                  "triggers": "actioned",
+                                  "action": [
+                                    {
+                                      "type": "json",
+                                      "src": {
+                                        "update": {
+                                          "ids": {
+                                            "filter": {
+                                              "text": ""
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "script",
+                                      "src": "scripts/chat.py",
+                                      "args": [
+                                        "filter",
+                                        ""
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
                             }
-                          ],
-                          "direction": "horizontal",
-                          "spacing": 6,
-                          "padding": 8,
-                          "border": {
-                            "width": 1,
-                            "colour": "#FFFFFF12"
-                          }
+                          ]
                         }
                       ]
                     },
                     {
                       "type": "view",
                       "layout": "border",
-                      "padding": 14,
+                      "constraints": {
+                        "insets": {
+                          "left": 16,
+                          "right": 16,
+                          "bottom": 6
+                        }
+                      },
                       "components": [
                         {
                           "constraints": {
                             "region": "left"
                           },
                           "type": "label",
-                          "text": "RECENT CHATS",
-                          "colour": "faint",
+                          "text": "RECENT",
+                          "colour": "subtle",
                           "font": {
-                            "size": 9.5,
+                            "size": 10,
                             "weight": "semibold"
                           }
                         },
@@ -341,10 +456,9 @@
                           "id": "sidecount",
                           "type": "label",
                           "text": "0 chats",
-                          "colour": "faint",
+                          "colour": "subtle",
                           "font": {
-                            "size": 9.5,
-                            "weight": "medium"
+                            "size": 10
                           }
                         }
                       ]
@@ -364,7 +478,7 @@
                       "spacing": 2,
                       "padding": 10,
                       "autoadjustcontentinsets": false,
-                      "placeholder": "No chats yet",
+                      "placeholder": "No matching chats",
                       "behaviour": {
                         "selection": {
                           "hover": true,
@@ -388,79 +502,46 @@
                         }
                       ],
                       "cell": {
-                        "height": 54,
+                        "height": 34,
                         "init": {
                           "sessionrow.background": null
                         },
                         "selected": {
-                          "sessionrow.background": "#FFFFFF1A"
+                          "sessionrow.background": "#FFFFFF14"
                         },
                         "root": {
                           "id": "sessionrow",
                           "type": "view",
                           "layout": "border",
-                          "spacing": 6,
+                          "spacing": 8,
                           "padding": 8,
-                          "cornerradius": 9,
+                          "cornerradius": 8,
                           "components": [
-                            {
-                              "constraints": {
-                                "region": "left",
-                                "size": {
-                                  "width": 12
-                                }
-                              },
-                              "type": "view",
-                              "layout": "stack",
-                              "components": [
-                                {
-                                  "id": "sessiondot",
-                                  "type": "label",
-                                  "text": "",
-                                  "colour": "text",
-                                  "font": {
-                                    "size": 9
-                                  },
-                                  "textalign": "centre",
-                                  "constraints": {
-                                    "insets": {
-                                      "top": 2
-                                    }
-                                  }
-                                }
-                              ]
-                            },
                             {
                               "constraints": {
                                 "region": "centre"
                               },
-                              "type": "view",
-                              "layout": "inline",
-                              "direction": "vertical",
-                              "spacing": 2,
-                              "components": [
-                                {
-                                  "id": "sessiontitle",
-                                  "type": "label",
-                                  "text": "",
-                                  "colour": "body",
-                                  "font": {
-                                    "size": 12.5,
-                                    "weight": "medium"
-                                  },
-                                  "linebreak": "truncatetail"
-                                },
-                                {
-                                  "id": "sessionsub",
-                                  "type": "label",
-                                  "text": "",
-                                  "colour": "faint",
-                                  "font": {
-                                    "size": 10.5
-                                  },
-                                  "linebreak": "truncatetail"
-                                }
-                              ]
+                              "id": "sessiontitle",
+                              "type": "label",
+                              "text": "",
+                              "colour": "muted",
+                              "font": {
+                                "size": 12.5,
+                                "weight": "regular"
+                              },
+                              "linebreak": "truncatetail"
+                            },
+                            {
+                              "constraints": {
+                                "region": "right"
+                              },
+                              "id": "sessionage",
+                              "type": "label",
+                              "text": "",
+                              "colour": "subtle",
+                              "font": {
+                                "size": 10.5
+                              }
                             }
                           ]
                         }
@@ -492,17 +573,119 @@
                   },
                   "type": "view",
                   "layout": "inline",
+                  "direction": "vertical",
+                  "spacing": 0,
                   "components": [
                     {
-                      "type": "label",
-                      "text": "Local history  ·  rc CLI",
-                      "colour": "faint",
-                      "font": {
-                        "size": 9.5
-                      }
+                      "constraints": {
+                        "size": {
+                          "height": 1
+                        }
+                      },
+                      "type": "view",
+                      "background": "hairline",
+                      "components": []
+                    },
+                    {
+                      "type": "view",
+                      "layout": "border",
+                      "constraints": {
+                        "size": {
+                          "height": 40
+                        },
+                        "insets": {
+                          "left": 14,
+                          "right": 10
+                        }
+                      },
+                      "components": [
+                        {
+                          "constraints": {
+                            "region": "left",
+                            "position": "centre"
+                          },
+                          "type": "view",
+                          "layout": "flex",
+                          "rows": 1,
+                          "cols": 2,
+                          "spacing": 7,
+                          "components": [
+                            {
+                              "id": "statusdot",
+                              "type": "view",
+                              "constraints": {
+                                "grid": {
+                                  "col": 0,
+                                  "row": 0,
+                                  "rowweight": 1.0
+                                },
+                                "position": "centre",
+                                "size": {
+                                  "width": 6,
+                                  "height": 6
+                                }
+                              },
+                              "cornerradius": 3,
+                              "background": "signal",
+                              "components": []
+                            },
+                            {
+                              "id": "chatsub",
+                              "type": "label",
+                              "text": "iPhone · rc",
+                              "colour": "faint",
+                              "font": {
+                                "size": 11
+                              },
+                              "constraints": {
+                                "grid": {
+                                  "col": 1,
+                                  "row": 0,
+                                  "colweight": 1.0,
+                                  "rowweight": 1.0
+                                },
+                                "position": "centre"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "constraints": {
+                            "region": "right",
+                            "position": "centre",
+                            "size": {
+                              "width": 26,
+                              "height": 26
+                            }
+                          },
+                          "id": "gear",
+                          "type": "button",
+                          "image": {
+                            "type": "symbol",
+                            "src": "gearshape"
+                          },
+                          "bordered": false,
+                          "contenttintcolour": "faint",
+                          "tooltip": "Settings (⌘,)",
+                          "accessibility": {
+                            "label": "Settings"
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": {
+                                "type": "script",
+                                "src": "scripts/chat.py",
+                                "args": [
+                                  "settings"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
                     }
-                  ],
-                  "padding": 14
+                  ]
                 }
               ]
             }
@@ -526,93 +709,61 @@
               "spacing": 0,
               "components": [
                 {
-                  "constraints": {
-                    "size": {
-                      "height": 28
-                    }
-                  },
-                  "type": "view",
-                  "components": []
-                },
-                {
                   "type": "view",
                   "layout": "border",
-                  "padding": 18,
+                  "constraints": {
+                    "size": {
+                      "height": 44
+                    },
+                    "insets": {
+                      "left": 24,
+                      "right": 18
+                    }
+                  },
                   "components": [
                     {
                       "constraints": {
-                        "region": "left"
+                        "region": "left",
+                        "position": "centre"
                       },
-                      "type": "view",
-                      "layout": "inline",
-                      "direction": "vertical",
-                      "spacing": 2,
-                      "components": [
-                        {
-                          "id": "chattitle",
-                          "type": "label",
-                          "text": "New chat",
-                          "colour": "text",
-                          "font": {
-                            "size": 16,
-                            "weight": "semibold"
-                          },
-                          "linebreak": "truncatetail"
-                        },
-                        {
-                          "id": "chatsub",
-                          "type": "label",
-                          "text": "RemoteCompanion Assistant · via rc",
-                          "colour": "faint",
-                          "font": {
-                            "size": 11
-                          }
-                        }
-                      ]
+                      "id": "chattitle",
+                      "type": "label",
+                      "text": "New chat",
+                      "colour": "text",
+                      "font": {
+                        "size": 14,
+                        "weight": "semibold"
+                      },
+                      "linebreak": "truncatetail"
                     },
                     {
                       "constraints": {
-                        "region": "right"
+                        "region": "right",
+                        "position": "centre"
                       },
                       "type": "view",
-                      "layout": "inline",
-                      "spacing": 8,
+                      "layout": "flex",
+                      "rows": 1,
+                      "cols": 2,
+                      "spacing": 10,
                       "components": [
                         {
-                          "id": "gear",
-                          "type": "button",
-                          "image": {
-                            "type": "symbol",
-                            "src": "gearshape"
-                          },
-                          "bordered": true,
-                          "contenttintcolour": "muted",
-                          "tooltip": "Settings (⌘,)",
-                          "accessibility": {
-                            "label": "Settings"
+                          "id": "chatmeta",
+                          "type": "label",
+                          "text": "",
+                          "colour": "faint",
+                          "font": {
+                            "size": 11
                           },
                           "constraints": {
-                            "position": "centre",
-                            "size": {
-                              "width": 30,
-                              "height": 30
-                            }
-                          },
-                          "events": [
-                            {
-                              "triggers": "actioned",
-                              "action": {
-                                "type": "script",
-                                "src": "scripts/chat.py",
-                                "args": [
-                                  "settings"
-                                ]
-                              }
-                            }
-                          ],
-                          "bordershape": "circle",
-                          "effect": "glass",
-                          "text": ""
+                            "grid": {
+                              "col": 0,
+                              "row": 0,
+                              "colweight": 1.0,
+                              "rowweight": 1.0
+                            },
+                            "position": "centre"
+                          }
                         },
                         {
                           "id": "more",
@@ -621,17 +772,22 @@
                             "type": "symbol",
                             "src": "ellipsis"
                           },
-                          "bordered": true,
-                          "contenttintcolour": "muted",
+                          "bordered": false,
+                          "contenttintcolour": "faint",
                           "tooltip": "More actions",
                           "accessibility": {
                             "label": "More actions"
                           },
                           "constraints": {
+                            "grid": {
+                              "col": 1,
+                              "row": 0,
+                              "rowweight": 1.0
+                            },
                             "position": "centre",
                             "size": {
-                              "width": 30,
-                              "height": 30
+                              "width": 26,
+                              "height": 26
                             }
                           },
                           "events": [
@@ -691,37 +847,24 @@
                                 }
                               }
                             }
-                          ],
-                          "bordershape": "circle",
-                          "effect": "glass",
-                          "text": ""
+                          ]
                         }
                       ]
                     }
                   ]
                 },
                 {
-                  "constraints": {
-                    "size": {
-                      "height": 1
-                    }
-                  },
-                  "type": "view",
-                  "background": "hairline",
-                  "components": []
-                },
-                {
                   "id": "activity",
                   "type": "progress",
                   "style": "linear",
-                  "thickness": 3,
+                  "thickness": 2,
                   "progress": 0.0,
                   "opacity": 0.0,
-                  "colour": "body",
-                  "background": "#FFFFFF0F",
+                  "colour": "signal",
+                  "background": "#FFFFFF0A",
                   "constraints": {
                     "size": {
-                      "height": 3
+                      "height": 2
                     }
                   }
                 }
@@ -733,11 +876,16 @@
               },
               "type": "view",
               "layout": "border",
-              "padding": 18,
               "components": [
                 {
                   "constraints": {
                     "region": "centre",
+                    "insets": {
+                      "left": 48,
+                      "right": 48,
+                      "top": 10,
+                      "bottom": 8
+                    },
                     "size": {
                       "width": 360,
                       "height": 240
@@ -747,14 +895,14 @@
                   "type": "markdownarea",
                   "text": "**Welcome to RC Chat**\nThe RemoteCompanion Assistant, right inside Alfred.\n\nDescribe what you want your setup to do. RC Chat resolves it into steps, runs your enabled actions and routines, and keeps each conversation on this Mac.\n\n- **What's playing?**\n- **Run my evening routine**\n- **Turn on Focus and set brightness to 20%**\n\nType below and press `Return`.\n\n`⌘N` new chat  ·  `⌘,` settings  ·  `⌘⇧C` copy transcript",
                   "font": {
-                    "size": 13
+                    "size": 13.5
                   },
                   "colour": "body",
                   "background": "#00000000",
                   "linespacing": 4,
-                  "lineheightmultiple": 1.25,
-                  "paragraphspacing": 12,
-                  "listspacing": 4,
+                  "lineheightmultiple": 1.3,
+                  "paragraphspacing": 14,
+                  "listspacing": 5,
                   "autoadjustcontentinsets": false,
                   "behaviour": {
                     "mode": "replace",
@@ -773,21 +921,16 @@
               "spacing": 0,
               "components": [
                 {
+                  "type": "view",
+                  "layout": "stack",
                   "constraints": {
-                    "size": {
-                      "height": 1
+                    "insets": {
+                      "left": 48,
+                      "right": 48,
+                      "top": 8,
+                      "bottom": 0
                     }
                   },
-                  "type": "view",
-                  "background": "hairline",
-                  "components": []
-                },
-                {
-                  "type": "view",
-                  "layout": "inline",
-                  "direction": "vertical",
-                  "spacing": 0,
-                  "padding": 16,
                   "components": [
                     {
                       "type": "view",
@@ -796,62 +939,41 @@
                       "cols": 3,
                       "spacing": 8,
                       "padding": 6,
-                      "background": "card",
-                      "cornerradius": 16,
+                      "background": "elevated",
+                      "cornerradius": 14,
                       "border": {
                         "width": 1,
-                        "colour": "#FFFFFF1C"
+                        "colour": "hairlineStrong"
                       },
                       "components": [
-                        {
-                          "constraints": {
-                            "grid": {
-                              "col": 0,
-                              "row": 0,
-                              "rowweight": 1.0
-                            },
-                            "insets": {
-                              "left": 6
-                            }
-                          },
-                          "type": "imageview",
-                          "image": {
-                            "type": "symbol",
-                            "src": "sparkles",
-                            "size": {
-                              "width": 16
-                            }
-                          },
-                          "contenttintcolour": "muted"
-                        },
                         {
                           "id": "composer",
                           "type": "textfield",
                           "text": "",
-                          "placeholder": "Ask your iPhone anything…",
+                          "placeholder": "Ask your iPhone…",
                           "multiline": true,
                           "bordered": false,
                           "background": "#00000000",
                           "focusring": false,
                           "font": {
-                            "size": 14
+                            "size": 13.5
                           },
                           "colour": "text",
                           "placeholdercolour": "faint",
                           "textinsets": {
-                            "horizontal": 4,
-                            "vertical": 8
+                            "horizontal": 8,
+                            "vertical": 6
                           },
                           "focus": true,
                           "constraints": {
                             "grid": {
-                              "col": 1,
+                              "col": 0,
                               "row": 0,
                               "colweight": 1.0,
                               "rowweight": 1.0
                             },
                             "size": {
-                              "height": 36
+                              "height": 32
                             }
                           },
                           "events": [
@@ -879,19 +1001,68 @@
                           ]
                         },
                         {
-                          "id": "send",
-                          "type": "button",
-                          "image": {
-                            "type": "symbol",
-                            "src": "arrow.up"
+                          "constraints": {
+                            "grid": {
+                              "col": 1,
+                              "row": 0,
+                              "rowweight": 1.0
+                            },
+                            "position": "centre"
                           },
-                          "bordered": true,
-                          "bordershape": "circle",
-                          "effect": "glass",
-                          "tooltip": "Send (Return)",
-                          "accessibility": {
-                            "label": "Send message"
+                          "type": "view",
+                          "layout": "inline",
+                          "direction": "horizontal",
+                          "spacing": 3,
+                          "padding": 5,
+                          "background": "card",
+                          "cornerradius": 8,
+                          "border": {
+                            "width": 1,
+                            "colour": "hairline"
                           },
+                          "components": [
+                            {
+                              "id": "devicebtn",
+                              "type": "button",
+                              "text": "iPhone",
+                              "bordered": false,
+                              "contenttintcolour": "muted",
+                              "font": {
+                                "size": 11.5,
+                                "weight": "medium"
+                              },
+                              "tooltip": "Switch target device",
+                              "accessibility": {
+                                "label": "Switch target device"
+                              },
+                              "events": [
+                                {
+                                  "triggers": "actioned",
+                                  "action": {
+                                    "type": "script",
+                                    "src": "scripts/chat.py",
+                                    "args": [
+                                      "devicemenu"
+                                    ]
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "imageview",
+                              "image": {
+                                "type": "symbol",
+                                "src": "chevron.down",
+                                "size": {
+                                  "width": 9
+                                }
+                              },
+                              "contenttintcolour": "faint"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "sendwrap",
                           "constraints": {
                             "grid": {
                               "col": 2,
@@ -900,77 +1071,105 @@
                             },
                             "position": "centre",
                             "size": {
-                              "width": 36,
-                              "height": 36
+                              "width": 30,
+                              "height": 30
                             }
                           },
-                          "events": [
+                          "type": "view",
+                          "layout": "stack",
+                          "background": "text",
+                          "cornerradius": 15,
+                          "components": [
                             {
-                              "triggers": "actioned",
-                              "action": [
+                              "id": "send",
+                              "type": "button",
+                              "image": {
+                                "type": "symbol",
+                                "src": "arrow.up"
+                              },
+                              "bordered": false,
+                              "contenttintcolour": "inverted",
+                              "tooltip": "Send (Return)",
+                              "accessibility": {
+                                "label": "Send message"
+                              },
+                              "constraints": {
+                                "position": "centre",
+                                "size": {
+                                  "width": 30,
+                                  "height": 30
+                                }
+                              },
+                              "events": [
                                 {
-                                  "type": "script",
-                                  "src": "scripts/chat.py",
-                                  "args": [
-                                    "begin",
-                                    "{value:composer.text}"
+                                  "triggers": "actioned",
+                                  "action": [
+                                    {
+                                      "type": "script",
+                                      "src": "scripts/chat.py",
+                                      "args": [
+                                        "begin",
+                                        "{value:composer.text}"
+                                      ]
+                                    },
+                                    {
+                                      "type": "script",
+                                      "src": "scripts/chat.py",
+                                      "args": [
+                                        "ask"
+                                      ],
+                                      "async": true
+                                    }
                                   ]
-                                },
-                                {
-                                  "type": "script",
-                                  "src": "scripts/chat.py",
-                                  "args": [
-                                    "ask"
-                                  ],
-                                  "async": true
                                 }
                               ]
                             }
                           ]
                         }
                       ]
-                    },
-                    {
-                      "type": "view",
-                      "layout": "border",
-                      "padding": 8,
-                      "components": [
-                        {
-                          "constraints": {
-                            "region": "left"
-                          },
-                          "id": "phase",
-                          "type": "label",
-                          "text": "",
-                          "colour": "muted",
-                          "font": {
-                            "size": 10.5
-                          }
-                        },
-                        {
-                          "constraints": {
-                            "region": "right"
-                          },
-                          "id": "footerkeys",
-                          "type": "label",
-                          "text": "Return to send  ·  ⇧Return new line",
-                          "colour": "faint",
-                          "font": {
-                            "size": 10.5
-                          }
-                        }
-                      ]
                     }
                   ]
                 },
                 {
+                  "type": "view",
+                  "layout": "border",
                   "constraints": {
                     "size": {
-                      "height": 6
+                      "height": 26
+                    },
+                    "insets": {
+                      "left": 54,
+                      "right": 54,
+                      "top": 4,
+                      "bottom": 8
                     }
                   },
-                  "type": "view",
-                  "components": []
+                  "components": [
+                    {
+                      "constraints": {
+                        "region": "left"
+                      },
+                      "id": "phase",
+                      "type": "label",
+                      "text": "",
+                      "colour": "muted",
+                      "font": {
+                        "size": 10.5
+                      }
+                    },
+                    {
+                      "constraints": {
+                        "region": "right"
+                      },
+                      "id": "footerkeys",
+                      "type": "label",
+                      "text": "Return to send  ·  ⇧Return new line",
+                      "colour": "subtle",
+                      "font": {
+                        "size": 10
+                      }
+                    }
+                  ]
                 }
               ]
             }
