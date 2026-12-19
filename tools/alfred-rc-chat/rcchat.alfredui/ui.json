@@ -1,0 +1,982 @@
+{
+  "bundleid": "com.saihgupr.rcchat",
+  "iconpath": "../icon.png",
+  "log": {
+    "path": "~/Library/Logs/rc-chat-ui.log",
+    "level": "error",
+    "timestamp": true
+  },
+  "debug": {
+    "reloadshortcut": "⌘R"
+  },
+  "variablesconfig": {
+    "query": {
+      "default": "",
+      "src": "args[0]"
+    }
+  },
+  "colours": {
+    "surface": "#1C1C1CE6",
+    "sidebar": "#141414C4",
+    "card": "#FFFFFF0D",
+    "hairline": "#FFFFFF14",
+    "text": "#F5F5F5",
+    "body": "#E8E8E8",
+    "muted": "#A0A0A0",
+    "faint": "#8E8E8E",
+    "accent": "#3D3D3D"
+  },
+  "pulse": {
+    "src": "scripts/chat.py",
+    "args": [
+      "pulse"
+    ],
+    "interval": 1.0,
+    "intervalmode": "regular",
+    "now": false
+  },
+  "window": {
+    "id": "RCChatWindow",
+    "title": "RC Chat",
+    "appearance": "dark",
+    "blur": true,
+    "size": {
+      "width": 920,
+      "height": 760
+    },
+    "minsize": {
+      "width": 740,
+      "height": 580
+    },
+    "maxsize": {
+      "width": 1200,
+      "height": 1100
+    },
+    "fullsizecontentview": true,
+    "titlevisibility": false,
+    "titlebarappearstransparent": true,
+    "fullscreenable": true,
+    "frameautosave": true,
+    "movablebybackground": true,
+    "toolbar": {
+      "type": "unifiedcompact"
+    },
+    "root": {
+      "id": "root",
+      "type": "view",
+      "layout": "border",
+      "spacing": 0,
+      "background": "surface",
+      "shortcuts": [
+        {
+          "shortcut": "⌘N",
+          "action": {
+            "type": "script",
+            "src": "scripts/chat.py",
+            "args": [
+              "new"
+            ]
+          }
+        },
+        {
+          "shortcut": "⌘,",
+          "action": {
+            "type": "script",
+            "src": "scripts/chat.py",
+            "args": [
+              "settings"
+            ]
+          }
+        },
+        {
+          "shortcut": "⌘⇧C",
+          "action": {
+            "type": "script",
+            "src": "scripts/chat.py",
+            "args": [
+              "copy"
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "triggers": "launched",
+          "action": [
+            {
+              "type": "script",
+              "src": "scripts/chat.py",
+              "args": [
+                "boot",
+                "{var:query}"
+              ]
+            },
+            {
+              "type": "script",
+              "src": "scripts/chat.py",
+              "args": [
+                "ask"
+              ],
+              "async": true
+            }
+          ]
+        }
+      ],
+      "components": [
+        {
+          "constraints": {
+            "region": "left",
+            "size": {
+              "width": 244
+            }
+          },
+          "id": "sidebar",
+          "type": "view",
+          "layout": "border",
+          "spacing": 0,
+          "background": "sidebar",
+          "components": [
+            {
+              "constraints": {
+                "region": "right",
+                "size": {
+                  "width": 1
+                }
+              },
+              "type": "view",
+              "background": "hairline",
+              "components": []
+            },
+            {
+              "constraints": {
+                "region": "centre"
+              },
+              "type": "view",
+              "layout": "border",
+              "spacing": 0,
+              "components": [
+                {
+                  "constraints": {
+                    "region": "top"
+                  },
+                  "type": "view",
+                  "layout": "inline",
+                  "direction": "vertical",
+                  "spacing": 0,
+                  "components": [
+                    {
+                      "constraints": {
+                        "size": {
+                          "height": 34
+                        }
+                      },
+                      "type": "view",
+                      "components": []
+                    },
+                    {
+                      "type": "view",
+                      "layout": "border",
+                      "spacing": 10,
+                      "padding": 14,
+                      "components": [
+                        {
+                          "constraints": {
+                            "region": "left"
+                          },
+                          "type": "view",
+                          "layout": "inline",
+                          "spacing": 10,
+                          "components": [
+                            {
+                              "constraints": {
+                                "size": {
+                                  "width": 38,
+                                  "height": 38
+                                }
+                              },
+                              "type": "view",
+                              "layout": "stack",
+                              "background": "accent",
+                              "cornerradius": 11,
+                              "components": [
+                                {
+                                  "constraints": {
+                                    "position": "centre"
+                                  },
+                                  "type": "imageview",
+                                  "image": {
+                                    "type": "symbol",
+                                    "src": "bubble.left.and.text.bubble.right.fill",
+                                    "size": {
+                                      "width": 22
+                                    }
+                                  },
+                                  "contenttintcolour": "#FFFFFF"
+                                }
+                              ],
+                              "border": {
+                                "width": 1,
+                                "colour": "#FFFFFF12"
+                              }
+                            },
+                            {
+                              "type": "view",
+                              "layout": "inline",
+                              "direction": "vertical",
+                              "spacing": 1,
+                              "components": [
+                                {
+                                  "type": "label",
+                                  "text": "RC Chat",
+                                  "colour": "text",
+                                  "font": {
+                                    "size": 16,
+                                    "weight": "semibold"
+                                  }
+                                },
+                                {
+                                  "type": "label",
+                                  "text": "RemoteCompanion",
+                                  "colour": "faint",
+                                  "font": {
+                                    "size": 10.5
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "constraints": {
+                            "region": "right"
+                          },
+                          "type": "view",
+                          "components": []
+                        }
+                      ]
+                    },
+                    {
+                      "type": "view",
+                      "layout": "stack",
+                      "padding": 14,
+                      "components": [
+                        {
+                          "constraints": {
+                            "size": {
+                              "height": 40
+                            }
+                          },
+                          "type": "view",
+                          "layout": "inline",
+                          "background": "accent",
+                          "cornerradius": 11,
+                          "components": [
+                            {
+                              "type": "imageview",
+                              "image": {
+                                "type": "symbol",
+                                "src": "square.and.pencil",
+                                "size": {
+                                  "width": 15
+                                }
+                              },
+                              "contenttintcolour": "#FFFFFF"
+                            },
+                            {
+                              "id": "newchat",
+                              "type": "button",
+                              "text": "New Chat",
+                              "bordered": false,
+                              "contenttintcolour": "#FFFFFF",
+                              "font": {
+                                "size": 12.5,
+                                "weight": "semibold"
+                              },
+                              "tooltip": "Start a new chat (⌘N)",
+                              "events": [
+                                {
+                                  "triggers": "actioned",
+                                  "action": {
+                                    "type": "script",
+                                    "src": "scripts/chat.py",
+                                    "args": [
+                                      "new"
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "spacing": 6,
+                          "padding": 8,
+                          "border": {
+                            "width": 1,
+                            "colour": "#FFFFFF12"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "view",
+                      "layout": "border",
+                      "padding": 14,
+                      "components": [
+                        {
+                          "constraints": {
+                            "region": "left"
+                          },
+                          "type": "label",
+                          "text": "RECENT CHATS",
+                          "colour": "faint",
+                          "font": {
+                            "size": 9.5,
+                            "weight": "semibold"
+                          }
+                        },
+                        {
+                          "constraints": {
+                            "region": "right"
+                          },
+                          "id": "sidecount",
+                          "type": "label",
+                          "text": "0 chats",
+                          "colour": "faint",
+                          "font": {
+                            "size": 9.5,
+                            "weight": "medium"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "constraints": {
+                    "region": "centre"
+                  },
+                  "type": "view",
+                  "layout": "stack",
+                  "components": [
+                    {
+                      "id": "sessions",
+                      "type": "dataview",
+                      "spacing": 2,
+                      "padding": 10,
+                      "autoadjustcontentinsets": false,
+                      "placeholder": "No chats yet",
+                      "behaviour": {
+                        "selection": {
+                          "hover": true,
+                          "allowempty": true
+                        }
+                      },
+                      "events": [
+                        {
+                          "triggers": [
+                            "actioned",
+                            "clicked"
+                          ],
+                          "action": {
+                            "type": "script",
+                            "src": "scripts/chat.py",
+                            "args": [
+                              "select",
+                              "{data:uid}"
+                            ]
+                          }
+                        }
+                      ],
+                      "cell": {
+                        "height": 54,
+                        "init": {
+                          "sessionrow.background": null
+                        },
+                        "selected": {
+                          "sessionrow.background": "#FFFFFF1A"
+                        },
+                        "root": {
+                          "id": "sessionrow",
+                          "type": "view",
+                          "layout": "border",
+                          "spacing": 6,
+                          "padding": 8,
+                          "cornerradius": 9,
+                          "components": [
+                            {
+                              "constraints": {
+                                "region": "left",
+                                "size": {
+                                  "width": 12
+                                }
+                              },
+                              "type": "view",
+                              "layout": "stack",
+                              "components": [
+                                {
+                                  "id": "sessiondot",
+                                  "type": "label",
+                                  "text": "",
+                                  "colour": "text",
+                                  "font": {
+                                    "size": 9
+                                  },
+                                  "textalign": "centre",
+                                  "constraints": {
+                                    "insets": {
+                                      "top": 2
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "constraints": {
+                                "region": "centre"
+                              },
+                              "type": "view",
+                              "layout": "inline",
+                              "direction": "vertical",
+                              "spacing": 2,
+                              "components": [
+                                {
+                                  "id": "sessiontitle",
+                                  "type": "label",
+                                  "text": "",
+                                  "colour": "body",
+                                  "font": {
+                                    "size": 12.5,
+                                    "weight": "medium"
+                                  },
+                                  "linebreak": "truncatetail"
+                                },
+                                {
+                                  "id": "sessionsub",
+                                  "type": "label",
+                                  "text": "",
+                                  "colour": "faint",
+                                  "font": {
+                                    "size": 10.5
+                                  },
+                                  "linebreak": "truncatetail"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "data": {
+                        "type": "basic",
+                        "src": []
+                      },
+                      "select": "",
+                      "menu": [
+                        {
+                          "text": "Delete chat",
+                          "action": {
+                            "type": "script",
+                            "src": "scripts/chat.py",
+                            "args": [
+                              "delete",
+                              "{value:sessions.selected.uid}"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "constraints": {
+                    "region": "bottom"
+                  },
+                  "type": "view",
+                  "layout": "inline",
+                  "components": [
+                    {
+                      "type": "label",
+                      "text": "Local history  ·  rc CLI",
+                      "colour": "faint",
+                      "font": {
+                        "size": 9.5
+                      }
+                    }
+                  ],
+                  "padding": 14
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "constraints": {
+            "region": "centre"
+          },
+          "type": "view",
+          "layout": "border",
+          "spacing": 0,
+          "components": [
+            {
+              "constraints": {
+                "region": "top"
+              },
+              "type": "view",
+              "layout": "inline",
+              "direction": "vertical",
+              "spacing": 0,
+              "components": [
+                {
+                  "constraints": {
+                    "size": {
+                      "height": 28
+                    }
+                  },
+                  "type": "view",
+                  "components": []
+                },
+                {
+                  "type": "view",
+                  "layout": "border",
+                  "padding": 18,
+                  "components": [
+                    {
+                      "constraints": {
+                        "region": "left"
+                      },
+                      "type": "view",
+                      "layout": "inline",
+                      "direction": "vertical",
+                      "spacing": 2,
+                      "components": [
+                        {
+                          "id": "chattitle",
+                          "type": "label",
+                          "text": "New chat",
+                          "colour": "text",
+                          "font": {
+                            "size": 16,
+                            "weight": "semibold"
+                          },
+                          "linebreak": "truncatetail"
+                        },
+                        {
+                          "id": "chatsub",
+                          "type": "label",
+                          "text": "RemoteCompanion Assistant · via rc",
+                          "colour": "faint",
+                          "font": {
+                            "size": 11
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "constraints": {
+                        "region": "right"
+                      },
+                      "type": "view",
+                      "layout": "inline",
+                      "spacing": 8,
+                      "components": [
+                        {
+                          "id": "gear",
+                          "type": "button",
+                          "image": {
+                            "type": "symbol",
+                            "src": "gearshape"
+                          },
+                          "bordered": true,
+                          "contenttintcolour": "muted",
+                          "tooltip": "Settings (⌘,)",
+                          "accessibility": {
+                            "label": "Settings"
+                          },
+                          "constraints": {
+                            "position": "centre",
+                            "size": {
+                              "width": 30,
+                              "height": 30
+                            }
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": {
+                                "type": "script",
+                                "src": "scripts/chat.py",
+                                "args": [
+                                  "settings"
+                                ]
+                              }
+                            }
+                          ],
+                          "bordershape": "circle",
+                          "effect": "glass",
+                          "text": ""
+                        },
+                        {
+                          "id": "more",
+                          "type": "button",
+                          "image": {
+                            "type": "symbol",
+                            "src": "ellipsis"
+                          },
+                          "bordered": true,
+                          "contenttintcolour": "muted",
+                          "tooltip": "More actions",
+                          "accessibility": {
+                            "label": "More actions"
+                          },
+                          "constraints": {
+                            "position": "centre",
+                            "size": {
+                              "width": 30,
+                              "height": 30
+                            }
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": {
+                                "type": "json",
+                                "src": {
+                                  "popupmenu": {
+                                    "src": "more",
+                                    "menu": [
+                                      {
+                                        "text": "New Chat",
+                                        "action": {
+                                          "type": "script",
+                                          "src": "scripts/chat.py",
+                                          "args": [
+                                            "new"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "text": "Copy Transcript",
+                                        "action": {
+                                          "type": "script",
+                                          "src": "scripts/chat.py",
+                                          "args": [
+                                            "copy"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "text": "Reveal Data Folder",
+                                        "action": {
+                                          "type": "script",
+                                          "src": "scripts/chat.py",
+                                          "args": [
+                                            "reveal"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "separator"
+                                      },
+                                      {
+                                        "text": "Settings…",
+                                        "action": {
+                                          "type": "script",
+                                          "src": "scripts/chat.py",
+                                          "args": [
+                                            "settings"
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          ],
+                          "bordershape": "circle",
+                          "effect": "glass",
+                          "text": ""
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "constraints": {
+                    "size": {
+                      "height": 1
+                    }
+                  },
+                  "type": "view",
+                  "background": "hairline",
+                  "components": []
+                },
+                {
+                  "id": "activity",
+                  "type": "progress",
+                  "style": "linear",
+                  "thickness": 3,
+                  "progress": 0.0,
+                  "opacity": 0.0,
+                  "colour": "body",
+                  "background": "#FFFFFF0F",
+                  "constraints": {
+                    "size": {
+                      "height": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "constraints": {
+                "region": "centre"
+              },
+              "type": "view",
+              "layout": "border",
+              "padding": 18,
+              "components": [
+                {
+                  "constraints": {
+                    "region": "centre",
+                    "size": {
+                      "width": 360,
+                      "height": 240
+                    }
+                  },
+                  "id": "transcript",
+                  "type": "markdownarea",
+                  "text": "**Welcome to RC Chat**\nThe RemoteCompanion Assistant, right inside Alfred.\n\nDescribe what you want your setup to do. RC Chat resolves it into steps, runs your enabled actions and routines, and keeps each conversation on this Mac.\n\n- **What's playing?**\n- **Run my evening routine**\n- **Turn on Focus and set brightness to 20%**\n\nType below and press `Return`.\n\n`⌘N` new chat  ·  `⌘,` settings  ·  `⌘⇧C` copy transcript",
+                  "font": {
+                    "size": 13
+                  },
+                  "colour": "body",
+                  "background": "#00000000",
+                  "linespacing": 4,
+                  "lineheightmultiple": 1.25,
+                  "paragraphspacing": 12,
+                  "listspacing": 4,
+                  "autoadjustcontentinsets": false,
+                  "behaviour": {
+                    "mode": "replace",
+                    "scroll": "end"
+                  }
+                }
+              ]
+            },
+            {
+              "constraints": {
+                "region": "bottom"
+              },
+              "type": "view",
+              "layout": "inline",
+              "direction": "vertical",
+              "spacing": 0,
+              "components": [
+                {
+                  "constraints": {
+                    "size": {
+                      "height": 1
+                    }
+                  },
+                  "type": "view",
+                  "background": "hairline",
+                  "components": []
+                },
+                {
+                  "type": "view",
+                  "layout": "inline",
+                  "direction": "vertical",
+                  "spacing": 0,
+                  "padding": 16,
+                  "components": [
+                    {
+                      "type": "view",
+                      "layout": "flex",
+                      "rows": 1,
+                      "cols": 3,
+                      "spacing": 8,
+                      "padding": 6,
+                      "background": "card",
+                      "cornerradius": 16,
+                      "border": {
+                        "width": 1,
+                        "colour": "#FFFFFF1C"
+                      },
+                      "components": [
+                        {
+                          "constraints": {
+                            "grid": {
+                              "col": 0,
+                              "row": 0,
+                              "rowweight": 1.0
+                            },
+                            "insets": {
+                              "left": 6
+                            }
+                          },
+                          "type": "imageview",
+                          "image": {
+                            "type": "symbol",
+                            "src": "sparkles",
+                            "size": {
+                              "width": 16
+                            }
+                          },
+                          "contenttintcolour": "muted"
+                        },
+                        {
+                          "id": "composer",
+                          "type": "textfield",
+                          "text": "",
+                          "placeholder": "Ask your iPhone anything…",
+                          "multiline": true,
+                          "bordered": false,
+                          "background": "#00000000",
+                          "focusring": false,
+                          "font": {
+                            "size": 14
+                          },
+                          "colour": "text",
+                          "placeholdercolour": "faint",
+                          "textinsets": {
+                            "horizontal": 4,
+                            "vertical": 8
+                          },
+                          "focus": true,
+                          "constraints": {
+                            "grid": {
+                              "col": 1,
+                              "row": 0,
+                              "colweight": 1.0,
+                              "rowweight": 1.0
+                            },
+                            "size": {
+                              "height": 36
+                            }
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": [
+                                {
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "begin",
+                                    "{value:composer.text}"
+                                  ]
+                                },
+                                {
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "ask"
+                                  ],
+                                  "async": true
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "id": "send",
+                          "type": "button",
+                          "image": {
+                            "type": "symbol",
+                            "src": "arrow.up"
+                          },
+                          "bordered": true,
+                          "bordershape": "circle",
+                          "effect": "glass",
+                          "tooltip": "Send (Return)",
+                          "accessibility": {
+                            "label": "Send message"
+                          },
+                          "constraints": {
+                            "grid": {
+                              "col": 2,
+                              "row": 0,
+                              "rowweight": 1.0
+                            },
+                            "position": "centre",
+                            "size": {
+                              "width": 36,
+                              "height": 36
+                            }
+                          },
+                          "events": [
+                            {
+                              "triggers": "actioned",
+                              "action": [
+                                {
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "begin",
+                                    "{value:composer.text}"
+                                  ]
+                                },
+                                {
+                                  "type": "script",
+                                  "src": "scripts/chat.py",
+                                  "args": [
+                                    "ask"
+                                  ],
+                                  "async": true
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "view",
+                      "layout": "border",
+                      "padding": 8,
+                      "components": [
+                        {
+                          "constraints": {
+                            "region": "left"
+                          },
+                          "id": "phase",
+                          "type": "label",
+                          "text": "",
+                          "colour": "muted",
+                          "font": {
+                            "size": 10.5
+                          }
+                        },
+                        {
+                          "constraints": {
+                            "region": "right"
+                          },
+                          "id": "footerkeys",
+                          "type": "label",
+                          "text": "Return to send  ·  ⇧Return new line",
+                          "colour": "faint",
+                          "font": {
+                            "size": 10.5
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "constraints": {
+                    "size": {
+                      "height": 6
+                    }
+                  },
+                  "type": "view",
+                  "components": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

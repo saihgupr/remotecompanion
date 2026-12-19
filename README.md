@@ -101,6 +101,14 @@ rc ask --dry-run "lower youtube volume by 20%"
 rc chat
 ```
 
+### Alfred UI (macOS)
+
+On macOS with Alfred 6, [`tools/alfred-rc-chat/`](tools/alfred-rc-chat/README.md) provides a native `.alfredui` chat window for the RemoteCompanion Assistant (no web view). It keeps local conversation history in a sidebar, renders each step's command and output, shows live thinking progress, and lets you pick which `rc` binary to use in Settings (`⌘,`).
+
+- **Install**: `./tools/alfred-rc-chat/install.sh` (test offline with `python3 tools/alfred-rc-chat/test_chat.py`).
+- **Open**: Use the `rcchat` keyword in Alfred (or `rcchat <request>` to send immediately), or run the `rc-chat` external trigger.
+- **Shortcuts**: `⌘N` new chat, `⌘,` settings, `⌘⇧C` copy transcript, `⌘R` reload UI.
+
 <details>
 <summary><b>Command Examples (Device, Media, Spotify, Apple Music, Mixer)</b></summary>
 
