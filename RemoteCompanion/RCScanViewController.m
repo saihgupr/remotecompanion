@@ -20,6 +20,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
     BOOL _torchOn;
     BOOL _has2xLens;
     BOOL _using2xLens;
+    BOOL _copyingOut;
     CGFloat _zoom1xFactor;
     CGFloat _zoom2xFactor;
     NSTimeInterval _lastLiveSubmit;
@@ -52,6 +53,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
 @property (nonatomic, strong) CAShapeLayer *selectionBorderLayer;
 @property (nonatomic, strong) UIImage *reviewImage;
 @property (nonatomic, strong) NSArray<RCScanTextLine *> *liveLines;
+@property (nonatomic, strong) NSArray<CALayer *> *liveBoxLayers;
 @property (nonatomic, strong) NSArray<RCScanTextLine *> *reviewLines;
 @property (nonatomic, strong) NSArray<CALayer *> *reviewBoxLayers;
 
@@ -360,7 +362,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
         self.zoomButton.hidden = !_has2xLens;
         BOOL hasLive = self.liveLines.count > 0;
         self.grabAllButton.hidden = !hasLive;
-        self.hintLabel.text = hasLive ? @"Tap shutter to select or Copy All" : @"Point camera at text";
+        self.hintLabel.text = hasLive ? @"Tap text to copy, or shutter to freeze" : @"Point camera at text";
     }
     [self.view setNeedsLayout];
 }
@@ -637,7 +639,7 @@ static NSString *const kRCScanPrefLangCorrect = @"RCScanLanguageCorrection";
 - (void)captureOutput:(AVCaptureOutput *)output
 didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
        fromConnection:(AVCaptureConnection *)connection {
-    if (_showingReview || _finished || _capturingPhoto) return;
+    if (_showingReview || _finished || _capturingPhoto || _copyingOut) return;
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
     // Throttle live OCR to ~3–4 fps so battery and heat stay low.
     if (now - _lastLiveSubmit < 0.28) return;
@@ -651,7 +653,7 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
                      languageCorrection:_languageCorrection
                              completion:^(NSArray<RCScanTextLine *> *lines) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (!self || self->_showingReview || self->_finished) return;
+        if (!self || self->_showingReview || self->_finished || self->_copyingOut) return;
         self->_lastLiveFrameSize = frameSize;
         self.liveLines = lines ?: @[];
         [self updateLiveBoxes];
@@ -681,19 +683,16 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
 
 - (void)updateLiveBoxes {
     for (CALayer *sub in [self.liveBoxLayerContainer.layer.sublayers copy]) [sub removeFromSuperlayer];
+    self.liveBoxLayers = @[];
     if (_showingReview || !self.liveLines.count) return;
     CGRect contentRect = [self aspectFillRectForContentSize:_lastLiveFrameSize inBounds:self.liveBoxLayerContainer.bounds];
     if (CGRectIsEmpty(contentRect)) return;
 
+    NSMutableArray<CALayer *> *layers = [NSMutableArray arrayWithCapacity:self.liveLines.count];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     for (RCScanTextLine *line in self.liveLines) {
-        CGRect r = line.normalizedRect;
-        CGRect frame = CGRectMake(contentRect.origin.x + r.origin.x * contentRect.size.width,
-                                  contentRect.origin.y + r.origin.y * contentRect.size.height,
-                                  r.size.width * contentRect.size.width,
-                                  r.size.height * contentRect.size.height);
-        frame = CGRectInset(frame, -3.0, -2.0);
+        CGRect frame = CGRectInset([self viewRectForNormalizedRect:line.normalizedRect imageRect:contentRect], -3.0, -2.0);
         CALayer *box = [CALayer layer];
         box.frame = frame;
         box.backgroundColor = [UIColor colorWithRed:1.0 green:0.84 blue:0.04 alpha:0.20].CGColor;
@@ -701,8 +700,10 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         box.borderWidth = 1.25;
         box.cornerRadius = 4.0;
         [self.liveBoxLayerContainer.layer addSublayer:box];
+        [layers addObject:box];
     }
     [CATransaction commit];
+    self.liveBoxLayers = layers;
 }
 
 #pragma mark - Photo Capture & Review
@@ -879,13 +880,69 @@ didFinishProcessingPhoto:(AVCapturePhoto *)photo
     [self updateReviewBoxes];
 }
 
+- (NSInteger)indexOfLineAtPoint:(CGPoint)point
+                        inLines:(NSArray<RCScanTextLine *> *)lines
+                    contentRect:(CGRect)contentRect
+                        padding:(CGFloat)padding {
+    if (CGRectIsEmpty(contentRect) || !lines.count) return NSNotFound;
+    NSInteger exactIdx = NSNotFound;
+    CGFloat exactDist = CGFLOAT_MAX;
+    NSInteger nearIdx = NSNotFound;
+    CGFloat nearDist = CGFLOAT_MAX;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        CGRect raw = [self viewRectForNormalizedRect:lines[i].normalizedRect imageRect:contentRect];
+        CGFloat dx = CGRectGetMidX(raw) - point.x;
+        CGFloat dy = CGRectGetMidY(raw) - point.y;
+        CGFloat distSq = dx * dx + dy * dy;
+        if (CGRectContainsPoint(raw, point)) {
+            if (distSq < exactDist) {
+                exactDist = distSq;
+                exactIdx = (NSInteger)i;
+            }
+        } else if (CGRectContainsPoint(CGRectInset(raw, -padding, -padding), point)) {
+            if (distSq < nearDist) {
+                nearDist = distSq;
+                nearIdx = (NSInteger)i;
+            }
+        }
+    }
+    return (exactIdx != NSNotFound) ? exactIdx : nearIdx;
+}
+
+- (void)highlightLayer:(CALayer *)layer {
+    if (!layer) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    layer.backgroundColor = [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:0.45].CGColor;
+    layer.borderColor = [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1.0].CGColor;
+    layer.borderWidth = 2.0;
+    [CATransaction commit];
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (!_showingReview || _finished || !self.reviewLines.count || _activeTouch) return;
+    if (_finished || _copyingOut || _activeTouch) return;
     UITouch *touch = [touches anyObject];
     if (!touch) return;
     CGPoint pt = [touch locationInView:self.view];
-    // Ignore touches on top/bottom chrome buttons.
+    // Ignore touches on top/bottom chrome areas and the zoom pill.
     if (CGRectContainsPoint(self.bottomBar.frame, pt) || pt.y < MAX(self.view.safeAreaInsets.top, 12.0) + 56.0) return;
+    if (!self.zoomButton.hidden && CGRectContainsPoint(CGRectInset(self.zoomButton.frame, -6.0, -6.0), pt)) return;
+
+    if (!_showingReview) {
+        if (_capturingPhoto || !self.liveLines.count) return;
+        CGPoint livePt = [touch locationInView:self.liveBoxLayerContainer];
+        CGRect contentRect = [self aspectFillRectForContentSize:_lastLiveFrameSize inBounds:self.liveBoxLayerContainer.bounds];
+        NSInteger idx = [self indexOfLineAtPoint:livePt inLines:self.liveLines contentRect:contentRect padding:10.0];
+        if (idx != NSNotFound) {
+            if ((NSUInteger)idx < self.liveBoxLayers.count) {
+                [self highlightLayer:self.liveBoxLayers[(NSUInteger)idx]];
+            }
+            [self copyAndFinishWithText:self.liveLines[(NSUInteger)idx].text];
+        }
+        return;
+    }
+
+    if (!self.reviewLines.count) return;
     _activeTouch = touch;
     _dragStart = [touch locationInView:self.reviewContainerView];
     _dragCurrent = _dragStart;
@@ -911,19 +968,13 @@ didFinishProcessingPhoto:(AVCapturePhoto *)photo
     if (CGRectIsEmpty(imgRect)) return;
 
     if (dragRect.size.width < 10.0 && dragRect.size.height < 10.0) {
-        // Single tap: copy the tapped highlighted line (with small padding).
-        for (NSUInteger i = 0; i < self.reviewLines.count; i++) {
-            RCScanTextLine *line = self.reviewLines[i];
-            CGRect f = CGRectInset([self viewRectForNormalizedRect:line.normalizedRect imageRect:imgRect], -8.0, -8.0);
-            if (CGRectContainsPoint(f, _dragCurrent)) {
-                if (i < self.reviewBoxLayers.count) {
-                    CALayer *layer = self.reviewBoxLayers[i];
-                    layer.backgroundColor = [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:0.45].CGColor;
-                    layer.borderColor = [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1.0].CGColor;
-                }
-                [self copyAndFinishWithText:line.text];
-                return;
+        // Single tap: copy the tapped highlighted line (closest match with padding).
+        NSInteger idx = [self indexOfLineAtPoint:_dragCurrent inLines:self.reviewLines contentRect:imgRect padding:8.0];
+        if (idx != NSNotFound) {
+            if ((NSUInteger)idx < self.reviewBoxLayers.count) {
+                [self highlightLayer:self.reviewBoxLayers[(NSUInteger)idx]];
             }
+            [self copyAndFinishWithText:self.reviewLines[(NSUInteger)idx].text];
         }
         return;
     }
@@ -1147,7 +1198,8 @@ didFinishProcessingPhoto:(AVCapturePhoto *)photo
 }
 
 - (void)copyAndFinishWithText:(NSString *)text {
-    if (_finished || !text.length) return;
+    if (_finished || _copyingOut || !text.length) return;
+    _copyingOut = YES;
     [UIPasteboard generalPasteboard].string = text;
     UINotificationFeedbackGenerator *haptic = [[UINotificationFeedbackGenerator alloc] init];
     [haptic notificationOccurred:UINotificationFeedbackTypeSuccess];
