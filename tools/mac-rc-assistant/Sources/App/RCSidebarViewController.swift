@@ -47,7 +47,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
             vfx.blendingMode = .behindWindow
             vfx.material = .sidebar
             vfx.state = .followsWindowActiveState
-            vfx.appearance = NSAppearance(named: .darkAqua)
             vfx.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(vfx)
             NSLayoutConstraint.activate([
@@ -56,7 +55,7 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
                 vfx.topAnchor.constraint(equalTo: root.topAnchor),
                 vfx.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             ])
-            root.fillColor = RCTheme.sidebar.withAlphaComponent(0.65)
+            root.fillColor = RCTheme.sidebarFallback
         } else {
             root.fillColor = .clear
         }
@@ -263,7 +262,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
 
     private func setupContextMenu() {
         tableMenu.delegate = self
-        tableMenu.appearance = NSAppearance(named: .darkAqua)
     }
 
     func update(state: RCState, filteredRows: [RCConversation], isBusy: Bool) {
@@ -429,6 +427,8 @@ private final class RCSessionRowView: NSTableRowView {
         needsDisplay = true
     }
 
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
         let rect = bounds.insetBy(dx: 4, dy: 1)
@@ -442,7 +442,7 @@ private final class RCSessionRowView: NSTableRowView {
         guard hovered && !isSelected else { return }
         let rect = bounds.insetBy(dx: 4, dy: 1)
         let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
-        NSColor.white.withAlphaComponent(0.045).setFill()
+        RCTheme.rowHover.setFill()
         path.fill()
     }
 }

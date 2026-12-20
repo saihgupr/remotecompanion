@@ -54,12 +54,12 @@ final class RCTranscriptLayoutManager: NSLayoutManager {
                 height: unionRect.height + 6
             )
             let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 8, yRadius: 8)
-            (isError ? RCTheme.errorGlyph.withAlphaComponent(0.08) : RCTheme.quoteFill).setFill()
+            (isError ? RCTheme.errorQuoteFill : RCTheme.quoteFill).setFill()
             cardPath.fill()
 
             let barRect = NSRect(x: cardRect.minX + 6, y: cardRect.minY + 6, width: 2.5, height: max(6, cardRect.height - 12))
             let barPath = NSBezierPath(roundedRect: barRect, xRadius: 1.25, yRadius: 1.25)
-            (isError ? RCTheme.errorGlyph.withAlphaComponent(0.65) : RCTheme.hairlineStrong.withAlphaComponent(0.9)).setFill()
+            (isError ? RCTheme.errorQuoteBar : RCTheme.quoteBar).setFill()
             barPath.fill()
         }
 
@@ -84,7 +84,7 @@ final class RCTranscriptLayoutManager: NSLayoutManager {
                 let path = NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5)
                 RCTheme.cardStrong.setFill()
                 path.fill()
-                RCTheme.hairlineStrong.withAlphaComponent(0.14).setStroke()
+                RCTheme.codePillStroke.setStroke()
                 path.lineWidth = 0.75
                 path.stroke()
             }
@@ -195,7 +195,7 @@ enum RCTranscriptRenderer {
                 string: rest,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 13.5, weight: .medium),
-                    .foregroundColor: RCTheme.text.withAlphaComponent(0.92),
+                    .foregroundColor: RCTheme.text.dynamicWithAlpha(0.92),
                     .paragraphStyle: contStyle,
                 ]
             ))
@@ -399,7 +399,7 @@ enum RCTranscriptRenderer {
             string: display,
             attributes: [
                 .font: RCTheme.monospacedFont(size: 11.2, weight: .medium),
-                .foregroundColor: RCTheme.body.withAlphaComponent(0.92),
+                .foregroundColor: RCTheme.body.dynamicWithAlpha(0.92),
                 .rcCodePill: true,
                 .paragraphStyle: style,
             ]
@@ -423,7 +423,7 @@ enum RCTranscriptRenderer {
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: isError ? NSFont.systemFont(ofSize: 12.2) : RCTheme.monospacedFont(size: 11.5),
-            .foregroundColor: isError ? RCTheme.errorGlyph.withAlphaComponent(0.95) : RCTheme.muted,
+            .foregroundColor: isError ? RCTheme.errorGlyph.dynamicWithAlpha(0.95) : RCTheme.muted,
             .paragraphStyle: style,
             .rcQuoteBlock: true,
             .rcQuoteError: isError,
@@ -481,7 +481,7 @@ final class RCWelcomeView: NSView {
 
         let body = NSTextField(wrappingLabelWithString: "Describe what you want your setup to do. RC Assistant resolves it into steps, runs your enabled actions and routines, and keeps each conversation on this Mac.")
         body.font = NSFont.systemFont(ofSize: 13)
-        body.textColor = RCTheme.body.withAlphaComponent(0.78)
+        body.textColor = RCTheme.body.dynamicWithAlpha(0.78)
         body.preferredMaxLayoutWidth = 460
         column.addArrangedSubview(body)
         column.setCustomSpacing(20, after: body)
@@ -588,7 +588,7 @@ private final class RCWelcomePromptButton: NSView {
 
         let label = NSTextField(labelWithString: prompt)
         label.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-        label.textColor = RCTheme.text.withAlphaComponent(0.92)
+        label.textColor = RCTheme.text.dynamicWithAlpha(0.92)
         label.translatesAutoresizingMaskIntoConstraints = false
 
         arrow.image = RCTheme.symbolImage("arrow.up.right", size: 10.5, weight: .medium)

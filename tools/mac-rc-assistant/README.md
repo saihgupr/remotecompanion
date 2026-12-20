@@ -2,7 +2,7 @@
 
 A standalone, lightweight native Swift + AppKit companion window for the RemoteCompanion Assistant. No Electron, no `WKWebView`, no background daemon, and no menu bar item.
 
-Built with modern macOS 26/27 AppKit styling (floating Liquid Glass sidebar via `NSSplitViewItem`, `NSGlassEffectView` floating composer, `NSButton.BezelStyle.glass` controls, continuous corners, and soft scroll edges) with a monochrome graphite dark palette and `NSVisualEffectView` fallback on macOS 14–15.
+Built with modern macOS 26/27 AppKit styling (floating Liquid Glass sidebar via `NSSplitViewItem`, `NSGlassEffectView` floating composer, `NSButton.BezelStyle.glass` controls, continuous corners, and soft scroll edges) with an adaptive monochrome graphite light and dark palette and `NSVisualEffectView` fallback on macOS 14–15.
 
 ## Features
 
@@ -77,4 +77,4 @@ tools/mac-rc-assistant/
     └── RCAssistantTests.swift
 ```
 
-Icons (`AppIcon.icns`) and the sidebar/welcome brand mark (`rc-mark.png`) are generated/copied at build time from `Resources/icon.png` and `Resources/rc-mark.png`.
+Icons (`AppIcon.icns`) and the sidebar/welcome brand mark (`rc-mark.png`) are generated/copied at build time from `tools/mac-rc-assistant/Resources/icon.png` and `tools/mac-rc-assistant/Resources/rc-mark.png`.

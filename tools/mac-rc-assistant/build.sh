@@ -5,9 +5,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ASSETS_DIR="$HERE/Resources"
-SRC_ICON="$ASSETS_DIR/icon.png"
-SRC_MARK="$ASSETS_DIR/rc-mark.png"
+SRC_ICON="$HERE/Resources/icon.png"
+SRC_MARK="$HERE/Resources/rc-mark.png"
 BUILD_DIR="$HERE/build"
 APP_BUNDLE="$BUILD_DIR/RC Assistant.app"
 CONTENTS="$APP_BUNDLE/Contents"

@@ -14,6 +14,7 @@ final class RCComposerView: NSView, NSTextViewDelegate {
     private let sendButton = RCSendCircleButton()
     private let phaseLabel = NSTextField(labelWithString: "")
     private let footerHintLabel = NSTextField(labelWithString: "↑↓ history  ·  Return send  ·  ⇧Return new line")
+    private weak var glassContentView: NSView?
     private var textHeightConstraint: NSLayoutConstraint!
     private var currentBusy = false
 
@@ -33,14 +34,14 @@ final class RCComposerView: NSView, NSTextViewDelegate {
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
 
-        // Subtle inner hairline accent around the glass card on macOS 26+ for crisp dark graphite edges.
+        // Subtle inner hairline accent around the glass card on macOS 26+ for crisp edges in light & dark mode.
         if #available(macOS 26.0, *) {
             content.wantsLayer = true
             content.layer?.cornerRadius = 22
             content.layer?.cornerCurve = .continuous
-            content.layer?.backgroundColor = NSColor(hex: "#1C1C20B0").cgColor
             content.layer?.borderWidth = 0.75
-            content.layer?.borderColor = RCTheme.hairlineStrong.withAlphaComponent(0.22).cgColor
+            glassContentView = content
+            updateGlassContentAppearance()
         }
 
         // Scrollable multiline input
@@ -69,7 +70,7 @@ final class RCComposerView: NSView, NSTextViewDelegate {
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.minSize = NSSize(width: 0, height: 24)
         textView.selectedTextAttributes = [
-            .backgroundColor: NSColor.white.withAlphaComponent(0.2),
+            .backgroundColor: RCTheme.selection,
             .foregroundColor: RCTheme.text,
         ]
         textView.onSubmit = { [weak self] in
@@ -209,6 +210,18 @@ final class RCComposerView: NSView, NSTextViewDelegate {
         recomputeHeight()
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateGlassContentAppearance()
+    }
+
+    private func updateGlassContentAppearance() {
+        guard let content = glassContentView else { return }
+        let appearance = effectiveAppearance
+        content.layer?.backgroundColor = RCTheme.composerGlassFill.cgColor(in: appearance)
+        content.layer?.borderColor = RCTheme.composerBorder.cgColor(in: appearance)
+    }
+
     override func layout() {
         super.layout()
         recomputeHeight()
@@ -284,7 +297,7 @@ private final class RCDevicePillButton: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         background.fillColor = RCTheme.cardStrong
-        background.strokeColor = RCTheme.hairlineStrong.withAlphaComponent(0.14)
+        background.strokeColor = RCTheme.pillBorder
         background.strokeWidth = 0.75
         background.cornerRadius = 14
         background.translatesAutoresizingMaskIntoConstraints = false
@@ -444,7 +457,7 @@ private final class RCSendCircleButton: NSView {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.12
             ctx.allowsImplicitAnimation = true
-            circle.fillColor = activeHover ? NSColor.white : RCTheme.text
+            circle.fillColor = activeHover ? RCTheme.sendHover : RCTheme.text
         }
     }
 }

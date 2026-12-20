@@ -101,13 +101,13 @@ rc ask --dry-run "lower youtube volume by 20%"
 rc chat
 ```
 
-### Alfred UI (macOS)
+### Mac App (macOS)
 
-On macOS with Alfred 6, [`tools/alfred-rc-chat/`](tools/alfred-rc-chat/README.md) provides a native `.alfredui` chat window for the RemoteCompanion Assistant (no web view). It keeps local conversation history in a sidebar, renders each step's command and output, shows live thinking progress, and lets you pick which `rc` binary to use in Settings (`⌘,`).
+On macOS 14+, [`tools/mac-rc-assistant/`](tools/mac-rc-assistant/README.md) provides a standalone native Swift + AppKit chat window for the RemoteCompanion Assistant (no web view). It follows system Light and Dark appearance, keeps local conversation history in a sidebar, renders each step's command and output, shows live thinking progress, and lets you pick which `rc` binary to use in Settings (`⌘,`).
 
-- **Install**: `./tools/alfred-rc-chat/install.sh` (test offline with `python3 tools/alfred-rc-chat/test_chat.py`).
-- **Open**: Use the `rcchat` keyword in Alfred (or `rcchat <request>` to send immediately), or run the `rc-chat` external trigger.
-- **Shortcuts**: `⌘N` new chat, `⌘,` settings, `⌘⇧C` copy transcript, `⌘R` reload UI.
+- **Build & Install**: `./tools/mac-rc-assistant/build.sh` (test offline with `./tools/mac-rc-assistant/test.sh`, install with `./tools/mac-rc-assistant/install.sh`).
+- **Open**: Launch `RC Assistant.app`, run `rc-assistant` (or `rc-assistant <request>` to send immediately), or open `rcassistant://ask?q=...`.
+- **Shortcuts**: `⌘N` new chat, `⌘,` settings, `⌘⇧C` copy transcript, `⌃⌘S` toggle sidebar.
 
 <details>
 <summary><b>Command Examples (Device, Media, Spotify, Apple Music, Mixer)</b></summary>

@@ -34,7 +34,6 @@ final class RCSettingsSheetController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        sheet.appearance = NSAppearance(named: .darkAqua)
         sheet.titleVisibility = .hidden
         sheet.titlebarAppearsTransparent = true
         sheet.backgroundColor = RCTheme.surfaceSolid
@@ -70,16 +69,16 @@ final class RCSettingsSheetController: NSWindowController {
 
         // Grouped monochrome card
         let card = RCSurfaceView()
-        card.fillColor = NSColor.white.withAlphaComponent(0.05)
-        card.strokeColor = RCTheme.hairlineStrong.withAlphaComponent(0.14)
+        card.fillColor = RCTheme.settingsCardFill
+        card.strokeColor = RCTheme.settingsCardStroke
         card.strokeWidth = 0.75
         card.cornerRadius = 12
         card.translatesAutoresizingMaskIntoConstraints = false
 
         let cmdLabel = makeRowLabel("Command")
         let cmdInputWrap = RCSurfaceView()
-        cmdInputWrap.fillColor = NSColor.black.withAlphaComponent(0.28)
-        cmdInputWrap.strokeColor = RCTheme.hairline
+        cmdInputWrap.fillColor = RCTheme.settingsInputFill
+        cmdInputWrap.strokeColor = RCTheme.hairlineStrong
         cmdInputWrap.strokeWidth = 0.75
         cmdInputWrap.cornerRadius = 7
         cmdInputWrap.translatesAutoresizingMaskIntoConstraints = false

@@ -58,7 +58,6 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
             defer: false
         )
         window.title = RCConstants.appName
-        window.appearance = NSAppearance(named: .darkAqua)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -246,7 +245,7 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         transcriptTextView.autoresizingMask = [.width]
         transcriptTextView.textContainerInset = NSSize(width: 44, height: 14)
         transcriptTextView.selectedTextAttributes = [
-            .backgroundColor: NSColor.white.withAlphaComponent(0.22),
+            .backgroundColor: RCTheme.selection,
             .foregroundColor: RCTheme.text,
         ]
         transcriptScrollView.documentView = transcriptTextView
@@ -662,7 +661,6 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
 
     private func showDeviceMenu(relativeTo anchor: NSView) {
         let menu = NSMenu()
-        menu.appearance = NSAppearance(named: .darkAqua)
         let currentResolved = RCDeviceRunner.expandAndNormalize(
             RCDeviceRunner.resolveRcBin(configured: state.rcBin) ?? state.rcBin
         )
@@ -699,7 +697,6 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
 
     @objc private func handleMoreMenu() {
         let menu = NSMenu()
-        menu.appearance = NSAppearance(named: .darkAqua)
 
         let newItem = NSMenuItem(title: "New Chat", action: #selector(handleMenuNewChat), keyEquivalent: "n")
         newItem.keyEquivalentModifierMask = .command
