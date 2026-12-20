@@ -3061,10 +3061,10 @@ static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCA
 
     // 7. Spotify album / artist open & queue
     NSArray<NSArray<NSString *> *> *spotifyOpenQueuePatterns = @[
-        @[@"open",   @"^open\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
+        @[@"open",   @"^open\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:(?:on|in)\\s+)?spotify$"],
         @[@"open",   @"^spotify\\s+open\\s+(album|artist)$"],
-        @[@"queue",  @"^(?:queue|play\\s+next)\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+spotify$"],
-        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+spotify$"],
+        @[@"queue",  @"^(?:queue|play\\s+next)\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:(?:on|in)\\s+)?spotify$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:(?:on|in)\\s+)?spotify$"],
         @[@"queue",  @"^spotify\\s+queue\\s+(album|artist)$"],
     ];
     for (NSArray<NSString *> *entry in spotifyOpenQueuePatterns) {
@@ -3072,10 +3072,11 @@ static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCA
         if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
             NSString *verb = entry[0];
             NSString *kind = [grp[0] lowercaseString];
-            if (![memo hasAddOn:@"zefy" action:kind]) {
+            NSString *subCmd = [NSString stringWithFormat:@"%@ %@", kind, verb];
+            if (![memo hasAddOn:@"zefy" action:subCmd]) {
                 return RCZefyMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", verb, kind]);
             }
-            NSString *cmd = [NSString stringWithFormat:@"zefy %@ %@", kind, verb];
+            NSString *cmd = [NSString stringWithFormat:@"zefy %@", subCmd];
             NSString *intent = [NSString stringWithFormat:@"zefy_%@_%@", kind, verb];
             NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Spotify", [verb capitalizedString], kind];
             return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);
@@ -3104,19 +3105,22 @@ static RCAssistantPlan * _Nullable RCTrySpotifyMusicExtras(NSString *clause, RCA
 
     // 9. Apple Music extras (queue, append, love)
     NSArray<NSArray<NSString *> *> *musicExtraPatterns = @[
-        @[@"queue",  @"^queue\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
-        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
-        @[@"append", @"^(?:append|add)\\s+(?:(?:this|the|current)\\s+)?(album|artist)(?:\\s+to\\s+(?:the\\s+)?queue)?\\s+(?:on|in)\\s+(?:apple\\s+)?music$"],
+        @[@"queue",  @"^queue\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+(?:(?:on|in)\\s+)?(?:apple\\s+)?music$"],
+        @[@"queue",  @"^(?:apple\\s+)?music\\s+queue\\s+(album|artist)$"],
+        @[@"queue",  @"^play\\s+(?:(?:this|the|current)\\s+)?(album|artist)\\s+next\\s+(?:(?:on|in)\\s+)?(?:apple\\s+)?music$"],
+        @[@"append", @"^(?:append|add)\\s+(?:(?:this|the|current)\\s+)?(album|artist)(?:\\s+to\\s+(?:the\\s+)?queue)?\\s+(?:(?:on|in)\\s+)?(?:apple\\s+)?music$"],
+        @[@"append", @"^(?:apple\\s+)?music\\s+append\\s+(album|artist)$"],
     ];
     for (NSArray<NSString *> *entry in musicExtraPatterns) {
         NSArray<NSString *> *grp = nil;
         if (RCClauseMatchesRegex(clause, entry[1], &grp)) {
             NSString *action = entry[0];
             NSString *kind = [grp[0] lowercaseString];
-            if (![memo hasAddOn:@"music" action:action]) {
+            NSString *subCmd = [NSString stringWithFormat:@"%@ %@", action, kind];
+            if (![memo hasAddOn:@"music" action:subCmd]) {
                 return RCMusicMissingPlan(clause, [NSString stringWithFormat:@"%@ the current %@", action, kind]);
             }
-            NSString *cmd = [NSString stringWithFormat:@"music %@ %@", action, kind];
+            NSString *cmd = [NSString stringWithFormat:@"music %@", subCmd];
             NSString *intent = [NSString stringWithFormat:@"music_%@_%@", action, kind];
             NSString *summary = [NSString stringWithFormat:@"%@ current %@ on Music", [action capitalizedString], kind];
             return RCPlanFromStep(RCAddOnStep(intent, cmd, summary, 0.97), clause, summary);

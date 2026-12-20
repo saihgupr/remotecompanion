@@ -60,10 +60,11 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         if ([addOnId isEqualToString:@"zefy"]) {
             return [@[@"name", @"liked songs", @"random", @"radio",
-                      @"status", @"sleep", @"shuffle", @"repeat", @"like", @"album", @"artist"] containsObject:command];
+                      @"status", @"sleep", @"shuffle", @"repeat", @"like",
+                      @"album open", @"album queue", @"artist open", @"artist queue"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"music"]) {
-            return [@[@"name", @"queue", @"append", @"love"] containsObject:command];
+            return [@[@"name", @"queue album", @"queue artist", @"append album", @"append artist", @"love"] containsObject:command];
         }
         if ([addOnId isEqualToString:@"mixer"]) {
             return [@[@"volume", @"playback"] containsObject:command];
@@ -549,6 +550,9 @@ int main(void) {
         assertTwoStepCmds(@"random on spotify", ctx, pol, @"open com.spotify.client", @"zefy random recent", @"spotify_random_bare");
 
         assertStepCmd(@"queue album on music", ctx, pol, @"music queue album", @"music_queue_album");
+        assertStepCmd(@"queue album music", ctx, pol, @"music queue album", @"music_queue_album_bare");
+        assertStepCmd(@"music queue album", ctx, pol, @"music queue album", @"music_queue_album_prefix");
+        assertStepCmd(@"queue artist spotify", ctx, pol, @"zefy artist queue", @"spotify_queue_artist_bare");
         assertStepCmd(@"play artist next on apple music", ctx, pol, @"music queue artist", @"music_play_artist_next");
         assertStepCmd(@"append artist to queue on apple music", ctx, pol, @"music append artist", @"music_append_artist");
         assertStepCmd(@"love this song on music", ctx, pol, @"music love", @"music_love_song");
