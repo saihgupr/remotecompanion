@@ -68,42 +68,40 @@ struct RCAssistantWidgetView: View {
 
                 Spacer(minLength: 0)
 
-                Link(destination: RCWidgetURL.assistant(mode: "talk")) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("Talk")
-                            .font(.system(size: 14, weight: .semibold))
-                        Spacer()
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(red: 0.26, green: 0.50, blue: 1.0))
-                    )
+                // Small widgets only support one widgetURL natively; the SpringBoard tweak handles Talk vs Type taps.
+                HStack(spacing: 6) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("Talk")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
                 }
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(red: 0.26, green: 0.50, blue: 1.0))
+                )
 
-                Link(destination: RCWidgetURL.assistant(mode: "type")) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "keyboard")
-                            .font(.system(size: 13, weight: .medium))
-                        Text("Type")
-                            .font(.system(size: 13.5, weight: .medium))
-                        Spacer()
-                    }
-                    .foregroundColor(.white.opacity(0.92))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.white.opacity(0.13))
-                    )
+                HStack(spacing: 6) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 13, weight: .medium))
+                    Text("Type")
+                        .font(.system(size: 13.5, weight: .medium))
+                    Spacer()
                 }
+                .foregroundColor(.white.opacity(0.92))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(0.13))
+                )
             }
             .padding(14)
         }
+        .widgetURL(RCWidgetURL.assistant(mode: "talk"))
     }
 
     private var mediumBody: some View {

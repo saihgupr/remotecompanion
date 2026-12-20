@@ -28476,7 +28476,14 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 
 @end
 
+static void RC_InstallSmallWidgetTap(UIView *iconView);
+
 %hook SBIconView
+
+- (void)setIcon:(id)icon {
+    %orig;
+    RC_InstallSmallWidgetTap((UIView *)self);
+}
 
 - (void)addGestureRecognizer:(UIGestureRecognizer *)gestureRecognizer {
     %orig;
@@ -28504,6 +28511,7 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
     objc_setAssociatedObject(hold, &kRCIconHoldOurRecognizerKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(iconView, &kRCIconHoldViewInstalledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [iconView addGestureRecognizer:hold];
+    RC_InstallSmallWidgetTap(iconView);
 }
 
 %end
@@ -30186,6 +30194,24 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     return NO;
 }
 
+static NSTimeInterval s_lastSmallWidgetTapTime = 0;
+
+static NSURL *rc_extract_open_url_from_actions(id actionsObj) {
+    if (![actionsObj conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
+    Class openURLActionClass = objc_getClass("UIOpenURLAction");
+    SEL urlSel = sel_registerName("url");
+    for (id action in actionsObj) {
+        if (!action) continue;
+        if (openURLActionClass && ![action isKindOfClass:openURLActionClass]) continue;
+        if ([action respondsToSelector:urlSel]) {
+            id url = ((id (*)(id, SEL))objc_msgSend)(action, urlSel);
+            if ([url isKindOfClass:[NSURL class]]) return url;
+            if ([url isKindOfClass:[NSString class]]) return [NSURL URLWithString:url];
+        }
+    }
+    return nil;
+}
+
 static NSURL *rc_extract_open_url_from_fbs_options(id options) {
     if (!options) return nil;
     NSDictionary *dict = nil;
@@ -30202,16 +30228,287 @@ static NSURL *rc_extract_open_url_from_fbs_options(id options) {
     id rawURL = dict[@"__PayloadURL"] ?: dict[@"FBSOpenApplicationOptionKeyPayloadURL"];
     // Prefer the official FrontBoardServices constant when resolved
     static NSString *const *payloadKeyPtr = NULL;
+    static NSString *const *actionsKeyPtr = NULL;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         payloadKeyPtr = (NSString *const *)dlsym(RTLD_DEFAULT, "FBSOpenApplicationOptionKeyPayloadURL");
+        actionsKeyPtr = (NSString *const *)dlsym(RTLD_DEFAULT, "FBSOpenApplicationOptionKeyActions");
     });
     if (payloadKeyPtr && *payloadKeyPtr) {
         rawURL = dict[*payloadKeyPtr] ?: rawURL;
     }
     if ([rawURL isKindOfClass:[NSURL class]]) return rawURL;
     if ([rawURL isKindOfClass:[NSString class]]) return [NSURL URLWithString:rawURL];
+
+    // WidgetKit Link/widgetURL taps can arrive as a UIOpenURLAction in FBSOpenApplicationOptionKeyActions.
+    id actionsObj = dict[@"__Actions"] ?: dict[@"FBSOpenApplicationOptionKeyActions"];
+    if (actionsKeyPtr && *actionsKeyPtr) {
+        actionsObj = dict[*actionsKeyPtr] ?: actionsObj;
+    }
+    return rc_extract_open_url_from_actions(actionsObj);
+}
+
+static NSString *rc_widget_kind_from_obj(id obj, int depth) {
+    if (!obj || depth > 2) return nil;
+    @try {
+        id extId = [obj valueForKey:@"extensionBundleIdentifier"];
+        id kind = [obj valueForKey:@"kind"];
+        if ([extId isKindOfClass:[NSString class]] && [extId isEqualToString:RCWidgetExtensionBundleID] &&
+            [kind isKindOfClass:[NSString class]] && [(NSString *)kind length] > 0) {
+            return (NSString *)kind;
+        }
+    } @catch (__unused NSException *e) {
+    }
+    for (NSString *subKey in @[@"widget", @"activeWidget", @"activeDataSource", @"activeIconDataSource"]) {
+        @try {
+            SEL s = NSSelectorFromString(subKey);
+            if ([obj respondsToSelector:s]) {
+                id nested = ((id (*)(id, SEL))objc_msgSend)(obj, s);
+                NSString *found = rc_widget_kind_from_obj(nested, depth + 1);
+                if (found) return found;
+            }
+        } @catch (__unused NSException *e) {
+        }
+    }
     return nil;
+}
+
+static NSString *rc_widget_kind_from_vc_tree(UIViewController *vc, int depth) {
+    if (!vc || depth > 4) return nil;
+    SEL widgetSel = sel_registerName("widget");
+    if ([vc respondsToSelector:widgetSel]) {
+        @try {
+            id widget = ((id (*)(id, SEL))objc_msgSend)(vc, widgetSel);
+            NSString *found = rc_widget_kind_from_obj(widget, 0);
+            if (found) return found;
+        } @catch (__unused NSException *e) {
+        }
+    }
+    for (UIViewController *child in vc.childViewControllers) {
+        NSString *found = rc_widget_kind_from_vc_tree(child, depth + 1);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static BOOL rc_is_widget_icon_view(UIView *iconView) {
+    if (!iconView) return NO;
+    SEL iconSel = sel_registerName("icon");
+    if (![iconView respondsToSelector:iconSel]) return NO;
+    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, iconSel);
+    if (!icon) return NO;
+    Class widgetIconClass = objc_getClass("SBWidgetIcon");
+    if (widgetIconClass && [icon isKindOfClass:widgetIconClass]) return YES;
+    SEL isWidgetSel = sel_registerName("isWidgetIcon");
+    if ([icon respondsToSelector:isWidgetSel]) {
+        return ((BOOL (*)(id, SEL))objc_msgSend)(icon, isWidgetSel);
+    }
+    return NO;
+}
+
+static NSString *rc_widget_kind_from_icon_view(UIView *iconView) {
+    if (!rc_is_widget_icon_view(iconView)) return nil;
+    SEL iconSel = sel_registerName("icon");
+    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, iconSel);
+    NSString *kind = rc_widget_kind_from_obj(icon, 0);
+    if (kind) return kind;
+    SEL customVCSel = sel_registerName("customIconImageViewController");
+    if ([iconView respondsToSelector:customVCSel]) {
+        UIViewController *vc = ((id (*)(id, SEL))objc_msgSend)(iconView, customVCSel);
+        kind = rc_widget_kind_from_vc_tree(vc, 0);
+        if (kind) return kind;
+    }
+    return nil;
+}
+
+static BOOL rc_widget_icon_view_is_editing(UIView *iconView) {
+    if (!iconView) return NO;
+    SEL editingSel = sel_registerName("isEditing");
+    if ([iconView respondsToSelector:editingSel]) {
+        return ((BOOL (*)(id, SEL))objc_msgSend)(iconView, editingSel);
+    }
+    return NO;
+}
+
+static UIView *rc_widget_card_view_for_icon_view(UIView *iconView) {
+    SEL customVCSel = sel_registerName("customIconImageViewController");
+    if ([iconView respondsToSelector:customVCSel]) {
+        UIViewController *vc = ((id (*)(id, SEL))objc_msgSend)(iconView, customVCSel);
+        if ([vc isKindOfClass:[UIViewController class]] && [vc isViewLoaded] &&
+            [vc.view isDescendantOfView:iconView] &&
+            vc.view.bounds.size.width > 0 && vc.view.bounds.size.height > 0) {
+            return vc.view;
+        }
+    }
+    SEL imgViewSel = sel_registerName("iconImageView");
+    if ([iconView respondsToSelector:imgViewSel]) {
+        UIView *iv = ((id (*)(id, SEL))objc_msgSend)(iconView, imgViewSel);
+        if ([iv isKindOfClass:[UIView class]] && iv.bounds.size.width > 0 && iv.bounds.size.height > 0) {
+            return iv;
+        }
+    }
+    return iconView;
+}
+
+static BOOL rc_widget_is_small_card_size(CGSize size) {
+    return (size.width >= 110.0 && size.width < 230.0 &&
+            size.height >= 110.0 && size.height < 230.0);
+}
+
+// Resolves a tap inside a .systemSmall RC widget card to its target URL.
+// Sets *outHandled = YES when the tap falls inside an active small RC widget that should swallow
+// the touch (including an empty quadrant next to 1 or 3 buttons). Returns nil when the default
+// WidgetKit action should proceed (for example, an unconfigured 0-button widget opening settings).
+static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bounds, BOOL *outHandled) {
+    if (outHandled) *outHandled = NO;
+    if (!kind.length) return nil;
+    if (bounds.size.width <= 0 || bounds.size.height <= 0) return nil;
+
+    // Account for the Home Screen icon label if we had to fall back to the outer SBIconView bounds.
+    CGRect card = bounds;
+    if (card.size.height > card.size.width + 12.0) {
+        card.size.height = card.size.width;
+    }
+    if (!CGRectContainsPoint(card, pt)) return nil;
+
+    if ([kind isEqualToString:RCWidgetKindAssistant]) {
+        // RCAssistantWidget smallBody layout: padding 14, Type (~35pt), spacing 10, Talk (~37pt).
+        NSString *mode = (pt.y >= CGRectGetMaxY(card) - 54.0) ? @"type" : @"talk";
+        NSURLComponents *components = [[NSURLComponents alloc] init];
+        components.scheme = @"remotecompanion";
+        components.host = @"assistant";
+        components.queryItems = @[[NSURLQueryItem queryItemWithName:@"mode" value:mode]];
+        if (outHandled) *outHandled = YES;
+        return components.URL;
+    }
+
+    if ([kind hasPrefix:RCWidgetKindButtonsPrefix]) {
+        NSInteger slot = [[kind substringFromIndex:RCWidgetKindButtonsPrefix.length] integerValue];
+        if (slot < 1 || slot > RCWidgetSlotCount) return nil;
+        load_trigger_config();
+        NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
+        NSArray *buttons = [slotDict[@"buttons"] isKindOfClass:[NSArray class]] ? slotDict[@"buttons"] : @[];
+        NSInteger count = MIN((NSInteger)buttons.count, RCWidgetMaxButtonsSmall);
+        if (count == 0) {
+            return nil; // Empty widget: let WidgetKit open remotecompanion://widgets.
+        }
+        NSInteger rows = (count + 1) / 2;
+        NSInteger col = (pt.x < CGRectGetMidX(card)) ? 0 : 1;
+        NSInteger row = (rows == 1) ? 0 : ((pt.y < CGRectGetMidY(card)) ? 0 : 1);
+        NSInteger idx = row * 2 + col;
+        if (outHandled) *outHandled = YES;
+        if (idx >= count) {
+            return nil; // Blank quadrant in a 1- or 3-button small widget: swallow tap without opening app.
+        }
+        NSDictionary *btn = [buttons[(NSUInteger)idx] isKindOfClass:[NSDictionary class]] ? buttons[(NSUInteger)idx] : nil;
+        NSString *btnId = [btn[@"id"] isKindOfClass:[NSString class]] ? btn[@"id"] : @"";
+        if (!btnId.length) return nil;
+
+        NSURLComponents *components = [[NSURLComponents alloc] init];
+        components.scheme = @"remotecompanion";
+        components.host = @"widget";
+        components.path = @"/run";
+        components.queryItems = @[
+            [NSURLQueryItem queryItemWithName:@"slot" value:[NSString stringWithFormat:@"%ld", (long)slot]],
+            [NSURLQueryItem queryItemWithName:@"btn" value:btnId],
+        ];
+        return components.URL;
+    }
+
+    return nil;
+}
+
+static char kRCWidgetSmallTapInstalledKey;
+static char kRCWidgetSmallTapObserverKey;
+
+@interface RCWidgetSmallTapObserver : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UIView *iconView;
+@end
+
+@implementation RCWidgetSmallTapObserver
+
+- (BOOL)canInterceptRecognizer:(UIGestureRecognizer *)gr {
+    UIView *iconView = self.iconView;
+    if (!iconView || !iconView.window) return NO;
+    if (rc_widget_icon_view_is_editing(iconView)) return NO;
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (!kind) return NO;
+    UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
+    if (!rc_widget_is_small_card_size(cardView.bounds.size)) return NO;
+    CGPoint pt = [gr locationInView:cardView];
+    BOOL handled = NO;
+    (void)rc_widget_resolve_small_tap(kind, pt, cardView.bounds, &handled);
+    return handled;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gr {
+    return [self canInterceptRecognizer:gr];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return NO;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldRequireFailureOfGestureRecognizer:(UIGestureRecognizer *)other {
+    return NO;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    if (!other || other == gr) return NO;
+    if (![other isKindOfClass:[UITapGestureRecognizer class]]) return NO;
+    UITapGestureRecognizer *otherTap = (UITapGestureRecognizer *)other;
+    if (otherTap.numberOfTapsRequired != 1) return NO;
+    UIView *iconView = self.iconView;
+    if (!iconView || !other.view) return NO;
+    BOOL sameHierarchy = (other.view == iconView || [other.view isDescendantOfView:iconView] || [iconView isDescendantOfView:other.view]);
+    if (!sameHierarchy) return NO;
+    return [self canInterceptRecognizer:gr];
+}
+
+- (void)handleTap:(UITapGestureRecognizer *)gr {
+    if (gr.state != UIGestureRecognizerStateEnded) return;
+    UIView *iconView = self.iconView;
+    if (!iconView || rc_widget_icon_view_is_editing(iconView)) return;
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (!kind) return;
+    UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
+    if (!rc_widget_is_small_card_size(cardView.bounds.size)) return;
+
+    CGPoint pt = [gr locationInView:cardView];
+    BOOL handled = NO;
+    NSURL *url = rc_widget_resolve_small_tap(kind, pt, cardView.bounds, &handled);
+    if (!handled) return;
+
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - s_lastSmallWidgetTapTime < 0.25) return;
+    s_lastSmallWidgetTapTime = now;
+
+    if (url) {
+        SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) size=(%.1f,%.1f) -> %@",
+                 kind, pt.x, pt.y, cardView.bounds.size.width, cardView.bounds.size.height, url.absoluteString);
+        rc_handle_widget_url(url);
+    } else {
+        SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) empty tile ignored", kind, pt.x, pt.y);
+    }
+}
+
+@end
+
+static void RC_InstallSmallWidgetTap(UIView *iconView) {
+    if (!iconView || !iconView.window) return;
+    if (objc_getAssociatedObject(iconView, &kRCWidgetSmallTapInstalledKey)) return;
+    if (!rc_is_widget_icon_view(iconView)) return;
+
+    RCWidgetSmallTapObserver *observer = [[RCWidgetSmallTapObserver alloc] init];
+    observer.iconView = iconView;
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:observer action:@selector(handleTap:)];
+    tap.cancelsTouchesInView = YES;
+    tap.delaysTouchesBegan = NO;
+    tap.delaysTouchesEnded = YES;
+    tap.delegate = observer;
+    objc_setAssociatedObject(iconView, &kRCWidgetSmallTapObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(iconView, &kRCWidgetSmallTapInstalledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [iconView addGestureRecognizer:tap];
 }
 
 static void rc_invoke_fbs_completion(id completion) {
@@ -30263,12 +30560,52 @@ static void rc_invoke_fbs_completion(id completion) {
              completion:(id)completion {
     if ([bundleID isEqualToString:@"com.saihgupr.remotecompanion"]) {
         NSURL *url = rc_extract_open_url_from_fbs_options(options);
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (now - s_lastSmallWidgetTapTime < 0.8) {
+            SRLogMin(@"[RCWidget] Suppressed redundant app launch after small tap (url=%@)", url.absoluteString ?: @"none");
+            rc_invoke_fbs_completion(completion);
+            return;
+        }
         if (url && rc_handle_widget_url(url)) {
             SRLogMin(@"[RCWidget] Handled via FBSystemService: %@", url.absoluteString);
             rc_invoke_fbs_completion(completion);
             return;
         }
     }
+    %orig;
+}
+%end
+%end
+
+static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSString *source) {
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (!kind) return NO;
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - s_lastSmallWidgetTapTime < 1.2) {
+        SRLogMin(@"[RCWidget] Suppressed %@ launch after small tap (kind=%@)", source, kind);
+        return YES;
+    }
+    NSURL *url = rc_extract_open_url_from_actions(actions);
+    if (url && rc_handle_widget_url(url)) {
+        SRLogMin(@"[RCWidget] Handled via %@: %@", source, url.absoluteString);
+        return YES;
+    }
+    return NO;
+}
+
+%group RCWidgetLaunchHookIconManager
+%hook SBHIconManager
+- (void)launchFromIconView:(UIView *)iconView withActions:(id)actions {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBHIconManager")) return;
+    %orig;
+}
+%end
+%end
+
+%group RCWidgetLaunchHookIconController
+%hook SBIconController
+- (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
     %orig;
 }
 %end
@@ -30311,6 +30648,16 @@ static void rc_invoke_fbs_completion(id completion) {
         if (fbSysClass && class_getInstanceMethod(fbSysClass, sel_registerName("openApplication:withOptions:originator:requestID:completion:"))) {
             %init(RCWidgetURLHookFBSystemService);
             SRLogMin(@"[RCWidget] Hooked FBSystemService openApplication:...");
+        }
+        Class iconMgrClass = objc_getClass("SBHIconManager");
+        if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("launchFromIconView:withActions:"))) {
+            %init(RCWidgetLaunchHookIconManager);
+            SRLogMin(@"[RCWidget] Hooked SBHIconManager launchFromIconView:withActions:");
+        }
+        Class iconCtrlClass = objc_getClass("SBIconController");
+        if (iconCtrlClass && class_getInstanceMethod(iconCtrlClass, sel_registerName("iconManager:launchIconForIconView:withActions:"))) {
+            %init(RCWidgetLaunchHookIconController);
+            SRLogMin(@"[RCWidget] Hooked SBIconController iconManager:launchIconForIconView:withActions:");
         }
         Class sbClass = objc_getClass("SpringBoard");
         if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {

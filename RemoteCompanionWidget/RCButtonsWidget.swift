@@ -24,36 +24,50 @@ struct RCButtonsProvider: TimelineProvider {
     }
 }
 
-struct RCButtonTileView: View {
-    let slotNumber: Int
+struct RCButtonTileContent: View {
     let button: RCWidgetButton
     let compact: Bool
 
     var body: some View {
         let tint = Color.rcTint(button.tint)
-        Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-            VStack(spacing: compact ? 4 : 6) {
-                Image(systemName: button.icon)
-                    .font(.system(size: compact ? 18 : 20, weight: .semibold))
-                    .foregroundColor(tint)
-                    .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
-                Text(button.label)
-                    .font(.system(size: compact ? 11 : 11.5, weight: .medium))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+        VStack(spacing: compact ? 4 : 6) {
+            Image(systemName: button.icon)
+                .font(.system(size: compact ? 18 : 20, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
+            Text(button.label)
+                .font(.system(size: compact ? 11 : 11.5, weight: .medium))
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 4)
+        .padding(.vertical, compact ? 4 : 6)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(tint.opacity(0.14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(tint.opacity(0.22), lineWidth: 0.75)
+                )
+        )
+    }
+}
+
+struct RCButtonTileView: View {
+    let slotNumber: Int
+    let button: RCWidgetButton
+    let compact: Bool
+    let usesLink: Bool
+
+    var body: some View {
+        if usesLink {
+            Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
+                RCButtonTileContent(button: button, compact: compact)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 4)
-            .padding(.vertical, compact ? 4 : 6)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(tint.opacity(0.14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(tint.opacity(0.22), lineWidth: 0.75)
-                    )
-            )
+        } else {
+            RCButtonTileContent(button: button, compact: compact)
         }
     }
 }
@@ -83,7 +97,6 @@ struct RCButtonsEmptyView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .widgetURL(RCWidgetURL.openSettings)
     }
 }
 
@@ -142,7 +155,7 @@ struct RCButtonsWidgetView: View {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], compact: compact)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], compact: compact, usesLink: family != .systemSmall)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -155,6 +168,11 @@ struct RCButtonsWidgetView: View {
                 .padding(family == .systemSmall ? 10 : 12)
             }
         }
+        .widgetURL(buttons.isEmpty
+            ? RCWidgetURL.openSettings
+            : ((family == .systemSmall && buttons.count == 1)
+                ? RCWidgetURL.button(slot: entry.slot.slot, buttonId: buttons[0].id)
+                : nil))
     }
 }
 
