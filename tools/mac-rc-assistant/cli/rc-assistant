@@ -1,0 +1,153 @@
+#!/bin/bash
+# Launch or focus RC Assistant, optionally submitting a prompt immediately.
+#
+# Usage:
+#   rc-assistant
+#   rc-assistant "what's playing"
+#   rc-assistant --ask "turn on flashlight"
+#   rc-assistant --print-url "what's playing"
+
+set -euo pipefail
+
+resolve_app() {
+    if [ -n "${RC_ASSISTANT_APP:-}" ]; then
+        printf '%s' "$RC_ASSISTANT_APP"
+        return 0
+    fi
+    if [ -d "/Applications/RC Assistant.app" ]; then
+        printf '%s' "/Applications/RC Assistant.app"
+        return 0
+    fi
+    if [ -d "$HOME/Applications/RC Assistant.app" ]; then
+        printf '%s' "$HOME/Applications/RC Assistant.app"
+        return 0
+    fi
+    local script_path script_dir candidate
+    script_path="$0"
+    if [ -L "$script_path" ]; then
+        local target
+        target="$(readlink "$script_path" || true)"
+        case "$target" in
+            /*) script_path="$target" ;;
+            *) script_path="$(dirname "$script_path")/$target" ;;
+        esac
+    fi
+    script_dir="$(cd "$(dirname "$script_path")" && pwd)"
+    candidate="$script_dir/../build/RC Assistant.app"
+    if [ -d "$candidate" ]; then
+        printf '%s' "$(cd "$candidate" && pwd)"
+        return 0
+    fi
+    return 1
+}
+
+percent_encode() {
+    local raw i len hex out=""
+    raw="$(printf '%s' "$1" | LC_ALL=C od -An -tx1 -v | tr -d ' \n\r' | tr 'a-f' 'A-F')"
+    i=0
+    len="${#raw}"
+    while [ "$i" -lt "$len" ]; do
+        hex="${raw:$i:2}"
+        case "$hex" in
+            2D|2E|3[0-9]|4[1-9A-F]|5[0-9A]|5F|6[1-9A-F]|7[0-9A]|7E)
+                local oct
+                printf -v oct '%03o' "$((16#$hex))"
+                printf -v ch "\\$oct"
+                out="${out}${ch}"
+                ;;
+            *)
+                out="${out}%${hex}"
+                ;;
+        esac
+        i=$((i + 2))
+    done
+    printf '%s' "$out"
+}
+
+usage() {
+    cat <<'EOF'
+Usage: rc-assistant [options] [prompt...]
+
+Opens or focuses the RC Assistant macOS window. When a prompt is provided,
+submits it immediately in a new conversation.
+
+Options:
+  --ask, --prompt, -p <text>  Explicit prompt string to run
+  --print-url                 Print the rcassistant:// URL without launching
+  -h, --help                  Show this help
+
+Environment:
+  RC_ASSISTANT_APP            Override path to RC Assistant.app
+EOF
+}
+
+PRINT_URL=0
+PROMPT=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --print-url)
+            PRINT_URL=1
+            shift
+            ;;
+        --ask|--prompt|-p)
+            if [ "$#" -lt 2 ]; then
+                echo "rc-assistant: missing value for $1" >&2
+                exit 2
+            fi
+            PROMPT="$2"
+            shift 2
+            ;;
+        --ask=*)
+            PROMPT="${1#--ask=}"
+            shift
+            ;;
+        --prompt=*)
+            PROMPT="${1#--prompt=}"
+            shift
+            ;;
+        --)
+            shift
+            if [ "$#" -gt 0 ]; then
+                PROMPT="$*"
+            fi
+            break
+            ;;
+        *)
+            if [ -z "$PROMPT" ]; then
+                PROMPT="$*"
+            else
+                PROMPT="$PROMPT $*"
+            fi
+            break
+            ;;
+    esac
+done
+
+if [ -n "$PROMPT" ]; then
+    ENCODED="$(percent_encode "$PROMPT")"
+    URL="rcassistant://ask?q=${ENCODED}"
+else
+    URL="rcassistant://open"
+fi
+
+if [ "$PRINT_URL" -eq 1 ]; then
+    printf '%s\n' "$URL"
+    exit 0
+fi
+
+APP_PATH="$(resolve_app || true)"
+if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+    echo "rc-assistant: RC Assistant.app not found. Run tools/mac-rc-assistant/install.sh or set RC_ASSISTANT_APP." >&2
+    exit 1
+fi
+
+if [ -n "$PROMPT" ]; then
+    open -a "$APP_PATH" "$URL"
+else
+    open -a "$APP_PATH"
+fi
