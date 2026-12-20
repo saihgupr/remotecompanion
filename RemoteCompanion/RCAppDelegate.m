@@ -152,6 +152,21 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 
+// Fallback if the RC Assistant quick action reaches the app instead of being intercepted by SpringBoard
+- (void)application:(UIApplication *)application
+performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
+  completionHandler:(void (^)(BOOL))completionHandler {
+    if ([shortcutItem.type isEqualToString:@"com.saihgupr.remotecompanion.assistant"]) {
+        [[RCServerClient sharedClient] executeCommand:@"assistant talk" completion:^(__unused NSString *out, __unused NSError *err) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completionHandler) completionHandler(err == nil);
+            });
+        }];
+        return;
+    }
+    if (completionHandler) completionHandler(NO);
+}
+
 - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
     RCLog(@"openURL received: %@", url);
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"remotecompanion"]) {

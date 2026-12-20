@@ -28572,7 +28572,20 @@ static NSArray *RC_AppMenuItems(NSString *bundleId) {
 static BOOL RC_AppMenuRun(id item) {
     NSString *type = nil;
     @try { type = [item valueForKey:@"type"]; } @catch (NSException *exception) { return NO; }
-    if (![type isKindOfClass:[NSString class]] || ![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
+    if (![type isKindOfClass:[NSString class]]) return NO;
+
+    // Built-in RC app long-press item: open the RC Assistant overlay directly (always on, no setting)
+    if ([type isEqualToString:@"com.saihgupr.remotecompanion.assistant"]) {
+        static NSTimeInterval lastAssistantFired = 0;
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (now - lastAssistantFired < 1.0) return YES;
+        lastAssistantFired = now;
+        SRLogMin(@"[AppMenu] RC Assistant");
+        RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
+        return YES;
+    }
+
+    if (![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
     NSString *key = [type substringFromIndex:kRCAppMenuTypePrefix.length];
     static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
     static dispatch_once_t onceToken;
