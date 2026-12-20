@@ -1,4 +1,5 @@
 #import "RCAppDelegate.h"
+#import "RCLocationTriggerViewController.h"
 #import "RCWhatsNew.h"
 #import "RCServerClient.h"
 #import "RCTriggersViewController.h"
@@ -193,6 +194,11 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         return;
     }
     
+    if ([destination isEqualToString:@"location"]) {
+        [rootNav pushViewController:[[RCLocationTriggerViewController alloc] init] animated:NO];
+        return;
+    }
+
     if ([destination isEqualToString:@"trigger"]) {
         NSString *key = queryParams[@"key"];
         if (key.length) {

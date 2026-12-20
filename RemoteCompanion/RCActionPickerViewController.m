@@ -267,6 +267,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             [media addObject:@{ @"name": @"Queue Album (Playing App)", @"command": @"player queue album", @"icon": @"music.note.list" }];
             [media addObject:@{ @"name": @"Queue Artist (Playing App)", @"command": @"player queue artist", @"icon": @"music.mic" }];
             [media addObject:@{ @"name": @"Like Song (Playing App)", @"command": @"player like", @"icon": @"heart.fill" }];
+            [media addObject:@{ @"name": @"Transfer Playback (Playing App)", @"command": @"player transfer", @"icon": @"arrow.left.arrow.right", @"keywords": @"handoff send move another device ipad youtube spotify music" }];
+            [media addObject:@{ @"name": @"Pull Playback (Playing App)", @"command": @"player pull", @"icon": @"arrow.down.circle.fill", @"keywords": @"handoff bring back another device ipad youtube spotify music" }];
             media;
         }),
         // Sound
@@ -317,6 +319,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
+            @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
             @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
             @{ @"name": @"Flashlight", @"command": @"flashlight toggle", @"icon": @"flashlight.on.fill" },
             @{ @"name": @"Dance Party", @"command": @"dance party toggle", @"icon": @"flashlight.on.fill", @"keywords": @"flashlight torch party music light dance" },
@@ -355,6 +359,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Connect Bluetooth...", @"command": @"__BT_CONNECT__", @"icon": @"link" },
             @{ @"name": @"Disconnect Bluetooth...", @"command": @"__BT_DISCONNECT__", @"icon": @"xmark.circle" },
             @{ @"name": @"Connect AirPlay...", @"command": @"__AIRPLAY_CONNECT__", @"icon": @"airplayaudio" },
+            @{ @"name": ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"Audio to iPad" : @"Audio to iPhone"), @"command": @"airplay iphone", @"icon": @"iphone", @"keywords": @"audio output speaker airplay disconnect local phone play ipad" },
             @{ @"name": @"Disconnect AirPlay", @"command": @"airplay disconnect", @"icon": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio") }
         ],
         // System
@@ -476,6 +481,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Choose from Menu...", @"command": @"__CHOOSE_MENU__", @"icon": @"list.bullet.rectangle", @"keywords": @"menu pick choose options list prompt ask" },
             @{ @"name": @"Exit Repeat", @"command": @"__EXIT_REPEAT__", @"icon": @"arrow.right.to.line" },
             @{ @"name": @"Wait Until...", @"command": @"__WAIT_UNTIL__", @"icon": @"hourglass" },
+            @{ @"name": @"Authenticate...", @"command": @"__AUTHENTICATE__", @"icon": [RCConfigManager hasHomeButton] ? @"touchid" : @"faceid", @"keywords": @"face id touch id passcode confirm biometric require lock" },
             @{ @"name": @"Set Variable...", @"command": @"__SET_VARIABLE__", @"icon": @"x.squareroot" },
             @{ @"name": @"Delay", @"command": @"__DELAY__", @"icon": @"hourglass" },
             @{ @"name": @"Stop Trigger...", @"command": @"__STOP_TRIGGER__", @"icon": @"stop.circle" },
@@ -537,7 +543,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Annotate & Send to Editor...",
                @"command": @"__DEV_ANNOTATE__",
                @"icon": @"viewfinder",
-               @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity" }
+               @"keywords": @"developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity freebuff" }
         ]];
     }
     _sectionTitles = titles;

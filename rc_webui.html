@@ -896,6 +896,15 @@
       background: var(--rc-surface); border-radius: 12px;
       overflow: hidden; border: 0.5px solid var(--rc-border);
     }
+    /* Undo / redo for the action sequence: quiet glyphs until there is a step */
+    .seq-history-btns { display: flex; align-items: center; }
+    .seq-history-btn {
+      background: none; border: none; padding: 2px 6px;
+      color: var(--rc-label); font-size: 18px; line-height: 1;
+      display: flex; align-items: center; cursor: pointer;
+    }
+    .seq-history-btn[disabled] { color: var(--rc-label-3); opacity: 0.5; cursor: default; }
+
     /* ── Action sequence rows ── */
     .action-seq-row {
       display: flex; align-items: stretch;
@@ -918,6 +927,40 @@
       z-index: 3;
     }
     .action-seq-row:last-child .action-seq-inner::after { display: none; }
+    /* Selecting actions: checkmarks, highlighted rows and the Copy / Delete bar */
+    .action-list-card.selecting .drag-handle { display: none; }
+    .action-list-card.selecting .action-del-btn { display: none; }
+    .action-seq-row.action-row-selected .action-seq-inner { background: var(--rc-fill-tint); }
+    .selection-mark { font-size: 22px; flex-shrink: 0; margin-left: 8px; }
+    #select-all-nav-btn, #selection-done-btn { display: none; }
+    #actions-panel.selecting .panel-back { display: none; }
+    #actions-panel.selecting .panel-navbar .panel-action.white:not(#selection-done-btn) { display: none; }
+    #actions-panel.selecting .panel-large-title-actions { display: none; }
+    #actions-panel.selecting #select-all-nav-btn { display: flex; }
+    #actions-panel.selecting #selection-done-btn { display: block; }
+    .selection-toolbar {
+      display: none;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
+      align-items: center; gap: 12px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+      background: var(--rc-nav-bg);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 0.5px solid var(--rc-border-strong);
+    }
+    #actions-panel.selecting .selection-toolbar { display: flex; }
+    .selection-toolbar button {
+      background: none; border: none; color: var(--rc-blue);
+      font: inherit; font-size: 17px; padding: 6px 4px; cursor: pointer; flex-shrink: 0;
+    }
+    .selection-toolbar button:disabled { color: var(--rc-label-3); cursor: default; }
+    .selection-toolbar button.destructive { color: var(--rc-red); }
+    .selection-toolbar #sel-count-label { flex: 1; text-align: center; font-size: 13px; color: var(--rc-label-2); }
+    /* A nested row's card starts at its guide line, as the app's card does: only its left side
+       is inset, and the content inside keeps its own inset */
+    .action-seq-row.action-row-nested .action-seq-inner {
+      border-top-left-radius: 10px;
+      border-bottom-left-radius: 10px;
+    }
     
     .action-seq-inner {
       display: flex; align-items: center;
@@ -928,6 +971,7 @@
       transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
       position: relative; z-index: 2;
       background: var(--rc-surface); /* Row color */
+      -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
     }
     
     .action-del-btn {
@@ -941,10 +985,14 @@
     /* Open state handle in CSS as fallback */
     .action-seq-row.del-open .action-seq-inner { transform: translateX(-75px); }
 
-    /* Disabled action styling */
+    /* Disabled action styling: the row itself stays opaque. Dimming the whole row
+       with opacity made its surface see-through, so the red delete button behind
+       it showed at the right edge; only the row's contents fade now. */
     .action-seq-row.action-disabled .action-seq-inner {
-      opacity: 0.38;
       filter: grayscale(0.5);
+    }
+    .action-seq-row.action-disabled .action-seq-inner > * {
+      opacity: 0.38;
     }
 
     /* ── Indent Guides Visual Hierarchy ── */
@@ -2230,7 +2278,9 @@
     <button class="panel-back" onclick="closeActionsPanel()">
       <i class="f7-icons">chevron_left</i> Triggers
     </button>
+    <button class="panel-back" id="select-all-nav-btn" onclick="toggleSelectAllActions()">Select All</button>
     <div class="panel-title" id="actions-panel-title"></div>
+    <button class="panel-action" id="selection-done-btn" onclick="endSelectingActions()">Done</button>
     <button class="panel-action white" id="edit-trigger-nav-btn" onclick="onEditTriggerSettings()" title="Edit Settings" style="display: none;">
       <i class="f7-icons">slider_horizontal_3</i>
     </button>
@@ -2264,11 +2314,24 @@
 
     <div class="action-list-header" style="display:flex;align-items:center;justify-content:space-between">
       <span>Action Sequence</span>
+      <span class="seq-history-btns">
+        <button type="button" class="seq-history-btn" id="seq-undo-btn" onclick="undoActionEdit()" title="Undo" disabled>
+          <i class="f7-icons">arrow_uturn_left</i>
+        </button>
+        <button type="button" class="seq-history-btn" id="seq-redo-btn" onclick="redoActionEdit()" title="Redo" disabled>
+          <i class="f7-icons">arrow_uturn_right</i>
+        </button>
+      </span>
     </div>
     <div class="action-list-card" id="action-list-card">
       <!-- Rendered by renderActionList() -->
     </div>
 
+    </div>
+    <div class="selection-toolbar" id="selection-toolbar">
+      <button id="sel-copy-btn" onclick="copySelectedActions()" disabled>Copy</button>
+      <span id="sel-count-label">Select Actions</span>
+      <button id="sel-delete-btn" class="destructive" onclick="deleteSelectedActions()" disabled>Delete</button>
     </div>
   </div>
 </div>
@@ -2320,7 +2383,7 @@
       <div class="app-picker-list" id="cond-picker-content" style="max-height: 48vh; max-height: 48dvh; overflow-y: auto;"></div>
     </div>
     <div class="dialog-btns">
-      <button onclick="closeCondPicker()">Cancel</button>
+      <button onclick="cancelCondPicker()">Cancel</button>
     </div>
   </div>
 </div>
@@ -3561,30 +3624,30 @@
     <div class="action-list-card">
       <div class="settings-row">
         <div class="action-row-icon icon-yellow"><i class="f7-icons">sun_max_fill</i></div>
-        <span class="settings-label" style="flex:1">Wake Screen on Power</span>
+        <span class="settings-label" style="flex:1">Disable Wake Screen on Power</span>
         <div class="settings-btn">
-          <input type="checkbox" class="ios-toggle" id="setting-disable-wake-on-power" onchange="config.disableWakeOnPower=!this.checked;saveConfig()">
+          <input type="checkbox" class="ios-toggle" id="setting-disable-wake-on-power" onchange="config.disableWakeOnPower=this.checked;saveConfig()">
         </div>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-orange"><i class="f7-icons">bolt_circle_fill</i></div>
-        <span class="settings-label" style="flex:1">Charging Haptics</span>
+        <span class="settings-label" style="flex:1">Disable Charging Haptics</span>
         <div class="settings-btn">
-          <input type="checkbox" class="ios-toggle" id="setting-disable-power-haptics" onchange="config.disablePowerConnectedHaptics=!this.checked;saveConfig()">
+          <input type="checkbox" class="ios-toggle" id="setting-disable-power-haptics" onchange="config.disablePowerConnectedHaptics=this.checked;saveConfig()">
         </div>
       </div>
     </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Wake Screen on Power turns the screen on when power connects or disconnects. Charging Haptics plays the vibration and chime when power connects. Charging triggers run either way.</div>
-    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">bell_fill</i>Notifications</div>
-    <div class="action-list-card">
-      <div class="settings-row">
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Disable Wake Screen on Power keeps the screen dark when power connects or disconnects while the display is off or dimmed.<span data-requires="iphone"> Disable Charging Haptics stops the vibration and chime when power connects.</span> Charging triggers run either way.</div>
+    <div class="action-list-header" style="margin-top:28px" data-tweaks-section="notifications"><i class="f7-icons settings-group-icon">bell_fill</i>Notifications</div>
+    <div class="action-list-card" data-tweaks-section="notifications">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-red"><i class="f7-icons">dot_radiowaves_left_right</i></div>
-        <span class="settings-label" style="flex:1">Vibrate When Unlocked</span>
+        <span class="settings-label" style="flex:1">Disable Vibration When Unlocked</span>
         <div class="settings-btn">
-          <input type="checkbox" class="ios-toggle" id="setting-disable-unlocked-notif-vibration" onchange="config.disableUnlockedNotificationVibration=!this.checked;saveConfig()">
+          <input type="checkbox" class="ios-toggle" id="setting-disable-unlocked-notif-vibration" onchange="config.disableUnlockedNotificationVibration=this.checked;saveConfig()">
         </div>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-requires="iphone">
         <div class="action-row-icon icon-green"><i class="f7-icons">clock_fill</i></div>
         <span class="settings-label" style="flex:1">Send to Watch When Unlocked</span>
         <div class="settings-btn">
@@ -3592,7 +3655,29 @@
         </div>
       </div>
     </div>
-    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Vibrate When Unlocked lets notifications vibrate while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are the same either way. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.</div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0" data-tweaks-section="notifications">Disable Vibration When Unlocked stops notifications from vibrating while the phone is unlocked; banners, sounds, alarms, calls and critical alerts are unchanged. Send to Watch When Unlocked forwards notifications to Apple Watch even while the iPhone is unlocked, following each app's Watch settings.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">play_fill</i>Playback</div>
+    <div class="action-list-card">
+      <div class="settings-row">
+        <div class="action-row-icon icon-blue"><i class="f7-icons">speaker_3_fill</i></div>
+        <span class="settings-label" style="flex:1">Keep Audio When Locked</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-keep-audio-when-locked" onchange="config.keepAudioPlayingWhenLocked=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps audio playing in supported video apps while the screen is locked, like Picture in Picture. The video returns when you unlock, and paused videos stay paused.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">hand_raised_fill</i>Accessibility</div>
+    <div class="action-list-card">
+      <div class="settings-row">
+        <div class="action-row-icon icon-teal"><i class="f7-icons">hand_raised_fill</i></div>
+        <span class="settings-label" style="flex:1">Hide AssistiveTouch Button</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-hide-assistive-touch" onchange="config.hideAssistiveTouchButton=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.</div>
   </div>
 </div>
 
@@ -3978,7 +4063,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -4015,6 +4100,79 @@ function toggleEditMode() {
   renderAll();
 }
 
+// ==== BEGIN GENERATED MULTI-FINGER CATALOG (tools/trigger-catalog.py) ====
+// One gesture, a finger count. Nine gestures x four counts is thirty-six triggers; nothing below
+// lists them by hand. Generated from RemoteCompanion/RCTriggerCatalog.m, which the app and the
+// tweak read too.
+const MULTI_FINGER_FINGERS = [2, 3, 4, 5];
+const MULTI_FINGER_KINDS = ['Tap', 'Swipe Left', 'Swipe Right', 'Swipe Up', 'Swipe Down', 'Rotate Clockwise', 'Rotate Counter-Clockwise', 'Top Slide Down', 'Bottom Slide Up'];
+const MULTI_FINGER_KEYS = [
+  ['trigger_two_finger_tap', 'trigger_three_finger_tap', 'trigger_four_finger_tap', 'trigger_five_finger_tap'],
+  ['trigger_two_finger_swipe_left', 'trigger_three_finger_swipe_left', 'trigger_four_finger_swipe_left', 'trigger_five_finger_swipe_left'],
+  ['trigger_two_finger_swipe_right', 'trigger_three_finger_swipe_right', 'trigger_four_finger_swipe_right', 'trigger_five_finger_swipe_right'],
+  ['trigger_two_finger_swipe_up', 'trigger_three_finger_swipe_up', 'trigger_four_finger_swipe_up', 'trigger_five_finger_swipe_up'],
+  ['trigger_two_finger_swipe_down', 'trigger_three_finger_swipe_down', 'trigger_four_finger_swipe_down', 'trigger_five_finger_swipe_down'],
+  ['trigger_two_finger_rotate_cw', 'trigger_three_finger_rotate_cw', 'trigger_four_finger_rotate_cw', 'trigger_five_finger_rotate_cw'],
+  ['trigger_two_finger_rotate_ccw', 'trigger_three_finger_rotate_ccw', 'trigger_four_finger_rotate_ccw', 'trigger_five_finger_rotate_ccw'],
+  ['trigger_statusbar_two_finger_swipe_down', 'trigger_statusbar_three_finger_swipe_down', 'trigger_statusbar_four_finger_swipe_down', 'trigger_statusbar_five_finger_swipe_down'],
+  ['trigger_bottom_two_finger_swipe_up', 'trigger_bottom_three_finger_swipe_up', 'trigger_bottom_four_finger_swipe_up', 'trigger_bottom_five_finger_swipe_up'],
+];
+const MULTI_FINGER_KEYS_AT_2 = MULTI_FINGER_KEYS.map(row => row[0]);
+
+function multiFingerKey(kind, fingers) {
+  const i = MULTI_FINGER_FINGERS.indexOf(fingers);
+  if (i < 0 || kind < 0 || kind >= MULTI_FINGER_KEYS.length) return null;
+  return MULTI_FINGER_KEYS[kind][i];
+}
+function multiFingerTitle(kind, fingers) {
+  if (!multiFingerKey(kind, fingers)) return null;
+  return `${fingers}-Finger ${MULTI_FINGER_KINDS[kind]}`;
+}
+// "Finger Tap": the gesture, without its count, for the New Trigger menu. The count is chosen
+// when it is added and changed later from the trigger's More menu
+function multiFingerLabel(kind) {
+  if (kind < 0 || kind >= MULTI_FINGER_KINDS.length) return null;
+  return `Finger ${MULTI_FINGER_KINDS[kind]}`;
+}
+function multiFingerParseKey(key) {
+  for (let kind = 0; kind < MULTI_FINGER_KEYS.length; kind++) {
+    const i = MULTI_FINGER_KEYS[kind].indexOf(key);
+    if (i >= 0) return { kind, fingers: MULTI_FINGER_FINGERS[i] };
+  }
+  return null;
+}
+
+const MULTI_FINGER_TITLES = {};
+MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+  MULTI_FINGER_TITLES[multiFingerKey(kind, fingers)] = multiFingerTitle(kind, fingers);
+}));
+const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
+
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+function multiFingerPhoneIcons() {
+  const gestureByKind = {
+    0: 'tap',
+    1: 'left',
+    2: 'right',
+    3: 'up',
+    4: 'down',
+    5: 'cw',
+    6: 'ccw'
+  };
+  const barKinds = [7, 8];
+  const icons = {};
+  MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+    const key = multiFingerKey(kind, fingers);
+    if (barKinds.includes(kind)) {
+      icons[key] = { zone: kind === barKinds[0] ? 'top' : 'bottom', fingers: kind === barKinds[0] ? 'down' : 'up', count: fingers };
+    } else {
+      icons[key] = { twoFingers: gestureByKind[kind], count: fingers };
+    }
+  }));
+  return icons;
+}
+// ==== END GENERATED MULTI-FINGER CATALOG ====
+
 // ── Trigger metadata ──────────────────────────────────────────────────────────
 const TRIGGER_SECTIONS = [
   { title: 'Favorites',              id: 'favorites', keys: [] },
@@ -4023,7 +4181,7 @@ const TRIGGER_SECTIONS = [
   { title: 'Status Bar',             id: 'statusbar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures',          id: 'edge',      keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures',    id: 'bottombar', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
-  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures',  id: 'multifinger', keys: MULTI_FINGER_KEYS_AT_2 },
   { title: 'Home Button',            id: 'home',      keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch',          id: 'ringer',    keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Apple Watch',            id: 'watch',     keys: ['trigger_watch_ping','trigger_watch_ping_hold','trigger_watch_connect','trigger_watch_disconnect','trigger_watch_charging_start','trigger_watch_charging_stop','trigger_watch_face'] },
@@ -4070,11 +4228,6 @@ const TRIGGER_NAMES = {
   trigger_bottombar_swipe_left:'Bottom Bar Swipe Left', trigger_bottombar_swipe_right:'Bottom Bar Swipe Right',
   trigger_bottom_swipe_up_left:'Bottom Swipe Up (Left)', trigger_bottom_swipe_up_center:'Bottom Swipe Up (Center)', trigger_bottom_swipe_up_right:'Bottom Swipe Up (Right)',
   trigger_bottom_swipe_down_left:'Bottom Swipe Down (Left)', trigger_bottom_swipe_down_center:'Bottom Swipe Down (Center)', trigger_bottom_swipe_down_right:'Bottom Swipe Down (Right)',
-  trigger_statusbar_two_finger_swipe_down:'2-Finger Top Slide Down', trigger_bottom_two_finger_swipe_up:'2-Finger Bottom Slide Up',
-  trigger_two_finger_tap:'2-Finger Tap',
-  trigger_two_finger_swipe_left:'2-Finger Swipe Left', trigger_two_finger_swipe_right:'2-Finger Swipe Right',
-  trigger_two_finger_swipe_up:'2-Finger Swipe Up', trigger_two_finger_swipe_down:'2-Finger Swipe Down',
-  trigger_two_finger_rotate_cw:'2-Finger Rotate Clockwise', trigger_two_finger_rotate_ccw:'2-Finger Rotate Counter-Clockwise',
   trigger_device_lock: 'Device Locked', trigger_device_unlock: 'Device Unlocked',
   trigger_power_connect: 'Power Connected', trigger_power_disconnect: 'Power Disconnected',
   trigger_device_airplane_on: 'Airplane Mode On', trigger_device_airplane_off: 'Airplane Mode Off',
@@ -4087,6 +4240,8 @@ const TRIGGER_NAMES = {
   trigger_device_call_incoming: 'Incoming Call', trigger_device_call_start: 'Call Started', trigger_device_call_end: 'Call Ended',
   trigger_sequence_edited: 'Action Sequence Edited',
 };
+// The nine gestures x 2-5 fingers, from the generated catalog
+Object.assign(TRIGGER_NAMES, MULTI_FINGER_TITLES);
 
 const TRIGGER_ICONS = {
   shake:              { icon:'waveform_path_ecg',        cls:'icon-purple' },
@@ -4224,15 +4379,8 @@ const PHONE_ICONS = (() => {
     trigger_bottom_swipe_down_left: { arrowDownBottomAt: 'L' },
     trigger_bottom_swipe_down_center: { arrowDownBottomAt: 'C' },
     trigger_bottom_swipe_down_right: { arrowDownBottomAt: 'R' },
-    trigger_statusbar_two_finger_swipe_down: { zone: 'top', fingers: 'down' },
-    trigger_bottom_two_finger_swipe_up: { zone: 'bottom', fingers: 'up' },
-    trigger_two_finger_tap: { twoFingers: 'tap' },
-    trigger_two_finger_swipe_left: { twoFingers: 'left' },
-    trigger_two_finger_swipe_right: { twoFingers: 'right' },
-    trigger_two_finger_swipe_up: { twoFingers: 'up' },
-    trigger_two_finger_swipe_down: { twoFingers: 'down' },
-    trigger_two_finger_rotate_cw: { twoFingers: 'cw' },
-    trigger_two_finger_rotate_ccw: { twoFingers: 'ccw' },
+    // A fingertip per finger for every count: see multiFingerPhoneIcons()
+    ...multiFingerPhoneIcons(),
     trigger_home_double_click: { home: true, mark: '2×' },
     trigger_home_triple_click: { home: true, mark: '3×' },
     trigger_home_quadruple_click: { home: true, mark: '4×' },
@@ -4289,19 +4437,28 @@ function phoneIconSVG(spec) {
       rect(14, 35, 12, 1.8, 0.9);
     }
     if (spec.fingers) {
-      // Two fingertips in the zone, and the way they slide across the rest of the screen
+      // A fingertip per finger in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
       const fy = down ? 7 : 33;
-      parts.push(`<circle cx="15.5" cy="${fy}" r="3" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="3" fill="currentColor"/>`);
+      const n = Math.max(2, spec.count || 2);
+      const spacing = n > 2 ? 4.8 : 9;
+      const r = n > 2 ? 2.2 : 3;
+      const start = 20 - (n - 1) * spacing / 2;
+      parts.push(Array.from({ length: n }, (_, i) => `<circle cx="${(start + i * spacing).toFixed(1)}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
       parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
     }
     if (spec.twoFingers) {
       const tf = spec.twoFingers;
       const isUp = tf === 'up', isTap = tf === 'tap';
       const fy = isTap ? 22 : isUp ? 28 : 12.5;
-      parts.push(`<circle cx="15.5" cy="${fy}" r="2.6" fill="currentColor"/><circle cx="24.5" cy="${fy}" r="2.6" fill="currentColor"/>`);
-      if (isTap) {
-        [15.5, 24.5].forEach(cx => {
+      const n = Math.max(2, spec.count || 2);
+      const spacing = n > 2 ? 6.2 : 9;
+      const r = n > 2 ? 2.3 : 2.6;
+      const start = 20 - (n - 1) * spacing / 2;
+      const centres = Array.from({ length: n }, (_, i) => +(start + i * spacing).toFixed(1));
+      parts.push(centres.map(cx => `<circle cx="${cx}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
+      if (isTap && n === 2) {
+        centres.forEach(cx => {
           parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
         });
       } else if (tf === 'cw' || tf === 'ccw') {
@@ -4397,6 +4554,8 @@ function iconForKey(key) {
   if (key.startsWith('nfc_'))        return { icon:'antenna_radiowaves_left_right', cls:'icon-cyan' };
   if (key.startsWith('wifi_connect_')) return { icon:'wifi', cls:'icon-green' };
   if (key.startsWith('wifi_disconnect_')) return { icon:'wifi_slash', cls:'icon-orange' };
+  if (key.startsWith('loc_arrive_')) return { icon:'location_fill', cls:'icon-green' };
+  if (key.startsWith('loc_leave_')) return { icon:'location_slash', cls:'icon-orange' };
   if (key.startsWith('wifi_'))       return { icon:'wifi',                          cls:'icon-blue' };
   if (key.startsWith('trigger_device_battery_above_')) return { icon:'battery_100', cls:'icon-green' };
   if (key.startsWith('trigger_device_battery_below_')) return { icon:'battery_25', cls:'icon-orange' };
@@ -4413,8 +4572,11 @@ function iconForKey(key) {
   if (key.startsWith('sched_'))      return { icon:'clock_fill',                    cls:'icon-orange' };
   if (key.startsWith('chain_'))      return { icon:'link',                          cls:'icon-indigo' };
   if (key.startsWith('mqtt_sub_') || key.startsWith('mqtt_')) return { icon:'antenna_radiowaves_left_right', cls:'icon-blue' };
-  if (key.startsWith('trigger_two_finger_rotate_')) return { icon:'rotate_right', cls:'icon-gray' };
-  if (key.startsWith('trigger_two_finger_swipe_')) return { icon:'hand_draw', cls:'icon-gray' };
+  const multiFinger = multiFingerParseKey(key);
+  if (multiFinger) {
+    if (multiFinger.kind === 5 || multiFinger.kind === 6) return { icon:'rotate_right', cls:'icon-gray' };
+    return { icon:'hand_draw', cls:'icon-gray' };
+  }
   return { icon:'hand_point_left', cls:'icon-gray' };
 }
 
@@ -4441,6 +4603,40 @@ function nameForKey(key) {
 }
 
 // A name of the user's own, or (left empty) back to the default
+// Move the trigger to another finger count. The whole entry moves (actions, name, exclusions, run
+// history), and chain steps and favorites follow it, as in the app.
+function setTriggerFingers(key, fingers) {
+  const parsed = multiFingerParseKey(key);
+  if (!parsed) return;
+  const newKey = multiFingerKey(parsed.kind, fingers);
+  if (!newKey || newKey === key) return;
+  if (config.triggers[newKey]) {
+    showSheet('Already Added', [
+      { label: 'Open', action: () => openActionsPanel(newKey) },
+      { label: 'Cancel', action: () => {} },
+    ]);
+    return;
+  }
+  const moving = config.triggers[key];
+  if (!moving) return;
+  const oldDefault = defaultNameForKey(key);
+  const moved = { ...moving };
+  if (!moved.name || moved.name === oldDefault) moved.name = defaultNameForKey(newKey);
+  config.triggers[newKey] = moved;
+  delete config.triggers[key];
+  Object.keys(config.triggers).forEach(chainKey => {
+    if (!chainKey.startsWith('chain_')) return;
+    const chain = config.triggers[chainKey] && config.triggers[chainKey].chain;
+    if (!chain || !Array.isArray(chain.steps)) return;
+    if (chain.steps.includes(key)) chain.steps = chain.steps.map(step => step === key ? newKey : step);
+  });
+  if (Array.isArray(config.favoriteTriggers)) {
+    config.favoriteTriggers = config.favoriteTriggers.map(favorite => favorite === key ? newKey : favorite);
+  }
+  saveConfig();
+  openActionsPanel(newKey);
+}
+
 function promptRenameTrigger(key) {
   const t = config.triggers[key];
   if (!t) return;
@@ -4469,6 +4665,8 @@ function defaultNameForKey(key) {
   if (key.startsWith('wifi_connect_')) return `WiFi Connect: ${key.slice(13)}`;
   if (key.startsWith('wifi_disconnect_')) return `WiFi Disconnect: ${key.slice(16)}`;
   if (key.startsWith('wifi_'))       return `WiFi: ${key.slice(5)}`;
+  if (key.startsWith('loc_arrive_')) return 'Arrive at a Place';
+  if (key.startsWith('loc_leave_')) return 'Leave a Place';
   if (key.startsWith('trigger_device_battery_below_')) return `Battery Drops to ${key.slice(29)}%`;
   if (key.startsWith('trigger_device_battery_above_')) return `Battery Rises to ${key.slice(29)}%`;
   if (key.startsWith('output_set_')) return `Output Set: ${key.slice(11)}`;
@@ -4493,7 +4691,7 @@ function defaultNameForKey(key) {
 const CMD_NAMES = {
   'play':'Play','pause':'Pause','playpause':'Play/Pause','next':'Next Track','prev':'Previous Track',
   'volume up':'Volume Up','volume down':'Volume Down',
-  'queuealbum':'Queue Current Album','queue album':'Queue Current Album','queueartist':'Queue Artist (Shuffle)','queue artist':'Queue Artist (Shuffle)','player queue album':'Queue Album (Playing App)','player queue artist':'Queue Artist (Playing App)','player like':'Like Song (Playing App)','player love':'Like Song (Playing App)','shuffleall':'Shuffle All Songs','shuffle all songs':'Shuffle All Songs','deletesong':'Delete Currently Playing Song','delete song':'Delete Currently Playing Song','delete current song':'Delete Currently Playing Song',
+  'queuealbum':'Queue Current Album','queue album':'Queue Current Album','queueartist':'Queue Artist (Shuffle)','queue artist':'Queue Artist (Shuffle)','player queue album':'Queue Album (Playing App)','player queue artist':'Queue Artist (Playing App)','player like':'Like Song (Playing App)','player love':'Like Song (Playing App)','player transfer':'Transfer Playback (Playing App)','player pull':'Pull Playback (Playing App)','shuffleall':'Shuffle All Songs','shuffle all songs':'Shuffle All Songs','deletesong':'Delete Currently Playing Song','delete song':'Delete Currently Playing Song','delete current song':'Delete Currently Playing Song',
   'flashlight':'Flashlight Toggle','flashlight on':'Flashlight On','flashlight off':'Flashlight Off','flashlight toggle':'Flashlight Toggle',
   'dance party':'Dance Party','dance party toggle':'Dance Party','dance party on':'Dance Party On','dance party off':'Dance Party Off',
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
@@ -4541,7 +4739,7 @@ const CMD_NAMES = {
   'watch alwayson':'Watch Always On Toggle','watch alwayson on':'Watch Always On On','watch alwayson off':'Watch Always On Off','watch alwayson toggle':'Watch Always On Toggle',
   'autolock toggle':'Auto-Lock Toggle','autolock 30s':'Auto-Lock 30 Seconds','autolock 1m':'Auto-Lock 1 Minute','autolock 2m':'Auto-Lock 2 Minutes','autolock 3m':'Auto-Lock 3 Minutes','autolock 4m':'Auto-Lock 4 Minutes','autolock 5m':'Auto-Lock 5 Minutes','autolock never':'Auto-Lock Never (Off)','autolock off':'Auto-Lock Never (Off)',
   'anc on':'Noise Cancellation On','anc off':'Noise Cancellation Off','anc transparency':'Transparency Mode',
-  'airplay disconnect':'Disconnect AirPlay',
+  'airplay disconnect':'Disconnect AirPlay','airplay iphone':'Audio to iPhone','airplay speaker':'Audio to iPhone',
   'vibration silent-toggle':'Silent Vibrate Toggle','vibration ring-toggle':'Ring Vibrate Toggle',
   'mute':'Mute Toggle','mute on':'Mute On','mute off':'Mute Off','mute toggle':'Mute Toggle',
   'haptic':'Haptic Feedback',
@@ -4823,6 +5021,10 @@ function nameForCmd(cmd) {
     if (t === 'menu_option') return cmd.name || 'Option';
     if (t === 'end_menu') return 'End Menu';
     if (t === 'exit_repeat') return 'Exit Repeat';
+    if (t === 'authenticate') {
+      const text = `Authenticate with ${biometryName()}${cmd.passcode === false ? '' : ' or Passcode'}`;
+      return cmd.reason ? `${text}: ${cmd.reason}` : text;
+    }
     if (t === 'wait_until') {
       const lim = parseInt(cmd.timeout, 10) > 0 ? parseInt(cmd.timeout, 10) : 60;
       let limText = (lim >= 60 && lim % 60 === 0) ? `${lim / 60} min` : `${lim} s`;
@@ -4931,6 +5133,17 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd === 'brightness up')         return 'Brightness Up';
+  if (lowCmd === 'brightness down')       return 'Brightness Down';
+  if (lowCmd.startsWith('brightness up ')) {
+    const step = cmd.slice(14).trim();
+    return step ? `Brightness Up ${step}%` : 'Brightness Up';
+  }
+  if (lowCmd.startsWith('brightness down ')) {
+    const step = cmd.slice(16).trim();
+    return step ? `Brightness Down ${step}%` : 'Brightness Down';
+  }
+  if (lowCmd === 'brightness' || lowCmd === 'brightness status') return 'Brightness';
   if (lowCmd.startsWith('brightness '))   return `Set Brightness ${cmd.slice(11)}%`;
   if (lowCmd.startsWith('shortcut:')) {
     const sc = parseShortcutAction(cmd);
@@ -5116,6 +5329,7 @@ function iconForCmd(cmd) {
     if (t === 'menu_option') return { icon:'circle_fill', cls:'icon-blue' };
     if (t === 'end_menu') return { icon:'arrow_turn_up_left', cls:'icon-blue' };
     if (t === 'exit_repeat') return { icon:'arrow_right_to_line', cls:'icon-green' };
+    if (t === 'authenticate') return { icon:'lock_shield_fill', cls:'icon-green' };
     if (t === 'wait_until') return { icon:'hourglass', cls:'icon-orange' };
     if (t === 'set_variable') return { icon:'function', cls:'icon-orange' };
     return { icon:'repeat', cls:'icon-green' };
@@ -5124,7 +5338,7 @@ function iconForCmd(cmd) {
     'play':'play_fill','pause':'pause_fill','playpause':'playpause_fill',
     'next':'forward_fill','prev':'backward_fill',
     'volume up':'speaker_3_fill','volume down':'speaker_1_fill',
-    'queuealbum':'music_note_list','queue album':'music_note_list','queueartist':'music_mic','queue artist':'music_mic','player queue album':'music_note_list','player queue artist':'music_mic','player like':'heart_fill','player love':'heart_fill','shuffleall':'shuffle','shuffle all songs':'shuffle','deletesong':'trash','delete song':'trash','delete current song':'trash',
+    'queuealbum':'music_note_list','queue album':'music_note_list','queueartist':'music_mic','queue artist':'music_mic','player queue album':'music_note_list','player queue artist':'music_mic','player like':'heart_fill','player love':'heart_fill','player transfer':'arrow_left_arrow_right','player pull':'arrow_down_circle_fill','shuffleall':'shuffle','shuffle all songs':'shuffle','deletesong':'trash','delete song':'trash','delete current song':'trash',
     'flashlight':'bolt_fill','flashlight on':'bolt_fill','flashlight off':'bolt_slash_fill','flashlight toggle':'bolt_fill',
     'dance party':'bolt_fill','dance party toggle':'bolt_fill','dance party on':'bolt_fill','dance party off':'bolt_slash_fill',
     'button triggers pause 15':'pause_circle','button triggers pause 60':'pause_circle','button triggers pause':'pause_circle','button triggers resume':'play_circle',
@@ -5183,6 +5397,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
+  if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
   if (lowCmd === 'watch theater' || lowCmd.startsWith('watch theater ')) return { icon:'eye_slash_fill', cls:'icon-purple' };
   if (lowCmd === 'watch silent' || lowCmd.startsWith('watch silent ')) return { icon:'bell_slash_fill', cls:'icon-red' };
   if (lowCmd === 'watch wake' || lowCmd.startsWith('watch wake ')) return { icon:'hand_point_left', cls:'icon-blue' };
@@ -5193,7 +5408,8 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
-  if (lowCmd.startsWith('brightness '))   return { icon:'sun_max_fill',    cls:'icon-yellow' };
+  if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
+  if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
   if (lowCmd.startsWith('safari clear-history') || lowCmd.startsWith('safari clear history')) return { icon:'clock_fill', cls:'icon-orange' };
   if (lowCmd.startsWith('safari ')) return { icon:'globe', cls:'icon-blue' };
@@ -5229,6 +5445,8 @@ const ACTION_SECTIONS = [
     { name:'Queue Album (Playing App)', cmd:'player queue album', icon:'music_note_list' },
     { name:'Queue Artist (Playing App)', cmd:'player queue artist', icon:'music_mic' },
     { name:'Like Song (Playing App)', cmd:'player like', icon:'heart_fill' },
+    { name:'Transfer Playback (Playing App)', cmd:'player transfer', icon:'arrow_left_arrow_right' },
+    { name:'Pull Playback (Playing App)', cmd:'player pull', icon:'arrow_down_circle_fill' },
     { name:'Shuffle All Songs', cmd:'shuffleall',   icon:'shuffle' },
     { name:'Delete Currently Playing Song', cmd:'deletesong', icon:'trash' },
   ]},
@@ -5272,6 +5490,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
+    { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
     { name:'Flashlight',        cmd:'flashlight toggle', icon:'bolt_fill', is_toggle:true },
     { name:'Flashlight Intensity…', cmd:'__SET_FLASHLIGHT__', icon:'dial_fill', needs_input:true },
@@ -5307,6 +5527,7 @@ const ACTION_SECTIONS = [
     { name:'Connect Bluetooth…',cmd:'__BT_CONNECT__',icon:'link', needs_input:true },
     { name:'Disconnect Bluetooth…',cmd:'__BT_DISCONNECT__',icon:'xmark_circle', needs_input:true },
     { name:'Connect AirPlay…',   cmd:'__AIRPLAY_CONNECT__',icon:'speaker_2_fill', needs_input:true },
+    { name:'Audio to iPhone',    cmd:'airplay iphone',  icon:'speaker_2_fill', keywords:'audio output speaker airplay disconnect local phone play' },
     { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'speaker_2_fill' },
   ]},
   { title:'System', actions:[
@@ -5336,6 +5557,7 @@ const ACTION_SECTIONS = [
     { name:'Repeat While…',     cmd:'__REPEAT_WHILE__',icon:'repeat', needs_input:true },
     { name:'Exit Repeat',       cmd:'__EXIT_REPEAT__', icon:'arrow_right_to_line', needs_input:true },
     { name:'Wait Until…',       cmd:'__WAIT_UNTIL__',  icon:'hourglass', needs_input:true },
+    { name:'Authenticate…',     cmd:'__AUTHENTICATE__', icon:'lock_shield_fill', needs_input:true },
     { name:'Set Variable…',     cmd:'__SET_VARIABLE__', icon:'function', needs_input:true },
     { name:'Delay…',            cmd:'__DELAY__',     icon:'hourglass', needs_input:true },
     { name:'Terminal Command…', cmd:'__CUSTOM__',    icon:'chevron_right_square_fill', needs_input:true },
@@ -5347,7 +5569,7 @@ const ACTION_SECTIONS = [
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
   ]},
   { title:'Developer', actions:[
-    { name:'Annotate & Send to Editor…', cmd:'__DEV_ANNOTATE__', icon:'camera_viewfinder', needs_input:true, keywords:'developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode' },
+    { name:'Annotate & Send to Editor…', cmd:'__DEV_ANNOTATE__', icon:'camera_viewfinder', needs_input:true, keywords:'developer dev annotate screenshot red rectangle box dictate voice mic ai editor opencode antigravity freebuff' },
   ]},
 ];
 
@@ -5355,6 +5577,8 @@ const CONDITION_DEFS = [
   { key:'time_between', title:'Time of Day (Between)', icon:'clock_fill', section:'Time', customTime:true },
   { key:'day_of_week', title:'Day of the Week', icon:'calendar', section:'Time', values:[{value:'WEEKDAYS',title:'Weekdays'},{value:'WEEKENDS',title:'Weekends'},{value:'MON',title:'Monday'},{value:'TUE',title:'Tuesday'},{value:'WED',title:'Wednesday'},{value:'THU',title:'Thursday'},{value:'FRI',title:'Friday'},{value:'SAT',title:'Saturday'},{value:'SUN',title:'Sunday'}] },
   { key:'lock',       title:'Lock Status',  icon:'lock_fill', section:'Device', values:[{value:'LOCKED',title:'Locked'},{value:'UNLOCKED',title:'Unlocked'}] },
+  { key:'on_lock_screen', title:'On Lock Screen', icon:'lock_fill', section:'Device', values:[{value:'YES',title:'Yes'},{value:'NO',title:'No'}] },
+  { key:'on_home_screen', title:'On Home Screen', icon:'square_grid_2x2_fill', section:'Device', values:[{value:'YES',title:'Yes'},{value:'NO',title:'No'}] },
   { key:'autolock',   title:'Auto-Lock',    icon:'timer', section:'Device', values:[{value:'30S',title:'30 Seconds'},{value:'1M',title:'1 Minute'},{value:'2M',title:'2 Minutes'},{value:'3M',title:'3 Minutes'},{value:'4M',title:'4 Minutes'},{value:'5M',title:'5 Minutes'},{value:'NEVER',title:'Never'}] },
   { key:'orientation',title:'Orientation',  icon:'rotate_right', section:'Device', values:[{value:'PORTRAIT',title:'Portrait'},{value:'LANDSCAPE',title:'Landscape'}] },
   { key:'rotation_lock', title:'Rotation Lock', icon:'lock_rotation', section:'Device', values:[{value:'LOCKED',title:'Locked'},{value:'UNLOCKED',title:'Unlocked'}] },
@@ -5392,7 +5616,7 @@ const CONDITION_DEFS = [
   { key:'airplane',   title:'Airplane Mode', icon:'airplane', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
 ];
 
-let serverCapabilities = { snapper: false, sneakycam: false, audiostream: false, audiohandoff: false };
+let serverCapabilities = { snapper: false, sneakycam: false, audiostream: false, audiohandoff: false, pad: false };
 // The Apple Watch entries only exist when the phone has a Watch app. Before the
 // capabilities arrive the dictionary is empty, so the entries stay, as with home_button.
 // The Dynamic Island condition, only on phones that have one
@@ -5614,6 +5838,18 @@ function askAddOnDetails(cmd, done) {
   document.getElementById('addon-options-backdrop').classList.add('visible');
 }
 
+// The built-in audio output is the iPhone's speaker or the iPad's, so the action is
+// named for the device the page is connected to (the server reports it as pad).
+function applyDeviceNames() {
+  const name = serverCapabilities.pad ? 'Audio to iPad' : 'Audio to iPhone';
+  CMD_NAMES['airplay iphone'] = name;
+  CMD_NAMES['airplay speaker'] = name;
+  ACTION_SECTIONS.forEach(sec => {
+    if (!Array.isArray(sec.actions)) return;
+    sec.actions.forEach(a => { if (a.cmd === 'airplay iphone' || a.cmd === 'airplay speaker') a.name = name; });
+  });
+}
+
 async function loadCapabilities() {
   try {
     const res = await fetch('/api/capabilities');
@@ -5623,6 +5859,7 @@ async function loadCapabilities() {
   } catch(e) {
     console.error("Failed to load capabilities", e);
   }
+  applyDeviceNames();
   updateAudioStreamAvailability();
 }
 
@@ -5801,7 +6038,8 @@ function computeVisibleSections() {
     } else {
       keys = (sec.keys || []).filter(k => triggerIsAdded(k));
     }
-    if (sec.id !== 'favorites') keys = keys.filter(k => !favs.includes(k));
+    // A favorite is listed under Favorites and in its own section too, as in the app,
+    // so a picked category (Apple Watch) still shows it
     if (sec.id === 'home' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
     if (keys.length === 0) return;
     out.push({ sec, keys });
@@ -6278,6 +6516,11 @@ let editingTriggerKey = null;
 function openActionsPanel(key) {
   currentKey = key;
   editingTriggerKey = null; // reset
+  if (g_selectingActions) {
+    g_selectingActions = false;
+    g_selectedActionRows.clear();
+    document.getElementById('actions-panel').classList.remove('selecting');
+  }
   const data = triggerData(key);
   const name = nameForKey(key);
   document.getElementById('actions-panel-title').textContent = name;
@@ -6292,7 +6535,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_') || key.startsWith('app_hold_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -6309,6 +6552,15 @@ function onEditTriggerSettings() {
   const items = [];
   if (canRenameTrigger(key)) items.push({ label: 'Rename', action: () => promptRenameTrigger(key) });
   if (settings) items.push({ label: 'Edit Settings', action: settings });
+  const multiFinger = multiFingerParseKey(key);
+  if (multiFinger) {
+    MULTI_FINGER_FINGERS.forEach(fingers => {
+      items.push({
+        label: `${fingers} Fingers${fingers === multiFinger.fingers ? ' ✓' : ''}`,
+        action: () => setTriggerFingers(key, fingers),
+      });
+    });
+  }
   if (canKeepDefault(key)) {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
@@ -6369,6 +6621,11 @@ function promptAppEdit(key) {
 }
 
 function closeActionsPanel() {
+  if (g_selectingActions) {
+    g_selectingActions = false;
+    g_selectedActionRows.clear();
+    document.getElementById('actions-panel').classList.remove('selecting');
+  }
   document.getElementById('actions-panel').classList.remove('active');
   setTimeout(renderAll, 350);
 }
@@ -6386,6 +6643,88 @@ function copyCurrentTriggerUrl(btn) {
   if (currentKey) copyTriggerUrl(currentKey, btn);
 }
 
+// ── Undo / redo for the action sequence ──────────────────────────────────────
+// Every edit re-renders the list, so a rendered state that differs from the last
+// one is a step to keep. One step is one edit (an action added, removed, moved
+// or changed), not one keystroke inside an editor.
+const SEQ_HISTORY_LIMIT = 50;
+let seqHistory = { key: null, undo: [], redo: [], current: null, replaying: false };
+
+function seqSnapshot() {
+  return JSON.stringify(triggerData(currentKey).actions || []);
+}
+
+function updateSeqHistoryButtons() {
+  const undoBtn = document.getElementById('seq-undo-btn');
+  const redoBtn = document.getElementById('seq-redo-btn');
+  if (undoBtn) undoBtn.disabled = seqHistory.undo.length === 0;
+  if (redoBtn) redoBtn.disabled = seqHistory.redo.length === 0;
+}
+
+function trackSeqHistory() {
+  if (!currentKey) {
+    seqHistory = { key: null, undo: [], redo: [], current: null, replaying: false };
+    updateSeqHistoryButtons();
+    return;
+  }
+  const now = seqSnapshot();
+  if (seqHistory.key !== currentKey) {
+    // Another trigger: its history starts from what it shows now
+    seqHistory = { key: currentKey, undo: [], redo: [], current: now, replaying: false };
+    updateSeqHistoryButtons();
+    return;
+  }
+  if (seqHistory.replaying) {
+    // Our own undo or redo drew this state: keep the stacks as they are
+    seqHistory.replaying = false;
+    seqHistory.current = now;
+    updateSeqHistoryButtons();
+    return;
+  }
+  if (now === seqHistory.current) return;
+  if (seqHistory.current !== null) {
+    seqHistory.undo.push(seqHistory.current);
+    if (seqHistory.undo.length > SEQ_HISTORY_LIMIT) seqHistory.undo.shift();
+  }
+  seqHistory.redo = [];
+  seqHistory.current = now;
+  updateSeqHistoryButtons();
+}
+
+function restoreSeqSnapshot(json) {
+  triggerData(currentKey).actions = JSON.parse(json);
+  saveConfig();
+  seqHistory.replaying = true;
+  renderActionList();
+}
+
+function undoActionEdit() {
+  if (!currentKey || !seqHistory.undo.length) return;
+  seqHistory.redo.push(seqHistory.current);
+  seqHistory.current = seqHistory.undo.pop();
+  restoreSeqSnapshot(seqHistory.current);
+}
+
+function redoActionEdit() {
+  if (!currentKey || !seqHistory.redo.length) return;
+  seqHistory.undo.push(seqHistory.current);
+  seqHistory.current = seqHistory.redo.pop();
+  restoreSeqSnapshot(seqHistory.current);
+}
+
+// ⌘Z / ⇧⌘Z (Ctrl on other keyboards) while the editor is open, unless a field
+// is taking the keystroke
+document.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  if ((e.key || '').toLowerCase() !== 'z') return;
+  const panel = document.getElementById('actions-panel');
+  if (!panel || !panel.classList.contains('active')) return;
+  const el = e.target;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+  e.preventDefault();
+  if (e.shiftKey) redoActionEdit(); else undoActionEdit();
+});
+
 // ── renderActionList ─────────────────────────────────────────────────────────
 let _openActionRow = null;
 
@@ -6398,10 +6737,12 @@ function closeOpenActionRow() {
 }
 
 function renderActionList() {
+  trackSeqHistory();
   const card = document.getElementById('action-list-card');
   card.innerHTML = '';
   card.classList.remove('nest-style-rails', 'nest-style-accents', 'nest-style-connectors');
   card.classList.add('nest-style-rails');
+  card.classList.toggle('selecting', g_selectingActions);
 
   const actions = triggerData(currentKey).actions || [];
 
@@ -6423,6 +6764,8 @@ function renderActionList() {
     let rowIndent = (isEnd || isElse || isElseIf) ? Math.max(0, indent - 1) : indent;
     if (type === 'menu_option') rowIndent = optionOpen[optionOpen.length - 1] ? indent - 1 : indent;
     if (type === 'end_menu') rowIndent = Math.max(0, (optionOpen[optionOpen.length - 1] ? indent - 1 : indent) - 1);
+    // How far the nested card starts from the list's left edge: the card itself is indented
+    const cardInset = rowIndent > 0 ? 16 + (rowIndent - 1) * 20 : 0;
     const { icon, cls } = iconForCmd(action);
 
     // Build indent guide elements if rowIndent > 0
@@ -6430,8 +6773,8 @@ function renderActionList() {
     if (rowIndent > 0) {
       let guides = '';
       for (let i = 1; i <= rowIndent; i++) {
-        // The rail is the start of that level's indent: it sits at the parent level's content edge
-        const leftPx = 16 + (i - 1) * 20;
+        // The rail sits on that level's card edge, which moves with the card's inset
+        const leftPx = 16 + (i - 1) * 20 - cardInset;
         const isInner = (i === rowIndent);
         guides += `<div class="indent-line ${isInner ? 'active-level' : ''}" style="left:${leftPx}px"></div>`;
         if (isInner) {
@@ -6444,8 +6787,9 @@ function renderActionList() {
     // Outer wrapper
     const isDisabled = (typeof action === 'object' && action !== null && (action.disabled === true || action.disabled === '1' || action.disabled === 1))
                     || offIntegrationForCmd(action) !== null;
+    const rowSelected = g_selectingActions && g_selectedActionRows.has(idx);
     const row = document.createElement('div');
-    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '');
+    row.className = 'action-seq-row' + (isDisabled ? ' action-disabled' : '') + (cardInset > 0 ? ' action-row-nested' : '') + (g_selectingActions ? ' action-selecting' : '') + (rowSelected ? ' action-row-selected' : '');
 
     // Delete button (behind the row)
     const delBtn = document.createElement('div');
@@ -6457,14 +6801,16 @@ function renderActionList() {
     // Sliding inner content
     const inner = document.createElement('div');
     inner.className = 'action-seq-inner';
-    inner.style.paddingLeft = `${16 + rowIndent * 20}px`;
-    inner.style.setProperty('--indent-pad', `${rowIndent * 20}px`);
+    inner.style.paddingLeft = '16px';
+    inner.style.setProperty('--indent-pad', '0px');
+    if (cardInset > 0) inner.style.marginLeft = `${cardInset}px`;
     inner.innerHTML = `
       ${indentGuidesHtml}
       <div class="action-row-icon ${cls}" style="width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0">
         <i class="f7-icons" style="font-size:13px">${icon}</i>
       </div>
       <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}</div>
+      ${g_selectingActions ? `<i class="f7-icons selection-mark" style="color:${rowSelected ? 'var(--rc-blue)' : 'var(--rc-glyph)'}">${rowSelected ? 'checkmark_circle_fill' : 'circle'}</i>` : ''}
       <i class="f7-icons drag-handle" style="color: var(--rc-glyph);font-size:18px;flex-shrink:0;margin-left:8px;cursor:grab;">bars</i>
     `;
     row.appendChild(inner);
@@ -6472,19 +6818,36 @@ function renderActionList() {
     // ── Unified swipe (touch + mouse) ────────────────────
     let startX, startY, dx, startedSwipe, currentlyTracking = false;
     let lastSwipeAt = 0;
+    let longPressTimer = null, longPressOpened = false;
 
-    function onStart(clientX, clientY) {
+    function cancelLongPress() {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    }
+    function onStart(clientX, clientY, longPress) {
+      if (g_selectingActions) return;
+      cancelLongPress();
+      longPressOpened = false;
       if (_openActionRow && _openActionRow !== row) closeOpenActionRow();
       startX = clientX; startY = clientY; dx = 0;
       startedSwipe = false; currentlyTracking = true;
+      if (longPress) {
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (!currentlyTracking || startedSwipe) return;
+          currentlyTracking = false;
+          longPressOpened = true;
+          lastSwipeAt = Date.now();
+          inner.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: startX, clientY: startY }));
+        }, 550);
+      }
     }
     function onMove(clientX, clientY, preventDefault) {
       if (!currentlyTracking) return;
       dx = clientX - startX;
       const dy = clientY - startY;
       if (!startedSwipe) {
-        if (Math.abs(dy) > Math.abs(dx)) { currentlyTracking = false; return; }
-        if (Math.abs(dx) > 5) startedSwipe = true;
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { currentlyTracking = false; cancelLongPress(); return; }
+        if (Math.abs(dx) > 5) { startedSwipe = true; cancelLongPress(); }
       }
       if (!startedSwipe) return;
       if (preventDefault) preventDefault();
@@ -6495,7 +6858,12 @@ function renderActionList() {
       inner.style.transform = `translateX(${offset}px)`;
     }
     function onEnd() {
-      if (!startedSwipe) { currentlyTracking = false; return; }
+      cancelLongPress();
+      if (!startedSwipe) {
+        if (longPressOpened) { lastSwipeAt = Date.now(); longPressOpened = false; }
+        currentlyTracking = false;
+        return;
+      }
       lastSwipeAt = Date.now();
       inner.style.transition = ''; // Restore transition
       const isOpen = row.classList.contains('del-open');
@@ -6517,19 +6885,23 @@ function renderActionList() {
     }
 
     // Touch
-    inner.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    inner.addEventListener('touchstart', e => {
+      if (e.target.closest('.drag-handle') || e.target.closest('.action-del-btn')) return;
+      onStart(e.touches[0].clientX, e.touches[0].clientY, true);
+    }, { passive: true });
     inner.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.preventDefault()), { passive: false });
     inner.addEventListener('touchend', onEnd, { passive: true });
 
     // Mouse drag fallback for desktop
     let isMouseDown = false;
-    inner.addEventListener('mousedown', e => { isMouseDown = true; onStart(e.clientX, e.clientY); });
+    inner.addEventListener('mousedown', e => { isMouseDown = true; onStart(e.clientX, e.clientY, false); });
     window.addEventListener('mousemove', e => { if (isMouseDown) onMove(e.clientX, e.clientY, () => e.preventDefault()); });
     window.addEventListener('mouseup', () => { if (isMouseDown) { isMouseDown = false; onEnd(); } });
 
     // Context menu (Right click)
     inner.addEventListener('contextmenu', e => {
       e.preventDefault();
+      if (g_selectingActions) return;
       closeOpenActionRow();
       
       const cmdStr = (typeof action === 'object') ? (action.command || '') : action;
@@ -6538,6 +6910,7 @@ function renderActionList() {
       const items = [
         { label: 'Run Action Now', icon: 'play_fill', action: () => runSingleAction(action) }
       ];
+      ifBlockMenuItems(idx).forEach(it => items.push(it));
 
       if (lowCmd.startsWith('km ') || lowCmd === 'km') {
         const { macro, param } = parseKMCmd(cmdStr);
@@ -6556,6 +6929,10 @@ function renderActionList() {
       if (g_copiedAction !== null) {
         items.push({ label: 'Paste Action Below', icon: 'doc_on_clipboard_fill', action: () => pasteAction(idx + 1) });
       }
+      if (g_copiedActions && g_copiedActions.length) {
+        const n = g_copiedActions.length;
+        items.push({ label: `Paste ${n} Action${n === 1 ? '' : 's'} Below`, icon: 'doc_on_clipboard_fill', action: () => pasteCopiedActions(idx + 1) });
+      }
       items.push({ label: 'Delete Action', icon: 'trash_fill', destructive: true, action: () => removeAction(idx) });
       showContextMenu(e, items);
     });
@@ -6568,6 +6945,10 @@ function renderActionList() {
       
       if (row.classList.contains('del-open')) {
         closeOpenActionRow();
+        return;
+      }
+      if (g_selectingActions) {
+        toggleSelectedActionRow(idx);
         return;
       }
       editAction(idx);
@@ -6597,10 +6978,11 @@ function renderActionList() {
 
   // Re-init drag reorder
   if (card._sortable) card._sortable.destroy();
-  card._sortable = new Sortable(card, {
-    handle: '.drag-handle',
-    animation: 150,
-    ghostClass: 'sortable-ghost',
+      card._sortable = new Sortable(card, {
+      handle: '.drag-handle',
+      animation: 150,
+      disabled: g_selectingActions,
+      ghostClass: 'sortable-ghost',
     onEnd(evt) {
       const actions = triggerData(currentKey).actions || [];
       const [moved] = actions.splice(evt.oldIndex, 1);
@@ -6871,6 +7253,9 @@ function removeAction(idx) {
 
 // Global state for action clipboard & modals
 let g_copiedAction = null;
+let g_copiedActions = null; // the ••• menu's copy of several rows, appended at the end
+let g_selectingActions = false;
+const g_selectedActionRows = new Set();
 let g_editingTerminalIdx = null;
 let g_editingToastIdx = null;
 
@@ -6880,6 +7265,172 @@ function copyAction(idx) {
     g_copiedAction = JSON.parse(JSON.stringify(actions[idx]));
     showToast('✓ Action Copied');
   }
+}
+
+// ── If blocks: Else, Else If and nesting, as the app's row menu has them ──
+function actionRowType(a) {
+  return (typeof a === 'object' && a !== null) ? String(a.type || '').toLowerCase() : '';
+}
+const isBlockStartType = t => t === 'if' || t === 'repeat' || t === 'repeat_while' || t === 'menu';
+const isBlockEndType = t => t === 'end_if' || t === 'end' || t === 'end_repeat' || t === 'end_menu';
+
+// The End row that closes the block at startIdx, or -1
+function matchingEndIndexForBlock(startIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (startIdx < 0 || startIdx >= actions.length || !isBlockStartType(actionRowType(actions[startIdx]))) return -1;
+  let depth = 0;
+  for (let i = startIdx; i < actions.length; i++) {
+    const t = actionRowType(actions[i]);
+    if (isBlockStartType(t)) depth++;
+    else if (isBlockEndType(t)) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// The Else row of the If at startIdx, or -1
+function matchingElseIndexForIf(startIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (startIdx < 0 || startIdx >= actions.length || actionRowType(actions[startIdx]) !== 'if') return -1;
+  let depth = 0;
+  for (let i = startIdx; i < actions.length; i++) {
+    const t = actionRowType(actions[i]);
+    if (t === 'if') depth++;
+    else if (t === 'end_if' || t === 'end') {
+      depth--;
+      if (depth === 0) return -1;
+    } else if (t === 'else' && depth === 1) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The If row an End row closes, or -1
+function matchingIfIndexForEnd(endIdx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (endIdx < 0 || endIdx >= actions.length || !isBlockEndType(actionRowType(actions[endIdx]))) return -1;
+  let depth = 0;
+  for (let i = endIdx; i >= 0; i--) {
+    const t = actionRowType(actions[i]);
+    if (isBlockEndType(t)) depth++;
+    else if (isBlockStartType(t)) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// The If row a branch row (Else, Else If) belongs to, or -1
+function enclosingIfIndexForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  if (actionRowType(actions[row]) === 'if') return row;
+  let depth = 0;
+  for (let i = row; i >= 0; i--) {
+    const t = actionRowType(actions[i]);
+    if (t === 'end_if' || t === 'end') depth++;
+    else if (t === 'if') {
+      depth--;
+      if (depth < 0) return i;
+    }
+  }
+  return -1;
+}
+
+// Where an Else If row goes: before the block's Else row or its End row, or -1
+function elseIfInsertionIndexForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  let ifIdx = -1;
+  if (t === 'if') ifIdx = row;
+  else if (t === 'else_if' || t === 'else') ifIdx = enclosingIfIndexForRow(row);
+  else if (t === 'end_if' || t === 'end') ifIdx = matchingIfIndexForEnd(row);
+  if (ifIdx === -1) return -1;
+  let depth = 0;
+  for (let i = ifIdx; i < actions.length; i++) {
+    const ct = actionRowType(actions[i]);
+    if (ct === 'if') depth++;
+    else if (ct === 'end_if' || ct === 'end') {
+      depth--;
+      if (depth === 0) return i;
+    } else if (ct === 'else' && depth === 1) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// An If / Else / Else If / End If row's extra options, as the app's long-press menu
+function ifBlockMenuItems(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  const isIfRow = t === 'if';
+  const isElseIfRow = t === 'else_if';
+  const isElseRow = t === 'else';
+  const isEndIfRow = t === 'end_if' || t === 'end';
+  if (!isIfRow && !isElseIfRow && !isElseRow && !isEndIfRow) return [];
+
+  const items = [];
+  const elseIfAt = elseIfInsertionIndexForRow(row);
+  if (elseIfAt !== -1) {
+    items.push({ label: 'Add Else If', icon: 'arrow_branch', action: () => {
+      condPickerNewType = 'else_if';
+      openCondPicker(null, elseIfAt);
+    }});
+  }
+  const nestedAt = isEndIfRow ? row : row + 1;
+  items.push({ label: 'Add Nested If', icon: 'arrow_branch', action: () => {
+    condPickerNewType = 'if';
+    openCondPicker(null, nestedAt);
+  }});
+
+  const ifIdx = enclosingIfIndexForRow(row);
+  if (ifIdx !== -1) {
+    const elseIdx = matchingElseIndexForIf(ifIdx);
+    if (elseIdx !== -1) {
+      if (isIfRow || isElseRow) {
+        items.push({ label: 'Remove Else', icon: 'trash_fill', destructive: true, action: () => {
+          const list = triggerData(currentKey).actions || [];
+          const at = matchingElseIndexForIf(enclosingIfIndexForRow(row));
+          if (at === -1) return;
+          list.splice(at, 1);
+          saveConfig();
+          renderActionList();
+          showToast('✓ Else Removed');
+        }});
+      }
+    } else {
+      items.push({ label: 'Add Else', icon: 'arrow_branch', action: () => {
+        const list = triggerData(currentKey).actions || [];
+        const at = matchingEndIndexForBlock(enclosingIfIndexForRow(row));
+        if (at === -1) return;
+        list.splice(at, 0, { type: 'else' });
+        saveConfig();
+        renderActionList();
+        showToast('✓ Else Added');
+      }});
+    }
+  }
+
+  if (isIfRow || isElseIfRow) {
+    items.push({ label: 'Edit Condition', icon: 'pencil', action: () => {
+      condPickerNewType = isElseIfRow ? 'else_if' : 'if';
+      openCondPicker(row);
+    }});
+  }
+  if (isElseIfRow) {
+    items.push({ label: 'Delete Else If', icon: 'trash_fill', destructive: true, action: () => {
+      const list = triggerData(currentKey).actions || [];
+      list.splice(row, 1);
+      saveConfig();
+      renderActionList();
+      showToast('✓ Else If Deleted');
+    }});
+  }
+  return items;
 }
 
 // A copy of the row right below it. If/Repeat blocks and their branches bring the whole
@@ -6936,6 +7487,130 @@ function pasteAction(insertIdx) {
   saveConfig();
   renderActionList();
   showToast('✓ Action Pasted');
+}
+
+// ── Selecting actions: copy or delete several rows, as the app's Select Actions ──
+// The whole If block an If / Else If / Else / End If row belongs to, or just the row
+function actionBlockRangeForRow(row) {
+  const actions = triggerData(currentKey).actions || [];
+  const t = actionRowType(actions[row]);
+  const isBranch = t === 'else' || t === 'else_if';
+  const isEnd = t === 'end_if' || t === 'end';
+  if (t !== 'if' && !isBranch && !isEnd) return [row, row];
+  let start = row;
+  if (isBranch) start = enclosingIfIndexForRow(row);
+  else if (isEnd) start = matchingIfIndexForEnd(row);
+  if (start === -1) return [row, row];
+  const end = matchingEndIndexForBlock(start);
+  if (end === -1) return [row, row];
+  return [start, end];
+}
+
+// The selected rows, with each If block they touch taken whole, so a copy is complete
+function expandedSelectedActionIndexes() {
+  const actions = triggerData(currentKey).actions || [];
+  const set = new Set();
+  g_selectedActionRows.forEach(row => {
+    if (row < 0 || row >= actions.length) return;
+    const [start, end] = actionBlockRangeForRow(row);
+    for (let i = start; i <= end; i++) set.add(i);
+  });
+  return [...set].sort((a, b) => a - b);
+}
+
+function setSelectingActions(selecting) {
+  if (g_selectingActions === selecting) return;
+  g_selectingActions = selecting;
+  g_selectedActionRows.clear();
+  const panel = document.getElementById('actions-panel');
+  if (panel) panel.classList.toggle('selecting', selecting);
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = 'Select All';
+  renderActionList();
+  updateSelectionToolbar();
+}
+
+function startSelectingActions() { setSelectingActions(true); }
+
+function endSelectingActions() { setSelectingActions(false); }
+
+function toggleSelectAllActions() {
+  const actions = triggerData(currentKey).actions || [];
+  const all = actions.length > 0 && g_selectedActionRows.size === actions.length;
+  g_selectedActionRows.clear();
+  if (!all) actions.forEach((_, i) => g_selectedActionRows.add(i));
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = all ? 'Select All' : 'Deselect All';
+  renderActionList();
+  updateSelectionToolbar();
+}
+
+function updateSelectionToolbar() {
+  const copy = document.getElementById('sel-copy-btn');
+  const del = document.getElementById('sel-delete-btn');
+  if (!copy || !del) return;
+  const count = g_selectingActions ? expandedSelectedActionIndexes().length : 0;
+  copy.disabled = count === 0;
+  del.disabled = count === 0;
+  const label = document.getElementById('sel-count-label');
+  if (label) label.textContent = count === 0 ? 'Select Actions' : `${count} Action${count === 1 ? '' : 's'} Selected`;
+}
+
+function toggleSelectedActionRow(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  if (idx < 0 || idx >= actions.length) return;
+  if (g_selectedActionRows.has(idx)) g_selectedActionRows.delete(idx);
+  else g_selectedActionRows.add(idx);
+  const row = document.querySelectorAll('.action-seq-row')[idx];
+  const selected = g_selectedActionRows.has(idx);
+  if (row) {
+    row.classList.toggle('action-row-selected', selected);
+    const mark = row.querySelector('.selection-mark');
+    if (mark) {
+      mark.textContent = selected ? 'checkmark_circle_fill' : 'circle';
+      mark.style.color = selected ? 'var(--rc-blue)' : 'var(--rc-glyph)';
+    }
+  }
+  const allBtn = document.getElementById('select-all-nav-btn');
+  if (allBtn) allBtn.textContent = (actions.length > 0 && g_selectedActionRows.size === actions.length) ? 'Deselect All' : 'Select All';
+  updateSelectionToolbar();
+}
+
+function copySelectedActions() {
+  const actions = triggerData(currentKey).actions || [];
+  const indexes = expandedSelectedActionIndexes();
+  if (!indexes.length) return;
+  g_copiedActions = indexes.map(i => JSON.parse(JSON.stringify(actions[i])));
+  g_copiedAction = null;
+  const n = g_copiedActions.length;
+  setSelectingActions(false);
+  showToast(`✓ Copied ${n} Action${n === 1 ? '' : 's'}`);
+}
+
+function deleteSelectedActions() {
+  const indexes = expandedSelectedActionIndexes();
+  if (!indexes.length) return;
+  const n = indexes.length;
+  const label = `${n} Action${n === 1 ? '' : 's'}`;
+  showConfirm(`Delete ${label}?`, 'They are removed from this trigger.', () => {
+    const actions = triggerData(currentKey).actions || [];
+    for (let i = indexes.length - 1; i >= 0; i--) actions.splice(indexes[i], 1);
+    saveConfig();
+    setSelectingActions(false);
+    showToast(`✓ Deleted ${label}`);
+  }, 'Delete');
+}
+
+// Pastes the ••• menu's copied actions: at the end, or below a row
+function pasteCopiedActions(at = null) {
+  if (!g_copiedActions || !g_copiedActions.length) return;
+  const actions = triggerData(currentKey).actions || [];
+  const copies = g_copiedActions.map(a => JSON.parse(JSON.stringify(a)));
+  if (at === null || at < 0 || at > actions.length) actions.push(...copies);
+  else actions.splice(at, 0, ...copies);
+  saveConfig();
+  renderActionList();
+  showToast(`✓ Pasted ${copies.length} Action${copies.length === 1 ? '' : 's'}`);
 }
 
 // ── Terminal Action Modal ──
@@ -7090,7 +7765,8 @@ function saveRestDialog() {
 // ── Developer Annotate & Send Modal ──
 const DEV_EDITOR_PRESETS = [
   { id:'opencode', name:'OpenCode', supportsProjectDir:true, subtitle:"Uses OpenCode's local API when Auto-Send is on (queues directly into the active session). Pastes into the composer when Auto-Send is off." },
-  { id:'antigravity', name:'Antigravity IDE', supportsProjectDir:true, subtitle:"Uses the RemoteCompanion Antigravity Bridge extension to focus the project window's Agent chat panel, paste the screenshot, and insert or send your note." }
+  { id:'antigravity', name:'Antigravity IDE', supportsProjectDir:true, subtitle:"Uses the RemoteCompanion Antigravity Bridge extension to focus the project window's Agent chat panel, paste the screenshot, and insert or send your note." },
+  { id:'freebuff', name:'Freebuff', supportsProjectDir:true, subtitle:"Uses macOS Accessibility to focus Freebuff's message box (or the project folder's latest chat), paste the screenshot and note, and optionally send or queue it." }
 ];
 
 function isDevAnnotateCmd(cmd) {
@@ -7774,6 +8450,7 @@ function openSymbolPicker(target) {
   });
   renderSymbolPicker();
   document.getElementById('symbol-picker-backdrop').classList.add('visible');
+  focusPickerSearch('symbol-picker-search');
   const sel = document.querySelector('#symbol-picker-grid .sym-tile.selected');
   if (sel) setTimeout(() => sel.scrollIntoView({ block: 'center' }), 50);
 }
@@ -8508,6 +9185,9 @@ function editAction(idx) {
     else if (type === 'set_variable') {
       promptSetVariable(idx);
     }
+    else if (type === 'authenticate') {
+      promptAuthenticate(idx);
+    }
     else if (type === 'menu') {
       openMenuEditor(idx);
     }
@@ -8984,6 +9664,8 @@ function selectPickerAction(act) {
     triggerData(currentKey).actions = actions;
     saveConfig();
     renderActionList();
+  } else if (c === '__AUTHENTICATE__') {
+    promptAuthenticate(null);
   } else if (c === '__WAIT_UNTIL__') {
     condPickerNewType = 'wait_until';
     openCondPicker(null);
@@ -9231,6 +9913,8 @@ function allCondDefs() { return CONDITION_DEFS.filter(d => ((d.key !== 'watch' &
 const COND_DAY_CODES = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const COND_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 let condPickerEditIdx = null;
+// Where a new If / Else If row goes: set by the row menu and used once
+let condPickerInsertAt = null;
 let condPickerExpandedKey = null;
 let condPickerTicked = []; // day codes, Monday first
 
@@ -9267,8 +9951,21 @@ function condDaysValue() {
   return { value: joined, title };
 }
 
-function openCondPicker(editIdx = null) {
+// Put the caret in a picker's search field as it opens, so typing starts there
+function focusPickerSearch(id) {
+  const focus = () => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    try { el.select(); } catch (e) {}
+  };
+  focus();
+  setTimeout(focus, 150);
+}
+
+function openCondPicker(editIdx = null, insertAt = null) {
   condPickerEditIdx = editIdx;
+  condPickerInsertAt = insertAt;
   const exKey = condPickerExistingKey();
   condPickerExpandedKey = (exKey && allCondDefs().some(d => d.key === exKey && d.key !== 'variable' && !d.threshold)) ? exKey : null;
   condPickerTicked = [];
@@ -9279,6 +9976,7 @@ function openCondPicker(editIdx = null) {
   document.getElementById('cond-picker-search').value = '';
   renderCondPicker();
   document.getElementById('cond-picker-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('cond-picker-search');
   setTimeout(() => {
     const el = document.querySelector('#cond-picker-content [data-cond-key="' + condPickerExpandedKey + '"]');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -9289,8 +9987,14 @@ function closeCondPicker() {
   document.getElementById('cond-picker-dialog-backdrop').classList.remove('visible');
 }
 
+// Cancel drops a row insert the menu asked for, so it does not go somewhere later
+function cancelCondPicker() {
+  condPickerInsertAt = null;
+  closeCondPicker();
+}
+
 function _condPickerBackdropClick(e) {
-  if (e.target === document.getElementById('cond-picker-dialog-backdrop')) closeCondPicker();
+  if (e.target === document.getElementById('cond-picker-dialog-backdrop')) cancelCondPicker();
 }
 
 function selectCond(key) {
@@ -9470,6 +10174,63 @@ function _varEditorBackdropClick(e) {
 }
 
 // Set Variable: edits the action at idx, or adds one
+// "Face ID" or "Touch ID", for the iPhone the Web UI runs on
+function biometryName() {
+  const home = typeof serverCapabilities !== 'undefined' ? serverCapabilities.home_button : undefined;
+  return home === true ? 'Touch ID' : 'Face ID';
+}
+
+// Authenticate: { type:'authenticate', reason (the text under the prompt), passcode (false: Face ID
+// or Touch ID only), timeout (s; 30 when missing, 0 for none) }. A cancel, a failed check or no
+// answer in time ends the run. Require Face ID / Touch ID is this step first in the list.
+function promptAuthenticate(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  const ex = (idx !== null && actions[idx] && typeof actions[idx] === 'object') ? actions[idx] : null;
+  const bio = biometryName();
+  showDialog('Authenticate', `Asks for ${bio} before the next actions run. A cancel, a failed check or no answer in time ends the run. Text shown (optional):`,
+    ex ? String(ex.reason || '') : '', 'Next', reason => {
+    const limitNow = ex && ex.timeout !== undefined ? ex.timeout : 30;
+    setTimeout(() => promptNumberSetting({ title: 'Time Limit', label: 'Seconds', value: limitNow, placeholder: '30', min: 0, max: 3600,
+      note: `How long the prompt waits for an answer, up to an hour. 0 waits until it's answered.`, saveLabel: 'Next',
+      allowsRound: roundAvailableAt(idx) }, limit => {
+      const save = passcode => {
+        const step = Object.assign({}, ex || {}, { type: 'authenticate' });
+        const text = String(reason || '').trim();
+        if (text) step.reason = text; else delete step.reason;
+        // A number, or a {variable} the tweak fills in when the step runs
+        if (limit === 30 || limit === null || limit === undefined || limit === '') delete step.timeout; else step.timeout = limit;
+        if (passcode) delete step.passcode; else step.passcode = false;
+        const list = triggerData(currentKey).actions || [];
+        if (ex) list[idx] = step; else appendNewActions(list, step);
+        triggerData(currentKey).actions = list;
+        saveConfig(); renderActionList();
+      };
+      setTimeout(() => showSheet('Authenticate', [
+        { label: `${bio} or Passcode`, action() { save(true); } },
+        { label: `${bio} Only`, action() { save(false); } },
+      ]), 250);
+    }), 250);
+  });
+}
+
+// Require Face ID / Touch ID: whether the list starts with Authenticate; switching it on adds one
+// at the top, off takes that one away
+function requiresAuthentication(key) {
+  const actions = (triggerData(key) || {}).actions || [];
+  return !!(actions.length && typeof actions[0] === 'object' && String(actions[0].type || '').toLowerCase() === 'authenticate');
+}
+
+function toggleCurrentTriggerAuthentication() {
+  const t = triggerData(currentKey);
+  if (!t) return;
+  const actions = t.actions || [];
+  const on = requiresAuthentication(currentKey);
+  if (on) actions.shift(); else actions.unshift({ type: 'authenticate' });
+  t.actions = actions;
+  saveConfig(); renderActionList();
+  showToast(on ? `✓ ${biometryName()} Not Required` : `✓ ${biometryName()} Required`);
+}
+
 function promptSetVariable(idx) {
   const actions = triggerData(currentKey).actions || [];
   const ex = (idx !== null && actions[idx] && typeof actions[idx] === 'object') ? actions[idx] : null;
@@ -10158,14 +10919,23 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
     return rows;
   }
   if (d.key === 'front_app') {
-    rows.push(condOptionRow(`Choose App…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
-      promptAppLaunchPicker(bid => {
-        if (!bid) return;
-        const app = (cachedApps || []).find(a => a.bundleId === bid);
-        const editIdx = condPickerEditIdx;
-        closeCondPicker();
-        finishIfCondition(d, bid, (app && app.name) || bid, editIdx);
-      }, 'launch', null, null, 'Choose App');
+    // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
+    rows.push(condOptionRow(`Choose Apps…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
+      const editIdx = condPickerEditIdx;
+      const old = editIdx !== null ? (triggerData(currentKey).actions || [])[editIdx] : null;
+      const chosen = old && old.conditionKey === 'front_app'
+        ? (Array.isArray(old.expectedValues) ? old.expectedValues : (old.expectedValue ? [old.expectedValue] : []))
+        : [];
+      promptAppLaunchPicker(null, 'launch', chosen, null, null, {
+        title: 'Choose Apps',
+        message: 'Matches when any chosen app is in front.',
+        onDone: ids => {
+          if (!ids.length) return;
+          const names = ids.map(id => { const a = (cachedApps || []).find(x => x.bundleId === id); return a ? a.name : id; });
+          closeCondPicker();
+          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined);
+        }
+      });
     }));
     return rows;
   }
@@ -10243,6 +11013,8 @@ let condPickerNewType = 'if';
 
 function finishIfCondition(def, value, valueTitle, editIdx, extra) {
   const actions = triggerData(currentKey).actions || [];
+  const insertAt = condPickerInsertAt;
+  condPickerInsertAt = null;
   let existingType = editIdx === null ? condPickerNewType : 'if';
   if (editIdx !== null && actions[editIdx] && actions[editIdx].type) {
     existingType = actions[editIdx].type;
@@ -10282,7 +11054,12 @@ function finishIfCondition(def, value, valueTitle, editIdx, extra) {
   }
   if (editIdx !== null) {
     actions[editIdx] = item;
+  } else if (existingType === 'else_if') {
+    // An Else If row joins the block it belongs to: no second terminator
+    g_insertActionAt = insertAt;
+    appendNewActions(actions, item);
   } else {
+    g_insertActionAt = insertAt;
     appendNewActions(actions, item, { type: existingType === 'repeat_while' ? 'end_repeat' : 'end_if' });
   }
   condPickerNewType = 'if';
@@ -10339,6 +11116,17 @@ function showEllipsisMenu(e) {
       icon: toastsEnabled ? 'slash_circle' : 'text_bubble',
       action: () => toggleCurrentTriggerToasts()
     },
+    {
+      label: requiresAuthentication(currentKey) ? `Don't Require ${biometryName()}` : `Require ${biometryName()}`,
+      icon: 'lock_shield_fill',
+      action: () => toggleCurrentTriggerAuthentication()
+    },
+    { label: 'Select Actions', icon: 'checkmark_circle', action: () => startSelectingActions() },
+    ...((g_copiedActions && g_copiedActions.length) ? [{
+      label: `Paste ${g_copiedActions.length} Action${g_copiedActions.length === 1 ? '' : 's'}`,
+      icon: 'doc_on_clipboard_fill',
+      action: () => pasteCopiedActions()
+    }] : []),
     { label: 'Import Actions', icon: 'square_arrow_down', action: () => showImportDialog() },
     { label: 'Export Actions', icon: 'square_arrow_up', action: () => exportCurrentActions() },
     { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() }
@@ -10491,6 +11279,9 @@ const SWIPE_SETTINGS = [
   { key: 'swipeTopDownDistance', title: 'Top Swipe Down', def: 45, min: 10, max: 250 },
   { key: 'swipeBottomBarDistance', title: 'Bottom Bar Swipe', def: 60, min: 10, max: 250 },
   { key: 'swipeBottomUpDistance', title: 'Bottom Swipe Up', def: 45, min: 10, max: 250 },
+  { key: 'swipeTopTwoFingerDistance', title: 'Multi-Finger Top Slide', def: 28, min: 10, max: 250 },
+  { key: 'swipeBottomTwoFingerDistance', title: 'Multi-Finger Bottom Slide', def: 28, min: 10, max: 250 },
+  { key: 'swipeTwoFingerDistance', title: 'Multi-Finger Swipe', def: 32, min: 10, max: 250 },
   { key: 'swipeStatusBarHeight', title: 'Status Bar Height', def: 25, min: 10, max: 100 },
   { key: 'swipeStatusBarLeftZone', title: 'Status Bar Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeStatusBarRightZone', title: 'Status Bar Right Zone', def: 33, unit: '%', min: 5, max: 60 },
@@ -10498,7 +11289,6 @@ const SWIPE_SETTINGS = [
   { key: 'swipeBottomLeftZone', title: 'Bottom Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomRightZone', title: 'Bottom Right Zone', def: 33, unit: '%', min: 5, max: 60 },
 ];
-
 // A number setting's row: name and value on top (the value can be tapped to type one, or to put the
 // default back), and a slider between − and + below. onCommit gets the value once a change is
 // finished: on letting go of the slider, on each − or + step (held, they repeat), after typing.
@@ -11863,10 +12653,7 @@ async function openKMDialog(editIdx = null) {
   }
 
   fetchKMMacros(false);
-  setTimeout(() => {
-    const s = document.getElementById('km-picker-search');
-    if (s) s.focus();
-  }, 150);
+  focusPickerSearch('km-picker-search');
 }
 
 function closeKMDialog() {
@@ -12193,6 +12980,7 @@ async function promptHAActionPicker() {
   const loadingEl = document.getElementById('ha-picker-loading');
   document.getElementById('ha-picker-search').value = '';
   document.getElementById('ha-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('ha-picker-search');
 
   if (cachedHAEntities.length > 0) {
     renderHAPickerItems(cachedHAEntities);
@@ -12417,7 +13205,7 @@ function editHAAction(idx) {
 // toggle, match, exclude }. "match"/"exclude" patterns ending in " ", ":" or "-"
 // are prefixes; anything else must equal the (lowercased) command.
 // Not offered: entries that don't run an action of their own, and Set Flashlight (covered by Flashlight)
-const BANNER_SKIP = new Set(['__IF_CONDITION__', '__CHOOSE_MENU__', '__REPEAT__', '__REPEAT_WHILE__', '__EXIT_REPEAT__', '__WAIT_UNTIL__', '__SET_VARIABLE__', '__DELAY__', '__TOAST__', '__SET_FLASHLIGHT__', '__DEV_ANNOTATE__']);
+const BANNER_SKIP = new Set(['__IF_CONDITION__', '__CHOOSE_MENU__', '__REPEAT__', '__REPEAT_WHILE__', '__EXIT_REPEAT__', '__AUTHENTICATE__', '__WAIT_UNTIL__', '__SET_VARIABLE__', '__DELAY__', '__TOAST__', '__SET_FLASHLIGHT__', '__DEV_ANNOTATE__']);
 // The app's names for the same actions, so both UIs share one setting
 const BANNER_ID_ALIASES = { '__SHORTCUT__': '__SHORTCUT_PICKER__', 'queuealbum': 'queue album', 'queueartist': 'queue artist',
   'shuffleall': 'shuffle all songs', 'deletesong': 'delete current song' };
@@ -12470,7 +13258,10 @@ function bannerPatterns(cmd) {
   if (BANNER_PLACEHOLDERS[id]) return { patterns: BANNER_PLACEHOLDERS[id], toggle: false };
   const info = parseToggleCmd(cmd);
   if (info && info.prefixes && info.prefixes.length) return { patterns: info.prefixes.map(p => p.toLowerCase()), toggle: true };
-  return { patterns: [cmd.toLowerCase()], toggle: false };
+  const low = cmd.toLowerCase();
+  // Brightness Up/Down take an optional step, so their banner covers the step too
+  if (low === 'brightness up' || low === 'brightness down') return { patterns: [low, `${low} `], toggle: false };
+  return { patterns: [low], toggle: false };
 }
 
 function bannerEntryFor(action) {
@@ -13223,15 +14014,38 @@ function pickExcludedApps(key) {
   });
 }
 
+// iPad has no Taptic Engine and no Watch app, so the rows that need them are left out there,
+// as in the app. Their saved settings stay in the config either way.
+function applyTweaksRequirements() {
+  const pad = serverCapabilities.pad === true;
+  const panel = document.getElementById('tweaks-panel');
+  if (!panel) return;
+  panel.querySelectorAll('[data-requires]').forEach(el => {
+    el.style.display = (pad && el.getAttribute('data-requires') === 'iphone') ? 'none' : '';
+  });
+  // A section left without rows goes with them: its header, card and footer
+  panel.querySelectorAll('[data-tweaks-section]').forEach(el => {
+    const name = el.getAttribute('data-tweaks-section');
+    const card = panel.querySelector(`[data-tweaks-section="${name}"].action-list-card`);
+    const anyLeft = card && [...card.querySelectorAll('.settings-row')].some(row => row.style.display !== 'none');
+    el.style.display = anyLeft ? '' : 'none';
+  });
+}
+
 function openTweaksPanel() {
+  applyTweaksRequirements();
   const wakeEl = document.getElementById('setting-disable-wake-on-power');
-  if (wakeEl) wakeEl.checked = !config.disableWakeOnPower;
+  if (wakeEl) wakeEl.checked = !!config.disableWakeOnPower;
   const hapticsEl = document.getElementById('setting-disable-power-haptics');
-  if (hapticsEl) hapticsEl.checked = !config.disablePowerConnectedHaptics;
+  if (hapticsEl) hapticsEl.checked = !!config.disablePowerConnectedHaptics;
   const notifVibEl = document.getElementById('setting-disable-unlocked-notif-vibration');
-  if (notifVibEl) notifVibEl.checked = !config.disableUnlockedNotificationVibration;
+  if (notifVibEl) notifVibEl.checked = !!config.disableUnlockedNotificationVibration;
   const watchUnlockedEl = document.getElementById('setting-send-watch-when-unlocked');
   if (watchUnlockedEl) watchUnlockedEl.checked = !!config.sendNotificationsToWatchWhenUnlocked;
+  const keepAudioEl = document.getElementById('setting-keep-audio-when-locked');
+  if (keepAudioEl) keepAudioEl.checked = !!config.keepAudioPlayingWhenLocked;
+  const hideAssistiveTouchEl = document.getElementById('setting-hide-assistive-touch');
+  if (hideAssistiveTouchEl) hideAssistiveTouchEl.checked = !!config.hideAssistiveTouchButton;
   document.getElementById('tweaks-panel').classList.add('active');
 }
 
@@ -13373,6 +14187,7 @@ async function promptAppLaunchPicker(callback, kind, preselected, replacingKey, 
   const loadingEl = document.getElementById('app-picker-loading');
   document.getElementById('app-picker-search').value = '';
   document.getElementById('app-launch-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('app-picker-search');
 
   dialogCallback = callback;
 
@@ -13459,10 +14274,11 @@ function selectAppFromPicker(app) {
     markChosenApps();
     return;
   }
+  // Take the callback before closing: closing clears it
+  const cb = dialogCallback;
   closeAppLaunchDialog();
-  if (dialogCallback) {
-    dialogCallback(app.bundleId);
-    dialogCallback = null;
+  if (cb) {
+    cb(app.bundleId);
     return;
   }
 }
@@ -13733,7 +14549,7 @@ const BUILT_IN_TRIGGER_GROUPS = [
   { title: 'Status Bar', keys: ['trigger_statusbar_left_hold','trigger_statusbar_center_hold','trigger_statusbar_right_hold','trigger_statusbar_swipe_left','trigger_statusbar_swipe_right','trigger_statusbar_double_tap','trigger_statusbar_left_tap','trigger_statusbar_center_tap','trigger_statusbar_right_tap','trigger_statusbar_left_double_tap','trigger_statusbar_center_double_tap','trigger_statusbar_right_double_tap','trigger_statusbar_left_swipe_left','trigger_statusbar_left_swipe_right','trigger_statusbar_center_swipe_left','trigger_statusbar_center_swipe_right','trigger_statusbar_right_swipe_left','trigger_statusbar_right_swipe_right','trigger_statusbar_swipe_down_left','trigger_statusbar_swipe_down_center','trigger_statusbar_swipe_down_right'] },
   { title: 'Edge Gestures', keys: ['trigger_edge_left_swipe_up','trigger_edge_left_swipe_down','trigger_edge_right_swipe_up','trigger_edge_right_swipe_down'] },
   { title: 'Bottom Bar Gestures', keys: ['trigger_bottombar_swipe_left','trigger_bottombar_swipe_right','trigger_bottom_swipe_up_left','trigger_bottom_swipe_up_center','trigger_bottom_swipe_up_right','trigger_bottom_swipe_down_left','trigger_bottom_swipe_down_center','trigger_bottom_swipe_down_right'] },
-  { title: 'Multi-Finger Gestures', keys: ['trigger_two_finger_tap','trigger_two_finger_swipe_left','trigger_two_finger_swipe_right','trigger_two_finger_swipe_up','trigger_two_finger_swipe_down','trigger_two_finger_rotate_cw','trigger_two_finger_rotate_ccw','trigger_statusbar_two_finger_swipe_down','trigger_bottom_two_finger_swipe_up'] },
+  { title: 'Multi-Finger Gestures', kinds: true },
   { title: 'Home Button', keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch', keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Motion Gestures', keys: ['shake'] },
@@ -13755,12 +14571,35 @@ function addBuiltInTrigger(key) {
   openActionsPanel(key);
 }
 
+// Which finger count to add a gesture at. A count that already has its trigger opens that one
+// instead of adding another, so "Added" only appears against a count that was chosen.
+function showMultiFingerTriggerSheet(kind) {
+  const rows = MULTI_FINGER_FINGERS.map(fingers => {
+    const added = triggerIsAdded(multiFingerKey(kind, fingers));
+    return { label: `${fingers} Fingers${added ? ' — Added' : ''}`, action: () => addMultiFingerTrigger(kind, fingers) };
+  });
+  showSheet(multiFingerLabel(kind), rows);
+}
+
+// Add the gesture at that count, or open the trigger it already has, then its actions
+function addMultiFingerTrigger(kind, fingers) {
+  addBuiltInTrigger(multiFingerKey(kind, fingers));
+}
+
 function showBuiltInTriggerSheet() {
   const rows = [];
   BUILT_IN_TRIGGER_GROUPS.forEach(group => {
     if (group.title === 'Home Button' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
     if (group.title === 'Apple Watch' && !watchAvailable()) return;
     rows.push({ header: group.title });
+    // The nine gestures, by name only: each asks how many fingers, so a three-finger Tap is added
+    // without a two-finger Tap having to exist first
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => {
+        rows.push({ label: multiFingerLabel(kind), action: () => showMultiFingerTriggerSheet(kind) });
+      });
+      return;
+    }
     group.keys.forEach(key => {
       // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
       if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;

@@ -54,7 +54,7 @@ For a client with a JSON config:
 | `rc_sequence` | `validate`: check a trigger's actions before saving them |
 | `rc_deeplink` | Open a RemoteCompanion screen with `remotecompanion://` |
 | `rc_dev` | `logs`, `runs`, `history`, `file`, `screenshot`: read-only debugging |
-| `rc_testkit` | The app's Test Kit: `info`, `probe`, `run`, `journal`, `mark`, `suites`, `suite`, `report`, `reports`, `snapshot`, `restore` |
+| `rc_testkit` | The app's Test Kit: `info`, `probe`, `run`, `capture`, `replay`, `journal`, `mark`, `suites`, `suite`, `report`, `reports`, `snapshot`, `restore` |
 | `rc_addon` | Add-on development: `list`, `validate`, `parse`, `trace`, `reload`, `enable`, `disable`, `settings`, `set` |
 | `status` | Screen on or off, locked, the app in front, the RemoteCompanion version, and the battery |
 | `look` | A screenshot with a grid labelled in screen points (half size by default) |
@@ -117,10 +117,20 @@ inside of a trigger.
   text, or its size and a base64 head when it isn't UTF-8), and saves a full-size screenshot on this
   Mac (`screenshot`). The Test Kit journal is separate: use `rc_testkit journal`.
 - `rc_testkit` is the app's own Test Kit: `info` and `probe` (state), `run` (runs a command now),
-  `journal` (`since`, `type`, `limit`), `mark` (annotates the journal), `suites` and `suite` (a suite
-  can take up to 5 minutes), `report` and `reports` (redacted by default; `redact: false` gives the raw
-  report), `snapshot`, and `restore` (puts the device's state back). `run` and `restore` change the
-  phone.
+  `capture` (dry-run on or off), `replay` (button presses at exact times), `journal` (`since`, `type`,
+  `limit`), `mark` (annotates the journal), `suites` and `suite` (a suite can take up to 5 minutes),
+  `report` and `reports` (redacted by default; `redact: false` gives the raw report), `snapshot`, and
+  `restore` (puts the device's state back). `capture`, `run`, every `replay`, and `restore` change
+  the phone; `replay` sends real button presses, and `execute: true` also runs the trigger actions.
+
+  `capture` is the dry run: RemoteCompanion's triggers are recorded and their actions don't run until
+  it is turned off again. `replay` posts presses through the same HID path the buttons use, e.g.
+  `"vU@0 vD@7 ^D@125 ^U@147"` (`v`/`^` down/up; `U`/`D`/`H`/`P` Volume Up/Down, Home, Power). The
+  presses reach iOS even when `execute` is false: Volume and Home act, and Power can lock or wake the
+  phone; `capture` only stops RemoteCompanion's trigger actions. It captures the actions by default;
+  pass `execute: true` to run them, and `settle`/`jitter` to match the timing. Because running the
+  actions or pressing Power is disruptive, either needs `confirm: true`. Both return the Test Kit's
+  JSON; a replay includes the triggers that fired.
 - `rc_addon` is the add-on development loop: `list`, `validate` (a local file is copied to
   `/var/mobile/tmp`, checked, and removed; without a local file the path is read on the phone),
   `parse` (how a command reads, without running it), `trace` (runs the command and says what each step

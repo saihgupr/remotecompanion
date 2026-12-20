@@ -81,17 +81,26 @@
 // Off by default.
 @property (nonatomic, assign) BOOL developerMode;
 // Prevent the display from waking when external power connects or disconnects while the
-// screen is off or dimmed. Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// screen is off or dimmed. Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL disableWakeOnPower;
 // Stop iOS from playing the charging haptic/chime when external power connects.
-// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL disablePowerConnectedHaptics;
 // Turn off notification vibration while the device is unlocked (banners and sounds still work).
-// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL disableUnlockedNotificationVibration;
 // Forward notifications to a paired Apple Watch even while the iPhone is unlocked.
-// Off by default (Settings > iOS Tweaks, shown as the opposite switch).
+// Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL sendNotificationsToWatchWhenUnlocked;
+// Keep audio playing when the device locks in supported video apps, the way Picture in Picture does.
+// Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL keepAudioPlayingWhenLocked;
+// Hide the floating AssistiveTouch button while AssistiveTouch keeps running, so a connected
+// accessory's gestures still work. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL hideAssistiveTouchButton;
+// Lift Control Center's modules into the empty band under its status bar, so less of the
+// screen goes unused at the top. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL removeControlCenterTopGap;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;
@@ -125,6 +134,10 @@
 
 - (NSArray<NSString *> *)allTriggerKeys;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
+// Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,
+// exclusions and run history, and pointing the steps of any Chained Trigger at the new key.
+// Returns the new key, the same key when nothing moves, or nil when that count already has one.
+- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey;
 + (NSArray<NSString *> *)builtInTriggerKeys;
 - (NSArray<NSString *> *)allConfiguredTriggerKeys;
 - (NSString *)displayNameForTrigger:(NSString *)triggerKey;
@@ -206,6 +219,8 @@
 - (UIColor *)tweakColorForKey:(NSString *)key defaultVal:(CGFloat)defaultVal;
 
 // Command Helpers
+// A Brightness Up/Down command's optional step, trimmed; NO for any other command
++ (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;
@@ -213,6 +228,11 @@
 // Vibration settings, the way this iOS version's Settings shows them: one Haptics menu from
 // iOS 17 (over the same two on/off values), the two switches by their names before that
 + (BOOL)hasHomeButton;
+// "Face ID" or "Touch ID", for this iPhone
++ (NSString *)biometryName;
+// The Authenticate step, as the app and the Web UI add it
++ (NSDictionary *)authenticateStep;
++ (BOOL)isAuthenticateStep:(id)item;
 // Whether a trigger can be a step of a Chained Trigger: quick, deliberate ones (buttons, screen
 // gestures, NFC tags...), never states or times. The tweak has the same rule (RCChainStepAllowed).
 + (BOOL)canBeChainStep:(NSString *)triggerKey;

@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCTriggerAppExclusions.h"
@@ -45,6 +46,7 @@
 #import "RCChainTriggerViewController.h"
 #import "RCNotificationTriggerViewController.h"
 #import "RCWiFiTriggerViewController.h"
+#import "RCLocationTriggerViewController.h"
 #import "RCActionsViewController+Selection.h"
 #import "RCBluetoothTriggerViewController.h"
 #import "RCAudioOutputTriggerViewController.h"
@@ -842,6 +844,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, assign) BOOL titleInHeader;
 @property (nonatomic, assign) BOOL namePromptShown;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
+// A multi-finger gesture's count, shown in the navigation bar as "3 Fingers"
+@property (nonatomic, strong) UIBarButtonItem *fingersButton;
 // Shown left of Play on an empty sequence when an action has been copied, so the copy can land
 // without a row to long-press
 @property (nonatomic, strong) UIBarButtonItem *pasteButton;
@@ -1420,6 +1424,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     NSString *paramText = nil;
     
     UIColor *accentColor = [UIColor systemBlueColor];
+    BOOL brightnessUp = NO;
+    NSString *brightnessStep = nil;
+    BOOL isBrightnessStep = [RCConfigManager brightnessStepForCommand:cmd up:&brightnessUp step:&brightnessStep];
     
     NSString *addOnSummary = [RCAddOnCatalog summaryForCommand:cmd];
     if (addOnSummary) {
@@ -1431,6 +1438,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"ringer volume "]) {
         baseText = @"Set Ringer Volume ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:14]];
+    } else if ([lower isEqualToString:@"brightness"] || [lower isEqualToString:@"brightness status"]) {
+        baseText = @"Brightness";
+    } else if (isBrightnessStep) {
+        baseText = brightnessUp ? @"Brightness Up" : @"Brightness Down";
+        if (brightnessStep.length) {
+            baseText = [baseText stringByAppendingString:@" "];
+            paramText = [NSString stringWithFormat:@"%@%%", brightnessStep];
+        }
     } else if ([lower hasPrefix:@"brightness "]) {
         baseText = @"Set Brightness ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:11]];
@@ -1680,6 +1695,67 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     [self setRunMode:@"restart"];
 }
 
+#pragma mark - Authenticate
+
+// Authenticate's editor: the text under the prompt, its time limit, and whether the passcode can
+// stand in for Face ID or Touch ID. index: the step's row, or NSNotFound to add one.
+- (void)presentAuthenticateEditorForIndex:(NSInteger)index {
+    BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count && [RCConfigManager isAuthenticateStep:self.actions[index]];
+    NSDictionary *current = editing ? self.actions[index] : [RCConfigManager authenticateStep];
+    NSString *biometry = [RCConfigManager biometryName];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Authenticate"
+        message:[NSString stringWithFormat:@"Asks for %@ before the next actions run. A cancel, a failed check or no answer in time ends the run.", biometry]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Text Shown (Optional)";
+        field.text = [current[@"reason"] description];
+        field.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Time Limit in Seconds (30)";
+        field.keyboardType = UIKeyboardTypeNumberPad;
+        if (current[@"timeout"]) field.text = [current[@"timeout"] description];
+    }];
+    __weak typeof(self) weakSelf = self;
+    __weak UIAlertController *weakAlert = alert;
+    void (^save)(BOOL) = ^(BOOL passcode) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        NSMutableDictionary *step = [current mutableCopy];
+        step[@"type"] = @"authenticate";
+        NSString *reason = [weakAlert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (reason.length) step[@"reason"] = reason; else [step removeObjectForKey:@"reason"];
+        NSString *limit = [weakAlert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (limit.length) step[@"timeout"] = @(MIN(MAX(limit.integerValue, 0), 3600)); else [step removeObjectForKey:@"timeout"];
+        if (passcode) [step removeObjectForKey:@"passcode"]; else step[@"passcode"] = @NO;
+        if (editing) self.actions[index] = step; else [self.actions addObject:step];
+        [self saveActions];
+        [self.tableView reloadData];
+    };
+    BOOL passcodeNow = current[@"passcode"] ? [current[@"passcode"] boolValue] : YES;
+    UIAlertAction *withPasscode = [UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@ or Passcode", biometry] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { save(YES); }];
+    UIAlertAction *alone = [UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@ Only", biometry] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { save(NO); }];
+    [alert addAction:withPasscode];
+    [alert addAction:alone];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    alert.preferredAction = passcodeNow ? withPasscode : alone;
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+// Require Face ID / Touch ID: an Authenticate step first in the list. Switching it on adds one
+// with the usual settings; off takes away the one at the top.
+- (BOOL)requiresAuthentication {
+    return self.actions.count && [RCConfigManager isAuthenticateStep:self.actions.firstObject];
+}
+
+- (void)setRequiresAuthentication:(BOOL)require {
+    if (require == [self requiresAuthentication]) return;
+    if (require) [self.actions insertObject:[RCConfigManager authenticateStep] atIndex:0];
+    else [self.actions removeObjectAtIndex:0];
+    [self saveActions];
+    [self.tableView reloadData];
+}
+
 - (UIMenu *)moreMenu {
     __weak typeof(self) weakSelf = self;
     NSString *current = [self runMode];
@@ -1730,6 +1806,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }];
     toastAction.state = toastsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
     [menuActions addObject:toastAction];
+
+    BOOL requireOn = [self requiresAuthentication];
+    UIAction *requireAction = [UIAction actionWithTitle:[@"Require " stringByAppendingString:[RCConfigManager biometryName]]
+        image:[UIImage systemImageNamed:[RCConfigManager hasHomeButton] ? @"touchid" : @"faceid"] identifier:nil handler:^(__kindof UIAction *a) {
+        [weakSelf setRequiresAuthentication:!requireOn];
+    }];
+    requireAction.state = requireOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+    [menuActions addObject:requireAction];
 
     // Settings that are about this kind of trigger, right here
     NSArray *shortcuts = [self settingsShortcutsForTrigger];
@@ -1799,6 +1883,29 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:excluded];
     }
 
+    // A multi-finger gesture's count. Moving it carries the whole trigger, so the count lives here
+    // and the New Trigger menu never needs a row per count.
+    RCMultiFingerKind multiKind;
+    NSInteger multiFingers = 0;
+    if (RCMultiFingerParseKey(key, &multiKind, &multiFingers) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
+        NSMutableArray<UIMenuElement *> *fingerChoices = [NSMutableArray array];
+        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
+            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+                                                   image:nil
+                                              identifier:nil
+                                                 handler:^(__unused UIAction *a) {
+                [weakSelf changeFingers:n];
+            }];
+            choice.state = (n == multiFingers) ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [fingerChoices addObject:choice];
+        }
+        [items addObject:[UIMenu menuWithTitle:@"Fingers"
+                                         image:[UIImage systemImageNamed:@"hand.point.up.left.fill"]
+                                    identifier:nil
+                                       options:0
+                                      children:fingerChoices]];
+    }
+
     BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
     if (swipe) {
         [items addObject:[UIAction actionWithTitle:@"Adjust Zones" image:[UIImage systemImageNamed:@"hand.point.up.left.fill"] identifier:nil handler:^(__unused UIAction *a) {
@@ -1821,6 +1928,62 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:nfc];
     }
     return items;
+}
+
+// The count of a multi-finger gesture: two through five
+- (UIMenu *)fingersMenu {
+    __weak typeof(self) weakSelf = self;
+    RCMultiFingerKind kind;
+    NSInteger current = 0;
+    RCMultiFingerParseKey(self.triggerKey, &kind, &current);
+    NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+    for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
+        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+                                               image:nil
+                                          identifier:nil
+                                             handler:^(__unused UIAction *a) {
+            [weakSelf changeFingers:n];
+        }];
+        choice.state = (n == current) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [choices addObject:choice];
+    }
+    return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
+}
+
+// Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
+// excluded apps, run history), and chain steps and favorites follow it.
+- (void)changeFingers:(NSInteger)fingers {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    NSString *oldKey = self.triggerKey;
+    NSString *newKey = [cm setFingers:fingers forTrigger:oldKey];
+    if (!newKey) {
+        RCMultiFingerKind kind;
+        NSInteger current = 0;
+        RCMultiFingerParseKey(oldKey, &kind, &current);
+        NSString *target = RCMultiFingerKey(kind, fingers);
+        NSString *name = target ? [cm defaultNameForTrigger:target] : @"That gesture";
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Already Added"
+                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", name]
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        if (target) {
+            [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                if (!self.navigationController) return;
+                [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
+            }]];
+        }
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    if ([newKey isEqualToString:oldKey]) return;
+    self.triggerKey = newKey;
+    self.title = [cm displayNameForTrigger:newKey];
+    if (self.fingersButton) {
+        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
+        self.fingersButton.menu = [self fingersMenu];
+    }
+    [self refreshMoreMenu];
+    [self.tableView reloadData];
 }
 
 - (void)chooseExcludedApps {
@@ -2375,6 +2538,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                           [_triggerKey hasPrefix:@"trigger_device_focus_"] ||
                           [_triggerKey hasPrefix:RCControlCenterButtonKeyPrefix] ||
                           [_triggerKey hasPrefix:@"wifi_"] ||
+                          [_triggerKey hasPrefix:@"loc_"] ||
                           [_triggerKey hasPrefix:@"bt_"] ||
                           [_triggerKey hasPrefix:@"output_"] ||
                           [_triggerKey hasPrefix:@"trigger_device_battery_"] ||
@@ -2402,6 +2566,17 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
+    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
+    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
+    RCMultiFingerKind multiKind;
+    NSInteger multiFingers = 0;
+    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
+        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
+                                                                         menu:[self fingersMenu]];
+        self.fingersButton = fingersButton;
+        [rightItems insertObject:fingersButton atIndex:0];
+    }
+
     self.navigationItem.rightBarButtonItems = rightItems;
     if (self.debugRunID) {
         // The debugger view: just Stop for the run it follows
@@ -2672,6 +2847,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         vc = [[RCNotificationTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"wifi_"]) {
         vc = [[RCWiFiTriggerViewController alloc] initWithTriggerKey:_triggerKey];
+    } else if ([_triggerKey hasPrefix:@"loc_arrive_"] || [_triggerKey hasPrefix:@"loc_leave_"]) {
+        vc = [[RCLocationTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"bt_"]) {
         vc = [[RCBluetoothTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     } else if ([_triggerKey hasPrefix:@"output_"]) {
@@ -3187,6 +3364,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             [self.actions addObject:@{ @"type": @"exit_repeat" }];
             [self saveActions];
             [self.tableView reloadData];
+        } else if ([action isEqualToString:@"__AUTHENTICATE__"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self presentAuthenticateEditorForIndex:NSNotFound];
+            });
         } else if ([action isEqualToString:@"__WAIT_UNTIL__"]) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self presentIfConditionPickerForIndex:NSNotFound insertIndex:NSNotFound type:@"wait_until"];
@@ -3318,6 +3499,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [[RCConfigManager sharedManager] setActions:_actions forTrigger:_triggerKey];
     if (self.namePromptShown && _actions.count > 0) [self updateWrappedTitle];
     [self updatePasteButton];
+    // Require Face ID / Touch ID shows whether the list starts with Authenticate
+    if (self.moreButton) [self refreshMoreMenu];
 }
 
 - (NSString *)actionTypeForItem:(id)item {
@@ -3641,6 +3824,26 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"values": @[
                 @{ @"value": @"LOCKED", @"title": @"Locked" },
                 @{ @"value": @"UNLOCKED", @"title": @"Unlocked" }
+            ]
+        },
+        @{
+            @"key": @"on_lock_screen",
+            @"title": @"On Lock Screen",
+            @"icon": @"lock.square",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"YES", @"title": @"Yes" },
+                @{ @"value": @"NO", @"title": @"No" }
+            ]
+        },
+        @{
+            @"key": @"on_home_screen",
+            @"title": @"On Home Screen",
+            @"icon": @"square.grid.2x2.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"YES", @"title": @"Yes" },
+                @{ @"value": @"NO", @"title": @"No" }
             ]
         },
         @{
@@ -4181,19 +4384,30 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     }
     
     if ([condition[@"key"] isEqualToString:@"front_app"]) {
+        // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
         RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
+        appPicker.allowsMultipleApps = YES;
+        if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count) {
+            id old = self.actions[existingIndex];
+            if ([old isKindOfClass:[NSDictionary class]] && [old[@"conditionKey"] isEqual:@"front_app"]) {
+                NSArray *oldIds = [old[@"expectedValues"] isKindOfClass:[NSArray class]] ? old[@"expectedValues"]
+                    : ([old[@"expectedValue"] isKindOfClass:[NSString class]] ? @[old[@"expectedValue"]] : nil);
+                appPicker.selectedBundleIds = oldIds;
+            }
+        }
         __weak typeof(self) weakSelf = self;
-        appPicker.onAppSelected = ^(NSString *name, NSString *bundleId) {
+        appPicker.onAppsSelected = ^(NSArray<NSString *> *names, NSArray<NSString *> *bundleIds) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || bundleIds.count == 0) return;
             
-            NSDictionary *ifAction = @{
+            NSMutableDictionary *ifAction = [@{
                 @"type": actionType,
                 @"conditionKey": @"front_app",
                 @"conditionTitle": @"Front Application",
-                @"expectedValue": bundleId,
-                @"expectedTitle": name
-            };
+                @"expectedValue": bundleIds.firstObject,
+                @"expectedTitle": [names componentsJoinedByString:@", "]
+            } mutableCopy];
+            if (bundleIds.count > 1) ifAction[@"expectedValues"] = bundleIds;
             
             [strongSelf applyIfAction:ifAction existingIndex:existingIndex insertIndex:insertIndex];
             [strongSelf.navigationController popToViewController:strongSelf animated:YES];
@@ -4243,18 +4457,19 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (![RCConfigManager supportsFocus]) {
         conditions = [conditions filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"key != 'focus'"]];
     }
-    RCConditionPickerViewController *picker = [[RCConditionPickerViewController alloc] initWithConditions:conditions title:title existing:existing];
     __weak typeof(self) weakSelf = self;
     NSString *actionType = type ?: @"if";
-    picker.onValueSelected = ^(NSDictionary *condition, NSDictionary *value) {
-        [weakSelf applyIfAction:@{ @"type": actionType, @"conditionKey": condition[@"key"] ?: @"", @"conditionTitle": condition[@"title"] ?: @"Condition",
-                                   @"expectedValue": value[@"value"] ?: @"", @"expectedTitle": value[@"title"] ?: @"Value" }
-                  existingIndex:existingIndex insertIndex:insertIndex];
-    };
-    // Time range, names, levels, apps: the editor's own prompts
-    picker.onInputRequested = ^(NSDictionary *condition) {
-        [weakSelf presentIfValuePickerForCondition:condition existingIndex:existingIndex insertIndex:insertIndex type:type];
-    };
+    // The list, or (Settings > Layout > Conditions: Compact) the grid
+    UIViewController *picker = [RCConditionPickerViewController pickerWithConditions:conditions title:title existing:existing
+        onValueSelected:^(NSDictionary *condition, NSDictionary *value) {
+            [weakSelf applyIfAction:@{ @"type": actionType, @"conditionKey": condition[@"key"] ?: @"", @"conditionTitle": condition[@"title"] ?: @"Condition",
+                                       @"expectedValue": value[@"value"] ?: @"", @"expectedTitle": value[@"title"] ?: @"Value" }
+                      existingIndex:existingIndex insertIndex:insertIndex];
+        }
+        // Time range, names, levels, apps: the editor's own prompts
+        onInputRequested:^(NSDictionary *condition) {
+            [weakSelf presentIfValuePickerForCondition:condition existingIndex:existingIndex insertIndex:insertIndex type:type];
+        }];
     [[self flowNavigationController] pushViewController:picker animated:YES];
 }
 
@@ -5159,6 +5374,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             }]];
         }
 
+        // Authenticate: its text, time limit and whether the passcode can stand in
+        if ([RCConfigManager isAuthenticateStep:item]) {
+            [alert addAction:[UIAlertAction actionWithTitle:@"Edit Authenticate" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [self presentAuthenticateEditorForIndex:indexPath.row];
+            }]];
+        }
+
         // Wait Until: its condition and time limit
         if ([[self actionTypeForItem:item] isEqualToString:@"wait_until"]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Edit Condition" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
@@ -5458,6 +5680,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 [self presentRepeatCountForIndex:indexPath.row];
             } else if ([[self actionTypeForItem:actionData] isEqualToString:@"set_variable"]) {
                 [self presentSetVariable:actionData existingIndex:indexPath.row];
+            } else if ([RCConfigManager isAuthenticateStep:actionData]) {
+                [self presentAuthenticateEditorForIndex:indexPath.row];
             } else if ([self isMenuOptionActionItem:actionData]) {
                 // An option: what runs when it's picked goes under it
                 NSInteger row = indexPath.row;

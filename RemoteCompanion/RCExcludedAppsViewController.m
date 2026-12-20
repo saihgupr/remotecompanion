@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCExcludedAppsViewController.h"
 #import "RCConfigManager+AppExclusions.h"
 #import "RCAppPickerViewController.h"
@@ -162,16 +163,14 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
         [grouped addObjectsFromArray:favorites];
     }
 
-    addSection(@[@"volume_up_hold", @"volume_down_hold", @"volume_both_press", @"volume_up_then_down", @"volume_down_then_up"], @"Volume Buttons");
-    addSection(@[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"], @"Power Button");
-    addSection(@[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"], @"Screen Gestures");
-    addSection(@[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"], @"Edge Gestures");
-    addSection([RCConfigManager bottomBarTriggerKeys], @"Bottom Bar Gestures");
+    for (NSString *section in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures"]) {
+        addSection(RCTriggerKeysForSection(section), section);
+    }
     addSection([RCConfigManager multiFingerTriggerKeys], @"Multi-Finger Gestures");
     if ([RCConfigManager hasHomeButton]) {
-        addSection(@[@"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click", @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold"], @"Home Button");
+        addSection(RCTriggerKeysForSection(@"Home Button"), @"Home Button");
     }
-    addSection(@[@"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle"], @"Ringer Switch");
+    addSection(RCTriggerKeysForSection(@"Ringer Switch"), @"Ringer Switch");
     NSMutableArray<NSString *> *watchKeys = [@[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop", @"trigger_watch_face"] mutableCopy];
     NSMutableArray<NSString *> *watchBatteryKeys = [NSMutableArray array];
     for (NSString *key in [config allConfiguredTriggerKeys]) {

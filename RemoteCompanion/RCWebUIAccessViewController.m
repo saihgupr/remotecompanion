@@ -13,6 +13,8 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 @property (nonatomic, strong) UITextField *tokenTextField;
 @property (nonatomic, assign) BOOL isTokenVisible;
 @property (nonatomic, strong) UIButton *visibilityButton;
+// Only for a copy the phone could not banner (offline): a window that closes itself
+- (void)presentTransientCopiedAlert;
 @end
 
 @implementation RCWebUIAccessViewController
@@ -126,14 +128,32 @@ typedef NS_ENUM(NSInteger, RCWebUIAccessSection) {
 
 - (void)copyTokenToClipboard {
     NSString *token = self.tokenTextField.text;
-    if (token.length > 0) {
-        [UIPasteboard generalPasteboard].string = token;
-        UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
-        [gen impactOccurred];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Copied" message:@"API token copied to clipboard." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
-    }
+    if (token.length == 0) return;
+
+    [UIPasteboard generalPasteboard].string = token;
+    UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [gen impactOccurred];
+
+    // The HUD banner, the same one the action sequence confirms copies with, so a
+    // copy never leaves a window to dismiss. The phone draws it and it fades on its own.
+    __weak typeof(self) weakSelf = self;
+    [[RCServerClient sharedClient] executeCommand:@"toast \"Copied\" \"API token copied to clipboard\" \"doc.on.clipboard\""
+                                      completion:^(NSString * _Nullable output, NSError * _Nullable error) {
+        if (!error) return;
+        // The phone did not take the banner: say the same thing in a window that
+        // closes itself, rather than a modal that needs a tap.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf presentTransientCopiedAlert];
+        });
+    }];
+}
+
+- (void)presentTransientCopiedAlert {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Copied" message:@"API token copied to clipboard." preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:alert animated:YES completion:nil];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [alert dismissViewControllerAnimated:YES completion:nil];
+    });
 }
 
 #pragma mark - Table

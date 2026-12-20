@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-    <title>RemoteCompanion — Modern iOS Automation & Jailbreak Repo</title>
+    <title>RemoteCompanion — Scriptable iOS Automation</title>
     
     <!-- SEO & Metadata -->
-    <meta name="description" content="Official repository for RemoteCompanion: Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS (iOS 14–17, partial iOS 26 support).">
+    <meta name="description" content="Official website for RemoteCompanion: Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS (iOS 14–17, partial iOS 26 support).">
     <meta name="keywords" content="RemoteCompanion, iOS, Jailbreak, Sileo, Zebra, Cydia, Dopamine, Palera1n, Rootless, RootHide, Tweaks, Automation, Home Assistant, Keyboard Maestro, MQTT">
     <meta name="author" content="saihgupr">
     <meta name="theme-color" content="#0071e3" media="(prefers-color-scheme: light)">
@@ -15,15 +15,15 @@
     <!-- Open Graph (Reddit, iMessage, Discord, Facebook) -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://saihgupr.github.io/remotecompanion/">
-    <meta property="og:title" content="RemoteCompanion — iOS Automation & Jailbreak Repo">
+    <meta property="og:title" content="RemoteCompanion — Scriptable iOS Automation">
     <meta property="og:description" content="Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS. Supports iOS 14–17 with partial iOS 26 support (Rootless & Rootful).">
     <meta property="og:image" content="https://saihgupr.github.io/remotecompanion/Icon.png">
     <meta property="og:image:alt" content="RemoteCompanion App Icon">
-    <meta property="og:site_name" content="RemoteCompanion Repository">
+    <meta property="og:site_name" content="RemoteCompanion">
 
     <!-- Twitter / X Card (Enables app icon preview on Reddit link posts) -->
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="RemoteCompanion — iOS Automation & Jailbreak Repo">
+    <meta name="twitter:title" content="RemoteCompanion — Scriptable iOS Automation">
     <meta name="twitter:description" content="Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS. Supports iOS 14–17 with partial iOS 26 support (Rootless & Rootful).">
     <meta name="twitter:image" content="https://saihgupr.github.io/remotecompanion/Icon.png">
     <meta name="twitter:image:alt" content="RemoteCompanion Icon">
@@ -46,10 +46,12 @@
             <ul class="nav-links">
                 <li><a href="#screenshots" class="nav-link">Screenshots</a></li>
                 <li><a href="#features" class="nav-link">Features</a></li>
+                <li><a href="#addons" class="nav-link">Add-ons</a></li>
                 <li><a href="#webui" class="nav-link">Web Hub</a></li>
                 <li><a href="#cli" class="nav-link">CLI</a></li>
                 <li><a href="#changelog" class="nav-link">Changelog</a></li>
                 <li><a href="#download" class="nav-link">Install</a></li>
+                <li><a href="https://saihgupr.github.io/" class="nav-link">All Tweaks</a></li>
             </ul>
             <div class="nav-actions">
                 <button id="themeToggleBtn" class="theme-toggle-btn" title="Toggle Theme" aria-label="Toggle Dark/Light Mode">
@@ -79,7 +81,7 @@
                 <h1 class="hero-title">RemoteCompanion</h1>
                 <p class="hero-tagline">Scriptable system control, gesture automation, and desktop hub for modern jailbroken iOS.</p>
                 <div class="badge-group">
-                    <span class="compat-badge"><span class="badge-dot"></span> v4.8.0 Latest</span>
+                    <span class="compat-badge"><span class="badge-dot"></span> v4.9.0 Latest</span>
                     <span class="compat-badge">iOS 14 – 17 • Partial iOS 26</span>
                     <span class="compat-badge secondary">Rootless (Dopamine / Palera1n)</span>
                     <span class="compat-badge secondary">Rootful & RootHide</span>
@@ -89,15 +91,15 @@
 
             <!-- One-Tap Package Manager Action Buttons -->
             <div class="package-actions">
-                <a href="sileo://source/https://saihgupr.github.io/remotecompanion/" class="btn-pm btn-sileo" title="Add to Sileo">
+                <a href="sileo://source/https://saihgupr.github.io/" class="btn-pm btn-sileo" title="Add to Sileo">
                     <img src="images/Icon_Sileo.png" alt="Sileo" class="pm-icon pm-icon-img">
                     <span>Add to Sileo</span>
                 </a>
-                <a href="zbra://sources/add/https://saihgupr.github.io/remotecompanion/" class="btn-pm btn-zebra" title="Add to Zebra">
+                <a href="zbra://sources/add/https://saihgupr.github.io/" class="btn-pm btn-zebra" title="Add to Zebra">
                     <img src="images/zeeb.svg" alt="Zebra" class="pm-icon">
                     <span>Add to Zebra</span>
                 </a>
-                <a href="cydia://url/https://cydia.saurik.com/api/share#?source=https://saihgupr.github.io/remotecompanion/" class="btn-pm btn-cydia" title="Add to Cydia">
+                <a href="cydia://url/https://cydia.saurik.com/api/share#?source=https://saihgupr.github.io/" class="btn-pm btn-cydia" title="Add to Cydia">
                     <img src="images/Cydia_logo.png" alt="Cydia" class="pm-icon pm-icon-img">
                     <span>Add to Cydia</span>
                 </a>
@@ -123,7 +125,7 @@
             <div class="repo-url-card">
                 <div class="repo-url-info">
                     <span class="repo-url-label">Repository URL</span>
-                    <span id="repoUrlText" class="repo-url-text">https://saihgupr.github.io/remotecompanion/</span>
+                    <span id="repoUrlText" class="repo-url-text">https://saihgupr.github.io/</span>
                 </div>
                 <button id="copyRepoBtn" class="btn-copy" onclick="copyRepoUrl()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -152,7 +154,7 @@
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Latest Version</span>
-                    <span class="meta-value">4.8.0</span>
+                    <span class="meta-value">4.9.0</span>
                 </div>
                 <div class="meta-item">
                     <span class="meta-label">Architectures</span>
@@ -169,19 +171,19 @@
             </div>
         </section>
  
-        <!-- Screenshots Showcase -->
+        <!-- Screenshots Showcase (v4.9.0) -->
         <section id="screenshots" class="glass-card screenshots-section">
             <div class="section-title-group">
                 <div class="section-label">iOS Interface</div>
                 <h2 class="section-title">Interface & Experience</h2>
-                <p class="section-subtitle">Take a look at what's new in 4.8: Chained Triggers, Choose from Menu, Holiday Mode, and secret-free backups.</p>
+                <p class="section-subtitle">Take a look at the modern iOS design, trigger builder, location editor, and settings.</p>
             </div>
             <p align="center" class="screenshots-container">
-                <img src="images/4.8.0/01-whats-new.png" width="160" alt="What's New in 4.8" class="app-screenshot" loading="lazy" />
-                <img src="images/4.8.0/04-chained-steps.png" width="160" alt="Chained Triggers step editor" class="app-screenshot" loading="lazy" />
-                <img src="images/4.8.0/06-choose-menu-card.png" width="160" alt="Choose from Menu overlay" class="app-screenshot" loading="lazy" />
-                <img src="images/4.8.0/10-holiday-snowfall.png" width="160" alt="Holiday Mode snowfall" class="app-screenshot" loading="lazy" />
-                <img src="images/4.8.0/11-backup-no-secrets.png" width="160" alt="Backup without passwords or tokens" class="app-screenshot" loading="lazy" />
+                <img src="images/4.9.0/01-whats-new.png" width="160" alt="What's New in 4.9" class="app-screenshot" loading="lazy" />
+                <img src="images/4.9.0/03-new-trigger.png" width="160" alt="New Trigger menu with Location" class="app-screenshot" loading="lazy" />
+                <img src="images/4.9.0/04-location-trigger.png" width="160" alt="Location trigger editor" class="app-screenshot" loading="lazy" />
+                <img src="images/4.9.0/06-layout.png" width="160" alt="Layout settings" class="app-screenshot" loading="lazy" />
+                <img src="images/4.9.0/07-swipe-triggers.png" width="160" alt="Swipe Triggers sliders" class="app-screenshot" loading="lazy" />
             </p>
         </section>
  
@@ -210,13 +212,13 @@
                     </div>
                     <p class="feature-desc">Bind multi-step action sequences to physical buttons, device sensors, and hardware state changes.</p>
                     <ul class="feature-list">
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Power & Volume button hold & combos</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Touch ID tap / long-press & Ringer switch</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> NFC background tags & Proximity pocket detection</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Power connect/disconnect & Status Bar double-tap</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Rotation, Find My Sound, Calls, Battery Level & Focus triggers</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Two-finger slides up and down & recorded gestures at 0.5x to 3x</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Trigger Search:</strong> Filter the New Trigger screen by name, section or keyword</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Power, Volume &amp; Home combos, Touch ID tap/hold &amp; Ringer switch</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Location Triggers:</strong> Arrive at or leave a place picked on a map</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Chained Triggers &amp; Control Center Buttons:</strong> Multi-step sequences and custom CC buttons</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Multi-finger gestures (2–5 fingers), Status Bar zones, Top/Bottom Swipe Down &amp; recorded gestures (0.5x–3x)</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Apple Watch, Airplane Mode, Physical Orientation, Long Press App Icon, Focus, Calls &amp; Battery Level</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> NFC background tags, Find My Sound &amp; Proximity pocket detection</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Layout &amp; Search:</strong> Tile grids, Category Bar Off, Plain/Glass/Dots/Card index rail &amp; Trigger Search</li>
                     </ul>
                 </div>
 
@@ -236,11 +238,12 @@
                     </div>
                     <p class="feature-desc">Seamlessly communicate with smart home ecosystems, Mac productivity tools, and IoT brokers.</p>
                     <ul class="feature-list">
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Home Assistant:</strong> Full entity picker & live state control</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Keyboard Maestro:</strong> Visual macro picker & params</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Native MQTT:</strong> Publish actions & background subscription triggers</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Siri Shortcuts:</strong> Deep native workflow integration</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>App Quick Action:</strong> App shortcuts read live from SpringBoard</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Transfer &amp; Pull Playback:</strong> Hand off YouTube, Music or Spotify between Remote RC devices</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Audio to iPhone / iPad:</strong> Switch output back to the device speaker in one step</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Home Assistant &amp; Keyboard Maestro:</strong> Live entity and macro pickers</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Native MQTT &amp; REST API Calls:</strong> Pub/sub triggers and custom HTTP requests</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Remote RC &amp; SSH Hosts:</strong> Run actions on other iOS devices or computers</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Siri Shortcuts &amp; App Quick Action:</strong> Run live shortcuts without leaving your workflow</li>
                     </ul>
                 </div>
 
@@ -254,16 +257,17 @@
                             </svg>
                         </div>
                         <div>
-                            <h3 class="feature-title">Camera & Stealth Actions</h3>
-                            <span class="meta-label">Capture & Lockscreen</span>
+                            <h3 class="feature-title">Security, Media &amp; System Tweaks</h3>
+                            <span class="meta-label">Biometrics, OCR &amp; iOS Tweaks</span>
                         </div>
                     </div>
-                    <p class="feature-desc">Automated photo/video recording and lockscreen camera bridging for instant capture.</p>
+                    <p class="feature-desc">Gate triggers with biometrics, automate screen text and timers, and customize iOS behavior with off-by-default switches.</p>
                     <ul class="feature-list">
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Lock Screen Camera Launch Trigger bridging</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Video recording automation with custom modes & zoom</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Native SneakyCam background photo/video triggers</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> Haptic feedback &amp; lock screen HUD toasts</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Authenticate Action:</strong> Require Face ID, Touch ID or passcode before actions run</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Text on Screen &amp; Real Touch:</strong> Copy, tap or wait for drawn text with OCR</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Timers, Brightness &amp; Flashlight:</strong> Native Clock timers, brightness steps, torch levels &amp; Dance Party</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>iOS Tweaks:</strong> Keep Audio When Locked, Hide AssistiveTouch, Remove Top Gap in Control Center &amp; more</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Camera &amp; Alerts:</strong> Lock screen camera/SneakyCam, real iOS notifications &amp; Watch Only delivery</li>
                     </ul>
                 </div>
 
@@ -283,14 +287,109 @@
                     </div>
                     <p class="feature-desc">Build smart branching rules with time-of-day, proximity, Bluetooth connection, and Lua engines.</p>
                     <ul class="feature-list">
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Time of Day:</strong> If Time Between AM/PM conditional blocks</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Location Services:</strong> Native GPS toggle & status queries</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Safe Mode:</strong> One-tap diagnostic restart via CLI & UI</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Lua Engine:</strong> Full Objective-C runtime bridge (`objc_call`)</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Choose from Menu:</strong> Interactive prompts with icons, nesting, timeouts &amp; <code>{menu}</code></li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Smart Conditions:</strong> On Lock Screen, On Home Screen, multi-app Front Application, Dynamic Island &amp; Time of Day</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Lua Engine:</strong> Full Objective-C runtime bridge (<code>objc_call</code>)</li>
                         <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Variables:</strong> Set Variable, <code>{name}</code> substitution &amp; Variable conditions</li>
                         <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Loops &amp; Waits:</strong> Repeat, Repeat While, Exit Repeat and Wait Until</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Running &amp; History:</strong> Live runs, Stop All, and per-trigger run history</li>
-                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Reusable:</strong> Copy and paste actions across triggers</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Activity, History &amp; Backup:</strong> Live runs, Stop All, per-trigger history &amp; full backup (secrets excluded by default)</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> <strong>Safe Mode &amp; Test Kit:</strong> On-device checks, Coverage checklist &amp; one-tap restart</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Featured Add-ons -->
+        <section id="addons">
+            <div class="section-title-group">
+                <div class="section-label">Add-on Ecosystem</div>
+                <h2 class="section-title">Featured Add-ons</h2>
+                <p class="section-subtitle">Apps and tweaks that ship a RemoteCompanion add-on, so their actions, conditions and banners appear as soon as they are installed.</p>
+            </div>
+
+            <div class="features-grid">
+                <!-- Add-on: Music -->
+                <div class="feature-card">
+                    <div class="feature-header">
+                        <div class="feature-icon-box">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 18V5l12-2v13"></path>
+                                <circle cx="6" cy="18" r="3"></circle>
+                                <circle cx="18" cy="16" r="3"></circle>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="feature-title">Music</h3>
+                            <a class="card-link" href="https://github.com/saihgupr/musicremote" target="_blank" rel="noopener">Add-on by MusicRemote</a>
+                        </div>
+                    </div>
+                    <p class="feature-desc">Apple Music, driven from a trigger, the Web UI or a shortcut.</p>
+                    <ul class="feature-list">
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Queue the album or artist that's playing</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Toggle the loved flag on the current song</li>
+                    </ul>
+                </div>
+
+                <!-- Add-on: Spotify -->
+                <div class="feature-card">
+                    <div class="feature-header">
+                        <div class="feature-icon-box purple">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="2"></circle>
+                                <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="feature-title">Spotify</h3>
+                            <a class="card-link" href="https://github.com/GoldenAppleGuy/zefy-reborn" target="_blank" rel="noopener">Add-on by Zefy Reborn</a>
+                        </div>
+                    </div>
+                    <p class="feature-desc">Spotify through Zefy Reborn, with the same player actions as Music.</p>
+                    <ul class="feature-list">
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Queue the album or artist that's playing</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Like the current song</li>
+                    </ul>
+                </div>
+
+                <!-- Add-on: AudioStream -->
+                <div class="feature-card">
+                    <div class="feature-header">
+                        <div class="feature-icon-box green">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="feature-title">AudioStream</h3>
+                            <a class="card-link" href="https://github.com/saihgupr/AudioStream" target="_blank" rel="noopener">Add-on by AudioStream</a>
+                        </div>
+                    </div>
+                    <p class="feature-desc">The phone's own streaming app, reachable from any trigger.</p>
+                    <ul class="feature-list">
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Queue the album or artist that's playing</li>
+                    </ul>
+                </div>
+
+                <!-- Build your own -->
+                <div class="feature-card">
+                    <div class="feature-header">
+                        <div class="feature-icon-box orange">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                <line x1="12" y1="8" x2="12" y2="16"></line>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="feature-title">Your add-on here</h3>
+                            <span class="meta-label">One JSON file</span>
+                        </div>
+                    </div>
+                    <p class="feature-desc">Ship a file in your package and RemoteCompanion offers it, with no change to RemoteCompanion and no respring.</p>
+                    <ul class="feature-list">
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Actions, conditions, triggers, banners and settings</li>
+                        <li class="feature-list-item"><span class="feature-check">✓</span> Follow ADDONS-GUIDE.md and open an issue to be listed</li>
                     </ul>
                 </div>
             </div>
@@ -301,7 +400,7 @@
             <div class="showcase-content">
                 <div class="section-label">Desktop Web Interface</div>
                 <h2 class="section-title">Visual Workflow Hub & Live Diagnostics</h2>
-                <p class="section-subtitle">Manage triggers, build drag-and-drop action sequences, watch or stop live runs, review run history, monitor system health, and copy API endpoints right from your desktop browser at <code>http://[DEVICE_IP]:8080</code>. Follows system light mode, with an optional token gating privileged API commands.</p>
+                <p class="section-subtitle">Manage triggers, build drag-and-drop action sequences with multi-select and undo/redo, edit nested blocks and Choose from Menu actions, toggle Require Face ID / Touch ID, tune Swipe Triggers and Layout, watch live runs, and copy API endpoints from your browser at <code>http://[DEVICE_IP]:8080</code>. Follows system light mode with optional API token gating.</p>
             </div>
             <div class="showcase-image-wrapper">
                 <img src="images/webui.png" alt="RemoteCompanion Web UI Workflow Editor" class="showcase-img" loading="lazy">
@@ -358,6 +457,22 @@
                     <span class="cli-code">rc safemode</span>
                     <span class="cli-desc">Safe Mode</span>
                 </div>
+                <div class="cli-chip" onclick="copyCommand('rc player transfer', this)">
+                    <span class="cli-code">rc player transfer</span>
+                    <span class="cli-desc">Handoff Playback</span>
+                </div>
+                <div class="cli-chip" onclick="copyCommand('rc airplay iphone', this)">
+                    <span class="cli-code">rc airplay iphone</span>
+                    <span class="cli-desc">Audio to Speaker</span>
+                </div>
+                <div class="cli-chip" onclick="copyCommand('rc brightness up 10', this)">
+                    <span class="cli-code">rc brightness up 10</span>
+                    <span class="cli-desc">Step Brightness</span>
+                </div>
+                <div class="cli-chip" onclick="copyCommand('rc tweaks', this)">
+                    <span class="cli-code">rc tweaks</span>
+                    <span class="cli-desc">List iOS Tweaks</span>
+                </div>
                 <div class="cli-chip" onclick="copyCommand('rc webui on', this)">
                     <span class="cli-code">rc webui on</span>
                     <span class="cli-desc">Start Web Server</span>
@@ -370,7 +485,7 @@
             <div class="changelog-header">
                 <div>
                     <div class="section-label">Release Notes</div>
-                    <h2 class="section-title">What's New in v4.8.0</h2>
+                    <h2 class="section-title">What's New in v4.9</h2>
                 </div>
                 <span class="version-badge">December 2026</span>
             </div>
@@ -378,45 +493,65 @@
             <div class="changelog-list">
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Chained Triggers & Choose from Menu:</strong> run actions when triggers fire in order within a time window, and pop up interactive Choice menus over any app or the lock screen with nesting, icons, and timeouts.</p>
+                    <p class="changelog-text"><strong>Location Triggers:</strong> Run a trigger when you arrive at or leave a place picked on a map. Location access must be set to Always.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>New actions & conditions:</strong> Spotlight, Reachability, Rotate Screen Clockwise/Counterclockwise, Safari Close All Tabs and Clear History, Record Gesture from Play Gesture, Queue Album/Artist and Like/Love Song, and Dynamic Island Live Activity / expanded checks.</p>
+                    <p class="changelog-text"><strong>Transfer and Pull Playback:</strong> Hand off YouTube (built-in), Apple Music (via MusicRemote), or Spotify (via Zefy Reborn) between Remote RC devices at the same position with <code>rc player transfer|pull|seek|info|handoff</code>.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Navigation & backups:</strong> sliding letter index on Triggers, Letter Tags, multi-app Launch/Exit triggers, Export without passwords or tokens (<code>rc backup config no-secrets</code>), Holiday Mode, and Test Kit Coverage.</p>
+                    <p class="changelog-text"><strong>3-, 4- and 5-Finger Gestures:</strong> Every multi-finger tap, swipe, rotation and bar slide supports 2 to 5 fingers, with a Fingers menu option and shared trigger catalog.</p>
                 </div>
                 <div class="changelog-item">
-                    <span class="changelog-tag tag-improved">Improved</span>
-                    <p class="changelog-text"><strong>Settings & Layout redesign:</strong> iOS-style grouped Settings with search, screen-by-screen Layout customization with a live preview, slider controls with Reset/Undo/Lock, and inline setup from action lists.</p>
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Authenticate &amp; Require Face ID / Touch ID:</strong> Gate any trigger with Face ID, Touch ID, or device passcode before the next actions run.</p>
                 </div>
                 <div class="changelog-item">
-                    <span class="changelog-tag tag-fix">Fixed</span>
-                    <p class="changelog-text"><strong>Fixes:</strong> iOS 14 <code>arm64e</code> respring loop (#262), status bar double-tap timing and scroll-to-top hold (#254, #259), Web UI token reload (#251), BLE <code>bt connect</code>/<code>disconnect</code>, and side/bottom gesture interference (#189).</p>
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Audio to iPhone / iPad:</strong> Switch output straight back to this device's speaker with <code>rc airplay iphone</code> or <code>airplay disconnect</code>.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Brightness Up / Down:</strong> Step screen brightness from the app, the Web UI or <code>rc brightness up|down [N]</code>, with a banner showing the new level.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Conditions &amp; Multi-App Matching:</strong> Added On Lock Screen and On Home Screen conditions (including empty front app handling), and Front Application now matches any of several apps.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>iOS Tweaks &amp; Controls:</strong> Keep Audio When Locked, Hide AssistiveTouch Button, Remove Top Gap in Control Center, Disable Wake Screen on Power, Disable Charging Haptics, and hiding iPhone-only tweaks on iPad.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Layout, Timing &amp; History:</strong> Version History, Category Bar Off, Select Condition layout, Glass/Dots/Card index rail styles, Search in Notification Banners, 2-finger distances, and Status Bar Double Tap window.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-improved">Web UI</span>
+                    <p class="changelog-text"><strong>Multi-Select, Undo/Redo &amp; Editor Polish:</strong> Select multiple actions to copy/delete, undo/redo sequences, nested card indentation, picker search auto-focus, extended If menu options, and API token toast/save fix.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-fix">Fix</span>
+                    <p class="changelog-text"><strong>Reliability &amp; Compatibility:</strong> iOS 14 <code>arm64e</code> load crash fix, Watch settings on iOS 17 via <code>siriactionsd</code>, NFC tags firing while button triggers are paused, Touch ID resuming after system prompts, status bar double-tap scroll-to-top handling, and Favorites staying in their category.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>MCP Capture and Replay:</strong> <code>rc-mcp</code> can capture a trigger sequence and replay it, with dry-run defaults and a confirmation before actions or Power.</p>
                 </div>
             </div>
 
             <!-- Expandable Past Releases -->
             <details class="history-accordion">
-                <summary>View Previous Version History (v4.7.0 – v3.4.0)</summary>
+                <summary>View Previous Version History (v4.8.0 – v3.4.0)</summary>
                 <div class="history-content">
                     <div class="changelog-item">
+                        <span class="changelog-tag tag-new">v4.8.0</span>
+                        <p class="changelog-text"><strong>Chained Triggers, Dynamic Island condition, Choose from Menu, Letter Tags, Spotlight and Reachability, flashlight levels and Dance Party, and a new Settings layout.</strong></p>
+                    </div>
+                    <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.7.0</span>
-                        <p class="changelog-text"><strong>Apple Watch, Swipe Down & Tweaks:</strong> Watch Theater/Silent/Wake/Water Lock/Always On/Face actions and triggers, Top and Bottom Swipe Down zones, Long Press App Icon, Open Notification Center, iOS Tweaks screen, Flashlight levels and Dance Party, Sequence Editor undo/redo/copy/paste/inline values, and Watch settings on iOS 17.</p>
-                    </div>
-                    <div class="changelog-item">
-                        <span class="changelog-tag tag-new">v4.6.1</span>
-                        <p class="changelog-text"><strong>Screen text and system tools:</strong> Copy, Tap and Wait for text on screen with a Text on Screen condition, real touch <code>gesture</code> commands, <code>screen capture</code> and <code>screen settle</code>, the MCP server, native Clock timers, standard iOS notifications, Control Center buttons, Airplane Mode and physical orientation triggers, Set Orientation, and the iPhone 15 Pro launch crash fix.</p>
-                    </div>
-                    <div class="changelog-item">
-                        <span class="changelog-tag tag-new">v4.5.0</span>
-                        <p class="changelog-text"><strong>Add-ons, full backup and Remote RC:</strong> JSON add-ons with validation and a Settings screen, one-file Export and Import for the whole configuration (<code>rc export</code> / <code>rc import</code>), <code>rc pull-backup</code>, a Triggers screen that starts empty with every trigger in the + menu, first-trigger onboarding, Remote RC actions on a second device, and duplicate actions including whole If and Repeat blocks.</p>
-                    </div>
-                    <div class="changelog-item">
-                        <span class="changelog-tag tag-new">v4.4.0</span>
-                        <p class="changelog-text"><strong>Triggers and building:</strong> Rotated to Landscape / Portrait, Find My Sound, Incoming Call / Call Started / Call Ended, Battery Level, Focus on/off, the Gesture Recorder, Loops and Waits, Running and Run History, compact layouts with trigger icons, a searchable Stop Trigger picker, App Quick Action, Excluded Apps, copy and paste for actions, Variables, two-finger slides, lock-screen toasts, Web UI light mode and API token gating.</p>
+                        <p class="changelog-text"><strong>Status Bar Zones, Top and Bottom Swipe Down triggers, Apple Watch actions and triggers, Long Press App Icon, iOS Tweaks, and Undo/Redo.</strong></p>
                     </div>
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.1.0</span>
@@ -455,7 +590,7 @@
                     <h3 class="feature-title">1. Via Package Manager (Recommended)</h3>
                     <div class="step-item">
                         <span class="step-num">1</span>
-                        <p class="step-text">Install directly from <a href="https://havoc.app/package/remotecompanion" target="_blank" rel="noopener">Havoc</a>, tap <strong>Add to Sileo</strong> or <strong>Add to Zebra</strong> above, or manually add <code>https://saihgupr.github.io/remotecompanion/</code> to your Sources.</p>
+                        <p class="step-text">Install directly from <a href="https://havoc.app/package/remotecompanion" target="_blank" rel="noopener">Havoc</a>, tap <strong>Add to Sileo</strong> or <strong>Add to Zebra</strong> above, or manually add <code>https://saihgupr.github.io/</code> to your Sources.</p>
                     </div>
                     <div class="step-item">
                         <span class="step-num">2</span>
@@ -472,17 +607,17 @@
                     <h3 class="feature-title">2. Direct .deb Downloads</h3>
                     <p class="feature-desc">Download prebuilt Debian binaries directly for Filza or terminal installation:</p>
                     <div class="direct-downloads">
-                        <a href="com.saihgupr.remotecompanion_4.8.0_iphoneos-arm64.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.9.0_iphoneos-arm64.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootless (arm64) .deb</div>
-                                <span class="deb-meta">Dopamine / Palera1n • v4.8.0</span>
+                                <span class="deb-meta">Dopamine / Palera1n • v4.9.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
-                        <a href="com.saihgupr.remotecompanion_4.8.0_iphoneos-arm.deb" class="deb-btn" download>
+                        <a href="com.saihgupr.remotecompanion_4.9.0_iphoneos-arm.deb" class="deb-btn" download>
                             <div>
                                 <div>Rootful (arm) .deb</div>
-                                <span class="deb-meta">Legacy Rootful • v4.8.0</span>
+                                <span class="deb-meta">Legacy Rootful • v4.9.0</span>
                             </div>
                             <span>⬇</span>
                         </a>
@@ -501,9 +636,10 @@
                     <span>RemoteCompanion</span>
                 </div>
                 <ul class="footer-links">
+                    <li><a href="https://saihgupr.github.io/" class="footer-link">Saihgupr Repo</a></li>
                     <li><a href="https://github.com/saihgupr/remotecompanion" class="footer-link" target="_blank" rel="noopener">GitHub</a></li>
                     <li><a href="https://github.com/saihgupr/remotecompanion/issues" class="footer-link" target="_blank" rel="noopener">Issues</a></li>
-                    <li><a href="https://github.com/saihgupr/remotecompanion/blob/master/CHANGELOG.md" class="footer-link" target="_blank" rel="noopener">Full Changelog</a></li>
+                    <li><a href="https://github.com/saihgupr/remotecompanion/blob/main/CHANGELOG.md" class="footer-link" target="_blank" rel="noopener">Full Changelog</a></li>
                 </ul>
             </div>
             <div class="footer-bottom">
@@ -525,7 +661,7 @@
     <script>
         // 1-Click Copy Repo URL
         function copyRepoUrl() {
-            const repoUrl = "https://saihgupr.github.io/remotecompanion/";
+            const repoUrl = "https://saihgupr.github.io/";
             navigator.clipboard.writeText(repoUrl).then(() => {
                 const btn = document.getElementById("copyRepoBtn");
                 const btnText = document.getElementById("copyBtnText");

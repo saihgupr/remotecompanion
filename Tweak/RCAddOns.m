@@ -1605,6 +1605,15 @@ BOOL RCAddOnsCommandShowsOwnBanner(NSString *cmd) {
     return [action[@"banner"] isKindOfClass:[NSDictionary class]];
 }
 
+BOOL RCAddOnsHasAction(NSString *addOnId, NSString *command) {
+    if (addOnId.length == 0) return NO;
+    NSString *full = command.length ? [NSString stringWithFormat:@"%@ %@", addOnId, command] : addOnId;
+    NSArray<NSString *> *words = rcao_words(full);
+    NSDictionary *addOn = rcao_addOn_for(words);
+    if (!addOn) return NO;
+    return command.length ? (rcao_match_action(addOn, words, NULL) != nil) : YES;
+}
+
 NSString *RCAddOnsHandleCommand(NSString *cmd) {
     NSArray<NSString *> *words = rcao_words(cmd);
     if (words.count == 0) return nil;

@@ -1,3 +1,4 @@
+#import "RCTriggerCatalog.h"
 #import "RCTriggersViewController.h"
 #import "RCConfigManager.h"
 #import "RCSectionCardView.h"
@@ -12,6 +13,7 @@
 #import "RCNFCTriggerViewController.h"
 #import <notify.h>
 #import "RCWiFiTriggerViewController.h"
+#import "RCLocationTriggerViewController.h"
 #import "RCBluetoothTriggerViewController.h"
 #import "RCAudioOutputTriggerViewController.h"
 #import "RCBatteryTriggerViewController.h"
@@ -312,10 +314,14 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
     }
-    if ([triggerKey isEqualToString:@"trigger_two_finger_tap"]) return @"hand.tap";
-    if ([triggerKey isEqualToString:@"trigger_two_finger_rotate_cw"]) return @"arrow.clockwise";
-    if ([triggerKey isEqualToString:@"trigger_two_finger_rotate_ccw"]) return @"arrow.counterclockwise";
-    if ([triggerKey containsString:@"two_finger"]) return @"hand.draw";
+    RCMultiFingerKind multiKind;
+    NSInteger multiFingers = 0;
+    if (RCMultiFingerParseKey(triggerKey, &multiKind, &multiFingers)) {
+        if (multiKind == RCMultiFingerKindTap) return @"hand.tap";
+        if (multiKind == RCMultiFingerKindRotateClockwise) return @"arrow.clockwise";
+        if (multiKind == RCMultiFingerKindRotateCounterClockwise) return @"arrow.counterclockwise";
+        return @"hand.draw";
+    }
     if ([triggerKey isEqualToString:@"volume_up_then_down"] || [triggerKey isEqualToString:@"volume_down_then_up"]) return @"arrow.up.and.down.circle.fill";
     if ([triggerKey hasPrefix:@"trigger_statusbar_swipe_down"]) return @"chevron.compact.down";
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_up"]) return @"chevron.compact.up";
@@ -355,6 +361,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey containsString:@"touchid"]) return @"touchid";
     if ([triggerKey hasPrefix:@"nfc_"]) return @"wave.3.right.circle.fill";
     if ([triggerKey hasPrefix:@"wifi_"]) return @"wifi";
+    if ([triggerKey hasPrefix:@"loc_arrive_"]) return @"location.fill";
+    if ([triggerKey hasPrefix:@"loc_leave_"]) return @"location.slash.fill";
     if ([triggerKey hasPrefix:@"trigger_device_focus_on"]) return @"moon.fill";
     if ([triggerKey hasPrefix:@"trigger_device_focus_off"]) return @"moon";
     if ([triggerKey hasPrefix:@"bt_"]) return @"bolt.horizontal.fill";
@@ -545,6 +553,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if (![note.object isEqual:RCLayoutTriggers]) return;
     NSString *option = note.userInfo[RCLayoutOptionKey];
     if ([option isEqualToString:RCLayoutOptionCompact]) [self applyLayout];
+    else if ([option isEqualToString:RCLayoutOptionIndexBar]) [self.sectionIndexBar reloadStyle]; // the rail restyles itself
     else if (![option isEqualToString:RCLayoutOptionBarLines]) { // the category bar follows that one itself
         [self.grid.collectionView.collectionViewLayout invalidateLayout];
         [self.grid reload];
@@ -748,13 +757,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         return [config triggerDataForKey:key] != nil && ![config isChainStepOnly:key];
     }];
 
-    // Helper to filter out favorited triggers
-    NSArray* (^filterFavorites)(NSArray*) = ^NSArray*(NSArray *keys) {
-        return [keys filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *key, NSDictionary *bindings) {
-            return ![config isTriggerFavorite:key];
-        }]];
-    };
-
     // Get ordered favorites from config
     // A trigger that was deleted isn't shown, even if it was left in Favorites
     NSArray *allFavorites = [[config orderedFavorites] filteredArrayUsingPredicate:added];
@@ -765,9 +767,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [titles addObject:@"Favorites"];
     }
 
-    // Helper to add section
+    // Helper to add section. A favorite is listed under Favorites and in its own
+    // section too, so picking a category (Apple Watch) still shows it.
     void (^addSection)(NSArray *, NSString *, BOOL) = ^(NSArray *keys, NSString *title, BOOL hideIfEmpty) {
-        NSArray *filtered = filterFavorites([keys filteredArrayUsingPredicate:added]);
+        NSArray *filtered = [keys filteredArrayUsingPredicate:added];
         if (filtered.count > 0 || !hideIfEmpty) {
             [sections addObject:filtered];
             [titles addObject:title];
@@ -775,11 +778,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     };
 
     // Standard Sections
-    addSection(@[@"volume_up_hold", @"volume_down_hold", @"volume_both_press", @"volume_up_then_down", @"volume_down_then_up"], @"Volume Buttons", YES);
-    addSection(@[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"], @"Power Button", YES);
-    addSection(@[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"], @"Status Bar", YES);
-    addSection(@[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"], @"Edge Gestures", YES);
-    addSection(@[@"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"], @"Bottom Bar Gestures", YES);
+    addSection(RCTriggerKeysForSection(@"Volume Buttons"), @"Volume Buttons", YES);
+    addSection(RCTriggerKeysForSection(@"Power Button"), @"Power Button", YES);
+    addSection(RCTriggerKeysForSection(@"Status Bar"), @"Status Bar", YES);
+    addSection(RCTriggerKeysForSection(@"Edge Gestures"), @"Edge Gestures", YES);
+    addSection(RCTriggerKeysForSection(@"Bottom Bar Gestures"), @"Bottom Bar Gestures", YES);
     // Multi-Finger Gestures Section (Only show if added)
     NSMutableArray *multiFingerKeys = [NSMutableArray array];
     for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
@@ -787,9 +790,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     addSection(multiFingerKeys, @"Multi-Finger Gestures", YES);
     if ([RCConfigManager hasHomeButton]) {
-        addSection(@[@"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click", @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold"], @"Home Button", YES);
+        addSection(RCTriggerKeysForSection(@"Home Button"), @"Home Button", YES);
     }
-    addSection(@[@"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle"], @"Ringer Switch", YES);
+    addSection(RCTriggerKeysForSection(@"Ringer Switch"), @"Ringer Switch", YES);
     // Apple Watch Section (Only show if added)
     NSMutableArray *watchKeys = [NSMutableArray array];
     for (NSString *key in @[@"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_watch_connect", @"trigger_watch_disconnect", @"trigger_watch_charging_start", @"trigger_watch_charging_stop", @"trigger_watch_face"]) {
@@ -896,7 +899,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
-    // Dynamic Sections (Hide if empty/favorited)
+    // Dynamic Sections (Hide if empty)
     addSection([[RCConfigManager sharedManager] nfcTriggerKeys], @"NFC Tags", YES);
     addSection([[RCConfigManager sharedManager] notificationTapTriggerKeys], @"Notifications", YES);
 
@@ -906,6 +909,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         if ([key hasPrefix:@"wifi_"]) [wifiKeys addObject:key];
     }
     addSection(wifiKeys, @"WiFi Network Triggers", YES);
+
+    // Location Section: each place's arriving, then its leaving
+    NSMutableArray *locationKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:@"loc_arrive_"] || [key hasPrefix:@"loc_leave_"]) [locationKeys addObject:key];
+    }
+    [locationKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [[[RCConfigManager sharedManager] displayNameForTrigger:a] localizedStandardCompare:[[RCConfigManager sharedManager] displayNameForTrigger:b]];
+    }];
+    addSection(locationKeys, @"Location Triggers", YES);
 
     // Bluetooth Section
     NSMutableArray *btKeys = [NSMutableArray array];
@@ -1106,6 +1119,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSMutableArray *items = [@[
         @{ @"title": @"NFC Tag", @"icon": @"wave.3.right", @"section": @"Nearby", @"handler": ^{ push([[RCNFCTriggerViewController alloc] init]); } },
         @{ @"title": @"Wi-Fi Network", @"icon": @"wifi", @"section": @"Nearby", @"handler": ^{ push([[RCWiFiTriggerViewController alloc] init]); } },
+        @{ @"title": @"Location", @"icon": @"location.fill", @"section": @"Nearby", @"handler": ^{ push([[RCLocationTriggerViewController alloc] init]); } },
         @{ @"title": @"Bluetooth Device", @"icon": @"dot.radiowaves.left.and.right", @"image": RCBluetoothIcon(20), @"section": @"Nearby", @"handler": ^{ push([[RCBluetoothTriggerViewController alloc] init]); } },
         @{ @"title": @"Audio Output", @"icon": @"airplayaudio", @"section": @"Nearby", @"handler": ^{ push([[RCAudioOutputTriggerViewController alloc] init]); } },
         @{ @"title": @"App Launch", @"icon": @"square.grid.2x2", @"section": @"Apps", @"handler": ^{
@@ -1250,30 +1264,37 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [items addObject:item];
     };
 
-    for (NSString *key in @[@"volume_up_hold", @"volume_down_hold", @"volume_both_press", @"volume_up_then_down", @"volume_down_then_up"]) {
-        addBuiltIn(key, @"Volume Buttons");
-    }
-    for (NSString *key in @[@"power_double_tap", @"power_triple_click", @"power_quadruple_click", @"power_volume_up", @"power_volume_down", @"power_long_press"]) {
-        addBuiltIn(key, @"Power Button");
-    }
-    for (NSString *key in @[@"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold", @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right", @"trigger_statusbar_double_tap", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right"]) {
-        addBuiltIn(key, @"Status Bar");
-    }
-    for (NSString *key in @[@"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down", @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down"]) {
-        addBuiltIn(key, @"Edge Gestures");
+    for (NSString *section in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures"]) {
+        for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
     }
     for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
         addBuiltIn(key, @"Bottom Bar Gestures");
     }
-    for (NSString *key in [RCConfigManager multiFingerTriggerKeys]) {
-        addBuiltIn(key, @"Multi-Finger Gestures");
+    // The nine gestures, by name only: tapping one asks how many fingers, so a three-finger Tap is
+    // added without a two-finger Tap having to exist first, and a row never reads "Added" for a count
+    // that was not chosen. The count is changed later from the trigger's More menu (Fingers).
+    for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
+        NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
+        NSMutableDictionary *item = [@{ @"title": RCMultiFingerLabel(kind),
+                                        @"key": key, // What's New finds it by this
+                                        @"icon": [RCTriggersViewController iconNameForTrigger:key],
+                                        @"section": @"Multi-Finger Gestures",
+                                        @"handler": ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            [self chooseFingersForKind:kind replaceMenuWith:replaceMenuWith];
+        } } mutableCopy];
+        // Compact: the drawing it has in the Triggers list, one fingertip per finger at the base count
+        UIImage *compactImage = RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
+        if (compactImage) item[@"compactImage"] = compactImage;
+        [items addObject:item];
     }
     if ([RCConfigManager hasHomeButton]) {
-        for (NSString *key in @[@"trigger_home_double_click", @"trigger_home_triple_click", @"trigger_home_quadruple_click", @"trigger_home_hold", @"trigger_home_power", @"touchid_tap", @"touchid_hold"]) {
+        for (NSString *key in RCTriggerKeysForSection(@"Home Button")) {
             addBuiltIn(key, @"Home Button");
         }
     }
-    for (NSString *key in @[@"trigger_ringer_mute", @"trigger_ringer_unmute", @"trigger_ringer_toggle"]) {
+    for (NSString *key in RCTriggerKeysForSection(@"Ringer Switch")) {
         addBuiltIn(key, @"Ringer Switch");
     }
     addBuiltIn(@"shake", @"Motion Gestures");
@@ -1314,7 +1335,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
     // Compact: each kind with the icon its triggers have in the Triggers list (a key of that kind
     // picks it), and an add-on with its own picture
-    NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Bluetooth Device": @"bt_",
+    NSDictionary<NSString *, NSString *> *sampleKeys = @{ @"NFC Tag": @"nfc_", @"Wi-Fi Network": @"wifi_", @"Location": @"loc_arrive_", @"Bluetooth Device": @"bt_",
                                                           @"Audio Output": @"output_", @"App Launch": @"app_launch_", @"App Exit": @"app_exit_",
                                                           @"Long Press App Icon": @"app_hold_",
                                                           @"Notification": @"notif_", @"Scheduled Trigger": @"sched_",
@@ -1345,6 +1366,33 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         items[i] = withKind;
     }
     return items;
+}
+
+// Which finger count to add a gesture at. A count that already has its trigger opens that one
+// instead of adding another, so "Added" only ever appears against a count that was chosen.
+- (void)chooseFingersForKind:(RCMultiFingerKind)kind replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCMultiFingerLabel(kind)
+                                                                 message:@"How many fingers?"
+                                                          preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
+        NSString *key = RCMultiFingerKey(kind, fingers);
+        BOOL added = [config triggerDataForKey:key] != nil;
+        NSString *title = [NSString stringWithFormat:@"%ld Fingers%@", (long)fingers, added ? @" — Added" : @""];
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            // A new trigger starts enabled, so it is ready as soon as an action is added
+            if (![config triggerDataForKey:key]) {
+                [config updateTrigger:key withData:@{ @"name": [config defaultNameForTrigger:key], @"enabled": @YES, @"actions": @[], @"added": @YES }];
+            }
+            replaceMenuWith([[RCActionsViewController alloc] initWithTriggerKey:key]);
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    // A sheet on iPad presents from a popover, which needs somewhere to point from
+    UIViewController *presenter = self.navigationController ?: self;
+    sheet.popoverPresentationController.sourceView = presenter.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(presenter.view.bounds), CGRectGetMidY(presenter.view.bounds), 1, 1);
+    [presenter presentViewController:sheet animated:YES completion:nil];
 }
 
 + (NSArray<NSDictionary *> *)newTriggerCatalog {
@@ -1785,12 +1833,17 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     NSString *tag = [[RCConfigManager sharedManager] letterTagForTrigger:triggerKey];
     if (tag) return tag;
     BOOL created = NO;
-    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_"]) {
+    for (NSString *prefix in @[@"nfc_", @"wifi_", @"bt_", @"output_", @"notif_", @"notify_", @"sched_", @"mqtt_", @"notiftap_", @"notifbtn_", @"loc_arrive_", @"loc_leave_"]) {
         if ([triggerKey hasPrefix:prefix]) { created = YES; break; }
     }
     if (!created) return nil;
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *source = [config customNameForTrigger:triggerKey];
+    if (!source && [triggerKey hasPrefix:@"loc_"]) {
+        // The place's name
+        NSString *place = [config triggerDataForKey:triggerKey][@"place"][@"name"];
+        source = [place isKindOfClass:[NSString class]] && place.length ? place : nil;
+    }
     if (!source) {
         NSString *name = [config defaultNameForTrigger:triggerKey];
         if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"output_"]) {
@@ -2054,8 +2107,16 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (NSArray<NSString *> *)gridKeysInSection:(NSInteger)section {
     if ([self gridIsOneSection]) {
+        // One grid: each trigger once, even though a favorite sits in two sections
         NSMutableArray *all = [NSMutableArray array];
-        for (NSArray *keys in self.sections) [all addObjectsFromArray:keys];
+        NSMutableSet *seen = [NSMutableSet set];
+        for (NSArray *keys in self.sections) {
+            for (NSString *key in keys) {
+                if ([seen containsObject:key]) continue;
+                [seen addObject:key];
+                [all addObject:key];
+            }
+        }
         return all;
     }
     NSInteger real = [self realSectionForDisplaySection:section];

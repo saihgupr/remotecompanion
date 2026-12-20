@@ -6,4 +6,4 @@ Version: 1.0
 Codename: ios
 Components: main
 Architectures: iphoneos-arm iphoneos-arm64
-Description: A modern Activator replacement for rootless jailbreaks. Bind triggers to system actions, Siri automation, and custom TCP commands.
+Description: A modern Activator replacement for rootless, rootful, and RootHide jailbreaks across iOS 14+. Bind triggers to system actions, Siri automation, and custom TCP commands.

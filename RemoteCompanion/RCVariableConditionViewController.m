@@ -37,11 +37,179 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
     return list;
 }
 
+#pragma mark - Comparison chips
+
+static const CGFloat RCVariableChipHeight = 44.0;
+static const CGFloat RCVariableChipPadding = 13.0;
+static const CGFloat RCVariableChipIconGap = 7.0;
+static const CGFloat RCVariableChipSpacing = 8.0;
+
+// One comparison as a capsule: its symbol, then its name
+@interface RCVariableChip : UIControl
+@property (nonatomic, copy) NSString *op;
+@property (nonatomic, strong) UIImageView *iconView;
+@property (nonatomic, strong) UILabel *titleLabel;
+- (instancetype)initWithComparison:(NSDictionary *)comparison;
+@end
+
+@interface RCVariableChip ()
+@property (nonatomic, assign, readonly) CGFloat chipHeight;
+- (void)applyStyle;
+@end
+
+@implementation RCVariableChip
+
+- (instancetype)initWithComparison:(NSDictionary *)comparison {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        _op = comparison[@"op"];
+        self.layer.masksToBounds = YES;
+        self.accessibilityLabel = comparison[@"title"];
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+        UIImage *icon = [UIImage systemImageNamed:comparison[@"icon"] withConfiguration:config];
+        if (!icon && comparison[@"fallbackIcon"]) icon = [UIImage systemImageNamed:comparison[@"fallbackIcon"] withConfiguration:config];
+        _iconView = [[UIImageView alloc] initWithImage:icon];
+        _iconView.contentMode = UIViewContentModeScaleAspectFit;
+
+        _titleLabel = [[UILabel alloc] init];
+        _titleLabel.text = comparison[@"title"];
+        UIFont *base = [UIFont systemFontOfSize:14.0 weight:UIFontWeightMedium];
+        _titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:base];
+        _titleLabel.adjustsFontSizeToFitWidth = YES;
+        _titleLabel.minimumScaleFactor = 0.8;
+        _titleLabel.numberOfLines = 1;
+
+        [self addSubview:_iconView];
+        [self addSubview:_titleLabel];
+        [self applyStyle];
+    }
+    return self;
+}
+
+- (CGFloat)chipHeight {
+    return MAX(RCVariableChipHeight, ceil(self.titleLabel.font.lineHeight) + 16.0);
+}
+
+- (CGSize)intrinsicContentSize {
+    CGFloat height = self.chipHeight;
+    CGFloat textWidth = ceil([self.titleLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, height)].width);
+    CGFloat iconWidth = self.iconView.image ? self.iconView.image.size.width : 13.0;
+    return CGSizeMake(ceil(RCVariableChipPadding * 2.0 + iconWidth + RCVariableChipIconGap + textWidth), height);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat height = CGRectGetHeight(self.bounds);
+    CGFloat width = CGRectGetWidth(self.bounds);
+    self.layer.cornerRadius = height / 2.0;
+    CGFloat iconWidth = self.iconView.image ? self.iconView.image.size.width : 13.0;
+    CGFloat iconHeight = self.iconView.image ? self.iconView.image.size.height : 13.0;
+    CGFloat textWidth = ceil([self.titleLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, height)].width);
+    CGFloat contentWidth = MIN(MAX(0, width - RCVariableChipPadding * 2.0), iconWidth + RCVariableChipIconGap + textWidth);
+    CGFloat x = floor((width - contentWidth) / 2.0);
+    self.iconView.frame = CGRectMake(x, floor((height - iconHeight) / 2.0), iconWidth, iconHeight);
+    self.titleLabel.frame = CGRectMake(CGRectGetMaxX(self.iconView.frame) + RCVariableChipIconGap,
+                                       0,
+                                       MAX(0, contentWidth - iconWidth - RCVariableChipIconGap),
+                                       height);
+}
+
+- (void)setSelected:(BOOL)selected {
+    [super setSelected:selected];
+    [self applyStyle];
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.alpha = highlighted ? 0.6 : 1.0;
+}
+
+- (void)applyStyle {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    UIColor *orange = [UIColor systemOrangeColor];
+    self.backgroundColor = self.selected ? [orange colorWithAlphaComponent:0.13] : [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    self.layer.borderWidth = self.selected ? 1.0 : 0.0;
+    self.layer.borderColor = [orange colorWithAlphaComponent:0.46].CGColor;
+    self.iconView.tintColor = self.selected ? orange : [UIColor labelColor];
+    self.titleLabel.textColor = self.selected ? orange : [UIColor labelColor];
+    if (self.selected) self.accessibilityTraits |= UIAccessibilityTraitSelected;
+    else self.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+}
+
+@end
+
+// Lays the capsules left to right, wrapping to a new row when the next one doesn't fit
+@interface RCVariableChipFlowView : UIView
+@property (nonatomic, copy) NSArray<RCVariableChip *> *chips;
+@property (nonatomic, assign) CGFloat preferredWidth;
+- (CGFloat)heightForWidth:(CGFloat)width;
+@end
+
+@interface RCVariableChipFlowView ()
+- (CGFloat)layoutChipsInWidth:(CGFloat)width assigning:(BOOL)assign;
+@end
+
+@implementation RCVariableChipFlowView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        _preferredWidth = 320.0;
+    }
+    return self;
+}
+
+- (void)setChips:(NSArray<RCVariableChip *> *)chips {
+    for (RCVariableChip *chip in _chips) [chip removeFromSuperview];
+    _chips = [chips copy];
+    for (RCVariableChip *chip in _chips) [self addSubview:chip];
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsLayout];
+}
+
+- (CGFloat)layoutChipsInWidth:(CGFloat)width assigning:(BOOL)assign {
+    if (width <= 0 || !self.chips.count) return 0;
+    CGFloat x = 0, y = 0, rowHeight = 0;
+    for (RCVariableChip *chip in self.chips) {
+        CGSize size = chip.intrinsicContentSize;
+        CGFloat chipWidth = MIN(ceil(size.width), width);
+        if (x > 0 && x + chipWidth > width + 0.5) {
+            x = 0;
+            y += rowHeight + RCVariableChipSpacing;
+            rowHeight = 0;
+        }
+        if (assign) chip.frame = CGRectMake(x, y, chipWidth, size.height);
+        x += chipWidth + RCVariableChipSpacing;
+        rowHeight = MAX(rowHeight, size.height);
+    }
+    return y + rowHeight;
+}
+
+- (CGFloat)heightForWidth:(CGFloat)width {
+    return [self layoutChipsInWidth:width assigning:NO];
+}
+
+- (CGSize)intrinsicContentSize {
+    CGFloat width = self.preferredWidth > 0 ? self.preferredWidth : 320.0;
+    return CGSizeMake(UIViewNoIntrinsicMetric, [self heightForWidth:width]);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self layoutChipsInWidth:CGRectGetWidth(self.bounds) assigning:YES];
+}
+
+@end
+
 @interface RCVariableConditionViewController () <UITextFieldDelegate>
 @property (nonatomic, copy) NSDictionary *original;
 @property (nonatomic, copy) NSString *comparison;
-@property (nonatomic, strong) NSArray<RCSetVariableTile *> *tiles;
-@property (nonatomic, strong) UIView *grid;
+@property (nonatomic, strong) NSArray<RCVariableChip *> *chips;
+@property (nonatomic, strong) RCVariableChipFlowView *chipFlow;
 @property (nonatomic, strong) UIButton *variableButton;
 @property (nonatomic, strong) UITextField *nameField;
 @property (nonatomic, strong) UITextField *valueField;
@@ -123,29 +291,17 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
     return field;
 }
 
-// Four tiles a row; a short last row keeps the same tile width
-- (UIView *)makeGridWithTiles:(NSMutableArray *)tiles {
-    UIStackView *grid = [[UIStackView alloc] init];
-    grid.axis = UILayoutConstraintAxisVertical;
-    grid.spacing = 8;
-    grid.translatesAutoresizingMaskIntoConstraints = NO;
-    NSArray *list = RCVariableComparisons();
-    NSUInteger columns = 4;
-    for (NSUInteger start = 0; start < list.count; start += columns) {
-        UIStackView *row = [[UIStackView alloc] init];
-        row.axis = UILayoutConstraintAxisHorizontal;
-        row.distribution = UIStackViewDistributionFillEqually;
-        row.spacing = 8;
-        for (NSUInteger i = start; i < start + columns; i++) {
-            if (i >= list.count) { [row addArrangedSubview:[[UIView alloc] init]]; continue; }
-            RCSetVariableTile *tile = [[RCSetVariableTile alloc] initWithKind:list[i] compact:YES];
-            [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
-            [row addArrangedSubview:tile];
-            [tiles addObject:tile];
-        }
-        [grid addArrangedSubview:row];
+// One capsule per comparison; the flow wraps them into as many rows as the width needs
+- (RCVariableChipFlowView *)makeChipFlow {
+    RCVariableChipFlowView *flow = [[RCVariableChipFlowView alloc] init];
+    NSMutableArray<RCVariableChip *> *chips = [NSMutableArray array];
+    for (NSDictionary *comparison in RCVariableComparisons()) {
+        RCVariableChip *chip = [[RCVariableChip alloc] initWithComparison:comparison];
+        [chip addTarget:self action:@selector(chipTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [chips addObject:chip];
     }
-    return grid;
+    flow.chips = chips;
+    return flow;
 }
 
 - (void)viewDidLoad {
@@ -166,7 +322,8 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
 
     self.nameField = [self makeField];
     self.nameField.placeholder = @"count";
-    self.nameField.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightRegular];
+    // SF Mono at body size reads wider and heavier than the system labels beside it
+    self.nameField.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
     self.valueField = [self makeField];
     self.valueField.text = [self.original[@"expectedValue"] description];
     UIButton *insert = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -178,7 +335,10 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
     self.valueField.rightViewMode = UITextFieldViewModeAlways;
 
     self.variableButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.variableButton.titleLabel.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightRegular];
+    self.variableButton.titleLabel.font = [UIFont monospacedSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
+    // A value, not an action: white like the Name and Value fields, with a quiet arrow
+    [self.variableButton setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+    self.variableButton.tintColor = [UIColor tertiaryLabelColor];
     // Left-aligned like the text fields, the arrow after the name with a gap
     self.variableButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     self.variableButton.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
@@ -191,9 +351,8 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
     self.compareFooter = [[RCSetVariableFooter alloc] initWithReuseIdentifier:nil];
     self.variableFooter = [[RCSetVariableFooter alloc] initWithReuseIdentifier:nil];
 
-    NSMutableArray *tiles = [NSMutableArray array];
-    self.grid = [self makeGridWithTiles:tiles];
-    self.tiles = tiles;
+    self.chipFlow = [self makeChipFlow];
+    self.chips = self.chipFlow.chips;
 
     [self applyComparison];
     [self rebuildMenus];
@@ -204,6 +363,25 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     if (!self.original && self.typingNewName) [self.nameField becomeFirstResponder];
+}
+
+// Rotation and split view change how many capsules fit a row; re-measure the row once
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:RCVariableConditionSectionCompare]];
+    CGFloat width = cell ? CGRectGetWidth(cell.contentView.bounds) : MAX(0, CGRectGetWidth(self.tableView.bounds) - 40.0);
+    if (width <= 0 || fabs(width - self.chipFlow.preferredWidth) < 0.5) return;
+    self.chipFlow.preferredWidth = width;
+    [self.chipFlow invalidateIntrinsicContentSize];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [UIView performWithoutAnimation:^{
+            [strongSelf.tableView beginUpdates];
+            [strongSelf.tableView endUpdates];
+        }];
+    });
 }
 
 - (void)loadSavedNames {
@@ -284,7 +462,7 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
 
 - (void)applyComparison {
     NSDictionary *c = [self currentComparison];
-    for (RCSetVariableTile *tile in self.tiles) tile.selected = [tile.op isEqualToString:self.comparison];
+    for (RCVariableChip *chip in self.chips) chip.selected = [chip.op isEqualToString:self.comparison];
     self.compareFooter.label.text = c[@"message"];
     self.valueField.keyboardType = [c[@"number"] boolValue] ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
     self.valueField.placeholder = [c[@"number"] boolValue] ? @"Number or {variable}" : @"Text, number or {variable}";
@@ -332,10 +510,10 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
 
 #pragma mark - Actions
 
-- (void)tileTapped:(RCSetVariableTile *)tile {
-    if ([tile.op isEqualToString:self.comparison]) return;
+- (void)chipTapped:(RCVariableChip *)chip {
+    if ([chip.op isEqualToString:self.comparison]) return;
     BOOL hadValue = self.needsValue;
-    self.comparison = tile.op;
+    self.comparison = chip.op;
     [self applyComparison];
     if (hadValue != self.needsValue) {
         [self reloadSection:RCVariableConditionSectionValue];
@@ -458,13 +636,15 @@ static NSArray<NSDictionary *> *RCVariableComparisons(void) {
         case RCVariableConditionSectionCompare: {
             UITableViewCell *cell = [self plainCell];
             cell.backgroundColor = [UIColor clearColor];
-            [self.grid removeFromSuperview];
-            [cell.contentView addSubview:self.grid];
+            // The cell spans the inset grouped card; measure the chips against that width
+            self.chipFlow.preferredWidth = MAX(0, CGRectGetWidth(tableView.bounds) - 40.0);
+            [self.chipFlow removeFromSuperview];
+            [cell.contentView addSubview:self.chipFlow];
             [NSLayoutConstraint activateConstraints:@[
-                [self.grid.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
-                [self.grid.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
-                [self.grid.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
-                [self.grid.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+                [self.chipFlow.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+                [self.chipFlow.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
+                [self.chipFlow.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+                [self.chipFlow.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
             ]];
             return cell;
         }

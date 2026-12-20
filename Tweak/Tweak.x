@@ -35,6 +35,7 @@
 #import "RCTestKit.h"
 #import "RCSwipeZones.h"
 #import "RCMenuPrompt.h"
+#import "RCAuthPrompt.h"
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
@@ -48,7 +49,9 @@
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 #import "RCQuickActions.h"
-#import "RCTwoFingerGestures.h"
+#import "RCLocationTriggers.h"
+#import "RCMultiFingerGestures.h"
+#import "RCTriggerCatalog.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -2190,12 +2193,7 @@ static BOOL RC_TriggersPaused(void) {
 // The triggers a pause stops: the hardware buttons, Touch ID, the ringer switch and screen gestures
 static BOOL RC_IsButtonTrigger(NSString *key) {
     if ([key isEqualToString:@"shake"]) return YES;
-    for (NSString *prefix in @[@"volume_", @"power_", @"touchid_", @"trigger_home_", @"trigger_ringer_",
-                               @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_", @"trigger_bottom_swipe_",
-                               @"trigger_bottom_two_finger_", @"trigger_two_finger_"]) {
-        if ([key hasPrefix:prefix]) return YES;
-    }
-    return NO;
+    return RCTriggerStopsOnPause(key);
 }
 
 // The master toggle as the button handling sees it: off while button triggers are paused, so it
@@ -2238,12 +2236,23 @@ static NSObject *rc_trigger_config_lock(void) {
     return lock;
 }
 
-static volatile uint32_t g_twoFingerConfiguredMask = 0;
+// Every multi-finger gesture that is on, per finger count, and its three distances. Written when
+// the config loads and copied by the touchscreen thread each frame.
+static RCMFConfig g_multiFingerConfig;
+// Whether the multi-finger engine has anything to do: a gesture added, or a picker open
+static BOOL rc_multi_finger_configured(void);
+static os_unfair_lock g_multiFingerConfigLock = OS_UNFAIR_LOCK_INIT;
+static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 static volatile BOOL g_rcDisableWakeOnPower = NO;
 static volatile BOOL g_rcDisablePowerConnectedHaptics = NO;
 static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
 static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
+static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
+static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
+#define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
+#define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
+#define kRCHideAssistiveTouchButton "com.pizzaman.rc.hide_assistive_touch" // state 1: hide the AssistiveTouch nub (read by RCAssistiveTouch)
 static BOOL g_rcSoundControllerHookAlive = NO;
 static __thread int g_rcPowerChangeWakeGuardDepth = 0;
 static __thread int g_rcPowerChangeLogDepth = 0;
@@ -2268,12 +2277,7 @@ static BOOL rc_screen_is_off_or_dim(void) {
 // gestures, NFC tags...), never states or times, which would be swallowed
 static BOOL rc_chain_step_kind_allowed(NSString *key) {
     if (![key isKindOfClass:[NSString class]] || [key hasPrefix:@"chain_"]) return NO;
-    for (NSString *prefix in @[@"volume_", @"power_", @"trigger_statusbar_", @"trigger_edge_", @"trigger_bottombar_",
-                               @"trigger_bottom_swipe_", @"trigger_bottom_two_finger_", @"trigger_home_", @"touchid_",
-                               @"trigger_ringer_", @"trigger_two_finger_", @"nfc_", @"trigger_cc_button_"]) {
-        if ([key hasPrefix:prefix]) return YES;
-    }
-    return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
+    return RCTriggerCanBeChainStep(key);
 }
 
 // The triggers that are steps of an enabled Chained Trigger (with actions) in this config
@@ -2306,31 +2310,56 @@ static BOOL rc_trigger_on(NSString *key) {
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
 }
 
-static uint32_t rc_two_finger_mask_for_config(NSDictionary *config) {
-    if (![config isKindOfClass:[NSDictionary class]] || ![config[@"masterEnabled"] boolValue]) return 0;
-    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
-    if (!triggers) return 0;
-    struct { __unsafe_unretained NSString *key; uint32_t bit; } items[] = {
-        { @"trigger_two_finger_tap",                  RCTFMaskTap },
-        { @"trigger_two_finger_swipe_left",           RCTFMaskSwipeLeft },
-        { @"trigger_two_finger_swipe_right",          RCTFMaskSwipeRight },
-        { @"trigger_two_finger_swipe_up",             RCTFMaskSwipeUp },
-        { @"trigger_two_finger_swipe_down",           RCTFMaskSwipeDown },
-        { @"trigger_two_finger_rotate_cw",            RCTFMaskRotateCW },
-        { @"trigger_two_finger_rotate_ccw",           RCTFMaskRotateCCW },
-        { @"trigger_statusbar_two_finger_swipe_down", RCTFMaskBarTop },
-        { @"trigger_bottom_two_finger_swipe_up",      RCTFMaskBarBottom },
-    };
-    uint32_t mask = 0;
-    NSSet *chainSteps = rc_chain_steps_in_config(config);
-    for (size_t i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
-        if ([chainSteps containsObject:items[i].key]) { mask |= items[i].bit; continue; }
-        NSDictionary *t = triggers[items[i].key];
-        if (![t isKindOfClass:[NSDictionary class]] || ![t[@"enabled"] boolValue]) continue;
-        NSArray *actions = t[@"actions"];
-        if ([actions isKindOfClass:[NSArray class]] && actions.count > 0) mask |= items[i].bit;
+static uint32_t rc_mask_for_multi_kind(NSInteger kind) {
+    switch (kind) {
+        case RCMultiFingerKindTap:                   return RCMFMaskTap;
+        case RCMultiFingerKindSwipeLeft:             return RCMFMaskSwipeLeft;
+        case RCMultiFingerKindSwipeRight:            return RCMFMaskSwipeRight;
+        case RCMultiFingerKindSwipeUp:               return RCMFMaskSwipeUp;
+        case RCMultiFingerKindSwipeDown:             return RCMFMaskSwipeDown;
+        case RCMultiFingerKindRotateClockwise:       return RCMFMaskRotateCW;
+        case RCMultiFingerKindRotateCounterClockwise: return RCMFMaskRotateCCW;
+        case RCMultiFingerKindTopSlideDown:          return RCMFMaskTopSlideDown;
+        case RCMultiFingerKindBottomSlideUp:         return RCMFMaskBottomSlideUp;
+        default:                                     return 0;
     }
-    return mask;
+}
+
+// The gestures that are on, per finger count. A two-finger bar slide is still fired by the
+// UIKit path (top slide down, bottom slide up), so the engine watches it but leaves the firing
+// to it; 3, 4 and 5 fingers are fired here.
+static void rc_build_multi_finger_config(NSDictionary *config, RCMFConfig *out) {
+    RCMFConfig cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    if ([config isKindOfClass:[NSDictionary class]] && [config[@"masterEnabled"] boolValue]) {
+        NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+        NSSet *chainSteps = rc_chain_steps_in_config(config);
+        if (triggers) {
+            for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
+                for (NSInteger kind = 0; kind < RCMultiFingerKindCount; kind++) {
+                    NSString *key = RCMultiFingerKey(kind, fingers);
+                    if (!key) continue;
+                    BOOL on = [chainSteps containsObject:key];
+                    if (!on) {
+                        NSDictionary *trigger = triggers[key];
+                        NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
+                        on = [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue] &&
+                             [actions isKindOfClass:[NSArray class]] && actions.count > 0;
+                    }
+                    if (!on) continue;
+                    uint32_t bit = rc_mask_for_multi_kind(kind);
+                    cfg.kinds[fingers] |= bit;
+                    if (!(fingers == 2 && RCMultiFingerKindIsBarSlide((RCMultiFingerKind)kind))) {
+                        cfg.fire[fingers] |= bit;
+                    }
+                }
+            }
+        }
+    }
+    cfg.swipeDistance = RC_SwipeSetting(@"swipeTwoFingerDistance", 32);
+    cfg.topSlideDistance = MAX(10.0, RC_SwipeSetting(@"swipeTopTwoFingerDistance", 28));
+    cfg.bottomSlideDistance = MAX(10.0, RC_SwipeSetting(@"swipeBottomTwoFingerDistance", 28));
+    *out = cfg;
 }
 
 static void rc_sync_watch_notify_unlocked_state(BOOL enabled) {
@@ -2347,21 +2376,80 @@ static void rc_sync_watch_notify_unlocked_state(BOOL enabled) {
     }
 }
 
+// The switch is read by RCBackgroundAudio inside supported video apps, which cannot read the
+// config file from their sandbox. Its state is published here instead.
+static void rc_sync_keep_audio_playing_state(BOOL enabled) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    static int lastState = -1; // -1: nothing published yet, so the first config load posts
+    dispatch_once(&once, ^{
+        int t = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(kRCKeepAudioPlayingLocked, &t) == NOTIFY_STATUS_OK) {
+            token = t;
+        }
+    });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    int state = enabled ? 1 : 0;
+    notify_set_state(token, state);
+    if (state == lastState) return;
+    lastState = state;
+    notify_post(kRCKeepAudioPlayingLocked);
+}
+
+// The switch is read by RCAssistiveTouch inside com.apple.assistivetouchd, which does not read the
+// config file. Its state is published here instead.
+static void rc_sync_hide_assistive_touch_state(BOOL enabled) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    static int lastState = -1; // -1: nothing published yet, so the first config load posts
+    dispatch_once(&once, ^{
+        int t = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(kRCHideAssistiveTouchButton, &t) == NOTIFY_STATUS_OK) {
+            token = t;
+        }
+    });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    int state = enabled ? 1 : 0;
+    notify_set_state(token, state);
+    if (state == lastState) return;
+    lastState = state;
+    notify_post(kRCHideAssistiveTouchButton);
+}
+
+// RCBackgroundAudio detaches the app's player before the screen goes off, which is earlier than
+// the app's own willResignActive on some lock paths. Nothing is posted while the switch is off.
+static void rc_publish_device_will_lock(void) {
+    if (!g_rcKeepAudioPlayingWhenLocked) return;
+    notify_post(kRCDeviceWillLock);
+}
+
 static void rc_set_trigger_config(NSDictionary *config) {
     NSDictionary *old;
     BOOL watchNotifyUnlocked = NO;
+    BOOL keepAudioPlaying = NO;
+    BOOL hideAssistiveTouch = NO;
     @synchronized (rc_trigger_config_lock()) {
         old = g_triggerConfig;
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
-        g_twoFingerConfiguredMask = rc_two_finger_mask_for_config(config);
+        RCMFConfig multiFinger;
+        rc_build_multi_finger_config(config, &multiFinger);
+        os_unfair_lock_lock(&g_multiFingerConfigLock);
+        g_multiFingerConfig = multiFinger;
+        os_unfair_lock_unlock(&g_multiFingerConfigLock);
         g_rcDisableWakeOnPower = [config isKindOfClass:[NSDictionary class]] && [config[@"disableWakeOnPower"] boolValue];
         g_rcDisablePowerConnectedHaptics = [config isKindOfClass:[NSDictionary class]] && [config[@"disablePowerConnectedHaptics"] boolValue];
         g_rcDisableUnlockedNotificationVibration = [config isKindOfClass:[NSDictionary class]] && [config[@"disableUnlockedNotificationVibration"] boolValue];
         watchNotifyUnlocked = [config isKindOfClass:[NSDictionary class]] && [config[@"sendNotificationsToWatchWhenUnlocked"] boolValue];
         g_rcSendNotificationsToWatchWhenUnlocked = watchNotifyUnlocked;
+        keepAudioPlaying = [config isKindOfClass:[NSDictionary class]] && [config[@"keepAudioPlayingWhenLocked"] boolValue];
+        g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
+        hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
+        g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
+    rc_sync_keep_audio_playing_state(keepAudioPlaying);
+    rc_sync_hide_assistive_touch_state(hideAssistiveTouch);
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -2607,88 +2695,8 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
         return triggerData[@"title"];
     }
     
-    // 2. Built-in mappings
-    static NSDictionary *builtInNames = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        builtInNames = @{
-            @"shake": @"Shake Device",
-            @"volume_up_hold": @"Volume Up Hold",
-            @"volume_down_hold": @"Volume Down Hold",
-            @"volume_both_press": @"Volume Up + Down (Both)",
-            @"volume_up_then_down": @"Volume Up then Down",
-            @"volume_down_then_up": @"Volume Down then Up",
-            @"power_double_tap": @"Power Double-Tap",
-            @"power_long_press": @"Power Long Press",
-            @"power_triple_click": @"Power Triple Click",
-            @"power_quadruple_click": @"Power Quadruple Click",
-            @"power_volume_up": @"Power + Volume Up",
-            @"power_volume_down": @"Power + Volume Down",
-            @"trigger_statusbar_left_hold": @"Status Bar Left Hold",
-            @"trigger_statusbar_center_hold": @"Status Bar Center Hold",
-            @"trigger_statusbar_right_hold": @"Status Bar Right Hold",
-            @"trigger_statusbar_swipe_left": @"Status Bar Swipe Left",
-            @"trigger_statusbar_swipe_right": @"Status Bar Swipe Right",
-            @"trigger_statusbar_double_tap": @"Status Bar Double Tap",
-            @"trigger_statusbar_left_tap": @"Status Bar Tap (Left)",
-            @"trigger_statusbar_center_tap": @"Status Bar Tap (Center)",
-            @"trigger_statusbar_right_tap": @"Status Bar Tap (Right)",
-            @"trigger_statusbar_left_double_tap": @"Status Bar Double Tap (Left)",
-            @"trigger_statusbar_center_double_tap": @"Status Bar Double Tap (Center)",
-            @"trigger_statusbar_right_double_tap": @"Status Bar Double Tap (Right)",
-            @"trigger_statusbar_left_swipe_left": @"Status Bar Swipe Left (Left)",
-            @"trigger_statusbar_left_swipe_right": @"Status Bar Swipe Right (Left)",
-            @"trigger_statusbar_center_swipe_left": @"Status Bar Swipe Left (Center)",
-            @"trigger_statusbar_center_swipe_right": @"Status Bar Swipe Right (Center)",
-            @"trigger_statusbar_right_swipe_left": @"Status Bar Swipe Left (Right)",
-            @"trigger_statusbar_right_swipe_right": @"Status Bar Swipe Right (Right)",
-            @"trigger_statusbar_swipe_down_left": @"Top Swipe Down (Left)",
-            @"trigger_statusbar_swipe_down_center": @"Top Swipe Down (Center)",
-            @"trigger_statusbar_swipe_down_right": @"Top Swipe Down (Right)",
-            @"trigger_home_triple_click": @"Home Button (Triple Click)",
-            @"trigger_home_quadruple_click": @"Home Button (Quadruple Click)",
-            @"trigger_home_double_click": @"Home Button (Double Click)",
-            @"trigger_home_hold": @"Home Button (Hold)",
-            @"trigger_home_power": @"Home + Power",
-            @"touchid_hold": @"Touch ID Hold (Rest Finger)",
-            @"touchid_tap": @"Touch ID Single Tap",
-            @"trigger_edge_left_swipe_up": @"Left Edge Swipe Up",
-            @"trigger_edge_left_swipe_down": @"Left Edge Swipe Down",
-            @"trigger_edge_right_swipe_up": @"Right Edge Swipe Up",
-            @"trigger_edge_right_swipe_down": @"Right Edge Swipe Down",
-            @"trigger_ringer_mute": @"Ringer Muted",
-            @"trigger_ringer_unmute": @"Ringer Unmuted",
-            @"trigger_ringer_toggle": @"Ringer Toggled",
-            @"trigger_watch_ping": @"Ping iPhone",
-            @"trigger_watch_ping_hold": @"Ping iPhone (Hold)",
-            @"trigger_watch_connect": @"Watch Connected",
-            @"trigger_watch_disconnect": @"Watch Disconnected",
-            @"trigger_watch_charging_start": @"Watch Started Charging",
-            @"trigger_watch_charging_stop": @"Watch Stopped Charging",
-            @"trigger_bottombar_swipe_left": @"Bottom Bar Swipe Left",
-            @"trigger_bottombar_swipe_right": @"Bottom Bar Swipe Right",
-            @"trigger_bottom_swipe_up_left": @"Bottom Swipe Up (Left)",
-            @"trigger_bottom_swipe_up_center": @"Bottom Swipe Up (Center)",
-            @"trigger_bottom_swipe_up_right": @"Bottom Swipe Up (Right)",
-            @"trigger_bottom_swipe_down_left": @"Bottom Swipe Down (Left)",
-            @"trigger_bottom_swipe_down_center": @"Bottom Swipe Down (Center)",
-            @"trigger_bottom_swipe_down_right": @"Bottom Swipe Down (Right)",
-            @"trigger_statusbar_two_finger_swipe_down": @"2-Finger Top Slide Down",
-            @"trigger_bottom_two_finger_swipe_up": @"2-Finger Bottom Slide Up",
-            @"trigger_device_airplane_on": @"Airplane Mode On",
-            @"trigger_device_airplane_off": @"Airplane Mode Off",
-            @"trigger_two_finger_tap": @"2-Finger Tap",
-            @"trigger_two_finger_swipe_left": @"2-Finger Swipe Left",
-            @"trigger_two_finger_swipe_right": @"2-Finger Swipe Right",
-            @"trigger_two_finger_swipe_up": @"2-Finger Swipe Up",
-            @"trigger_two_finger_swipe_down": @"2-Finger Swipe Down",
-            @"trigger_two_finger_rotate_cw": @"2-Finger Rotate Clockwise",
-            @"trigger_two_finger_rotate_ccw": @"2-Finger Rotate Counter-Clockwise",
-            @"trigger_sequence_edited": @"Action Sequence Edited"
-        };
-    });
-    
-    NSString *builtIn = builtInNames[key];
+    // 2. The trigger catalog (built-in triggers, and every finger count of the gestures)
+    NSString *builtIn = RCTriggerBuiltInTitle(key);
     if (builtIn) return builtIn;
     
     // 3. Prefix-based fallback
@@ -2715,6 +2723,12 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"trigger_watch_battery_below_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_watch_battery_above_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
+    if (RCIsLocationTriggerKey(key)) {
+        NSString *place = g_triggerConfig[@"triggers"][key][@"place"][@"name"];
+        BOOL arrive = [key hasPrefix:@"loc_arrive_"];
+        if (![place isKindOfClass:[NSString class]] || !place.length) return arrive ? @"Arrive at a Place" : @"Leave a Place";
+        return [NSString stringWithFormat:arrive ? @"Arrive at %@" : @"Leave %@", place];
+    }
     
     return key;
 }
@@ -3213,6 +3227,49 @@ static float get_flash_brightness() {
 }
 
 static void rc_dispatch_sync_main_safe(dispatch_block_t block);
+
+// How far one "brightness up" or "brightness down" moves the screen, in percent, unless the
+// command names its own step
+static const float kRCBrightnessStep = 10.0f;
+
+// Screen brightness, 0 to 1, as Control Center and the Settings slider leave it. Main thread.
+static float rc_brightness_read(void) {
+    __block float level = 1.0f;
+    rc_dispatch_sync_main_safe(^{
+        level = [UIScreen mainScreen].brightness;
+    });
+    return fmaxf(0.0f, fminf(1.0f, level));
+}
+
+// Sets the brightness the way Control Center's slider does, and keeps UIScreen's own value in
+// step with it. Main thread.
+static void rc_brightness_apply(float level) {
+    level = fmaxf(0.0f, fminf(1.0f, level));
+    rc_dispatch_sync_main_safe(^{
+        void *backboard = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_NOW);
+        void (*setLevel)(float, int) = backboard ? dlsym(backboard, "BKSDisplayBrightnessSet") : NULL;
+        if (setLevel) setLevel(level, 1);
+        [UIScreen mainScreen].brightness = level;
+    });
+}
+
+static NSString *rc_brightness_percent_text(void) {
+    return [NSString stringWithFormat:@"%d%%", (int)(rc_brightness_read() * 100.0f + 0.5f)];
+}
+
+static NSString *rc_brightness_status_text(void) {
+    return [NSString stringWithFormat:@"Brightness: %@\n", rc_brightness_percent_text()];
+}
+
+// One step up or down from where the screen is now, clamped to 0-100. Returns the new level the
+// way "volume up" returns the new volume.
+static NSString *rc_adjust_brightness_percent(BOOL up, NSString *amountString) {
+    float amount = amountString.length ? [amountString floatValue] : kRCBrightnessStep;
+    if (amount <= 0.0f || amount > 100.0f) return @"Error: brightness step must be from 1 to 100\n";
+    float target = fmaxf(0.0f, fminf(1.0f, rc_brightness_read() + (up ? amount : -amount) / 100.0f));
+    rc_brightness_apply(target);
+    return [NSString stringWithFormat:@"Brightness: %d%%\n", (int)(target * 100.0f + 0.5f)];
+}
 
 // The flashlight is iOS's own flashlight controller, the one Siri, Control Center and the lock
 // screen button use. RemoteCompanion used to drive the torch through its own camera handle
@@ -4619,6 +4676,7 @@ static void config_changed_callback(CFNotificationCenterRef center, void *observ
             RCNFCConfigChanged();
             RCWatchPingConfigChanged();
             RCFindMyConfigChanged();
+            RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
             SRLog(@"Edge gestures updated. Checking schedule timer...");
             start_schedule_timer();
             SRLog(@"Checking MQTT subscriber...");
@@ -5165,6 +5223,34 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
         if ([key isEqualToString:@"wifi_network"]) {
             return actual.length > 0 && [rc_normalized_name(actual) isEqualToString:rc_normalized_name(expected)];
         }
+    } else if ([key isEqualToString:@"on_lock_screen"] || [key isEqualToString:@"on_home_screen"]) {
+        // Where the phone is: the lock screen, or the home screen with no app in front. No app
+        // in front shows up two ways: SpringBoard itself as the front application
+        // (com.apple.springboard), or no front application at all - _accessibilityFrontMostApplication
+        // returns nil (or an empty bundle ID) on the Home Screen on some iOS versions, the same
+        // nil the Kill Current App and `app` commands already read as the Home Screen. Read on
+        // the main thread, with the rest of SpringBoard's state; a pull-down of Notification
+        // Center over an unlocked phone is not a lock, which rc_device_locked already accounts for.
+        __block BOOL onLockScreen = NO;
+        __block BOOL onHomeScreen = NO;
+        rc_dispatch_sync_main_safe(^{
+            SBLockScreenManager *lsm = [objc_getClass("SBLockScreenManager") sharedInstance];
+            onLockScreen = lsm ? rc_device_locked(lsm) : NO;
+            if (!onLockScreen) {
+                SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+                if ([sb respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
+                    @try {
+                        SBApplication *front = [sb _accessibilityFrontMostApplication];
+                        NSString *frontBundle = [front bundleIdentifier];
+                        onHomeScreen = !frontBundle.length || [frontBundle isEqualToString:@"com.apple.springboard"];
+                    } @catch (__unused NSException *exception) { }
+                }
+            }
+        });
+        BOOL on = [key isEqualToString:@"on_lock_screen"] ? onLockScreen : onHomeScreen;
+        BOOL want = [expected isEqualToString:@"YES"] || [expected isEqualToString:@"TRUE"] ||
+                    [expected isEqualToString:@"ON"] || [expected isEqualToString:@"1"];
+        return on == want;
     } else {
         *handled = NO;
         return NO;
@@ -5463,6 +5549,9 @@ static NSString *rc_condition_log_text(NSDictionary *condition) {
     if ([[condition[@"conditionKey"] description] isEqualToString:@"variable"]) {
         return [NSString stringWithFormat:@"%@ %@ %@", condition[@"variable"], condition[@"comparison"] ?: @"is", condition[@"expectedValue"] ?: @""];
     }
+    if ([condition[@"expectedValues"] isKindOfClass:[NSArray class]] && [condition[@"expectedValues"] count] > 1) {
+        return [NSString stringWithFormat:@"%@ in %@", condition[@"conditionKey"], [condition[@"expectedValues"] componentsJoinedByString:@", "]];
+    }
     return [NSString stringWithFormat:@"%@ == %@", condition[@"conditionKey"], condition[@"expectedValue"]];
 }
 
@@ -5519,8 +5608,15 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
     }
 
     if ([conditionKey isEqualToString:@"front_app"]) {
+        // Any one of the chosen apps (expectedValues), else the single expectedValue
+        NSMutableSet<NSString *> *expectedIds = [NSMutableSet set];
+        id many = ifAction[@"expectedValues"];
+        if ([many isKindOfClass:[NSArray class]]) {
+            for (id bid in many) if ([bid isKindOfClass:[NSString class]] && [bid length]) [expectedIds addObject:bid];
+        }
         NSString *expectedValue = ifAction[@"expectedValue"] ?: ifAction[@"expected"];
-        if (expectedValue.length == 0) return NO;
+        if (expectedIds.count == 0 && [expectedValue isKindOfClass:[NSString class]] && expectedValue.length) [expectedIds addObject:expectedValue];
+        if (expectedIds.count == 0) return NO;
         
         __block NSString *actualBundleId = nil;
         void (^getBlock)(void) = ^{
@@ -5531,7 +5627,7 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
         if ([NSThread isMainThread]) getBlock();
         else dispatch_sync(dispatch_get_main_queue(), getBlock);
         
-        return [actualBundleId isEqualToString:expectedValue];
+        return actualBundleId && [expectedIds containsObject:actualBundleId];
     }
     
     if ([conditionKey isEqualToString:@"proximity"] || [conditionKey isEqualToString:@"pocket"] || [conditionKey isEqualToString:@"device_in_pocket"]) {
@@ -5579,7 +5675,8 @@ static BOOL rc_is_action_item_disabled(id item) {
 // by the app / web UI from their action catalog. A pattern ending in " ", ":" or
 // "-" is a prefix; anything else must equal the (lowercased) command. "exclude"
 // holds other catalog actions' longer patterns, so e.g. Open Camera ("camera ")
-// doesn't also catch Camera Shutter ("camera shutter").
+// doesn't also catch Camera Shutter ("camera shutter"). The longest matching
+// pattern wins, so a specific action's banner beats a broader one.
 // A picked toggle shows its new state; any other action shows its name.
 // ---------------------------------------------------------------------------
 static BOOL rc_banner_pattern_matches(id pattern, NSString *cmd) {
@@ -5593,15 +5690,21 @@ static BOOL rc_banner_pattern_matches(id pattern, NSString *cmd) {
 static NSDictionary *rc_banner_entry_for_command(NSString *cmd) {
     NSArray *entries = g_triggerConfig[@"bannerActions"];
     if (![entries isKindOfClass:[NSArray class]]) return nil;
+    NSDictionary *best = nil;
+    NSUInteger bestLength = 0;
     for (NSDictionary *entry in entries) {
         if (![entry isKindOfClass:[NSDictionary class]]) continue;
-        BOOL hit = NO, excluded = NO;
-        for (id m in entry[@"match"]) { if (rc_banner_pattern_matches(m, cmd)) { hit = YES; break; } }
-        if (!hit) continue;
+        NSUInteger matchLength = 0;
+        for (id m in entry[@"match"]) {
+            if (rc_banner_pattern_matches(m, cmd)) matchLength = MAX(matchLength, [(NSString *)m length]);
+        }
+        if (matchLength == 0) continue;
+        BOOL excluded = NO;
         for (id x in entry[@"exclude"]) { if (rc_banner_pattern_matches(x, cmd)) { excluded = YES; break; } }
-        if (!excluded) return entry;
+        if (excluded) continue;
+        if (matchLength > bestLength) { best = entry; bestLength = matchLength; }
     }
-    return nil;
+    return best;
 }
 
 // Reads a toggle's state back after it has changed. Only uses status commands that
@@ -5767,7 +5870,8 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     if ([cmd isEqualToString:@"screen copy rect"] || [cmd hasPrefix:@"screen copy rect "]) return YES;
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
-                                         @"player queue album", @"player queue artist", @"player like", @"player love"]];
+                                         @"player queue album", @"player queue artist", @"player like", @"player love",
+                                         @"player transfer", @"player pull"]];
     return [exact containsObject:cmd];
 }
 
@@ -5878,10 +5982,17 @@ static void rc_maybe_show_action_banner(NSString *action) {
         return;
     }
 
-    // Results that need the action to land first: the new volume, what's playing
+    // Results that need the action to land first: the new volume or brightness, what's playing
     if ([cmd isEqualToString:@"volume up"] || [cmd isEqualToString:@"vol up"] || [cmd isEqualToString:@"volume down"] || [cmd isEqualToString:@"vol down"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             rc_show_hud_toast(title, rc_banner_volume_percent(), icon);
+        });
+        return;
+    }
+    if ([cmd isEqualToString:@"brightness up"] || [cmd hasPrefix:@"brightness up "] ||
+        [cmd isEqualToString:@"brightness down"] || [cmd hasPrefix:@"brightness down "]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            rc_show_hud_toast(title, rc_brightness_percent_text(), icon);
         });
         return;
     }
@@ -5918,6 +6029,9 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([RCTimerCommand isTimerCommand:original]) {
         RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:original];
         subtitle = [timerCmd bannerSubtitle];
+    }
+    else if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"]) {
+        subtitle = rc_brightness_percent_text();
     }
     else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "]) {
         // All take 0-100
@@ -6671,6 +6785,40 @@ static NSString *rc_variable_operation(NSString *op, NSString *name, NSString *v
 
 static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerKey, BOOL simulationMode, NSMutableArray<NSMutableDictionary *> *loops);
 
+// Authenticate: Face ID or Touch ID before the actions go on, with the device passcode in their
+// place unless it's left out. Step: { type: "authenticate", reason, passcode (NO: Face ID or
+// Touch ID only), timeout (s; 30 when missing, 0 for none) }. The app's and Web UI's Require
+// Face ID / Touch ID switch is this step first in the list. YES when it passed; NO ends the run.
+// idx: the step's row, for the run record.
+static BOOL rc_run_authenticate(NSDictionary *options, NSInteger idx) {
+    NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *key = thread[@"rcRunKey"] ?: @"";
+    NSString *reason = rc_fill_placeholders([options[@"reason"] description] ?: @"");
+    if (!reason.length) {
+        id trigger = [g_triggerConfig[@"triggers"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"][key] : nil;
+        NSString *name = key.length ? get_human_name_for_trigger(key, [trigger isKindOfClass:[NSDictionary class]] ? trigger : nil) : nil;
+        reason = name.length ? [NSString stringWithFormat:@"Confirm to run %@.", name] : @"Confirm to continue.";
+    }
+    BOOL allowPasscode = options[@"passcode"] ? [options[@"passcode"] boolValue] : YES;
+    double timeout = 30;
+    if (options[@"timeout"] && !rc_number_from_setting(options[@"timeout"], &timeout)) timeout = 30;
+    timeout = MAX(0, MIN(timeout, 3600));
+    NSString *detail = nil;
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    RCAuthResult result = RCAuthPromptRun(reason, allowPasscode, timeout, ^BOOL { return rc_run_stopped(); }, &detail);
+    NSString *name = RCAuthResultName(result);
+    rc_run_trace(idx, @"auth", name);
+    RCTKEvent(@"authenticate", @{ @"trigger": key, @"result": name, @"passcode": @(allowPasscode) });
+    if (result == RCAuthPassed) {
+        SRLogMin(@"[%@] Authenticate -> passed after %.1f s", key, CFAbsoluteTimeGetCurrent() - started);
+        return YES;
+    }
+    if (result != RCAuthStopped) {
+        SRLogMin(@"[%@] Authenticate -> %@%@ - the rest of its actions were skipped", key, name, detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"");
+    }
+    return NO;
+}
+
 // Runs actions on this thread. The thread holds the loops going (for {round}) and the run's own
 // variables; a sequence run from inside another one shares its run's variables.
 static void rc_execute_action_sequence(NSArray *actions, NSString *triggerKey, BOOL simulationMode) {
@@ -6955,6 +7103,8 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             rc_run_trace(idx, @"seconds", @(round((CFAbsoluteTimeGetCurrent() - started) * 10) / 10));
             SRLogMin(@"[%@] Wait Until %@ -> %@ after %.1f s", triggerKey, rc_condition_log_text(dictAction),
                      met ? @"TRUE" : @"time limit", CFAbsoluteTimeGetCurrent() - started);
+        } else if ([type isEqualToString:@"authenticate"]) {
+            if (!rc_run_authenticate(dictAction, idx)) break;
         } else if ([type isEqualToString:@"set_variable"]) {
             // Set Variable: { name, value, scope: "run" for only this run }. The value can hold
             // {round} and other variables.
@@ -8311,6 +8461,11 @@ static void rc_airplane_mode_start_observing(void) {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
+// An iPad has no Taptic Engine and no Watch app, so iPhone-only tweaks are left out there.
+static BOOL rc_is_pad(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
+
 // The Watch app pairs the watch, without it nothing here can work.
 static BOOL rc_watch_features_available(void) {
     static BOOL available;
@@ -9244,17 +9399,38 @@ static BOOL rc_auth_prompt_service(NSString *service) {
     return [name containsString:@"coreauthui"] || [name containsString:@"localauthentication"];
 }
 
-// The view service exists only while its sheet does. FrontBoard tracks it; RunningBoard answers
-// as well when FrontBoard's list doesn't have it.
+// An integer getter's value read at its declared width (task states are small enums whose type
+// differs between FrontBoard and RunningBoard). NO when there is no such getter.
+static BOOL rc_auth_integer_getter(id object, SEL sel, long long *value) {
+    if (!object || ![object respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [object methodSignatureForSelector:sel];
+    if (!signature || signature.numberOfArguments != 2) return NO;
+    switch (signature.methodReturnType[0]) {
+        case 'c': case 'C': case 'B': *value = ((unsigned char (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 's': case 'S': *value = ((unsigned short (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'i': case 'I': *value = ((int (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        case 'l': case 'L': case 'q': case 'Q': *value = ((long long (*)(id, SEL))objc_msgSend)(object, sel); return YES;
+        default: return NO;
+    }
+}
+
+// The view service runs while its sheet is up. Once the sheet closes iOS keeps the process around,
+// suspended, often for many minutes: a suspended one has no prompt. FrontBoard tracks it;
+// RunningBoard answers as well when FrontBoard's list doesn't have it.
 static BOOL rc_auth_prompt_process(NSString *bundle) {
     Class managerClass = objc_getClass("FBProcessManager");
     id manager = [managerClass respondsToSelector:@selector(sharedInstance)] ? ((id (*)(Class, SEL))objc_msgSend)(managerClass, @selector(sharedInstance)) : nil;
     SEL processesSel = NSSelectorFromString(@"processesForBundleIdentifier:"), runningSel = NSSelectorFromString(@"isRunning");
+    SEL taskStateSel = NSSelectorFromString(@"taskState");
     if ([manager respondsToSelector:processesSel]) {
         id processes = ((id (*)(id, SEL, id))objc_msgSend)(manager, processesSel, bundle);
         if ([processes isKindOfClass:[NSArray class]] || [processes isKindOfClass:[NSSet class]]) {
             for (id process in processes) {
-                if ([process respondsToSelector:runningSel] && ((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) return YES;
+                if (![process respondsToSelector:runningSel] || !((BOOL (*)(id, SEL))objc_msgSend)(process, runningSel)) continue;
+                // FBProcessTaskState: 2 running, 3 suspended
+                long long taskState = 0;
+                if (rc_auth_integer_getter(process, taskStateSel, &taskState) && taskState == 3) continue;
+                return YES;
             }
         }
     }
@@ -9264,7 +9440,13 @@ static BOOL rc_auth_prompt_process(NSString *bundle) {
     if ([predicateClass respondsToSelector:predicateSel] && [handleClass respondsToSelector:handleSel]) {
         id predicate = ((id (*)(Class, SEL, id))objc_msgSend)(predicateClass, predicateSel, bundle);
         id handle = ((id (*)(Class, SEL, id, void *))objc_msgSend)(handleClass, handleSel, predicate, NULL);
-        if (handle) return YES;
+        if (!handle) return NO;
+        // RBSTaskState: 3 running but suspended
+        SEL stateSel = NSSelectorFromString(@"currentState");
+        id state = [handle respondsToSelector:stateSel] ? ((id (*)(id, SEL))objc_msgSend)(handle, stateSel) : nil;
+        long long taskState = 0;
+        if (rc_auth_integer_getter(state, taskStateSel, &taskState) && taskState == 3) return NO;
+        return YES;
     }
     return NO;
 }
@@ -9327,9 +9509,54 @@ static BOOL rc_view_tree_has_class(UIView *view, Class wanted, NSUInteger depth,
     return NO;
 }
 
-// Is iOS using the sensor for a prompt? Cheap enough to ask on a biometric event; cached for a
-// moment so the tap and the hold look at the same answer.
+// The Touch ID & Passcode page is the only page in Settings that reads the sensor, but it lives in
+// another process. The Settings side (see RCSettingsBiometricPage) posts these when that page comes
+// and goes; until it has said anything, the page counts as up so the quiet it needs is never lost.
+#define RC_SETTINGS_BIOMETRIC_PAGE_ON  "com.saihgupr.remotecompanion.settings-biometric-page.on"
+#define RC_SETTINGS_BIOMETRIC_PAGE_OFF "com.saihgupr.remotecompanion.settings-biometric-page.off"
+static BOOL g_rcSettingsBiometricPage = NO;
+static BOOL g_rcSettingsBiometricPageKnown = NO;
+
+static void rc_settings_biometric_page_note(BOOL shown) {
+    BOOL changed = !g_rcSettingsBiometricPageKnown || g_rcSettingsBiometricPage != shown;
+    g_rcSettingsBiometricPage = shown;
+    g_rcSettingsBiometricPageKnown = YES;
+    if (changed) SRLog(@"[Bio] Settings Touch ID page %@ - Touch ID triggers %@", shown ? @"is up" : @"closed", shown ? @"stay quiet" : @"listen again");
+}
+
+static void rc_settings_biometric_page_on(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    rc_settings_biometric_page_note(YES);
+}
+
+static void rc_settings_biometric_page_off(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    rc_settings_biometric_page_note(NO);
+}
+
+// The Settings app's Touch ID page reads the sensor for itself: resting a finger there shows which
+// box the finger belongs to, and adding one asks for finger after finger. Neither is a Tap or a
+// Hold. The rest of Settings leaves the sensor alone, so a finger there is a trigger. Unlocked only:
+// behind the lock screen the page is not up, and the finger is unlocking. Main thread.
+static BOOL rc_biometric_settings_active(void) {
+    Class lockClass = objc_getClass("SBLockScreenManager");
+    SEL sharedLock = NSSelectorFromString(@"sharedInstance"), uiLocked = NSSelectorFromString(@"isUILocked");
+    id lockManager = [lockClass respondsToSelector:sharedLock] ? ((id (*)(Class, SEL))objc_msgSend)(lockClass, sharedLock) : nil;
+    if ([lockManager respondsToSelector:uiLocked] && ((BOOL (*)(id, SEL))objc_msgSend)(lockManager, uiLocked)) return NO;
+
+    SpringBoard *springBoard = (SpringBoard *)[UIApplication sharedApplication];
+    if (![springBoard respondsToSelector:@selector(_accessibilityFrontMostApplication)]) return NO;
+    SBApplication *front = [springBoard _accessibilityFrontMostApplication];
+    if (![front respondsToSelector:@selector(bundleIdentifier)]) return NO;
+    NSString *bundle = [front bundleIdentifier];
+    if (![bundle isKindOfClass:[NSString class]] || ![bundle isEqualToString:@"com.apple.Preferences"]) return NO;
+    if (!g_rcSettingsBiometricPageKnown) return YES;
+    return g_rcSettingsBiometricPage;
+}
+
+// Is iOS using the sensor itself - a prompt, or the Settings Touch ID page? Cheap enough to ask on
+// a biometric event; cached for a moment so the tap and the hold look at the same answer.
 static BOOL rc_biometric_auth_active(void) {
+    // RC's own Authenticate prompt (RCAuthPrompt.m), and a moment after it closes
+    if (RCAuthPromptActive()) return YES;
     static BOOL cached = NO;
     static NSTimeInterval checkedAt = 0;
     static BOOL loggedActive = NO;
@@ -9344,6 +9571,8 @@ static BOOL rc_biometric_auth_active(void) {
             if (active) break;
             active = rc_auth_prompt_process(bundle);
         }
+
+        if (!active) active = rc_biometric_settings_active();
 
         if (!active) {
             Class lockClass = objc_getClass("SBLockScreenManager");
@@ -9366,13 +9595,148 @@ static BOOL rc_biometric_auth_active(void) {
     }
 
     if (active != loggedActive) {
-        SRLog(@"🔐 [Bio] System authentication prompt %@ - Touch ID triggers stay quiet", active ? @"is up" : @"closed");
+        SRLog(@"🔐 [Bio] System prompt or Settings Touch ID page %@ - Touch ID triggers stay quiet", active ? @"is up" : @"is closed");
         loggedActive = active;
     }
     cached = active;
     checkedAt = now;
     return active;
 }
+
+// --- Settings app: which page in front reads the sensor -------------------------------------------
+// com.apple.Preferences carries this tweak too (the UIKit-wide filter). Its Touch ID & Passcode page
+// is the only Settings page that uses the sensor, so SpringBoard is told when that page comes and
+// goes; Touch ID triggers stay quiet on that page and work on every other page in Settings.
+%group RCSettingsBiometricPage
+
+static BOOL g_rcSettingsPageQuiet = NO;
+static BOOL g_rcSettingsPagePosted = NO;
+
+// A page that reads the sensor names itself: the passcode page's class (PSBiometricPasscodeController
+// and later names), the specifier that opened it ("TOUCHID_PASSCODE"), or the fingerprint enrollment
+// controller that Add a Fingerprint presents. Inspect specifier properties as well as identifiers;
+// Preferences versions differ on which object exposes the selected specifier.
+static BOOL rc_settings_page_reads_sensor(UIViewController *controller) {
+    if (![controller isKindOfClass:[UIViewController class]]) return NO;
+
+    NSMutableString *names = [NSMutableString stringWithString:NSStringFromClass([controller class])];
+    SEL specifierSel = NSSelectorFromString(@"specifier");
+    if ([controller respondsToSelector:specifierSel]) {
+        id specifier = ((id (*)(id, SEL))objc_msgSend)(controller, specifierSel);
+        SEL identifierSel = NSSelectorFromString(@"identifier");
+        if ([specifier respondsToSelector:identifierSel]) {
+            id identifier = ((id (*)(id, SEL))objc_msgSend)(specifier, identifierSel);
+            if ([identifier isKindOfClass:[NSString class]]) [names appendFormat:@" %@", identifier];
+        }
+        SEL propertiesSel = NSSelectorFromString(@"properties");
+        if ([specifier respondsToSelector:propertiesSel]) {
+            id properties = ((id (*)(id, SEL))objc_msgSend)(specifier, propertiesSel);
+            if ([properties isKindOfClass:[NSDictionary class]]) {
+                for (NSString *key in @[ @"id", @"identifier", @"detail", @"pl_alt_plist_name" ]) {
+                    id value = ((NSDictionary *)properties)[key];
+                    if ([value isKindOfClass:[NSString class]]) [names appendFormat:@" %@", value];
+                }
+            }
+        }
+    }
+    NSString *lower = names.lowercaseString;
+    for (NSString *word in @[ @"passcode", @"touchid", @"faceid", @"biometric", @"fingerprint" ]) {
+        if ([lower containsString:word]) return YES;
+    }
+    return NO;
+}
+
+// Keep checking the selected page's navigation stack and containment tree. On iOS 15 the visible
+// generic Preferences controller can lose the page identifier while its parent retains the
+// TOUCHID_PASSCODE specifier; deeper enrollment controllers can also be presented above it.
+static BOOL rc_settings_controller_tree_reads_sensor(UIViewController *controller, NSUInteger depth) {
+    if (!controller || depth > 16) return NO;
+    if (rc_settings_page_reads_sensor(controller)) return YES;
+    if ([controller isKindOfClass:[UINavigationController class]]) {
+        for (UIViewController *stacked in ((UINavigationController *)controller).viewControllers) {
+            if (rc_settings_controller_tree_reads_sensor(stacked, depth + 1)) return YES;
+        }
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (rc_settings_controller_tree_reads_sensor(child, depth + 1)) return YES;
+    }
+    return controller.presentedViewController
+        ? rc_settings_controller_tree_reads_sensor(controller.presentedViewController, depth + 1)
+        : NO;
+}
+
+static void rc_settings_post_biometric_page(BOOL shown) {
+    if (g_rcSettingsPagePosted && shown == g_rcSettingsPageQuiet) return;
+    g_rcSettingsPagePosted = YES;
+    g_rcSettingsPageQuiet = shown;
+    notify_post(shown ? RC_SETTINGS_BIOMETRIC_PAGE_ON : RC_SETTINGS_BIOMETRIC_PAGE_OFF);
+}
+
+// Every window is checked, so the page still counts while an alert sits in a window of its own
+static void rc_settings_note_biometric_page(void) {
+    BOOL shown = NO;
+    for (UIWindow *window in [UIApplication sharedApplication].windows) {
+        if (window.hidden || window.alpha == 0 || !window.rootViewController) continue;
+        if (rc_settings_controller_tree_reads_sensor(window.rootViewController, 0)) {
+            shown = YES;
+            break;
+        }
+    }
+    rc_settings_post_biometric_page(shown);
+}
+
+// Asked again once the transition has settled: a passcode alert over the page closes without the
+// page appearing again, so the state at the end of the change is the one that counts.
+static void rc_settings_note_biometric_page_soon(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        rc_settings_note_biometric_page();
+    });
+}
+
+// Pages whose controller replaces the lifecycle methods without calling through do not reach the
+// hooks above, so while the app is in front the page is also read on a short timer.
+static NSTimer *g_rcSettingsPageWatch = nil;
+
+static void rc_settings_start_page_watch(void) {
+    if (g_rcSettingsPageWatch) return;
+    g_rcSettingsPageWatch = [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer) {
+        rc_settings_note_biometric_page();
+    }];
+}
+
+static void rc_settings_stop_page_watch(void) {
+    [g_rcSettingsPageWatch invalidate];
+    g_rcSettingsPageWatch = nil;
+}
+
+%hook UINavigationController
+- (void)pushViewController:(UIViewController *)viewController animated:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+- (UIViewController *)popViewControllerAnimated:(BOOL)animated {
+    UIViewController *popped = %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+    return popped;
+}
+%end
+
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    rc_settings_note_biometric_page();
+    rc_settings_note_biometric_page_soon();
+}
+%end
+
+%end
 
 // Focus triggers. trigger_device_focus_on_<name> / trigger_device_focus_off_<name> fire when
 // that Focus turns on or off; trigger_device_focus_on fires when any Focus turns on and
@@ -9807,6 +10171,7 @@ static void register_system_event_observers() {
     RCWatchPingConfigChanged();
     RCFindMyConfigChanged();
     rc_findmy_start_watching();
+    RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
 
     // Media State changes (Darwin Notifications)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 
@@ -11369,6 +11734,81 @@ static NSArray* RCFetchAirPlayDeviceNames() {
     
     dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
     return deviceNames ?: @[];
+}
+
+// Picks the device's own speaker (the AirPlay menu's "iPhone" or "iPad" row) as the audio
+// output, so audio stops going to AirPlay speakers, a Bluetooth speaker or CarPlay. The pick
+// runs on the main thread, where MPAVRoutingController belongs, and retries briefly because a
+// route list fetched right after another route change can still be the old one.
+static NSString *rc_pick_builtin_audio_output(void) {
+    // The built-in output is the iPhone's speaker or the iPad's
+    NSString *deviceName = rc_is_pad() ? @"iPad" : @"iPhone";
+    __block NSString *result = nil;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPAVRoutingController *ctrl = [[objc_getClass("MPAVRoutingController") alloc] init];
+        ctrl.discoveryMode = 3; // Detailed discovery, as in airplay list and airplay connect
+
+        __block int attempts = 0;
+        __block void (^attemptPick)(void) = nil;
+
+        attemptPick = ^void(void) {
+            [ctrl fetchAvailableRoutesWithCompletionHandler:^(NSArray<MPAVRoute *> *routes) {
+                MPAVRoute *speaker = nil;
+                for (MPAVRoute *route in routes) {
+                    if ([route.routeUID isEqualToString:@"Speaker"]) {
+                        speaker = route;
+                        break;
+                    }
+                }
+                // The built-in route's UID is "Speaker"; the names cover a build that reports
+                // it differently.
+                if (!speaker) {
+                    for (MPAVRoute *route in routes) {
+                        NSString *name = [route.routeName lowercaseString];
+                        if ([name isEqualToString:@"iphone"] || [name isEqualToString:@"ipad"] ||
+                            [name isEqualToString:@"iphone speaker"] || [name isEqualToString:@"ipad speaker"] ||
+                            [name isEqualToString:@"speaker"]) {
+                            speaker = route;
+                            break;
+                        }
+                    }
+                }
+
+                if (!speaker) {
+                    if (attempts++ < 6) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (attemptPick) attemptPick();
+                        });
+                    } else {
+                        result = [NSString stringWithFormat:@"Error: The %@ output was not in the route list\n", deviceName];
+                        attemptPick = nil;
+                        dispatch_semaphore_signal(sema);
+                    }
+                    return;
+                }
+
+                BOOL picked = [ctrl pickRoute:speaker];
+                if (!picked) {
+                    // Some builds answer NO for the built-in route; the setter still moves it
+                    SEL setPicked = NSSelectorFromString(@"setPickedRoute:");
+                    if ([ctrl respondsToSelector:setPicked]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(ctrl, setPicked, speaker);
+                        picked = YES;
+                    }
+                }
+                result = picked ? [NSString stringWithFormat:@"Audio Output: %@\n", deviceName]
+                                : [NSString stringWithFormat:@"Error: Could not switch the audio output to the %@\n", deviceName];
+                attemptPick = nil;
+                dispatch_semaphore_signal(sema);
+            }];
+        };
+        attemptPick();
+    });
+
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    return result ?: [NSString stringWithFormat:@"Error: Timeout switching the audio output to the %@\n", deviceName];
 }
 
 static NSString *formatIvarValue(id obj, Ivar ivar) {
@@ -13275,6 +13715,7 @@ static NSString *rc_iamlazy_backup(void) {
 // The CLI's command reference: `rc help` prints it, `rc help <word>` narrows it. One list, so the
 // help stays with the commands it describes.
 static NSArray *RCCommandHelpSections(void) {
+    NSString *builtinOutput = rc_is_pad() ? @"iPad" : @"iPhone";
     return @[
         @{@"title": @"Media", @"rows": @[
             @[@"play | pause | playpause", @"Play, pause, or toggle playback"],
@@ -13290,7 +13731,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"audiohandoff [on|off|toggle]", @"Automatic audio switching"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
             @[@"airplay connect <name|UID>", @"Start AirPlay streaming"],
-            @[@"airplay disconnect", @"Stop AirPlay streaming"],
+            @[@"airplay iphone", [NSString stringWithFormat:@"Play on the %@'s own speaker", builtinOutput]],
+            @[@"airplay disconnect", @"Stop AirPlay streaming (back to the iPhone)"],
             @[@"spotify play", @"Resume Spotify"],
             @[@"spotify <type> <id>", @"type: playlist, album, or artist"],
             @[@"playlist <id>", @"Play a Spotify playlist"],
@@ -13298,6 +13740,11 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"player queue album [--player <addon>]", @"Queue the playing app's album (music, zefy or audiostream)"],
             @[@"player queue artist [--player <addon>]", @"Queue the playing app's artist (music, zefy or audiostream)"],
             @[@"player like|love [--player <addon>]", @"Like or love the playing song (music or zefy)"],
+            @[@"player info [--raw]", @"What is playing, as JSON (--raw: every key MediaRemote reports)"],
+            @[@"player handoff [--to <client>]", @"Check both devices before a transfer or pull (--raw: JSON)"],
+            @[@"player transfer [--to <client>]", @"Hand off what is playing to another device"],
+            @[@"player pull [--from <client>]", @"Bring what is playing on another device here"],
+            @[@"player seek <position>", @"Seek the playing app (mm:ss or seconds)"],
         ]},
         @{@"title": @"Device", @"rows": @[
             @[@"lock", @"Lock the screen"],
@@ -13309,7 +13756,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"display sleep <time>", @"Alias for autolock"],
             @[@"button <name>", @"power, lock, home, volup, voldown, mute"],
             @[@"button triggers pause [min] | resume", @"Return buttons to stock behavior"],
-            @[@"brightness <0-100>", @"Set screen brightness"],
+            @[@"brightness [<0-100>|up [N]|down [N]|status]", @"Set, step (10% by default) or read screen brightness"],
             @[@"flashlight [on|off|toggle|status|low|medium|high|max|up|down] [level]", @"Control the torch and its brightness"],
             @[@"dance party [on|off|status]", @"Run the torch in time with the music"],
             @[@"rotate [lock|unlock|toggle|status]", @"Orientation lock"],
@@ -13337,6 +13784,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"tweaks wake-on-power [on|off|toggle]", @"Keep the screen dark when power connects or disconnects"],
             @[@"tweaks power-haptics [on|off|toggle]", @"Stop the charging vibration and chime"],
             @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
+            @[@"tweaks keep-audio [on|off|toggle]", @"Keep audio playing when the phone is locked"],
+            @[@"tweaks hide-assistive-touch [on|off|toggle]", @"Hide the AssistiveTouch button but keep AssistiveTouch on"],
             @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
@@ -13371,6 +13820,7 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"Connectivity", @"rows": @[
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
+            @[@"places", @"Location triggers: permission and places watched"],
             @[@"bluetooth [on|off|toggle|status]", @"Bluetooth"],
             @[@"cellular [on|off|toggle|status]", @"Cellular Data"],
             @[@"location [on|off|toggle|status]", @"Location Services"],
@@ -14239,13 +14689,17 @@ static NSString *rc_ssh_test_host(NSString *hostId) {
 static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
     return @[
         @{@"key": @"wake-on-power", @"aliases": @[@"wake", @"wake screen", @"wake screen on power"],
-          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen On Power"},
+          @"config": @"disableWakeOnPower", @"name": @"Disable Wake Screen on Power"},
         @{@"key": @"power-haptics", @"aliases": @[@"power haptics", @"charging haptics", @"power connected haptics"],
-          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Power Connected Haptics"},
+          @"config": @"disablePowerConnectedHaptics", @"name": @"Disable Charging Haptics", @"requires": @"iphone"},
         @{@"key": @"unlocked-vibration", @"aliases": @[@"unlocked vibration", @"notification vibration", @"notif vibration"],
-          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked"},
+          @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
-          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked"},
+          @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
+        @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
+          @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
+        @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
+          @"config": @"hideAssistiveTouchButton", @"name": @"Hide AssistiveTouch Button"},
     ];
 }
 
@@ -14304,6 +14758,8 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
     if (words.count == 0 || (words.count == 1 && ([firstWord isEqualToString:@"list"] || [firstWord isEqualToString:@"status"]))) {
         NSMutableString *listing = [NSMutableString stringWithString:@"Tweaks\n"];
         for (NSDictionary *spec in rc_tweaks_specs()) {
+            // A switch that would do nothing on this device is not listed
+            if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -14916,12 +15372,1206 @@ static NSString *rc_player_like_run(NSString *addOnId) {
     return reply;
 }
 
+// ── Handoff: player info, player transfer, player pull ──────────────────────────
+// What is playing, and moving it to another device. The content travels as a link: the
+// app's own now-playing URL where it publishes one (YouTube does, through the RCYouTube
+// helper) plus how far in it is. A music player hands off through its add-on instead, so
+// MusicRemote keeps sending the queue and position itself.
+
+static NSString *rc_player_info_value(NSDictionary *info, NSArray<NSString *> *keys) {
+    for (NSString *key in keys) {
+        id value = info[key];
+        if ([value isKindOfClass:[NSString class]] && [value length] > 0) return value;
+    }
+    return nil;
+}
+
+static double rc_player_info_double(NSDictionary *info, NSArray<NSString *> *keys) {
+    for (NSString *key in keys) {
+        id value = info[key];
+        if ([value isKindOfClass:[NSNumber class]]) return [value doubleValue];
+        if ([value isKindOfClass:[NSString class]]) return [value doubleValue];
+    }
+    return -1.0;
+}
+
+static NSString *rc_player_position_text(double seconds) {
+    if (seconds < 0) seconds = 0;
+    int total = (int)seconds;
+    if (total >= 3600) {
+        return [NSString stringWithFormat:@"%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60];
+    }
+    return [NSString stringWithFormat:@"%d:%02d", total / 60, total % 60];
+}
+
+// The 11-character video ID in a YouTube link, however YouTube wrote it: a watch URL, a
+// youtu.be or Shorts link, a vnd.youtube:// deep link, or the ID on its own.
+static NSString *rc_player_youtube_id(NSString *link) {
+    if (![link isKindOfClass:[NSString class]] || link.length == 0) return nil;
+    NSString *rest = link;
+    NSRange range = [rest rangeOfString:@"vnd.youtube://" options:NSCaseInsensitiveSearch];
+    if (range.location == 0) {
+        rest = [rest substringFromIndex:range.length];
+        NSRange watch = [rest rangeOfString:@"watch?v="];
+        if (watch.location != NSNotFound) rest = [rest substringFromIndex:watch.location + watch.length];
+    } else if ((range = [rest rangeOfString:@"youtu.be/"]).location != NSNotFound) {
+        rest = [rest substringFromIndex:range.location + range.length];
+    } else if ((range = [rest rangeOfString:@"watch?v="]).location != NSNotFound) {
+        rest = [rest substringFromIndex:range.location + range.length];
+    } else if ((range = [rest rangeOfString:@"/shorts/"]).location != NSNotFound) {
+        rest = [rest substringFromIndex:range.location + range.length];
+    }
+    NSRange end = [rest rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"?&#/ "]];
+    if (end.location != NSNotFound) rest = [rest substringToIndex:end.location];
+    if (rest.length != 11) return nil;
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"];
+    if ([rest rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) return nil;
+    return rest;
+}
+
+static NSString *rc_player_app_name(NSString *bundleID) {
+    NSString *addOnId = rc_player_addon_for(bundleID);
+    if (addOnId) return rc_player_name_for(addOnId);
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"]) return @"YouTube";
+    Class proxyClass = objc_getClass("LSApplicationProxy");
+    if (proxyClass && bundleID.length) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+        id proxy = [proxyClass performSelector:@selector(applicationProxyForIdentifier:) withObject:bundleID];
+        NSString *name = [proxy performSelector:@selector(localizedName)];
+#pragma clang diagnostic pop
+        if ([name isKindOfClass:[NSString class]] && name.length > 0) return name;
+    }
+    return bundleID.length ? bundleID : @"Nothing";
+}
+
+// Reads the currently playing Spotify track/episode URI written by Zefy Reborn into Spotify's
+// Documents/zefyreborn.nowplaying. When expectedTitle is given and the file includes a title,
+// requires them to match so a stale file never hands off the wrong song.
+static BOOL rc_player_titles_match(NSString *first, NSString *second);
+static NSString *rc_player_spotify_info(NSString *expectedTitle, BOOL *isLocalOut) {
+    if (isLocalOut) *isLocalOut = YES;
+    NSString *container = nil;
+    Class proxyClass = objc_getClass("LSApplicationProxy");
+    if (proxyClass) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+        id proxy = [proxyClass performSelector:@selector(applicationProxyForIdentifier:) withObject:@"com.spotify.client"];
+        NSURL *dataURL = [proxy respondsToSelector:@selector(dataContainerURL)] ? [proxy performSelector:@selector(dataContainerURL)] : nil;
+#pragma clang diagnostic pop
+        if ([dataURL isKindOfClass:[NSURL class]]) container = dataURL.path;
+    }
+    NSString *nowPath = container.length ? [container stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"] : nil;
+    NSString *text = nowPath.length ? [NSString stringWithContentsOfFile:nowPath encoding:NSUTF8StringEncoding error:nil] : nil;
+    if (text.length == 0) {
+        for (NSString *cachePath in @[@"/var/jb/tmp/zefyreborn.dir", @"/tmp/zefyreborn.dir"]) {
+            NSString *cached = [NSString stringWithContentsOfFile:cachePath encoding:NSUTF8StringEncoding error:nil];
+            cached = [cached stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (cached.length > 0) {
+                NSString *cand = [cached stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
+                text = [NSString stringWithContentsOfFile:cand encoding:NSUTF8StringEncoding error:nil];
+                if (text.length > 0) break;
+            }
+        }
+    }
+    if (text.length == 0) {
+        NSString *appsRoot = @"/var/mobile/Containers/Data/Application";
+        for (NSString *entry in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:appsRoot error:nil]) {
+            NSString *cand = [[appsRoot stringByAppendingPathComponent:entry] stringByAppendingPathComponent:@"Documents/zefyreborn.nowplaying"];
+            text = [NSString stringWithContentsOfFile:cand encoding:NSUTF8StringEncoding error:nil];
+            if (text.length > 0) break;
+        }
+    }
+    if (text.length == 0) return nil;
+
+    NSString *uri = nil;
+    NSString *fileTitle = nil;
+    NSString *localFlag = nil;
+    for (NSString *line in [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+        NSRange eq = [line rangeOfString:@"="];
+        if (eq.location == NSNotFound) continue;
+        NSString *key = [line substringToIndex:eq.location];
+        NSString *val = [line substringFromIndex:eq.location + 1];
+        if ([key isEqualToString:@"uri"]) uri = val;
+        else if ([key isEqualToString:@"title"]) fileTitle = val;
+        else if ([key isEqualToString:@"local"]) localFlag = val;
+    }
+    if (isLocalOut && [localFlag isEqualToString:@"0"]) {
+        *isLocalOut = NO;
+    }
+    if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:episode:"]) return nil;
+    if (expectedTitle.length && fileTitle.length && !rc_player_titles_match(fileTitle, expectedTitle)) {
+        return nil;
+    }
+    return uri;
+}
+
+// What is playing, as the fields player info prints and /api/nowplaying serves. rawOut, when
+// given, gets MediaRemote's own dictionary so player info --raw can show an app's keys.
+// Call it off the main thread: it waits on MediaRemote's main-queue callbacks for up to 3 s.
+static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
+    __block NSString *bundleID = nil;
+    __block NSDictionary *nowPlaying = nil;
+    __block unsigned int playbackState = 0;
+
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    MRMediaRemoteGetNowPlayingClient(dispatch_get_main_queue(), ^(void *clientObj) {
+        if (clientObj) {
+            CFStringRef bundleIDRef = MRNowPlayingClientGetBundleIdentifier(clientObj);
+            if (bundleIDRef) bundleID = [(__bridge NSString *)bundleIDRef copy];
+        }
+        dispatch_semaphore_signal(sema);
+    });
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+
+    sema = dispatch_semaphore_create(0);
+    MRMediaRemoteGetNowPlayingApplicationPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
+        playbackState = state;
+        dispatch_semaphore_signal(sema);
+    });
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+
+    sema = dispatch_semaphore_create(0);
+    MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
+        if (information) nowPlaying = [(__bridge NSDictionary *)information copy];
+        dispatch_semaphore_signal(sema);
+    });
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+
+    if (rawOut) *rawOut = nowPlaying;
+
+    NSString *title = nil, *artist = nil;
+    if (nowPlaying) {
+        id titleValue = nowPlaying[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle];
+        id artistValue = nowPlaying[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
+        if ([titleValue isKindOfClass:[NSString class]]) title = titleValue;
+        if ([artistValue isKindOfClass:[NSString class]]) artist = artistValue;
+    }
+    // MediaRemote itself reports kMRMediaRemoteNowPlayingInfoElapsedTime; the MP keys are
+    // what an app puts in its own dictionary, and YouTube publishes only the former.
+    double elapsed = rc_player_info_double(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoElapsedTime", @"kMRMediaRemoteNowPlayingInfoElapsedPlaybackTime", @"MPNowPlayingInfoPropertyElapsedPlaybackTime"]);
+    double duration = rc_player_info_double(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoDuration", @"MPMediaItemPropertyPlaybackDuration", @"MPNowPlayingInfoPropertyPlaybackDuration"]);
+    if (elapsed < 0) elapsed = 0;
+    if (duration < 0) duration = 0;
+
+    NSString *identifier = rc_player_info_value(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoExternalContentIdentifier", @"MPNowPlayingInfoPropertyExternalContentIdentifier"]);
+    if (identifier.length == 0 && [bundleID isEqualToString:@"com.google.ios.youtube"]) {
+        identifier = rc_player_info_value(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoAssetURL", @"MPNowPlayingInfoPropertyAssetURL", @"kMRMediaRemoteNowPlayingInfoContentItemIdentifier"]);
+    }
+    NSString *link = nil;
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"]) {
+        NSString *videoID = rc_player_youtube_id(identifier);
+        if (videoID.length == 11) {
+            // A normal watch URL opens on both iPhone and iPad; the vnd.youtube:// scheme is
+            // ignored by YouTube when it is already running on iPadOS.
+            link = elapsed >= 1.0
+                ? [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@&t=%d", videoID, (int)elapsed]
+                : [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
+        }
+    } else if (identifier.length && ([identifier hasPrefix:@"http://"] || [identifier hasPrefix:@"https://"] || [identifier rangeOfString:@"://"].location != NSNotFound || [identifier hasPrefix:@"spotify:"])) {
+        link = identifier;
+    }
+    BOOL spotifyLocal = YES;
+    if ([bundleID isEqualToString:@"com.spotify.client"]) {
+        NSString *spotifyURI = rc_player_spotify_info(title, &spotifyLocal);
+        if (link.length == 0 && spotifyURI.length) {
+            identifier = spotifyURI;
+            link = spotifyURI;
+        }
+    }
+
+    NSString *state = @"Unknown";
+    switch (playbackState) {
+        case 0: state = @"Unknown"; break;
+        case 1: state = @"Playing"; break;
+        case 2: state = @"Paused"; break;
+        case 3: state = @"Stopped"; break;
+        case 4: state = @"Interrupted"; break;
+        case 5: state = @"Seeking Forward"; break;
+        case 6: state = @"Seeking Backward"; break;
+        default: state = [NSString stringWithFormat:@"Other (%u)", playbackState]; break;
+    }
+    BOOL isPlaying = (bundleID.length > 0);
+    if ([bundleID isEqualToString:@"com.spotify.client"] && !spotifyLocal) {
+        isPlaying = NO;
+        state = @"Remote";
+    }
+
+    NSString *addOnId = rc_player_addon_for(bundleID);
+    NSMutableArray<NSString *> *handoffAddOns = [NSMutableArray array];
+    if (RCAddOnsHasAction(@"music", @"transfer") || RCAddOnsHasAction(@"music", @"pull")) [handoffAddOns addObject:@"music"];
+    if (RCAddOnsHasAction(@"zefy", @"play")) [handoffAddOns addObject:@"zefy"];
+    if (RCAddOnsHasAction(@"zefy", @"connect")) [handoffAddOns addObject:@"zefy-connect"];
+    NSString *kind = addOnId ?: @"";
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"] && link.length) kind = @"youtube";
+    else if ([bundleID isEqualToString:@"com.spotify.client"] && link.length) kind = @"spotify";
+    return @{
+        @"playing": @(isPlaying),
+        @"app": rc_player_app_name(bundleID),
+        @"bundle": bundleID ?: @"",
+        @"state": state,
+        @"title": title ?: @"",
+        @"artist": artist ?: @"",
+        @"duration": @(duration),
+        @"elapsed": @(elapsed),
+        @"position": rc_player_position_text(elapsed),
+        @"link": identifier ?: @"",
+        @"url": link ?: @"",
+        @"kind": kind,
+        @"addons": handoffAddOns,
+    };
+}
+
+// The snapshot as JSON. With --raw, every plain string or number MediaRemote reports, for
+// finding what an app publishes (artwork and other data are left out).
+static NSString *rc_player_info_json(BOOL includeRaw) {
+    NSDictionary *raw = nil;
+    NSMutableDictionary *json = [rc_player_snapshot(includeRaw ? &raw : NULL) mutableCopy];
+    if (includeRaw && raw.count) {
+        NSMutableDictionary *plain = [NSMutableDictionary dictionary];
+        for (NSString *key in [[raw allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+            if (![key isKindOfClass:[NSString class]]) continue;
+            id value = raw[key];
+            if ([value isKindOfClass:[NSString class]]) {
+                plain[key] = [value length] > 200 ? [[value substringToIndex:200] stringByAppendingString:@"..."] : value;
+            } else if ([value isKindOfClass:[NSNumber class]]) {
+                plain[key] = value;
+            }
+        }
+        json[@"raw"] = plain;
+    }
+    NSData *data = [NSJSONSerialization dataWithJSONObject:json options:NSJSONWritingSortedKeys error:nil];
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"{}";
+}
+
+// A Remote RC Client by id or by name, or the first one for Auto. The handoff target is the
+// other device's Web UI, so no SSH is needed in either direction.
+static NSDictionary *rc_player_handoff_client(NSString *requested, NSString **error) {
+    load_trigger_config();
+    NSArray *clients = g_triggerConfig[@"rcClients"];
+    NSMutableArray *usable = [NSMutableArray array];
+    if ([clients isKindOfClass:[NSArray class]]) {
+        for (NSDictionary *client in clients) {
+            if (![client isKindOfClass:[NSDictionary class]]) continue;
+            NSString *host = client[@"host"];
+            if ([host isKindOfClass:[NSString class]] && host.length > 0) [usable addObject:client];
+        }
+    }
+    if (usable.count == 0) {
+        if (error) *error = @"Error: No Remote RC Client is set up. Add the other device in Settings > Integrations > Remote RC Clients.\n";
+        return nil;
+    }
+    if (requested.length == 0) return usable.firstObject;
+    for (NSDictionary *client in usable) {
+        id clientID = client[@"id"];
+        if ([clientID isKindOfClass:[NSString class]] && [clientID caseInsensitiveCompare:requested] == NSOrderedSame) return client;
+    }
+    for (NSDictionary *client in usable) {
+        NSString *name = client[@"name"];
+        if ([name isKindOfClass:[NSString class]] && [name caseInsensitiveCompare:requested] == NSOrderedSame) return client;
+    }
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSDictionary *client in usable) {
+        NSString *name = client[@"name"];
+        [names addObject:[name isKindOfClass:[NSString class]] ? name : client[@"host"]];
+    }
+    if (error) *error = [NSString stringWithFormat:@"Error: No Remote RC Client named '%@'. Set up: %@\n", requested, [names componentsJoinedByString:@", "]];
+    return nil;
+}
+
+static NSString *rc_player_client_name(NSDictionary *client) {
+    NSString *name = client[@"name"];
+    return [name isKindOfClass:[NSString class]] && name.length ? name : (client[@"host"] ?: @"the other device");
+}
+
+static NSMutableURLRequest *rc_player_client_request(NSDictionary *client, NSString *path, NSString *command) {
+    id hostValue = client[@"host"];
+    NSString *host = [hostValue isKindOfClass:[NSString class]] ? hostValue : @"";
+    if (host.length == 0 || [host hasPrefix:@"-"] || [host rangeOfString:@" "].location != NSNotFound) return nil;
+    NSString *address = host;
+    if (![address.lowercaseString hasPrefix:@"http://"] && ![address.lowercaseString hasPrefix:@"https://"]) {
+        address = [@"http://" stringByAppendingString:address];
+    }
+    NSURLComponents *components = [NSURLComponents componentsWithString:address];
+    if (!components || components.host.length == 0) return nil;
+    NSInteger port = [client[@"port"] integerValue];
+    if (port <= 0 || port > 65535) port = 8080;
+    if (components.port == nil) components.port = @(port);
+    components.path = path;
+    if (command.length) {
+        NSCharacterSet *unreserved = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+        NSString *encoded = [command stringByAddingPercentEncodingWithAllowedCharacters:unreserved];
+        if (!encoded) return nil;
+        components.percentEncodedQueryItems = @[[NSURLQueryItem queryItemWithName:@"cmd" value:encoded]];
+    } else {
+        components.query = nil;
+    }
+    NSURL *url = components.URL;
+    if (!url) return nil;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                      timeoutInterval:6.0];
+    NSString *token = client[@"token"];
+    if ([token isKindOfClass:[NSString class]] && token.length > 0) {
+        [request setValue:[NSString stringWithFormat:@"Bearer %@", token] forHTTPHeaderField:@"Authorization"];
+    }
+    return request;
+}
+
+// Runs a command on the client's Web UI and waits for it, so the source pauses only once the
+// other device has it. Returns nil when it went through, or what went wrong.
+static NSString *rc_player_send(NSDictionary *client, NSString *command) {
+    NSMutableURLRequest *request = rc_player_client_request(client, @"/api/command", command);
+    if (!request) return @"the client's address is not valid";
+    request.HTTPMethod = @"POST";
+    __block NSString *problem = nil;
+    __block BOOL answered = NO;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    config.timeoutIntervalForRequest = 6.0;
+    config.timeoutIntervalForResource = 6.0;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:nil delegateQueue:nil];
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        answered = YES;
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (error) {
+            problem = error.localizedDescription ?: @"connection failed";
+        } else if (status < 200 || status >= 300) {
+            NSString *body = data.length ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"";
+            problem = [NSString stringWithFormat:@"HTTP %ld%@", (long)status, body.length ? [@" " stringByAppendingString:body] : @""];
+        }
+        dispatch_semaphore_signal(sema);
+    }] resume];
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)));
+    [session finishTasksAndInvalidate];
+    if (!answered) return @"no answer";
+    return problem;
+}
+
+// The client's /api/nowplaying JSON, or nil with the error to show.
+static NSDictionary *rc_player_fetch(NSDictionary *client, NSString **error) {
+    NSMutableURLRequest *request = rc_player_client_request(client, @"/api/nowplaying", nil);
+    if (!request) {
+        if (error) *error = @"Error: The client's address is not valid\n";
+        return nil;
+    }
+    __block NSDictionary *reply = nil;
+    __block NSString *problem = nil;
+    __block BOOL answered = NO;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    config.timeoutIntervalForRequest = 6.0;
+    config.timeoutIntervalForResource = 6.0;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:nil delegateQueue:nil];
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        answered = YES;
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (error) {
+            problem = error.localizedDescription ?: @"connection failed";
+        } else if (status == 403) {
+            problem = @"its Web UI needs the API token saved on this client, or the Web UI is off";
+        } else if (status < 200 || status >= 300) {
+            problem = [NSString stringWithFormat:@"HTTP %ld", (long)status];
+        } else {
+            id json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            if ([json isKindOfClass:[NSDictionary class]]) reply = json;
+            else problem = @"it sent something other than now-playing JSON";
+        }
+        dispatch_semaphore_signal(sema);
+    }] resume];
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)));
+    [session finishTasksAndInvalidate];
+    if (!answered) problem = @"no answer";
+    if (problem) {
+        if (error) *error = [NSString stringWithFormat:@"Error: %@ did not answer (%@)\n", rc_player_client_name(client), problem];
+        return nil;
+    }
+    return reply;
+}
+
+static void rc_player_open_link(NSString *link) {
+    if (link.length == 0) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSURL *url = [NSURL URLWithString:link];
+        if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    });
+}
+
+// MediaRemote's own scrubber setter. The symbol is private, and dlsym keeps a missing one from
+// stopping the tweak from loading.
+static void rc_player_set_elapsed(double seconds) {
+    static void (*setter)(double) = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        setter = (void (*)(double))dlsym(RTLD_DEFAULT, "MRMediaRemoteSetElapsedTime");
+        if (!setter) {
+            void *handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY);
+            if (handle) setter = (void (*)(double))dlsym(handle, "MRMediaRemoteSetElapsedTime");
+        }
+    });
+    if (setter) setter(seconds);
+}
+
+// "1:23", "1:02:03" or plain seconds.
+static BOOL rc_player_parse_position(NSString *text, double *out) {
+    if (text.length == 0) return NO;
+    NSArray<NSString *> *parts = [text componentsSeparatedByString:@":"];
+    if (parts.count > 3) return NO;
+    double total = 0;
+    for (NSString *part in parts) {
+        if (part.length == 0) return NO;
+        NSScanner *scanner = [NSScanner scannerWithString:part];
+        double value = 0;
+        if (![scanner scanDouble:&value] || !scanner.isAtEnd || value < 0) return NO;
+        total = total * 60 + value;
+    }
+    *out = total;
+    return YES;
+}
+
+// Seeks once the wanted app owns the now-playing session: right after a handoff link opens,
+// YouTube may still be starting, and a seek sent then is lost.
+static BOOL rc_player_wait_and_seek(NSString *bundleID, double seconds, NSTimeInterval timeout) {
+    NSTimeInterval deadline = [NSDate timeIntervalSinceReferenceDate] + timeout;
+    while (1) {
+        __block NSString *current = nil;
+        dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+        MRMediaRemoteGetNowPlayingClient(dispatch_get_main_queue(), ^(void *clientObj) {
+            if (clientObj) {
+                CFStringRef bundleRef = MRNowPlayingClientGetBundleIdentifier(clientObj);
+                if (bundleRef) current = [(__bridge NSString *)bundleRef copy];
+            }
+            dispatch_semaphore_signal(sema);
+        });
+        dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+        if (current && (bundleID.length == 0 || [current isEqualToString:bundleID])) {
+            rc_player_set_elapsed(seconds);
+            return YES;
+        }
+        if ([NSDate timeIntervalSinceReferenceDate] >= deadline) break;
+        usleep(300 * 1000);
+    }
+    rc_player_set_elapsed(seconds);
+    return NO;
+}
+
+static NSString *rc_player_normalized_title(NSString *text) {
+    NSString *folded = [text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+    NSCharacterSet *alnum = [NSCharacterSet alphanumericCharacterSet];
+    NSMutableString *out = [NSMutableString string];
+    for (NSUInteger i = 0; i < folded.length; i++) {
+        unichar c = [folded characterAtIndex:i];
+        if ([alnum characterIsMember:c]) [out appendFormat:@"%C", c];
+    }
+    return out;
+}
+
+static BOOL rc_player_titles_match(NSString *first, NSString *second) {
+    NSString *a = rc_player_normalized_title(first);
+    NSString *b = rc_player_normalized_title(second);
+    if (a.length == 0 || b.length == 0) return NO;
+    return [a isEqualToString:b] || [a containsString:b] || [b containsString:a];
+}
+
+// Stricter title match for YouTube lookup so a short title ("Step by step part 4") never
+// falsely matches a much longer unrelated title that happens to contain those words.
+static BOOL rc_player_youtube_titles_match(NSString *candidate, NSString *expected) {
+    NSString *a = rc_player_normalized_title(candidate);
+    NSString *b = rc_player_normalized_title(expected);
+    if (a.length == 0 || b.length == 0) return NO;
+    if ([a isEqualToString:b]) return YES;
+    if ([a containsString:b] || [b containsString:a]) {
+        NSUInteger shorter = MIN(a.length, b.length);
+        NSUInteger longer = MAX(a.length, b.length);
+        return shorter * 4 >= longer * 3;
+    }
+    return NO;
+}
+
+static NSData *rc_player_http_get(NSString *urlString, NSTimeInterval timeout) {
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) return nil;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                      timeoutInterval:timeout];
+    // YouTube's search page only carries video IDs for a desktop user agent.
+    [request setValue:@"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+   forHTTPHeaderField:@"User-Agent"];
+    __block NSData *result = nil;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]];
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (!error && status == 200) result = data;
+        dispatch_semaphore_signal(sema);
+    }] resume];
+    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((timeout + 1.0) * NSEC_PER_SEC)));
+    [session finishTasksAndInvalidate];
+    return result;
+}
+
+static NSDictionary *rc_player_youtube_oembed(NSString *videoID) {
+    NSString *urlString = [NSString stringWithFormat:@"https://www.youtube.com/oembed?url=https%%3A%%2F%%2Fwww.youtube.com%%2Fwatch%%3Fv%%3D%@&format=json", videoID];
+    NSData *data = rc_player_http_get(urlString, 4.0);
+    id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    return [json isKindOfClass:[NSDictionary class]] ? json : nil;
+}
+
+// The video IDs in a YouTube search result page, in order.
+static NSArray<NSString *> *rc_player_youtube_search_ids(NSString *query, NSUInteger limit) {
+    NSURLComponents *components = [NSURLComponents componentsWithString:@"https://www.youtube.com/results"];
+    // The videos-only filter (sp=EgIQAQ==) is what makes YouTube's page carry video IDs; the
+    // unfiltered page no longer includes them.
+    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"search_query" value:query],
+                              [NSURLQueryItem queryItemWithName:@"sp" value:@"EgIQAQ=="]];
+    NSData *data = components.URL ? rc_player_http_get(components.URL.absoluteString, 6.0) : nil;
+    NSString *html = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    if (html.length == 0) return @[];
+    NSMutableArray<NSString *> *ids = [NSMutableArray array];
+    NSRange search = NSMakeRange(0, html.length);
+    while (ids.count < limit) {
+        NSRange found = [html rangeOfString:@"\"videoId\":\"" options:0 range:search];
+        if (found.location == NSNotFound) break;
+        NSUInteger start = found.location + found.length;
+        if (start + 11 > html.length) break;
+        NSString *candidate = [html substringWithRange:NSMakeRange(start, 11)];
+        if (![ids containsObject:candidate]) [ids addObject:candidate];
+        NSUInteger next = start + 11;
+        search = NSMakeRange(next, html.length - next);
+    }
+    return ids;
+}
+
+// YouTube beneath YTKace/YTLite can hide the player response, leaving the captured link on an
+// older video while the title is current. Check the captured link against the title and channel;
+// if it is stale, search by title + channel and check each candidate the same way. Nothing is
+// sent on a guess.
+static NSString *rc_player_youtube_verified_link(NSDictionary *now, NSString **error) {
+    NSString *captured = now[@"url"];
+    NSString *title = now[@"title"];
+    NSString *artist = [now[@"artist"] isKindOfClass:[NSString class]] ? now[@"artist"] : @"";
+    double elapsed = [now[@"elapsed"] doubleValue];
+    NSString *(^linkFor)(NSString *) = ^NSString *(NSString *videoID) {
+        return elapsed >= 1.0
+            ? [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@&t=%d", videoID, (int)elapsed]
+            : [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
+    };
+    BOOL (^matches)(NSDictionary *) = ^BOOL(NSDictionary *meta) {
+        if (![meta isKindOfClass:[NSDictionary class]]) return NO;
+        id metaTitle = meta[@"title"];
+        if (![metaTitle isKindOfClass:[NSString class]] || [metaTitle length] == 0) return NO;
+        if (!rc_player_youtube_titles_match(metaTitle, title)) return NO;
+        id metaAuthor = meta[@"author_name"];
+        if (artist.length > 0 && [metaAuthor isKindOfClass:[NSString class]] && [metaAuthor length] > 0) {
+            if (!rc_player_titles_match(metaAuthor, artist)) return NO;
+        }
+        return YES;
+    };
+
+    NSString *capturedID = rc_player_youtube_id(captured);
+    if (capturedID.length == 11) {
+        if (title.length == 0) return captured;
+        if (matches(rc_player_youtube_oembed(capturedID))) return captured;
+    }
+    if (title.length == 0) {
+        if (error) *error = @"YouTube has no handoff link and no title to look up.\n";
+        return nil;
+    }
+    NSString *primaryQuery = artist.length > 0 ? [NSString stringWithFormat:@"%@ %@", title, artist] : title;
+    for (NSString *candidate in rc_player_youtube_search_ids(primaryQuery, 8)) {
+        if (rc_player_youtube_id(candidate).length != 11) continue;
+        if (matches(rc_player_youtube_oembed(candidate))) return linkFor(candidate);
+    }
+    if (artist.length > 0) {
+        for (NSString *candidate in rc_player_youtube_search_ids(title, 5)) {
+            if (rc_player_youtube_id(candidate).length != 11) continue;
+            if (matches(rc_player_youtube_oembed(candidate))) return linkFor(candidate);
+        }
+    }
+    if (error) {
+        *error = [NSString stringWithFormat:@"Error: The handoff link for \"%@\" is out of date and YouTube did not turn up a matching video. Open the video from a link once, or turn off the YouTube tweak that hides it.\n", title];
+    }
+    return nil;
+}
+
+static double rc_player_clock(void) {
+    return [NSDate timeIntervalSinceReferenceDate];
+}
+
+// Whether a now-playing snapshot is the item a handoff sent, playing or paused. Under
+// YTKace/YTLite the link can lag behind the title, so either one naming the same video is
+// enough.
+static BOOL rc_player_state_is_item(NSDictionary *state, NSString *link, NSString *title, NSString *bundleID) {
+    if (![state isKindOfClass:[NSDictionary class]]) return NO;
+    NSString *stateBundle = state[@"bundle"];
+    if (bundleID.length && [stateBundle isKindOfClass:[NSString class]] && stateBundle.length && ![stateBundle isEqualToString:bundleID]) return NO;
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"]) {
+        NSString *wanted = rc_player_youtube_id(link);
+        NSString *playing = rc_player_youtube_id(state[@"url"]);
+        if (wanted.length == 11 && playing.length == 11) return [wanted isEqualToString:playing];
+        if (title.length && [state[@"title"] isKindOfClass:[NSString class]] && [state[@"title"] length]) {
+            return rc_player_titles_match(state[@"title"], title);
+        }
+        return wanted.length == 0;
+    }
+    if (link.length && [state[@"url"] isEqual:link]) return YES;
+    if (title.length && [state[@"title"] isKindOfClass:[NSString class]] && [state[@"title"] length]) {
+        return rc_player_titles_match(state[@"title"], title);
+    }
+    return link.length == 0 && title.length == 0;
+}
+
+// Waits for the other device to report the handoff item, playing or paused (it may already
+// have the same video up). Opening a link is the slow part, especially a cold YouTube, so
+// nothing here runs on a fixed delay.
+static NSDictionary *rc_player_wait_for_peer(NSDictionary *client, NSString *link, NSString *title, NSString *bundleID, NSTimeInterval timeout, NSString **lastError) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSString *fetchError = nil;
+        NSDictionary *remote = rc_player_fetch(client, &fetchError);
+        if (remote) {
+            if (rc_player_state_is_item(remote, link, title, bundleID)) return remote;
+        } else if (fetchError.length && lastError) {
+            *lastError = fetchError;
+        }
+        if (rc_player_clock() >= deadline) return nil;
+        usleep(500 * 1000);
+    }
+}
+
+// The same wait on this device, after a pull opens the link here. A paused item counts too.
+static NSDictionary *rc_player_wait_for_local(NSString *link, NSString *title, NSString *bundleID, NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        if (rc_player_state_is_item(here, link, title, bundleID)) return here;
+        if (rc_player_clock() >= deadline) return nil;
+        usleep(400 * 1000);
+    }
+}
+
+// Pauses the other device until it reports paused, sending the command again if one lands
+// while its app is still starting. A paused YouTube publishes the position it really reached;
+// while playing it only repeats the value from the last pause or seek.
+static NSDictionary *rc_player_pause_peer(NSDictionary *client, NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    NSDictionary *remote = nil;
+    while (1) {
+        remote = rc_player_fetch(client, NULL);
+        if (remote && [remote[@"state"] isEqualToString:@"Paused"]) return remote;
+        if (rc_player_clock() >= deadline) return remote;
+        rc_player_send(client, @"pause");
+        usleep(600 * 1000);
+    }
+}
+
+static NSDictionary *rc_player_wait_local_paused(NSTimeInterval timeout) {
+    double deadline = rc_player_clock() + timeout;
+    while (1) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        if ([here[@"state"] isEqualToString:@"Paused"]) return here;
+        if (rc_player_clock() >= deadline) return here;
+        usleep(250 * 1000);
+    }
+}
+
+// A paused app takes a seek exactly, so one command is enough; the value is read back to make
+// sure it landed, since a seek sent before the app owns the session can be lost.
+static BOOL rc_player_seek_peer_paused(NSDictionary *client, NSString *bundleID, double target, NSTimeInterval timeout, double *lastGap) {
+    double deadline = rc_player_clock() + timeout;
+    double gap = -1;
+    for (int round = 0; round < 6; round++) {
+        NSDictionary *remote = rc_player_fetch(client, NULL);
+        if (remote) {
+            double there = [remote[@"elapsed"] doubleValue];
+            gap = target > there ? target - there : there - target;
+            if (lastGap) *lastGap = gap;
+            if (gap <= 0.35) return YES;
+            NSMutableString *seek = [NSMutableString stringWithFormat:@"player seek %.3f", target];
+            if (bundleID.length) [seek appendFormat:@" --bundle %@", bundleID];
+            [seek appendString:@" --wait 4"];
+            rc_player_send(client, seek);
+        }
+        if (rc_player_clock() >= deadline) break;
+        usleep(300 * 1000);
+    }
+    return NO;
+}
+
+static BOOL rc_player_seek_local_paused(double target, NSTimeInterval timeout, double *lastGap) {
+    double deadline = rc_player_clock() + timeout;
+    double gap = -1;
+    for (int round = 0; round < 6; round++) {
+        NSDictionary *here = rc_player_snapshot(NULL);
+        double local = [here[@"elapsed"] doubleValue];
+        gap = target > local ? target - local : local - target;
+        if (lastGap) *lastGap = gap;
+        if (gap <= 0.35) return YES;
+        rc_player_set_elapsed(target);
+        if (rc_player_clock() >= deadline) break;
+        usleep(300 * 1000);
+    }
+    return NO;
+}
+
+// Hands what is playing to another device. MusicRemote handles Apple Music itself (sending the
+// track, queue and position); Spotify uses Zefy Reborn to read and start the track URI; YouTube
+// sends the watch link from RCYouTube. For link/URI handoffs, waits for the receiving device to
+// start it (a cold app can take a while), pauses both ends, lines the position up while stopped,
+// and resumes the receiving device.
+static NSString *rc_player_transfer_run(NSString *requested) {
+    NSDictionary *now = rc_player_snapshot(NULL);
+    NSString *bundleID = now[@"bundle"];
+    NSString *app = now[@"app"];
+    NSString *addOnId = rc_player_addon_for(bundleID);
+    if ([bundleID isEqualToString:@"com.apple.Music"]) {
+        if (addOnId && RCAddOnsHasAction(addOnId, @"transfer")) {
+            NSString *clientError = nil;
+            NSDictionary *client = rc_player_handoff_client(requested, &clientError);
+            if (!client) return clientError;
+
+            NSString *name = rc_player_client_name(client);
+            NSString *problem = rc_player_send(client, @"open com.apple.Music");
+            if (problem) {
+                NSString *msg = [NSString stringWithFormat:@"Error: Could not open Music on %@: %@\n", name, problem];
+                if (rc_own_banner_enabled(@"player transfer")) {
+                    RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Could not open Music on %@", name], @"arrow.left.arrow.right", 2.5);
+                }
+                return msg;
+            }
+            // Give a cold Music app time to become the foreground player before the add-on
+            // applies its queue. MusicRemote still owns the transfer and source pause timing.
+            usleep(1500 * 1000);
+
+            NSString *cmd = requested.length
+                ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
+                : [addOnId stringByAppendingString:@" transfer"];
+            NSString *reply = RCAddOnsHandleCommand(cmd);
+            if (reply.length > 0) return reply;
+            return @"Error: MusicRemote transfer returned no result.\n";
+        }
+        NSString *msg = @"Error: Music transfer requires the MusicRemote add-on.\n";
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", @"Requires MusicRemote add-on", @"arrow.left.arrow.right", 2.5);
+        }
+        return msg;
+    }
+    if (addOnId && RCAddOnsHasAction(addOnId, @"transfer")) {
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
+            : [addOnId stringByAppendingString:@" transfer"];
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+    }
+    if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
+    BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
+    NSString *title = [(NSString *)now[@"title"] length] ? now[@"title"] : app;
+    if (isSpotify) {
+        NSString *error = nil;
+        NSDictionary *client = rc_player_handoff_client(requested, &error);
+        if (!client) return error;
+        NSString *name = rc_player_client_name(client);
+        NSString *fetchError = nil;
+        NSDictionary *remoteNow = rc_player_fetch(client, &fetchError);
+        if (!remoteNow) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not answer", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return fetchError ?: [NSString stringWithFormat:@"Error: %@ did not answer\n", name];
+        }
+        NSArray *remoteAddOns = remoteNow[@"addons"];
+        if (![remoteAddOns isKindOfClass:[NSArray class]] || ![remoteAddOns containsObject:@"zefy-connect"]) {
+            NSString *msg = [NSString stringWithFormat:@"Error: Spotify transfer requires updated Zefy Reborn (with Connect support) on %@.\n", name];
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"Update Zefy Reborn on %@", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return msg;
+        }
+        if (![remoteNow[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+            rc_player_send(client, @"open com.spotify.client");
+            usleep(1500 * 1000);
+        }
+        NSString *problem = rc_player_send(client, @"zefy connect local");
+        if (problem) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", problem, @"arrow.left.arrow.right", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
+        }
+        BOOL wasPlaying = [now[@"state"] isEqualToString:@"Playing"];
+        double sentAt = rc_player_clock();
+        double deadline = sentAt + 30.0;
+        NSDictionary *started = nil;
+        while (1) {
+            NSDictionary *peerNow = rc_player_fetch(client, NULL);
+            if (peerNow && [peerNow[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+                if (!wasPlaying || [peerNow[@"state"] isEqualToString:@"Playing"]) {
+                    started = peerNow;
+                    break;
+                }
+            }
+            if (rc_player_clock() >= deadline) break;
+            usleep(500 * 1000);
+        }
+        if (!started) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not switch Spotify", name], @"arrow.left.arrow.right", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: %@ did not switch Spotify playback within 30 s.\n", name];
+        }
+        double startedIn = rc_player_clock() - sentAt;
+        usleep(600 * 1000);
+        NSDictionary *afterLocal = rc_player_snapshot(NULL);
+        if ([afterLocal[@"bundle"] isEqualToString:@"com.spotify.client"] && [afterLocal[@"state"] isEqualToString:@"Playing"]) {
+            RCAddOnsHandleCommand(@"zefy connect pause-local");
+        }
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transferred", [NSString stringWithFormat:@"%@ via Spotify Connect", name], @"arrow.left.arrow.right", 2.0);
+        }
+        return [NSString stringWithFormat:@"Transferred %@ to %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
+    }
+
+    NSString *linkError = nil;
+    NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
+        ? rc_player_youtube_verified_link(now, &linkError)
+        : now[@"url"];
+    if (link.length == 0) {
+        if (linkError.length) {
+            if (rc_own_banner_enabled(@"player transfer")) {
+                RCShowPrompt(@"Transfer Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.left.arrow.right", 2.5);
+            }
+            return linkError;
+        }
+        return [NSString stringWithFormat:@"Error: %@ has no handoff link. Run rc player info --raw to see what it publishes.\n", app];
+    }
+    NSString *error = nil;
+    NSDictionary *client = rc_player_handoff_client(requested, &error);
+    if (!client) return error;
+    NSString *name = rc_player_client_name(client);
+    NSString *problem = rc_player_send(client, [@"url " stringByAppendingString:link]);
+    if (problem) {
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", problem, @"arrow.left.arrow.right", 2.5);
+        }
+        return [NSString stringWithFormat:@"Error: Could not send to %@: %@\n", name, problem];
+    }
+
+    double sentAt = rc_player_clock();
+    NSString *waitError = nil;
+    NSDictionary *started = rc_player_wait_for_peer(client, link, title, bundleID, 30.0, &waitError);
+    if (!started) {
+        NSString *detail = [waitError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *suffix = detail.length ? [NSString stringWithFormat:@" (%@)", detail] : @"";
+        if (rc_own_banner_enabled(@"player transfer")) {
+            RCShowPrompt(@"Transfer Failed", [NSString stringWithFormat:@"%@ did not start %@", name, title], @"arrow.left.arrow.right", 2.5);
+        }
+        return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" within 30 s%@, so this device kept playing.\n", name, title, suffix];
+    }
+    double startedIn = rc_player_clock() - sentAt;
+    BOOL playing = [now[@"state"] isEqualToString:@"Playing"];
+    BOOL matched = NO;
+    double gap = -1;
+    double here = [now[@"elapsed"] doubleValue];
+
+    // The other device has the item now. Pause it, then this one: a paused player publishes
+    // the position it really reached, so the two are lined up exactly while stopped and the
+    // other device resumes from that spot. This device pauses only after that start.
+    rc_player_pause_peer(client, 5.0);
+    if (playing) {
+        MRMediaRemoteSendCommand(kMRPause, nil);
+        NSDictionary *paused = rc_player_wait_local_paused(2.0);
+        if ([paused[@"bundle"] isEqualToString:bundleID]) {
+            double pausedElapsed = [paused[@"elapsed"] doubleValue];
+            if (pausedElapsed > 0 || here <= 0) here = pausedElapsed;
+        }
+    }
+    matched = rc_player_seek_peer_paused(client, bundleID, here, 5.0, &gap);
+    NSString *resumeProblem = playing ? rc_player_send(client, @"play") : nil;
+    // A seek near a cold start can land before the app republishes the value; read it once
+    // more after the resume instead of reporting the stale gap.
+    if (playing && !matched) {
+        usleep(700 * 1000);
+        NSDictionary *after = rc_player_fetch(client, NULL);
+        if (after) {
+            double there = [after[@"elapsed"] doubleValue];
+            gap = here > there ? here - there : there - here;
+            matched = gap <= 0.6;
+        }
+    }
+
+    if (rc_own_banner_enabled(@"player transfer")) {
+        NSString *bannerSub = [NSString stringWithFormat:@"%@ at %@", name, rc_player_position_text(here)];
+        RCShowPrompt(@"Transferred", bannerSub, @"arrow.left.arrow.right", 2.0);
+    }
+
+    NSMutableString *text = [NSMutableString stringWithFormat:@"Transferred %@ to %@ at %@ (started in %.1f s", title, name, rc_player_position_text(here), startedIn];
+    if (matched) [text appendString:@", lined up"];
+    else if (gap >= 0) [text appendFormat:@", %.1f s out", gap];
+    [text appendString:@")"];
+    if (!playing) [text appendString:@" (paused)"];
+    if (resumeProblem.length) [text appendFormat:@"; could not resume %@: %@", name, resumeProblem];
+    [text appendString:@"\n"];
+    return text;
+}
+
+// Brings what another device is playing here at the same position, waiting for this device's
+// app to start (a cold app can take a while) before pausing the other one.
+static NSString *rc_player_pull_run(NSString *requested) {
+    NSString *error = nil;
+    NSDictionary *client = rc_player_handoff_client(requested, &error);
+    if (!client) return error;
+    NSString *name = rc_player_client_name(client);
+    NSDictionary *remote = rc_player_fetch(client, &error);
+    if (!remote) return error;
+    NSString *bundleID = remote[@"bundle"];
+    NSString *addOnId = rc_player_addon_for(bundleID);
+    BOOL musicPullAvailable = [bundleID isEqualToString:@"com.apple.Music"] &&
+        addOnId && RCAddOnsHasAction(addOnId, @"pull");
+    if (musicPullAvailable) {
+        // MusicRemote owns Apple's queue handoff and only pauses the source after the local
+        // Music player accepts the queue and starts. Bring Music up first so a cold receiver
+        // has an active player session before MusicRemote applies the descriptor.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handle_command(@"open com.apple.Music");
+        });
+        usleep(1500 * 1000);
+
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"music pull %@", requested]
+            : @"music pull";
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+        return @"Error: MusicRemote pull returned no result.\n";
+    }
+    if (![remote[@"playing"] boolValue]) {
+        return [NSString stringWithFormat:@"Error: Nothing is playing on %@\n", name];
+    }
+    if (addOnId && RCAddOnsHasAction(addOnId, @"pull")) {
+        NSString *cmd = requested.length
+            ? [NSString stringWithFormat:@"%@ pull %@", addOnId, requested]
+            : [addOnId stringByAppendingString:@" pull"];
+        NSString *reply = RCAddOnsHandleCommand(cmd);
+        if (reply.length > 0) return reply;
+    }
+    if ([bundleID isEqualToString:@"com.apple.Music"]) {
+        NSString *msg = @"Error: Music pull requires the MusicRemote add-on.\n";
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pull Failed", @"Requires MusicRemote add-on", @"arrow.down.circle.fill", 2.5);
+        }
+        return msg;
+    }
+    BOOL isSpotify = [bundleID isEqualToString:@"com.spotify.client"];
+    NSString *title = [(NSString *)remote[@"title"] length] ? remote[@"title"] : remote[@"app"];
+    if (isSpotify) {
+        if (!RCAddOnsHasAction(@"zefy", @"connect")) {
+            NSString *msg = @"Error: Spotify pull requires updated Zefy Reborn (with Connect support) on this device.\n";
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", @"Update Zefy Reborn here", @"arrow.down.circle.fill", 2.5);
+            }
+            return msg;
+        }
+        if (![rc_player_snapshot(NULL)[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                handle_command(@"open com.spotify.client");
+            });
+            usleep(1500 * 1000);
+        }
+        RCAddOnsHandleCommand(@"zefy connect local");
+        BOOL remotePlaying = [remote[@"state"] isEqualToString:@"Playing"];
+        double openedAt = rc_player_clock();
+        double deadline = openedAt + 30.0;
+        NSDictionary *here = nil;
+        while (1) {
+            NSDictionary *snap = rc_player_snapshot(NULL);
+            if ([snap[@"bundle"] isEqualToString:@"com.spotify.client"]) {
+                if (!remotePlaying || [snap[@"state"] isEqualToString:@"Playing"]) {
+                    here = snap;
+                    break;
+                }
+            }
+            if (rc_player_clock() >= deadline) break;
+            usleep(400 * 1000);
+        }
+        if (!here) {
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", @"Spotify did not switch playback", @"arrow.down.circle.fill", 2.5);
+            }
+            return [NSString stringWithFormat:@"Error: Spotify did not switch playback here within 30 s, so %@ kept playing.\n", name];
+        }
+        double startedIn = rc_player_clock() - openedAt;
+        usleep(600 * 1000);
+        NSDictionary *afterPeer = rc_player_fetch(client, NULL);
+        if (afterPeer && [afterPeer[@"bundle"] isEqualToString:@"com.spotify.client"] && [afterPeer[@"state"] isEqualToString:@"Playing"]) {
+            rc_player_send(client, @"zefy connect pause-local");
+        }
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pulled", [NSString stringWithFormat:@"From %@ via Spotify Connect", name], @"arrow.down.circle.fill", 2.0);
+        }
+        return [NSString stringWithFormat:@"Pulled %@ from %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
+    }
+
+    NSString *linkError = nil;
+    NSString *link = [bundleID isEqualToString:@"com.google.ios.youtube"]
+        ? rc_player_youtube_verified_link(remote, &linkError)
+        : remote[@"url"];
+    if (link.length == 0) {
+        if (linkError.length) {
+            if (rc_own_banner_enabled(@"player pull")) {
+                RCShowPrompt(@"Pull Failed", [linkError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], @"arrow.down.circle.fill", 2.5);
+            }
+            return linkError;
+        }
+        if (addOnId) {
+            return [NSString stringWithFormat:@"Error: %@ is playing on %@. Pull it with rc %@ pull (its add-on moves the queue and position).\n", remote[@"app"], name, addOnId];
+        }
+        return [NSString stringWithFormat:@"Error: %@ on %@ has no handoff link.\n", remote[@"app"], name];
+    }
+    rc_player_open_link(link);
+    double openedAt = rc_player_clock();
+    NSDictionary *here = rc_player_wait_for_local(link, title, bundleID, 30.0);
+    if (!here) {
+        if (rc_own_banner_enabled(@"player pull")) {
+            RCShowPrompt(@"Pull Failed", [NSString stringWithFormat:@"%@ did not start %@", remote[@"app"], title], @"arrow.down.circle.fill", 2.5);
+        }
+        return [NSString stringWithFormat:@"Error: %@ did not start \"%@\" here within 30 s, so %@ kept playing.\n", remote[@"app"], title, name];
+    }
+    double startedIn = rc_player_clock() - openedAt;
+    BOOL playing = [remote[@"state"] isEqualToString:@"Playing"];
+    BOOL matched = NO;
+    double gap = -1;
+    double there = [remote[@"elapsed"] doubleValue];
+
+    // Pause the other device first, so it publishes where it really is, then pause here and
+    // line this one up while both are stopped. Resuming plays from exactly that spot.
+    NSDictionary *remotePaused = rc_player_pause_peer(client, 5.0);
+    if (remotePaused && [remotePaused[@"bundle"] isEqualToString:bundleID]) {
+        double pausedElapsed = [remotePaused[@"elapsed"] doubleValue];
+        if (pausedElapsed > 0 || there <= 0) there = pausedElapsed;
+    }
+    MRMediaRemoteSendCommand(kMRPause, nil);
+    rc_player_wait_local_paused(2.0);
+    matched = rc_player_seek_local_paused(there, 5.0, &gap);
+    if (playing) MRMediaRemoteSendCommand(kMRPlay, nil);
+
+    if (rc_own_banner_enabled(@"player pull")) {
+        NSString *bannerSub = [NSString stringWithFormat:@"From %@ at %@", name, rc_player_position_text(there)];
+        RCShowPrompt(@"Pulled", bannerSub, @"arrow.down.circle.fill", 2.0);
+    }
+
+    NSMutableString *text = [NSMutableString stringWithFormat:@"Pulled %@ from %@ at %@ (started in %.1f s", title, name, rc_player_position_text(there), startedIn];
+    if (matched) [text appendString:@", lined up"];
+    else if (gap >= 0) [text appendFormat:@", %.1f s out", gap];
+    [text appendString:@")"];
+    if (!playing) [text appendString:@" (paused)"];
+    [text appendString:@"\n"];
+    return text;
+}
+
+// Checks both ends of a handoff without changing what is playing: what this device has to hand
+// off, and what the other device's Web UI says, so a missing link, token or client shows before
+// a transfer or pull is tried. --raw leaves out the client's address and token.
+static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
+    NSDictionary *here = rc_player_snapshot(NULL);
+    NSString *clientError = nil;
+    NSDictionary *client = rc_player_handoff_client(requested, &clientError);
+    NSMutableDictionary *peer = [NSMutableDictionary dictionary];
+    if (client) {
+        id hostValue = client[@"host"];
+        NSString *host = [hostValue isKindOfClass:[NSString class]] ? hostValue : @"";
+        NSInteger port = [client[@"port"] integerValue];
+        if (port <= 0 || port > 65535) port = 8080;
+        peer[@"name"] = rc_player_client_name(client);
+        peer[@"address"] = [NSString stringWithFormat:@"%@:%ld", host, (long)port];
+        NSString *fetchError = nil;
+        NSDictionary *remote = rc_player_fetch(client, &fetchError);
+        peer[@"answers"] = @(remote != nil);
+        if (remote) {
+            peer[@"now"] = remote;
+        } else if (fetchError.length) {
+            peer[@"error"] = [fetchError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        }
+    } else if (clientError.length) {
+        peer[@"error"] = [clientError stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+
+    NSDictionary *remote = peer[@"now"];
+    BOOL answers = [peer[@"answers"] boolValue];
+    NSArray *remoteAddOns = [remote[@"addons"] isKindOfClass:[NSArray class]] ? remote[@"addons"] : nil;
+
+    NSString *hereBundle = here[@"bundle"];
+    BOOL herePlaying = [here[@"playing"] boolValue];
+    BOOL hereYouTube = herePlaying && [hereBundle isEqualToString:@"com.google.ios.youtube"];
+    BOOL hereMusic = herePlaying && [hereBundle isEqualToString:@"com.apple.Music"];
+    BOOL hereSpotify = herePlaying && [hereBundle isEqualToString:@"com.spotify.client"];
+    BOOL hereLinked = herePlaying && [here[@"url"] length] > 0;
+    BOOL hereYouTubeReady = hereYouTube && (hereLinked || [here[@"title"] length] > 0);
+    BOOL hereMusicReady = hereMusic && RCAddOnsHasAction(@"music", @"transfer");
+    BOOL peerHasZefyConnect = [remoteAddOns isKindOfClass:[NSArray class]] && [remoteAddOns containsObject:@"zefy-connect"];
+    BOOL transferReady = client && answers && ((hereYouTube && hereYouTubeReady) || (hereMusic && hereMusicReady) || (hereSpotify && peerHasZefyConnect) || (!hereYouTube && !hereMusic && !hereSpotify && hereLinked));
+
+    NSString *peerBundle = remote[@"bundle"];
+    BOOL peerPlaying = [remote[@"playing"] boolValue];
+    BOOL peerYouTube = peerPlaying && [peerBundle isEqualToString:@"com.google.ios.youtube"];
+    BOOL peerMusic = peerPlaying && [peerBundle isEqualToString:@"com.apple.Music"];
+    BOOL peerSpotify = peerPlaying && [peerBundle isEqualToString:@"com.spotify.client"];
+    BOOL peerLinked = peerPlaying && [remote[@"url"] length] > 0;
+    BOOL peerYouTubeReady = peerYouTube && (peerLinked || [remote[@"title"] length] > 0);
+    BOOL hereHasMusicPull = RCAddOnsHasAction(@"music", @"pull");
+    BOOL hereHasZefyConnect = RCAddOnsHasAction(@"zefy", @"connect");
+    BOOL pullReady = client && answers && ((peerYouTube && peerYouTubeReady) || (peerMusic && hereHasMusicPull) || (peerSpotify && hereHasZefyConnect) || (!peerYouTube && !peerMusic && !peerSpotify && peerLinked));
+
+    if (raw) {
+        NSDictionary *json = @{ @"here": here, @"peer": peer, @"transferReady": @(transferReady), @"pullReady": @(pullReady) };
+        NSData *data = [NSJSONSerialization dataWithJSONObject:json options:NSJSONWritingSortedKeys error:nil];
+        NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        if (!text) text = @"{}";
+        return [text stringByAppendingString:@"\n"];
+    }
+
+    // "YouTube \"Title\" at 1:23", or "nothing is playing"
+    NSString *(^summary)(NSDictionary *) = ^NSString *(NSDictionary *now) {
+        if (![now[@"playing"] boolValue]) return @"nothing is playing";
+        NSString *title = [now[@"title"] length] ? [NSString stringWithFormat:@" \"%@\"", now[@"title"]] : @"";
+        return [NSString stringWithFormat:@"%@%@ at %@", now[@"app"], title, now[@"position"]];
+    };
+
+    NSString *model = [UIDevice currentDevice].model ?: @"device";
+    NSString *hereStatus = hereMusic ? (hereMusicReady ? @", MusicRemote ready" : @", needs MusicRemote")
+        : (hereSpotify ? @", Spotify Connect"
+           : (hereLinked ? @", link ready" : (hereYouTubeReady ? @", title ready" : @"")));
+    NSMutableString *text = [NSMutableString stringWithFormat:@"This %@: %@%@\n", model, summary(here), hereStatus];
+    if (!client) {
+        [text appendFormat:@"%@\n", peer[@"error"] ?: @"Other device: none is set up"];
+    } else if (answers) {
+        NSString *peerStatus = peerMusic ? (hereHasMusicPull ? @", MusicRemote ready" : @", needs MusicRemote here")
+            : (peerSpotify ? (hereHasZefyConnect ? @", Zefy Connect ready" : @", needs updated Zefy Reborn here")
+               : (peerLinked ? @", link ready" : (peerYouTubeReady ? @", title ready" : @"")));
+        [text appendFormat:@"%@ (%@): answers, %@%@\n", peer[@"name"], peer[@"address"], summary(remote), peerStatus];
+    } else {
+        [text appendFormat:@"%@\n", peer[@"error"] ?: @"Other device: no answer"];
+    }
+    NSString *transfer = transferReady ? @"ready (rc player transfer)"
+        : (!client ? @"not ready - no other device is set up"
+           : (!answers ? @"not ready - the other device did not answer"
+              : (hereMusic && !hereMusicReady ? @"not ready - install the MusicRemote add-on"
+                 : (hereSpotify && !peerHasZefyConnect ? [NSString stringWithFormat:@"not ready - update Zefy Reborn (Connect) on %@", peer[@"name"]]
+                    : @"not ready - nothing playing here has a handoff link"))));
+    NSString *pull = pullReady ? @"ready (rc player pull)"
+        : (!client ? @"not ready - no other device is set up"
+           : (!answers ? @"not ready - the other device did not answer"
+              : (peerMusic && !hereHasMusicPull ? @"not ready - install the MusicRemote add-on here"
+                 : (peerSpotify && !hereHasZefyConnect ? @"not ready - update Zefy Reborn (Connect) on this device"
+                    : @"not ready - nothing on the other device has a handoff link"))));
+    [text appendFormat:@"Transfer: %@\nPull: %@\n", transfer, pull];
+    return text;
+}
+
 // "player queue album|artist" and "player like|love", each with an optional
 // --player <music|zefy|audiostream>, act on whatever app is playing through its add-on.
 // Other "player ..." shapes get the usage line rather than falling through to add-ons, so
 // a typo doesn't run something unrelated.
 static NSString *rc_handle_player_command(NSString *cmd) {
-    static NSString *const usage = @"Usage: player queue album|artist | player like|love [--player music|zefy|audiostream]\n";
+    static NSString *const usage = @"Usage: player queue album|artist | player like|love [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [cmd.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
         if (word.length > 0) [words addObject:word];
@@ -14929,7 +16579,90 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     if (words.count < 2 || ![words[0] isEqualToString:@"player"]) return usage;
     BOOL like = [words[1] isEqualToString:@"like"] || [words[1] isEqualToString:@"love"];
     BOOL queue = [words[1] isEqualToString:@"queue"];
-    if (!like && !queue) return usage;
+    BOOL info = [words[1] isEqualToString:@"info"];
+    BOOL handoff = [words[1] isEqualToString:@"handoff"];
+    BOOL transfer = [words[1] isEqualToString:@"transfer"];
+    BOOL pull = [words[1] isEqualToString:@"pull"];
+    BOOL seek = [words[1] isEqualToString:@"seek"];
+    if (!like && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
+
+    if (seek) {
+        double position = -1;
+        double wait = 0;
+        NSString *bundle = nil;
+        for (NSUInteger i = 2; i < words.count; i++) {
+            NSString *word = words[i];
+            if ([word isEqualToString:@"--bundle"] || [word hasPrefix:@"--bundle="]) {
+                if ([word hasPrefix:@"--bundle="] && word.length > 9) {
+                    bundle = [word substringFromIndex:9];
+                } else if (i + 1 < words.count) {
+                    bundle = words[++i];
+                } else {
+                    return usage;
+                }
+                continue;
+            }
+            if ([word isEqualToString:@"--wait"] || [word hasPrefix:@"--wait="]) {
+                NSString *value = [word hasPrefix:@"--wait="] ? [word substringFromIndex:7] : (i + 1 < words.count ? words[++i] : nil);
+                if (value.length == 0) return usage;
+                wait = [value doubleValue];
+                continue;
+            }
+            if (position < 0 && rc_player_parse_position(word, &position)) continue;
+            return usage;
+        }
+        if (position < 0) return usage;
+        // /api/command runs on the main thread and ignores the reply: do the waiting seek in
+        // the background, as player like does.
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                rc_player_wait_and_seek(bundle, position, wait);
+            });
+            return @"Seeking...\n";
+        }
+        rc_player_wait_and_seek(bundle, position, wait);
+        return [NSString stringWithFormat:@"Seeked to %@\n", rc_player_position_text(position)];
+    }
+
+    // player info | player handoff | player transfer [--to <client>] | player pull [--from <client>]
+    if (info || handoff || transfer || pull) {
+        BOOL raw = NO;
+        NSString *target = nil;
+        for (NSUInteger i = 2; i < words.count; i++) {
+            NSString *word = words[i];
+            if ((info || handoff) && [word isEqualToString:@"--raw"]) {
+                raw = YES;
+                continue;
+            }
+            NSString *flag = (transfer || handoff) ? @"--to" : (pull ? @"--from" : @"");
+            if (flag.length && ([word isEqualToString:flag] || [word hasPrefix:[flag stringByAppendingString:@"="]])) {
+                if ([word hasPrefix:[flag stringByAppendingString:@"="]]) {
+                    target = [word substringFromIndex:flag.length + 1];
+                } else {
+                    if (i + 1 >= words.count) return usage;
+                    target = words[++i];
+                }
+                continue;
+            }
+            return usage;
+        }
+        // The Web UI's /api/command runs handle_command on the main thread and ignores the
+        // reply: do the MediaRemote and HTTP work in the background, as player like does.
+        if ([NSThread isMainThread]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                if (info) rc_player_info_json(raw);
+                else if (handoff) rc_player_handoff_run(target, raw);
+                else if (transfer) rc_player_transfer_run(target);
+                else rc_player_pull_run(target);
+            });
+            if (info) return @"Reading what is playing...\n";
+            if (handoff) return @"Checking both devices...\n";
+            return transfer ? @"Transferring playback...\n" : @"Pulling playback...\n";
+        }
+        if (info) return [rc_player_info_json(raw) stringByAppendingString:@"\n"];
+        if (handoff) return rc_player_handoff_run(target, raw);
+        return transfer ? rc_player_transfer_run(target) : rc_player_pull_run(target);
+    }
 
     BOOL album = NO;
     NSUInteger flagStart = 2;
@@ -17216,6 +18949,12 @@ static NSString *handle_command(NSString *cmd) {
             return @"WiFi Enabled\n";
         }
         return @"Error: SBWiFiManager not found\n";
+    } else if ([cleanCmd isEqualToString:@"places"] || [cleanCmd isEqualToString:@"places status"]) {
+        // Location triggers: the app's permission and each place being watched
+        __block NSString *status = nil;
+        if ([NSThread isMainThread]) status = RCLocationTriggersStatus();
+        else dispatch_sync(dispatch_get_main_queue(), ^{ status = RCLocationTriggersStatus(); });
+        return [status stringByAppendingString:@"\n"];
     } else if ([cleanCmd isEqualToString:@"wifi status"] || [cleanCmd isEqualToString:@"wi status"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
@@ -17326,21 +19065,31 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"Airplane Mode %@\n", current ? @"ON" : @"OFF"];
         }
         return @"Error: RadiosPreferences not found\n";
-    } else if ([cleanCmd hasPrefix:@"brightness "]) {
-        // Set screen brightness (0-100) using BackBoardServices
-        NSString *valueStr = [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        float value = [valueStr floatValue];
-        // Clamp to 0-100 and convert to 0.0-1.0
-        value = fmaxf(0, fminf(100, value)) / 100.0f;
-        
-        void *bbHandle = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_NOW);
-        if (bbHandle) {
-            void (*BKSDisplayBrightnessSet)(float, int) = dlsym(bbHandle, "BKSDisplayBrightnessSet");
-            if (BKSDisplayBrightnessSet) {
-                BKSDisplayBrightnessSet(value, 1);
-                NSLog(@"[RemoteCommand] Brightness set to: %.0f%%", value * 100);
-            }
+    } else if ([cleanCmd isEqualToString:@"brightness"] || [cleanCmd isEqualToString:@"brightness status"] ||
+               [cleanCmd hasPrefix:@"brightness "]) {
+        // Screen brightness: a level (0-100), a step up or down, or the current level
+        NSString *argument = cleanCmd.length > 11
+            ? [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+            : @"";
+        NSMutableArray<NSString *> *tokens = [NSMutableArray array];
+        for (NSString *token in [argument componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]) {
+            if (token.length) [tokens addObject:token];
         }
+        NSString *verb = tokens.count ? [[tokens[0] lowercaseString] copy] : @"status";
+        NSString *step = tokens.count > 1 ? tokens[1] : @"";
+
+        if ([verb isEqualToString:@"up"] || [verb isEqualToString:@"down"]) {
+            return rc_adjust_brightness_percent([verb isEqualToString:@"up"], step);
+        }
+        if ([verb isEqualToString:@"status"]) return rc_brightness_status_text();
+
+        unichar first = verb.length ? [verb characterAtIndex:0] : 0;
+        if (!((first >= '0' && first <= '9') || first == '-' || first == '.')) {
+            return @"Usage: rc brightness [<0-100>|up [N]|down [N]|status]\n";
+        }
+        float value = fmaxf(0.0f, fminf(100.0f, [verb floatValue])) / 100.0f;
+        rc_brightness_apply(value);
+        return [NSString stringWithFormat:@"Brightness: %d%%\n", (int)(value * 100.0f + 0.5f)];
 
     } else if ([cleanCmd hasPrefix:@"set-vol "]) {
         NSString *valStr = [[cleanCmd substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -18253,6 +20002,11 @@ static NSString *handle_command(NSString *cmd) {
         dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC));
         return result ?: @"Error: Timeout connecting to AirPlay device\n";
 
+    } else if ([cleanCmd isEqualToString:@"airplay iphone"] || [cleanCmd isEqualToString:@"airplay speaker"] ||
+               [cleanCmd isEqualToString:@"airplay disconnect"]) {
+        // Back to the device's own speaker, out of AirPlay speakers, Bluetooth or CarPlay
+        return rc_pick_builtin_audio_output();
+
     } else if ([cleanCmd hasPrefix:@"webui "]) {
         NSString *sub = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         load_trigger_config();
@@ -18317,6 +20071,20 @@ static NSString *handle_command(NSString *cmd) {
             return [NSString stringWithFormat:@"Generated Web UI API Token: %@\n", token];
         }
         return @"Usage: rc webui <on|off|status|access any|access networks|access local|wifi|token [get|set <tok>|generate|clear]>\n";
+    } else if ([cleanCmd isEqualToString:@"authenticate"] || [cleanCmd hasPrefix:@"authenticate "]) {
+        // Shows the Face ID / Touch ID prompt and logs the answer; it doesn't wait for it.
+        // "authenticate [biometrics] [timeout N]": biometrics leaves the passcode out
+        NSArray *words = [[cleanCmd substringFromIndex:12] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        BOOL allowPasscode = ![words containsObject:@"biometrics"];
+        double timeout = 30;
+        NSUInteger t = [words indexOfObject:@"timeout"];
+        if (t != NSNotFound && t + 1 < words.count) timeout = [words[t + 1] doubleValue];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *detail = nil;
+            RCAuthResult result = RCAuthPromptRun(@"Confirm to continue.", allowPasscode, timeout, nil, &detail);
+            SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
+        });
+        return @"Authenticating\n";
     } else if ([cleanCmd isEqualToString:@"respring"]) {
         SRLog(@"Triggering Respring");
         
@@ -18955,6 +20723,20 @@ static void start_web_server() {
                                 NSData *jsonData = [NSJSONSerialization dataWithJSONObject:all ?: @{} options:NSJSONWritingSortedKeys error:nil];
                                 NSString *jsonString = [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding];
                                 responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)jsonData.length, jsonString];
+                            } else if ([path isEqualToString:@"/api/nowplaying"] && [method isEqualToString:@"GET"]) {
+                                // What is playing, in the shape player info prints. player pull reads it
+                                // from the other device; it names what is watched, so a caller on the
+                                // network needs the API token, as for variables.
+                                load_trigger_config();
+                                if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Length: 17\r\n\r\nWeb UI is disabled", cors];
+                                } else if (!rc_web_client_is_local(&client_addr) && !rc_is_api_token_valid(rc_extract_token_from_headers(requestString))) {
+                                    NSString *err = @"{\"ok\":false,\"error\":\"Now playing requires valid token\"}";
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)[err lengthOfBytesUsingEncoding:NSUTF8StringEncoding], err];
+                                } else {
+                                    NSString *json = rc_player_info_json(NO);
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)[json lengthOfBytesUsingEncoding:NSUTF8StringEncoding], json];
+                                }
                             } else if ([path isEqualToString:@"/api/config"]) {
                                 load_trigger_config();
                                 NSString *clientToken = rc_extract_token_from_headers(requestString);
@@ -19128,6 +20910,7 @@ static void start_web_server() {
                                         @"audiostream_running": @(is_audiostreamerd_running()),
                                         @"home_button": @(rc_has_home_button()),
                                         @"dynamic_island": @(rc_has_dynamic_island()),
+                                        @"pad": @(rc_is_pad()),
                                         @"watch": @(rc_watch_features_available()),
                                         @"multi_timer": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
                                         @"ios17": @([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17, 0, 0}]),
@@ -19715,6 +21498,13 @@ static void start_web_server() {
                                     @{@"command": @"vol up", @"desc": @"Media: Increase volume"},
                                     @{@"command": @"vol down", @"desc": @"Media: Decrease volume"},
                                     @{@"command": @"volume <0-100>", @"desc": @"Media: Set volume to specific percentage"},
+                                    @{@"command": @"brightness", @"desc": @"Device: Read the current screen brightness"},
+                                    @{@"command": @"brightness <0-100>", @"desc": @"Device: Set screen brightness"},
+                                    @{@"command": @"brightness up/down [N]", @"desc": @"Device: Step screen brightness up or down (10% by default)"},
+                                    @{@"command": @"player transfer [--to <client>]", @"desc": @"Media: hand off what is playing to another device"},
+                                    @{@"command": @"player pull [--from <client>]", @"desc": @"Media: pull what another device is playing here"},
+                                    @{@"command": @"player handoff [--to <client>]", @"desc": @"Media: check both devices before a handoff"},
+                                    @{@"command": @"player info [--raw]", @"desc": @"Media: what is playing, as JSON"},
 
                                     // Hardware Toggles
                                     @{@"command": @"bt on/off", @"desc": @"Toggles: Bluetooth power"},
@@ -20666,8 +22456,7 @@ static BOOL RC_DefaultHapticsForTrigger(NSString *triggerKey) {
     if ([triggerKey hasPrefix:@"trigger_statusbar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottombar_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_bottom_swipe_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_bottom_two_finger_"]) return YES;
-    if ([triggerKey hasPrefix:@"trigger_two_finger_"]) return YES;
+    if ([triggerKey containsString:@"_finger_"]) return YES;
     if ([triggerKey hasPrefix:@"trigger_edge_"]) return YES;
     return NO;
 }
@@ -21813,9 +23602,24 @@ static double g_hidFingerX[32], g_hidFingerY[32];
 static volatile double g_rcCachedScreenS = 0;
 static volatile double g_rcCachedScreenL = 0;
 static volatile UIInterfaceOrientation g_rcCachedOrientation = UIInterfaceOrientationPortrait;
-static RCTFState g_twoFingerHIDState = {0};
+static RCMFState g_multiFingerHIDState = {0};
 
-static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
+// The engine's bar slide, at any finger count: 3-5 fingers fire it, 2 is only watched (the UIKit
+// path fires that one). While it is down the bar's own gesture (Notification Center, Control
+// Center, Home) must stay held back, so the claim checks ask this too.
+static inline BOOL rc_multi_finger_bar_active(BOOL top) {
+    RCMFState state = g_multiFingerHIDState;
+    if (state.phase == RCMFPhaseIdle || state.locked < RCMultiFingerCountMin) return NO;
+    if (!(top ? state.barTop : state.barBottom)) return NO;
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    uint32_t bit = top ? RCMFMaskTopSlideDown : RCMFMaskBottomSlideUp;
+    return (cfg.kinds[state.locked] & bit) != 0;
+}
+
+static void rc_multi_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
 
 static void rc_track_hid_fingers(IOHIDEventRef event) {
     CFArrayRef children = IOHIDEventGetChildren(event);
@@ -21842,14 +23646,14 @@ static void rc_track_hid_fingers(IOHIDEventRef event) {
     }
     if (sawRealChild && !anyTouching) g_hidFingerMask = 0; // every finger is up
     mask = g_hidFingerMask;
-    BOOL processMulti = sawRealChild && ((g_twoFingerConfiguredMask & RCTFMaskAnyTrigger) || g_twoFingerHIDState.phase != RCTFPhaseIdle);
+    BOOL processMulti = sawRealChild && (rc_multi_finger_configured() || g_multiFingerHIDState.phase != RCMFPhaseIdle);
     if (processMulti) {
         memcpy(xs, g_hidFingerX, sizeof(xs));
         memcpy(ys, g_hidFingerY, sizeof(ys));
     }
     os_unfair_lock_unlock(&g_hidFingerLock);
     if (processMulti) {
-        rc_two_finger_hid_process(mask, xs, ys, CACurrentMediaTime());
+        rc_multi_finger_hid_process(mask, xs, ys, CACurrentMediaTime());
     }
 }
 
@@ -21906,7 +23710,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                     g_bioDownWasAuthPrompt = NO;
                 }
                 g_bioHoldTriggered = NO;
-                SRLogMin(@"[Bio] Ignored: a system authentication prompt has the sensor");
+                SRLogMin(@"[Bio] Ignored: iOS has the sensor for a prompt or the Settings Touch ID page");
                 return;
             }
 
@@ -21946,7 +23750,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
                     // A prompt came up between the lift and this check: not a tap
                     if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
-                        SRLog(@"[Bio] Suppressing Tap (system authentication prompt)");
+                        SRLog(@"[Bio] Suppressing Tap (a system prompt or the Settings Touch ID page has the sensor)");
                         if (g_bioWatchdogTimer) {
                             [g_bioWatchdogTimer invalidate];
                             g_bioWatchdogTimer = nil;
@@ -22050,7 +23854,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
 
                         // The finger is working a system prompt, or was when it went down
                         if (g_bioDownWasAuthPrompt || rc_biometric_auth_active()) {
-                            SRLog(@"[Bio] Suppressing Hold (system authentication prompt)");
+                            SRLog(@"[Bio] Suppressing Hold (a system prompt or the Settings Touch ID page has the sensor)");
                             g_bioDownWasAuthPrompt = YES;
                             return;
                         }
@@ -22424,6 +24228,11 @@ static void setup_background_hid_listener() {
 
 
 %hook SBLockScreenManager
+
+- (void)lockUIFromSource:(int)source withOptions:(id)options {
+    rc_publish_device_will_lock();
+    %orig;
+}
 
 - (BOOL)_attemptUnlockWithPasscode:(id)passcode mesa:(BOOL)mesa finishUIUnlock:(BOOL)finishUI {
     BOOL result = %orig;
@@ -23586,28 +25395,29 @@ static NSMapTable *g_rcBeganOffsets = nil;
 static unsigned g_rcBeganGen = 0;
 static unsigned g_rcFreezeBeganGen = 0;
 
+// The triggers whose lists are held still while the gesture runs: the screen gestures, and the
+// multi-finger bar slides (from the catalog, so a third or fourth finger comes with them)
+static NSSet<NSString *> *rc_freeze_scroll_keys(void) {
+    static NSSet *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableSet *set = [NSMutableSet set];
+        for (NSString *section in @[@"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures"]) {
+            [set addObjectsFromArray:RCTriggerKeysForSection(section)];
+        }
+        for (NSString *key in RCMultiFingerAllKeys()) {
+            if (RCTriggerFreezesScroll(key)) [set addObject:key];
+        }
+        keys = [set copy];
+    });
+    return keys;
+}
+
 static BOOL RC_GestureScrollSuppressionWanted(void) {
     // On unless the user opts out in Settings (default on).
     if ([g_triggerConfig[@"freezeListsDuringGestures"] isEqual:@NO]) return NO;
-    static NSString * const keys[] = {
-        @"trigger_statusbar_swipe_left", @"trigger_statusbar_swipe_right",
-        @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold",
-        @"trigger_statusbar_right_hold", @"trigger_statusbar_double_tap",
-        @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center",
-        @"trigger_statusbar_swipe_down_right",
-        @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_left_swipe_right",
-        @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_center_swipe_right",
-        @"trigger_statusbar_right_swipe_left", @"trigger_statusbar_right_swipe_right",
-        @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap",
-        @"trigger_bottombar_swipe_left", @"trigger_bottombar_swipe_right",
-        @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center",
-        @"trigger_bottom_swipe_up_right",
-        @"trigger_edge_left_swipe_up", @"trigger_edge_left_swipe_down",
-        @"trigger_edge_right_swipe_up", @"trigger_edge_right_swipe_down",
-        @"trigger_statusbar_two_finger_swipe_down", @"trigger_bottom_two_finger_swipe_up"
-    };
-    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-        if (RC_TriggerIsActionable(keys[i])) return YES;
+    for (NSString *key in rc_freeze_scroll_keys()) {
+        if (RC_TriggerIsActionable(key)) return YES;
     }
     return NO;
 }
@@ -23869,6 +25679,8 @@ static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal) {
 #define RC_TOP_DOWN_DISTANCE() RC_SwipeSetting(@"swipeTopDownDistance", 45)
 #define RC_BOTTOM_BAR_DISTANCE() RC_SwipeSetting(@"swipeBottomBarDistance", 60)
 #define RC_BOTTOM_UP_DISTANCE() RC_SwipeSetting(@"swipeBottomUpDistance", 45)
+#define RC_TWO_FINGER_TOP_DISTANCE() RC_SwipeSetting(@"swipeTopTwoFingerDistance", 28)
+#define RC_TWO_FINGER_BOTTOM_DISTANCE() RC_SwipeSetting(@"swipeBottomTwoFingerDistance", 28)
 // The bottom strip (bottom bar swipes and the bottom swipe-up zones); RC_ZoneForProgress splits it
 #define RC_BOTTOM_ZONE_HEIGHT() RC_SwipeSetting(@"swipeBottomZoneHeight", 25)
 
@@ -23965,32 +25777,45 @@ static BOOL rc_hid_two_bottom_fingers(UIInterfaceOrientation orientation, CGFloa
     return near >= 2;
 }
 
-static inline RCTFOrientation rc_tf_orientation(UIInterfaceOrientation orientation) {
+static inline RCMFOrientation rc_mf_orientation(UIInterfaceOrientation orientation) {
     switch (orientation) {
-        case UIInterfaceOrientationPortraitUpsideDown: return RCTFOrientPortraitUpsideDown;
-        case UIInterfaceOrientationLandscapeLeft:      return RCTFOrientLandscapeLeft;
-        case UIInterfaceOrientationLandscapeRight:     return RCTFOrientLandscapeRight;
-        default:                                     return RCTFOrientPortrait;
+        case UIInterfaceOrientationPortraitUpsideDown: return RCMFOrientPortraitUpsideDown;
+        case UIInterfaceOrientationLandscapeLeft:      return RCMFOrientLandscapeLeft;
+        case UIInterfaceOrientationLandscapeRight:     return RCMFOrientLandscapeRight;
+        default:                                       return RCMFOrientPortrait;
     }
 }
 
-static NSString *rc_two_finger_key_for_trigger(RCTFTrigger trigger) {
+static NSInteger rc_multi_kind_for_trigger(RCMFTrigger trigger) {
     switch (trigger) {
-        case RCTFTriggerTap:        return @"trigger_two_finger_tap";
-        case RCTFTriggerSwipeLeft:  return @"trigger_two_finger_swipe_left";
-        case RCTFTriggerSwipeRight: return @"trigger_two_finger_swipe_right";
-        case RCTFTriggerSwipeUp:    return @"trigger_two_finger_swipe_up";
-        case RCTFTriggerSwipeDown:  return @"trigger_two_finger_swipe_down";
-        case RCTFTriggerRotateCW:   return @"trigger_two_finger_rotate_cw";
-        case RCTFTriggerRotateCCW:  return @"trigger_two_finger_rotate_ccw";
-        default:                    return nil;
+        case RCMFTriggerTap:           return RCMultiFingerKindTap;
+        case RCMFTriggerSwipeLeft:     return RCMultiFingerKindSwipeLeft;
+        case RCMFTriggerSwipeRight:    return RCMultiFingerKindSwipeRight;
+        case RCMFTriggerSwipeUp:       return RCMultiFingerKindSwipeUp;
+        case RCMFTriggerSwipeDown:     return RCMultiFingerKindSwipeDown;
+        case RCMFTriggerRotateCW:      return RCMultiFingerKindRotateClockwise;
+        case RCMFTriggerRotateCCW:     return RCMultiFingerKindRotateCounterClockwise;
+        case RCMFTriggerTopSlideDown:  return RCMultiFingerKindTopSlideDown;
+        case RCMFTriggerBottomSlideUp: return RCMultiFingerKindBottomSlideUp;
+        default:                       return -1;
     }
 }
 
-static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now) {
-    uint32_t configMask = g_twoFingerConfiguredMask;
-    if (!(configMask & RCTFMaskAnyTrigger) || RCGestureIsBusy() || RC_TriggersPaused()) {
-        RCTFReset(&g_twoFingerHIDState);
+static BOOL rc_multi_finger_configured(void) {
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    return RCMFConfigHasAny(&cfg);
+}
+
+static void rc_multi_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now) {
+    RCMFConfig cfg;
+    os_unfair_lock_lock(&g_multiFingerConfigLock);
+    cfg = g_multiFingerConfig;
+    os_unfair_lock_unlock(&g_multiFingerConfigLock);
+    if (!RCMFConfigHasAny(&cfg) || RCGestureIsBusy() || RC_TriggersPaused()) {
+        RCMFReset(&g_multiFingerHIDState);
         return;
     }
     double S = g_rcCachedScreenS;
@@ -23998,30 +25823,22 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
     if (S <= 0 || L <= 0) return;
 
     UIInterfaceOrientation uiOrient = g_rcCachedOrientation;
-    bool barTopPriority = false;
-    bool barBottomPriority = false;
-    if (RCTFCountBits(mask) == 2 &&
-        (g_twoFingerHIDState.phase == RCTFPhaseIdle || g_twoFingerHIDState.phase == RCTFPhaseOneDown)) {
-        uint8_t s0 = (uint8_t)__builtin_ctz(mask);
-        uint8_t s1 = (uint8_t)__builtin_ctz(mask & ~(1u << s0));
-        CGPoint p0 = CGPointMake(xs[s0] * S, ys[s0] * L);
-        CGPoint p1 = CGPointMake(xs[s1] * S, ys[s1] * L);
-        if (configMask & RCTFMaskBarTop) {
-            barTopPriority =
-                (RC_InTopRegionMulti(p0, uiOrient, S, L) && RC_InTopRegionMultiLoose(p1, uiOrient, S, L)) ||
-                (RC_InTopRegionMulti(p1, uiOrient, S, L) && RC_InTopRegionMultiLoose(p0, uiOrient, S, L));
-        }
-        if (configMask & RCTFMaskBarBottom) {
-            barBottomPriority =
-                (RC_InBottomRegionMulti(p0, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p1, uiOrient, S, L)) ||
-                (RC_InBottomRegionMulti(p1, uiOrient, S, L) && RC_InBottomRegionMultiLoose(p0, uiOrient, S, L));
-        }
+    uint32_t topStrict = 0, topLoose = 0, bottomStrict = 0, bottomLoose = 0;
+    for (int slot = 0; slot < 32; slot++) {
+        if (!(mask & (1u << slot))) continue;
+        CGPoint p = CGPointMake(xs[slot] * S, ys[slot] * L);
+        if (RC_InTopRegionMulti(p, uiOrient, S, L)) topStrict |= 1u << slot;
+        if (RC_InTopRegionMultiLoose(p, uiOrient, S, L)) topLoose |= 1u << slot;
+        if (RC_InBottomRegionMulti(p, uiOrient, S, L)) bottomStrict |= 1u << slot;
+        if (RC_InBottomRegionMultiLoose(p, uiOrient, S, L)) bottomLoose |= 1u << slot;
     }
 
-    RCTFTrigger trig = RCTFProcessFrame(&g_twoFingerHIDState, mask, xs, ys, now, S, L,
-                                        rc_tf_orientation(uiOrient), configMask,
-                                        barTopPriority, barBottomPriority);
-    NSString *triggerKey = rc_two_finger_key_for_trigger(trig);
+    RCMFFrame frame = RCMFProcessFrame(&g_multiFingerHIDState, mask, xs, ys, now, S, L,
+                                       rc_mf_orientation(uiOrient), &cfg,
+                                       topStrict, topLoose, bottomStrict, bottomLoose);
+    NSInteger kind = rc_multi_kind_for_trigger(frame.trigger);
+    if (kind < 0 || frame.fingers < 2) return;
+    NSString *triggerKey = RCMultiFingerKey((RCMultiFingerKind)kind, frame.fingers);
     if (!triggerKey) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -24031,6 +25848,7 @@ static void rc_two_finger_hid_process(uint32_t mask, const double *xs, const dou
         if (!RC_TriggerIsActionable(triggerKey)) return;
         SRLogMin(@"[RCMultiFinger] %@ FIRED", triggerKey);
         RCTriggerHapticFor(triggerKey);
+        if (RCTriggerFreezesScroll(triggerKey)) RC_FreezeGestureScrolling();
         RCExecuteTrigger(triggerKey);
     });
 }
@@ -24172,6 +25990,12 @@ static inline BOOL rc_is_two_finger_top_active(void) {
            RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down");
 }
 
+// A top slide at any count: two fingers fire from the UIKit path, 3-5 from the engine, and the
+// panel stays shut for either.
+static inline BOOL rc_is_multi_finger_top_active(void) {
+    return rc_multi_finger_bar_active(YES) || rc_is_two_finger_top_active();
+}
+
 static NSString *get_top_swipe_down_trigger_for_touch(CGPoint loc, UIInterfaceOrientation orientation, BOOL *outInTopRegion) {
     CGFloat S = 0, L = 0;
     RC_ScreenSL(&S, &L);
@@ -24211,7 +26035,7 @@ static BOOL should_suppress_top_edge_gesture(CGPoint loc, UIInterfaceOrientation
     if (!g_triggerConfig || !RC_MasterEnabled()) {
         return NO;
     }
-    if (allowActiveOrCooldown && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+    if (allowActiveOrCooldown && (rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active())) {
         return YES;
     }
     BOOL inTop = NO;
@@ -24257,7 +26081,8 @@ static inline BOOL rc_is_bottom_gesture_active(void) {
                       RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger);
     BOOL oneFinger = (inLiveZone || g_bottomBarSwipeUpTriggered || (now - g_lastBottomSwipeTriggerTime < 0.8)) && has_any_bottom_swipe_trigger_enabled();
     BOOL twoFinger = (g_twoFingerBottomActive || g_twoFingerBottomTriggered || (now - g_lastTwoFingerBottomSwipeTriggerTime < 0.8)) && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up");
-    return oneFinger || twoFinger;
+    // A 3-5 finger bottom slide the engine is tracking: the Home swipe stays held back too
+    return oneFinger || twoFinger || rc_multi_finger_bar_active(NO);
 }
 
 static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientation orientation) {
@@ -24552,7 +26377,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     if (isVertDown && RC_TriggerIsActionable(@"trigger_statusbar_two_finger_swipe_down")) {
                         RC_FreezeGestureScrolling();
                     }
-                    if ((user_dy >= 28 && isVertDown) || (isEnded && user_dy >= 20 && isVertDown)) {
+                    CGFloat topDistance = RC_TWO_FINGER_TOP_DISTANCE(); // 20 of 28 when the fingers lift
+                    if ((user_dy >= topDistance && isVertDown) || (isEnded && user_dy >= topDistance * 20.0 / 28.0 && isVertDown)) {
                         load_trigger_config();
                         BOOL enabled = RC_MasterEnabled() && 
                                        rc_trigger_on(@"trigger_statusbar_two_finger_swipe_down");
@@ -24573,7 +26399,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                     if (isVertUp && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up")) {
                         RC_FreezeGestureScrolling();
                     }
-                    if ((user_dy <= -28 && isVertUp) || (isEnded && user_dy <= -20 && isVertUp)) {
+                    CGFloat bottomDistance = RC_TWO_FINGER_BOTTOM_DISTANCE(); // 20 of 28 when the fingers lift
+                    if ((user_dy <= -bottomDistance && isVertUp) || (isEnded && user_dy <= -bottomDistance * 20.0 / 28.0 && isVertUp)) {
                         load_trigger_config();
                         BOOL enabled = RC_MasterEnabled() && 
                                        rc_trigger_on(@"trigger_bottom_two_finger_swipe_up");
@@ -25705,7 +27532,7 @@ static BOOL rc_should_suppress_edge_recognizer(UIGestureRecognizer *recognizer, 
 
 static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
     if (g_rcCCPullEdge == UIRectEdgeBottom) return NO;
-    return rc_is_two_finger_top_active() || rc_is_top_swipe_down_active();
+    return rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active();
 }
 
 %hook UIScreenEdgePanGestureRecognizer
@@ -25868,7 +27695,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
         SRLog(@"[RCBottom] SBGrabberTongue _shouldAllowPulling: NO");
         return NO;
     }
-    if ((edge == UIRectEdgeTop && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+    if ((edge == UIRectEdgeTop && (rc_is_top_swipe_down_active() || rc_is_multi_finger_top_active())) ||
         (edge == 0 && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
         SRLog(@"[RCTop] SBGrabberTongue _shouldAllowPulling: NO");
         return NO;
@@ -25895,7 +27722,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
             return NO;
         }
     }
-    if (edge != UIRectEdgeBottom && rc_is_two_finger_top_active()) {
+    if (edge != UIRectEdgeBottom && rc_is_multi_finger_top_active()) {
         SRLogMin(@"[RCMultiFinger] Control Center grabber: touch refused during a two-finger top slide");
         return NO;
     }
@@ -25910,7 +27737,7 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
             return NO;
         }
     }
-    if (edge == UIRectEdgeTop && (rc_is_two_finger_top_active() || rc_is_top_swipe_down_active())) {
+    if (edge == UIRectEdgeTop && (rc_is_multi_finger_top_active() || rc_is_top_swipe_down_active())) {
         SRLogMin(@"[RCMultiFinger] Control Center grabber: top pull refused during a top slide");
         return NO;
     }
@@ -26001,6 +27828,74 @@ static inline BOOL rc_is_top_gesture_suppressing_cc(void) {
 
 %end
 
+// Remove the top header band in Control Center (Settings > iOS Tweaks > Control Center),
+// hiding the status bar and header chrome while keeping the chevron, and compacting the pager's
+// top content inset to 30 pt so the modules move up to show more below. Skipped on iPad, where
+// the header layout differs.
+static const CGFloat kRCControlCenterCompactTopInset = 30.0;
+
+static void rc_trim_control_center_top_gap(UIViewController *overlay) {
+    load_trigger_config();
+    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
+
+    UIView *headerView = nil;
+    UIScrollView *pager = nil;
+    @try {
+        id headerVal = [overlay valueForKey:@"overlayHeaderView"];
+        if ([headerVal isKindOfClass:[UIView class]]) headerView = (UIView *)headerVal;
+    } @catch (__unused NSException *exception) {
+    }
+    @try {
+        id scrollVal = [overlay valueForKey:@"overlayScrollView"];
+        if ([scrollVal isKindOfClass:[UIScrollView class]]) pager = (UIScrollView *)scrollVal;
+    } @catch (__unused NSException *exception) {
+    }
+
+    if (headerView) {
+        headerView.userInteractionEnabled = !g_rcRemoveControlCenterTopGap;
+        for (UIView *sub in headerView.subviews) {
+            NSString *cls = NSStringFromClass([sub class]);
+            BOOL isChevron = ([cls rangeOfString:@"Chevron" options:NSCaseInsensitiveSearch].location != NSNotFound) ||
+                             ([cls rangeOfString:@"Grabber" options:NSCaseInsensitiveSearch].location != NSNotFound);
+            if (isChevron) {
+                sub.hidden = NO;
+            } else {
+                sub.hidden = g_rcRemoveControlCenterTopGap;
+            }
+        }
+        SEL statusBarSel = NSSelectorFromString(@"statusBar");
+        if ([headerView respondsToSelector:statusBarSel]) {
+            @try {
+                id sb = [headerView valueForKey:@"statusBar"];
+                if ([sb isKindOfClass:[UIView class]]) {
+                    ((UIView *)sb).hidden = g_rcRemoveControlCenterTopGap;
+                }
+            } @catch (__unused NSException *exception) {
+            }
+        }
+    }
+
+    if (g_rcRemoveControlCenterTopGap && pager && !CGRectIsEmpty(pager.bounds)) {
+        UIEdgeInsets inset = pager.contentInset;
+        if (inset.top > kRCControlCenterCompactTopInset) {
+            BOOL atTop = fabs(pager.contentOffset.y + inset.top) < 2.0;
+            pager.contentInset = UIEdgeInsetsMake(kRCControlCenterCompactTopInset, inset.left, inset.bottom, inset.right);
+            if (atTop) {
+                pager.contentOffset = CGPointMake(pager.contentOffset.x, -kRCControlCenterCompactTopInset);
+            }
+        }
+    }
+}
+
+%hook CCUIModularControlCenterOverlayViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    rc_trim_control_center_top_gap((UIViewController *)(id)self);
+}
+
+%end
+
 // On a phone without a Home button, a sideways swipe along the bottom edge is also iOS's own
 // home bar gesture for switching apps. It claims the touch about 15-40 pt in and iOS cancels the
 // touch everywhere else, so the Bottom Bar Swipe Left/Right triggers (which fire when the finger
@@ -26076,7 +27971,7 @@ static BOOL RC_ShouldKeepBottomBarSideSwipe(void) {
         }
         BOOL hasEdges = [self respondsToSelector:@selector(edges)];
         UIRectEdge edges = hasEdges ? [(UIScreenEdgePanGestureRecognizer *)self edges] : 0;
-        if ((hasEdges && (edges & UIRectEdgeTop) && (rc_is_top_swipe_down_active() || rc_is_two_finger_top_active())) ||
+        if ((hasEdges && (edges & UIRectEdgeTop) && (rc_is_top_swipe_down_active() || rc_is_multi_finger_top_active())) ||
             ((!hasEdges || edges == 0) && g_statusBarTouchActive && rc_is_top_swipe_down_active())) {
             SRLog(@"[RCTop] Cover sheet edge gesture stopped for top swipe down");
             %orig(UIGestureRecognizerStateFailed);
@@ -26160,7 +28055,7 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         recognizer == bottomUpRecognizer || recognizer == topDownRecognizer) {
         return %orig;
     }
-    if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
+    if (rc_is_multi_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager shouldReceiveTouch: NO for top-edge recognizer %@", recognizer);
         return NO;
     }
@@ -26184,7 +28079,7 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         SRLog(@"[RCZones] SBSystemGestureManager gestureRecognizerShouldBegin: NO while Adjust on Screen is open: %@", recognizer);
         return NO;
     }
-    if (rc_is_two_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
+    if (rc_is_multi_finger_top_active() && rc_recognizer_is_top_edge(recognizer)) {
         SRLog(@"[RCMultiFinger] SBSystemGestureManager gestureRecognizerShouldBegin: NO for top-edge recognizer %@", recognizer);
         return NO;
     }
@@ -27030,6 +28925,24 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
             NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
+
+        // The Settings app says when its Touch ID page is in front (see RCSettingsBiometricPage)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            (CFNotificationCallback)rc_settings_biometric_page_on,
+            CFSTR(RC_SETTINGS_BIOMETRIC_PAGE_ON),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            (CFNotificationCallback)rc_settings_biometric_page_off,
+            CFSTR(RC_SETTINGS_BIOMETRIC_PAGE_OFF),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
         
         // Start Background HID Listener immediately (safe for NFC)
         setup_background_hid_listener();
@@ -27088,6 +29001,25 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     } else {
         if (NSClassFromString(@"UIApplication") && NSClassFromString(@"UIWindow")) {
             %init(AppScrollGuard);
+            if ([bundleID isEqualToString:@"com.apple.Preferences"]) {
+                // Report which Settings page is in front, so Touch ID triggers stay quiet only on
+                // the Touch ID & Passcode page (see RCSettingsBiometricPage)
+                %init(RCSettingsBiometricPage);
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_note_biometric_page();
+                    rc_settings_start_page_watch();
+                }];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_stop_page_watch();
+                    rc_settings_post_biometric_page(NO);
+                }];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillTerminateNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+                    rc_settings_stop_page_watch();
+                    rc_settings_post_biometric_page(NO);
+                }];
+                rc_settings_note_biometric_page();
+                rc_settings_start_page_watch();
+            }
             CFNotificationCenterAddObserver(
                 CFNotificationCenterGetDarwinNotifyCenter(),
                 NULL,

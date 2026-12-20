@@ -21,5 +21,16 @@
     "submitKey": "return",
     "supportsProjectDir": true,
     "subtitle": "Uses the RemoteCompanion Antigravity Bridge extension to focus the project window's Agent chat panel, paste the screenshot, and insert or send your note."
+  },
+  {
+    "id": "freebuff",
+    "name": "Freebuff",
+    "strategy": "freebuff_ax",
+    "bundleId": "com.freebuff.desktop",
+    "appName": "Freebuff",
+    "imagePasteDelayMs": 650,
+    "submitKey": "return",
+    "supportsProjectDir": true,
+    "subtitle": "Uses macOS Accessibility to focus Freebuff's message box (or the project folder's latest chat), paste the screenshot and note, and optionally send or queue it."
   }
 ]

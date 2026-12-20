@@ -23,13 +23,18 @@
     return 48;
 }
 
-// 1, 2 or 3 lines of chips (Layout > Category Bar Lines): 48 points for one, 38 more for each other
+// 1, 2 or 3 lines of chips (Layout > Category Bar): 48 points for one, 38 more for each other; 0 = Off
 - (CGFloat)height {
+    if (self.rows <= 0 && !self.picker) return 0; // Off: takes no room
     return 48 + (MAX(1, MIN(3, self.rows)) - 1) * 38;
 }
 
+- (BOOL)isOff {
+    return self.rows <= 0 && !self.picker;
+}
+
 - (void)setRows:(NSInteger)rows {
-    rows = MAX(1, MIN(3, rows));
+    rows = MAX(0, MIN(3, rows));
     if (rows == _rows) return;
     UIScrollView *host = [self.superview isKindOfClass:[UIScrollView class]] ? (UIScrollView *)self.superview : nil;
     if (host) [self detachFromScrollView:host];   // gives back the old height
@@ -38,6 +43,13 @@
     frame.size.height = [self height];
     self.frame = frame;
     [self setChipTitles:self.lastTitles ?: @[] icons:self.lastIcons];
+    self.hidden = [self isOff];
+    // Turned off with a category chosen: back to everything, or the list stays filtered with no
+    // way to undo it
+    if ([self isOff] && self.selectedIndex != -1) {
+        self.selectedIndex = -1;
+        if (self.onSelect) self.onSelect(-1);
+    }
     if (host) [self attachToScrollView:host];     // makes room for the new one
 }
 
@@ -64,6 +76,7 @@
         CGRect frame = self.frame;
         frame.size.height = [self height];
         self.frame = frame;
+        self.hidden = [self isOff];
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutSettingChanged:) name:RCLayoutChangedNotification object:nil];
     }
     return self;
@@ -89,6 +102,7 @@
         frame.size.height = [self height];
         self.frame = frame;
     }
+    self.hidden = [self isOff];
     NSMutableArray *titles = self.picker ? [NSMutableArray array] : [NSMutableArray arrayWithObject:@"All"];
     [titles addObjectsFromArray:chipTitles];
     NSInteger first = self.picker ? 0 : -1; // the first chip's index: All is -1
@@ -267,8 +281,8 @@
     // leaving room above it for the refresh control
     frame.origin.y = scrollView.contentOffset.y + navBottom + MAX(0, -offset) - (height - self.revealed);
     self.frame = frame;
-    self.alpha = self.revealed / height;
-    self.userInteractionEnabled = self.revealed > height / 2.0;
+    self.alpha = height > 0 ? self.revealed / height : 0;
+    self.userInteractionEnabled = height > 0 && self.revealed > height / 2.0;
     self.backgroundColor = scrollView.backgroundColor; // covers the rows scrolling underneath
     // The chips start clear of the Dynamic Island and rounded corners in landscape
     UIEdgeInsets safe = scrollView.safeAreaInsets;

@@ -8,13 +8,13 @@
 // -1 = All, otherwise an index into titles
 @property (nonatomic, assign) NSInteger selectedIndex;
 @property (nonatomic, copy) void (^onSelect)(NSInteger index);
-// 1, 2 or 3 lines of chips (Layout > Category Bar Lines sets it; it follows changes while shown)
+// 1, 2 or 3 lines of chips, or 0 for none (Layout > Category Bar sets it; it follows changes while shown)
 @property (nonatomic, assign) NSInteger rows;
-// Whose Category Bar Lines it follows: a Layout screen's key, or nil (Settings, the symbol picker),
+// Whose Category Bar setting it follows: a Layout screen's key, or nil (Settings, the symbol picker),
 // which follows Triggers'
 @property (nonatomic, copy) NSString *layoutScreen;
 // A picker rather than a filter: no All chip, one chip always chosen, and one line whatever the
-// Category Bar Lines setting (Settings > Layout's screens). Set before setChipTitles:.
+// Category Bar setting (Settings > Layout's screens). Set before setChipTitles:.
 @property (nonatomic, assign) BOOL picker;
 - (instancetype)initWithWidth:(CGFloat)width screen:(NSString *)screen;
 // The bar's height for its number of lines

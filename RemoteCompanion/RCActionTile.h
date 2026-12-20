@@ -78,10 +78,13 @@ extern NSString *const RCLayoutBanners;
 // The + menu on Triggers (New Trigger)
 extern NSString *const RCLayoutNewTrigger;
 // The icon picker (a Show Banner action's Icon, Control Center buttons, notifications): always a grid,
-// so it has Per Row, Tile Names and Category Bar Lines only
+// so it has Per Row, Tile Names and Category Bar only
 extern NSString *const RCLayoutIcons;
 // A Chained Trigger's Add Step page
 extern NSString *const RCLayoutChainSteps;
+// Select Condition (If, Else If, Repeat While, Wait Until). In Compact, a condition's tile opens
+// its choices on a page of their own. It starts as a list with no category bar, as it was.
+extern NSString *const RCLayoutConditions;
 // The screens, in order: @[title, key]
 NSArray<NSArray<NSString *> *> *RCLayoutScreens(void);
 
@@ -91,6 +94,7 @@ extern NSString *const RCLayoutOptionPerRow;       // tiles per row in Compact
 extern NSString *const RCLayoutOptionSections;     // section headings in Compact (Show / Hide)
 extern NSString *const RCLayoutOptionNames;        // names on the tiles in Compact (Show / Hide)
 extern NSString *const RCLayoutOptionBarLines;     // lines of category chips
+extern NSString *const RCLayoutOptionIndexBar;     // the alphabet rail's look (Triggers, List)
 extern NSString *const RCLayoutOptionKey;
 // Posted when a screen's layout changes (object: the screen's key)
 extern NSString *const RCLayoutChangedNotification;
@@ -111,9 +115,12 @@ void RCLayoutSetNamesHidden(NSString *screen, BOOL hidden);
 // Category bar: 1, 2 or 3 lines of chips. A nil screen (Settings, the symbol picker) follows Triggers.
 NSInteger RCLayoutBarLines(NSString *screen);
 void RCLayoutSetBarLines(NSString *screen, NSInteger lines);
+// The Triggers list's alphabet rail: Plain, Glass, Dots or Card (RCIndexRailStyle)
+NSInteger RCLayoutIndexBarStyle(void);
+void RCLayoutSetIndexBarStyle(NSInteger style);
 
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
-// Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar Lines).
+// Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen);
 // A settings row for one option of one screen: its title and a segmented control
 UITableViewCell *RCLayoutOptionCell(NSString *title, NSString *screen, NSString *option);

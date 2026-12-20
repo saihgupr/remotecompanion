@@ -51,10 +51,17 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `player queue album` | Queue the album of what is playing (add `--player music\|zefy\|audiostream` to pick the app) |
 | `player queue artist` | Queue the artist of what is playing (same `--player` option) |
 | `player like` / `player love` | Like or love the song that is playing (Music or Spotify through their add-ons, add `--player music\|zefy` to pick) |
+| `player info [--raw]` | What is playing, as JSON (`--raw` adds every key MediaRemote reports) |
+| `player transfer [--to <client>]` | Hand off what is playing to another Remote RC device at the same position, waiting for it to start before pausing this one (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn on both devices) |
+| `player pull [--from <client>]` | Bring what another Remote RC device is playing here, at the same position, waiting for it to start before pausing that device (YouTube built in; Music via MusicRemote; Spotify via Zefy Reborn on both devices) |
+| `player handoff [--to <client>]` | Check both ends of a transfer or pull without changing playback (`--raw` for JSON) |
+| `player seek <position>` | Seek the playing app (`mm:ss`, `h:mm:ss` or seconds) |
 | `volume up` | Volume up one step |
 | `volume down` | Volume down one step |
 | `set-vol 75` | Set volume to 75% (0–100) |
 | `brightness 50` | Set screen brightness to 50% (0–100) |
+| `brightness up [N]` / `brightness down [N]` | Step screen brightness by N percent (10 by default) |
+| `brightness` / `brightness status` | Print the current screen brightness percentage |
 
 ### System
 | Command | What it does |
@@ -83,6 +90,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `siri` | Activate Siri |
 | `accessibility shortcut` | Run the Accessibility Shortcut |
 | `assistive touch [on|off|toggle|status]` | AssistiveTouch on-screen button |
+| `tweaks hide-assistive-touch [on|off|toggle]` | Hide the AssistiveTouch floating button while AssistiveTouch stays on |
 | `respring` | Respring (restart SpringBoard) |
 | `safemode` | Enter Safe Mode (restart SpringBoard with tweaks disabled) |
 | `ldrestart` | Soft reboot |
@@ -111,7 +119,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `bt connect Device Name` | Connect a paired Bluetooth device by name, classic or low-energy |
 | `bt disconnect Device Name` | Disconnect a Bluetooth device, classic or low-energy |
 | `airplay connect UID # Name` | Connect AirPlay to a device |
-| `airplay disconnect` | Disconnect AirPlay |
+| `airplay iphone` | Play audio on the device's own speaker (iPhone or iPad) |
+| `airplay disconnect` | Disconnect AirPlay (back to the iPhone) |
 
 ### Device Controls
 | Command | What it does |
@@ -253,7 +262,7 @@ Call any HTTP endpoint. The action is one `http-request` string holding the requ
 In the app, pick **REST API Call...** under Integrations, which fills in this string for you.
 
 ### If / Else Condition
-Branch based on device state or time of day. Supported conditions: **front app**, **time of day (between)**, **lock status**, **player status**, **wifi**, **bluetooth**, **airplane mode**, **vibration**, etc.
+Branch based on device state or time of day. Supported conditions: **front app**, **time of day (between)**, **lock status**, **on lock screen**, **on home screen** (the home screen, with no app in front), **player status**, **wifi**, **bluetooth**, **airplane mode**, **vibration**, etc.
 
 ```json
 {

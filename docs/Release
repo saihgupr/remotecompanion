@@ -6,14 +6,14 @@ Version: 1.0
 Codename: ios
 Components: main
 Architectures: iphoneos-arm iphoneos-arm64
-Description: A modern Activator replacement for rootless jailbreaks. Bind triggers to system actions, Siri automation, and custom TCP commands.
+Description: A modern Activator replacement for rootless, rootful, and RootHide jailbreaks across iOS 14+. Bind triggers to system actions, Siri automation, and custom TCP commands.
 MD5Sum:
- 384b86ea62e46637e59c57bca6c94a11 62729 Packages
- c8bd66a57ae84123a8b93fdad6eb7355 8270 Packages.gz
- 49659c3893935b57dc8176beb1103cb8 7471 Packages.bz2
- 50449dea94da6adf863297ed3b1e6132 6986 Packages.zst
+ bae61fb9fa7c81025ceca98ba843a7d4 64737 Packages
+ 827ba8c4fd1619b2332faccd1957fece 8593 Packages.gz
+ a78549618de2a31cae83c76eaf1850e5 7697 Packages.bz2
+ a516d174ac15faa8bb198910d9969c01 7162 Packages.zst
 SHA256:
- 843ff9d5a6d103c4cf06c07064b18e7305bf97279a3ffb79e690a6369af2e175 62729 Packages
- e1c42f68797074467ad0148a435a696e0bfaf7ad736b43e41883fe26f5c14ef5 8270 Packages.gz
- c6ef9c565ec8f5de374e35720b3dcb1366071baa84ae94523d57c9db6e3ed28c 7471 Packages.bz2
- 43aaa415ff5fc56f34a321bf71338df8f916e414804169c7637d9afdae1d0917 6986 Packages.zst
+ e78101e8c6dd5a397262a2e071829d2917b757f537c648fb96774030212088e5 64737 Packages
+ 9d255dfc7d9ca840cabf491148b31d4bf02bbed7b170da9673bf0a6e7a89b4a1 8593 Packages.gz
+ 4b03ae56e362a4589f72f0912a953babbaa9f7c31a807ecd2f76d49d8830b6a2 7697 Packages.bz2
+ 7d26766bf96b56b9f5a27e315f8ee46f62a1bed3875a8d06920c09f9e211e3bb 7162 Packages.zst

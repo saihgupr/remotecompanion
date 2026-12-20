@@ -14,6 +14,7 @@ cd "$SCRIPT_DIR"
 if command -v python3 >/dev/null 2>&1; then
     python3 tools/addon-builtins.py --check
     python3 tools/dev-presets.py --check
+    python3 tools/trigger-catalog.py --check
 fi
 
 # Defaults
