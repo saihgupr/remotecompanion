@@ -309,7 +309,6 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         sidebarController.onDeleteConversation = { [weak self] id in self?.deleteConversation(id) }
         sidebarController.onCopyTranscript = { [weak self] in self?.copyTranscript() }
         sidebarController.onFilterChanged = { [weak self] query in self?.updateFilter(query) }
-        sidebarController.onOpenSettings = { [weak self] in self?.openSettings() }
 
         welcomeView.onSelectPrompt = { [weak self] prompt in
             self?.submitPrompt(prompt, forceNewConversation: false)

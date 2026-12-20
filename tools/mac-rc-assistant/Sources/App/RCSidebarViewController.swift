@@ -7,7 +7,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
     var onDeleteConversation: ((String) -> Void)?
     var onCopyTranscript: (() -> Void)?
     var onFilterChanged: ((String) -> Void)?
-    var onOpenSettings: (() -> Void)?
 
     private var rows: [RCConversation] = []
     private var activeID: String = ""
@@ -35,15 +34,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
     private let countLabel = NSTextField(labelWithString: "0 chats")
     private let tableView = NSTableView()
     private let emptyLabel = NSTextField(labelWithString: "No chats yet")
-    private let statusDot = RCSurfaceView()
-    private let subtitleLabel = NSTextField(labelWithString: "iPhone · rc")
-    private let gearButton = RCHoverIconButton(
-        symbolName: "gearshape",
-        pointSize: 13.5,
-        weight: .medium,
-        tooltip: "Settings (⌘,)",
-        accessibilityLabel: "Settings"
-    )
     private let tableMenu = NSMenu()
     private var contextMenuConversationID: String?
 
@@ -206,33 +196,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(emptyLabel)
 
-        // Bottom hairline + status/settings footer
-        let divider = RCSurfaceView()
-        divider.fillColor = RCTheme.hairline
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(divider)
-
-        let footer = NSView()
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(footer)
-
-        statusDot.cornerRadius = 3
-        statusDot.fillColor = RCTheme.signal
-        statusDot.translatesAutoresizingMaskIntoConstraints = false
-
-        subtitleLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-        subtitleLabel.textColor = RCTheme.faint
-        subtitleLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        gearButton.target = self
-        gearButton.action = #selector(handleOpenSettings)
-        gearButton.translatesAutoresizingMaskIntoConstraints = false
-
-        footer.addSubview(statusDot)
-        footer.addSubview(subtitleLabel)
-        footer.addSubview(gearButton)
-
         NSLayoutConstraint.activate([
             topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -291,34 +254,10 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
             scrollView.topAnchor.constraint(equalTo: sectionHeader.bottomAnchor, constant: 4),
-            scrollView.bottomAnchor.constraint(equalTo: divider.topAnchor, constant: -4),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
 
             emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyLabel.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 34),
-
-            divider.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            divider.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            divider.heightAnchor.constraint(equalToConstant: 1),
-            divider.bottomAnchor.constraint(equalTo: footer.topAnchor),
-
-            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            footer.heightAnchor.constraint(equalToConstant: 42),
-
-            statusDot.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 14),
-            statusDot.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            statusDot.widthAnchor.constraint(equalToConstant: 6),
-            statusDot.heightAnchor.constraint(equalToConstant: 6),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: statusDot.trailingAnchor, constant: 7),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: gearButton.leadingAnchor, constant: -6),
-            subtitleLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-
-            gearButton.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -10),
-            gearButton.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            gearButton.widthAnchor.constraint(equalToConstant: 28),
-            gearButton.heightAnchor.constraint(equalToConstant: 28),
         ])
     }
 
@@ -343,9 +282,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
         countLabel.stringValue = needle.isEmpty
             ? RCFormatting.plural(state.conversations.count, "chat")
             : RCFormatting.plural(filteredRows.count, "match")
-
-        subtitleLabel.stringValue = RCDeviceRunner.sidebarSubtitle(for: state.rcBin)
-        statusDot.fillColor = (!isBusy && state.transportError) ? RCTheme.signalOff : RCTheme.signal
 
         emptyLabel.isHidden = !filteredRows.isEmpty
         emptyLabel.stringValue = needle.isEmpty ? "No chats yet" : "No matching chats"
@@ -376,10 +312,6 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
 
     @objc private func handleNewChat() {
         onNewChat?()
-    }
-
-    @objc private func handleOpenSettings() {
-        onOpenSettings?()
     }
 
     @objc private func handleClearFilter() {
