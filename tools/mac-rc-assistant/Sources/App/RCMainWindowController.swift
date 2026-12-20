@@ -30,9 +30,11 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
     private let welcomeView = RCWelcomeView()
     private let composerView = RCComposerView()
 
+    private weak var headerView: NSView?
     private var headerTitleLeadingConstraint: NSLayoutConstraint?
     private var sidebarSplitItem: NSSplitViewItem?
     private var sidebarCollapseObservation: NSKeyValueObservation?
+    private var layoutObservers: [NSObjectProtocol] = []
     private var composerContainerBottomConstraint: NSLayoutConstraint?
 
     init(storage: RCStorage, initialPrompt: String?) {
@@ -126,6 +128,9 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
 
     deinit {
         stopPendingTimer()
+        for observer in layoutObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: - Window & Split View
@@ -158,10 +163,12 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         splitViewController.splitView.setPosition(RCTheme.sidebarDefaultWidth, ofDividerAt: 0)
 
         window?.contentViewController = splitViewController
+        syncHeaderTitleOffset()
     }
 
     private func setupDetailPane() {
         let backdrop = RCTheme.makeWindowBackdrop()
+        backdrop.postsFrameChangedNotifications = true
         detailController.view = backdrop
 
         // Header bar sitting cleanly inside the unified compact titlebar band
@@ -169,6 +176,30 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         header.allowsWindowDrag = true
         header.translatesAutoresizingMaskIntoConstraints = false
         backdrop.addSubview(header)
+        headerView = header
+
+        let nc = NotificationCenter.default
+        layoutObservers.append(
+            nc.addObserver(forName: NSView.frameDidChangeNotification, object: backdrop, queue: nil) { [weak self] _ in
+                self?.syncHeaderTitleOffset()
+            }
+        )
+        if let window {
+            for name in [
+                NSWindow.didResizeNotification,
+                NSWindow.didEnterFullScreenNotification,
+                NSWindow.didExitFullScreenNotification,
+            ] {
+                layoutObservers.append(
+                    nc.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
+                        self?.syncHeaderTitleOffset()
+                        DispatchQueue.main.async {
+                            self?.syncHeaderTitleOffset()
+                        }
+                    }
+                )
+            }
+        }
 
         headerTitleLabel.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         headerTitleLabel.textColor = RCTheme.text
@@ -383,8 +414,43 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     private func syncHeaderTitleOffset() {
+        guard let constraint = headerTitleLeadingConstraint, let header = headerView else { return }
+        let baseLeading: CGFloat = 24
         let collapsed = sidebarSplitItem?.isCollapsed ?? false
-        headerTitleLeadingConstraint?.constant = collapsed ? 118 : 24
+        let fallbackCollapsedLeading: CGFloat = 139
+
+        guard let window, header.window === window else {
+            let target = collapsed ? fallbackCollapsedLeading : baseLeading
+            if abs(constraint.constant - target) > 0.5 {
+                constraint.constant = target
+            }
+            return
+        }
+
+        var target = baseLeading
+        if let toolbar = window.toolbar,
+           toolbar.isVisible,
+           let toggleView = toolbar.items.first(where: { $0.itemIdentifier == .toggleSidebar })?.view,
+           toggleView.window === window,
+           !toggleView.isHiddenOrHasHiddenAncestor,
+           toggleView.bounds.width > 0 {
+            let toggleRect = toggleView.convert(toggleView.bounds, to: header)
+            target = max(target, ceil(toggleRect.maxX + 16))
+        } else if collapsed {
+            target = max(target, fallbackCollapsedLeading)
+        }
+
+        if let zoomButton = window.standardWindowButton(.zoomButton),
+           zoomButton.window === window,
+           !zoomButton.isHiddenOrHasHiddenAncestor,
+           zoomButton.bounds.width > 0 {
+            let zoomRect = zoomButton.convert(zoomButton.bounds, to: header)
+            target = max(target, ceil(zoomRect.maxX + 16))
+        }
+
+        if abs(constraint.constant - target) > 0.5 {
+            constraint.constant = target
+        }
     }
 
     func openSettings() {
