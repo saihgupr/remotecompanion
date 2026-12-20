@@ -5,10 +5,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$HERE/../.." && pwd)"
-ALFRED_DIR="$REPO_ROOT/tools/alfred-rc-chat"
-SRC_ICON="$ALFRED_DIR/icon.png"
-SRC_MARK="$ALFRED_DIR/rcchat.alfredui/resources/rc-mark.png"
+ASSETS_DIR="$HERE/Resources"
+SRC_ICON="$ASSETS_DIR/icon.png"
+SRC_MARK="$ASSETS_DIR/rc-mark.png"
 BUILD_DIR="$HERE/build"
 APP_BUNDLE="$BUILD_DIR/RC Assistant.app"
 CONTENTS="$APP_BUNDLE/Contents"
@@ -34,7 +33,7 @@ fi
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-# Generate AppIcon.icns from tools/alfred-rc-chat/icon.png.
+# Generate AppIcon.icns from Resources/icon.png.
 TMP_ICONSET="$(mktemp -d "${TMPDIR:-/tmp}/rcassistant-icon.XXXXXX")"
 trap 'rm -rf "$TMP_ICONSET"' EXIT
 ICONSET="$TMP_ICONSET/AppIcon.iconset"

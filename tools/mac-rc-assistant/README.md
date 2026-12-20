@@ -77,4 +77,4 @@ tools/mac-rc-assistant/
     └── RCAssistantTests.swift
 ```
 
-Icons (`AppIcon.icns`) and the sidebar/welcome brand mark (`rc-mark.png`) are generated/copied at build time from `tools/alfred-rc-chat/icon.png` and `tools/alfred-rc-chat/rcchat.alfredui/resources/rc-mark.png`.
+Icons (`AppIcon.icns`) and the sidebar/welcome brand mark (`rc-mark.png`) are generated/copied at build time from `Resources/icon.png` and `Resources/rc-mark.png`.

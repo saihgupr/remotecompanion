@@ -25,7 +25,7 @@ extension NSColor {
 }
 
 enum RCTheme {
-    // Palette tokens matching tools/alfred-rc-chat/rcchat.alfredui/ui.json
+    // Graphite dark palette tokens
     static let surface = NSColor(hex: "#141416EC")
     static let surfaceSolid = NSColor(hex: "#141416")
     static let sidebar = NSColor(hex: "#0F0F11E8")

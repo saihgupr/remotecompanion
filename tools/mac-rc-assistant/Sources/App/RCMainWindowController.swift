@@ -230,7 +230,9 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         transcriptScrollView.hasVerticalScroller = true
         transcriptScrollView.autohidesScrollers = true
         transcriptScrollView.automaticallyAdjustsContentInsets = false
-        transcriptScrollView.contentInsets = NSEdgeInsets(top: 10, left: 0, bottom: 108, right: 0)
+        transcriptScrollView.contentInsets = NSEdgeInsets(top: 10, left: 0, bottom: 16, right: 0)
+        transcriptScrollView.clipsToBounds = true
+        transcriptScrollView.contentView.clipsToBounds = true
         transcriptScrollView.translatesAutoresizingMaskIntoConstraints = false
 
         transcriptTextView.isEditable = false
@@ -239,6 +241,8 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         transcriptTextView.isRichText = true
         transcriptTextView.isVerticallyResizable = true
         transcriptTextView.isHorizontallyResizable = false
+        transcriptTextView.minSize = NSSize(width: 0, height: 0)
+        transcriptTextView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         transcriptTextView.autoresizingMask = [.width]
         transcriptTextView.textContainerInset = NSSize(width: 44, height: 14)
         transcriptTextView.selectedTextAttributes = [
@@ -286,12 +290,12 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
             transcriptScrollView.topAnchor.constraint(equalTo: activityBar.bottomAnchor),
             transcriptScrollView.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
             transcriptScrollView.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
-            transcriptScrollView.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor),
+            transcriptScrollView.bottomAnchor.constraint(equalTo: composerView.topAnchor, constant: -6),
 
             welcomeView.topAnchor.constraint(equalTo: activityBar.bottomAnchor),
             welcomeView.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
             welcomeView.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
-            welcomeView.bottomAnchor.constraint(equalTo: composerView.topAnchor),
+            welcomeView.bottomAnchor.constraint(equalTo: composerView.topAnchor, constant: -6),
 
             composerView.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
             composerView.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
@@ -845,15 +849,22 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     private func syncTranscriptBottomInset() {
-        let inset = max(92, composerView.fittingSize.height + 14)
-        if abs(transcriptScrollView.contentInsets.bottom - inset) > 1 {
-            transcriptScrollView.contentInsets = NSEdgeInsets(top: 10, left: 0, bottom: inset, right: 0)
-        }
+        // transcriptScrollView is pinned above composerView, so only a small bottom pad is needed.
     }
 
     private func scrollTranscriptToEnd() {
-        let len = transcriptTextView.textStorage?.length ?? 0
-        guard len > 0 else { return }
-        transcriptTextView.scrollRangeToVisible(NSRange(location: len, length: 0))
+        guard let textContainer = transcriptTextView.textContainer,
+              let layoutManager = transcriptTextView.layoutManager else { return }
+        detailController.view.layoutSubtreeIfNeeded()
+        layoutManager.ensureLayout(for: textContainer)
+        transcriptTextView.sizeToFit()
+        let usedHeight = layoutManager.usedRect(for: textContainer).height + transcriptTextView.textContainerInset.height * 2
+        let contentHeight = max(transcriptTextView.frame.height, usedHeight)
+        let clipView = transcriptScrollView.contentView
+        let visibleHeight = clipView.bounds.height
+        let maxY = max(-transcriptScrollView.contentInsets.top,
+                       contentHeight + transcriptScrollView.contentInsets.bottom - visibleHeight)
+        clipView.scroll(to: NSPoint(x: 0, y: maxY))
+        transcriptScrollView.reflectScrolledClipView(clipView)
     }
 }
