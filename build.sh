@@ -73,7 +73,7 @@ echo "🚀 Building RemoteCompanion Unified Package..."
 # 1. Clean if requested
 if [ "$CLEAN" = true ]; then
     echo "🧹 Cleaning previous build artifacts..."
-    rm -rf Tweak/.theos RemoteCompanion/.theos
+    rm -rf Tweak/.theos RemoteCompanion/.theos RemoteCompanionWidget/.theos
     rm -rf Tweak/layout/Applications/*
     rm -rf Tweak/layout/usr/bin/*
 fi
@@ -85,20 +85,28 @@ echo "🔄 Target Version: $VERSION"
 if command -v /usr/libexec/PlistBuddy >/dev/null 2>&1; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" RemoteCompanion/Info.plist 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" RemoteCompanion/Info.plist 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" RemoteCompanionWidget/Resources/Info.plist 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" RemoteCompanionWidget/Resources/Info.plist 2>/dev/null || true
 fi
 
-# 3. Build Companion App (Stage Only)
+# 3. Build Companion App & WidgetKit Extension (Stage Only)
 echo "🏗️  Building RemoteCompanion App (make stage)..."
 (cd RemoteCompanion && $MAKE_CMD stage $MAKE_FLAGS)
 
+echo "🏗️  Building RemoteCompanionWidget Extension (make stage)..."
+(cd RemoteCompanionWidget && $MAKE_CMD stage $MAKE_FLAGS)
+
 # 4. Prepare Layout for Tweak
 echo "📂 Bundling App, CLI tool, and Web UI into Tweak Package..."
+rm -rf Tweak/layout/Applications/RemoteCompanion.app
 mkdir -p Tweak/layout/Applications
 mkdir -p Tweak/layout/usr/bin
 mkdir -p "Tweak/layout/Library/Application Support/RemoteCompanion"
 
-# Copy staged .app wrapper
+# Copy staged .app wrapper and embedded WidgetKit .appex
 cp -r RemoteCompanion/.theos/_/Applications/RemoteCompanion.app Tweak/layout/Applications/
+mkdir -p Tweak/layout/Applications/RemoteCompanion.app/PlugIns
+cp -r RemoteCompanionWidget/.theos/_/Applications/RemoteCompanion.app/PlugIns/RemoteCompanionWidget.appex Tweak/layout/Applications/RemoteCompanion.app/PlugIns/
 
 # Copy CLI script
 cp rc Tweak/layout/usr/bin/

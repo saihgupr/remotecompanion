@@ -1,0 +1,77 @@
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSString *const RCWidgetAppGroupID;
+extern NSString *const RCWidgetExtensionBundleID;
+extern NSString *const RCWidgetSnapshotFileName;
+extern NSString *const RCWidgetReloadDarwinNotification;
+extern NSString *const RCWidgetButtonKeyPrefix;
+
+extern NSString *const RCWidgetKindAssistant;
+extern NSString *const RCWidgetKindButtonsPrefix;
+
+extern const NSInteger RCWidgetSlotCount;
+extern const NSInteger RCWidgetMaxButtonsSmall;
+extern const NSInteger RCWidgetMaxButtonsMedium;
+extern const NSInteger RCWidgetMaxButtonsLarge;
+
+extern NSString *const RCWidgetTargetTypeWidgetButton;
+extern NSString *const RCWidgetTargetTypeTrigger;
+extern NSString *const RCWidgetTargetTypeRoutine;
+extern NSString *const RCWidgetTargetTypeAssistant;
+
+@interface RCWidgetStore : NSObject
+
+/// Shared App Group container URL, or nil if unavailable in the current process.
+/// Falls back to scanning /var/mobile/Containers/Shared/AppGroup metadata for SpringBoard.
++ (nullable NSURL *)sharedContainerURL;
+
+/// Full path to the secret-free rc_widgets.json snapshot file.
++ (nullable NSString *)snapshotFilePath;
+
+/// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).
++ (NSString *)widgetKindForSlot:(NSInteger)slot;
+
+/// Returns all known WidgetKit kind identifiers (assistant + button slots 1..4).
++ (NSArray<NSString *> *)allWidgetKinds;
+
+/// Supported button tint names shared 1:1 with RemoteCompanionWidget.
++ (NSArray<NSString *> *)availableTintNames;
++ (NSString *)displayNameForTintName:(nullable NSString *)tintName;
++ (UIColor *)uiColorForTintName:(nullable NSString *)tintName;
+
+/// Default assistant widget settings dictionary.
++ (NSMutableDictionary<NSString *, id> *)defaultAssistantSettings;
+
+/// Default empty slot dictionary for a 1-based slot index.
++ (NSMutableDictionary<NSString *, id> *)defaultSlotDictionary:(NSInteger)slot;
+
+/// Normalizes raw config[@"widgets"] into a mutable, valid schema containing assistant + slots 1..4.
++ (NSMutableDictionary<NSString *, id> *)normalizedWidgetsConfig:(nullable id)rawWidgets;
+
+/// Finds a slot dictionary (1-based) in raw config[@"widgets"].
++ (nullable NSDictionary<NSString *, id> *)slotDictionaryForSlot:(NSInteger)slot inConfig:(nullable NSDictionary *)config;
+
+/// Finds a button dictionary by slot (1-based) and button id in raw config[@"widgets"].
++ (nullable NSDictionary<NSString *, id> *)buttonDictionaryForSlot:(NSInteger)slot
+                                                           buttonId:(NSString *)buttonId
+                                                           inConfig:(nullable NSDictionary *)config;
+
+/// Builds a strictly secret-free snapshot dictionary ready to encode as rc_widgets.json.
++ (NSDictionary<NSString *, id> *)snapshotDictionaryFromConfig:(nullable NSDictionary *)config;
+
+/// Writes rc_widgets.json atomically if changed (or always when force=YES).
+/// Returns YES when a new snapshot was written.
++ (BOOL)writeSnapshotFromConfig:(nullable NSDictionary *)config force:(BOOL)force;
+
+/// Requests WidgetKit timeline reload via ChronoServices (safe dynamic lookup) and Darwin notification.
++ (void)requestTimelineReload;
+
+/// Generates a short stable button id ("btn-<8 hex>").
++ (NSString *)newButtonId;
+
+@end
+
+NS_ASSUME_NONNULL_END

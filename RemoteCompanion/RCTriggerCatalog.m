@@ -229,6 +229,7 @@ static NSArray<NSArray<NSString *> *> *RCPrefixSections(void) {
             @[@"Apple Watch", @"trigger_watch_face_", @"trigger_watch_battery_"],
             @[@"Device State", @"trigger_device_focus_", @"trigger_device_battery_", @"trigger_device_", @"trigger_power_", @"trigger_media_", @"trigger_carplay_"],
             @[@"Control Center Buttons", @"trigger_cc_button_"],
+            @[@"Widget Buttons", @"trigger_widget_button_"],
             @[@"NFC Tags", @"nfc_"],
             @[@"WiFi Network Triggers", @"wifi_"],
             @[@"Bluetooth Device Triggers", @"bt_"],
@@ -256,7 +257,7 @@ NSArray<NSString *> *RCTriggerSectionTitles(void) {
         NSMutableArray *list = [NSMutableArray array];
         for (NSString *title in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures", @"Bottom Bar Gestures",
                                   @"Multi-Finger Gestures", @"Home Button", @"Ringer Switch", @"Apple Watch",
-                                  @"Physical Orientation", @"Device State", @"Motion Gestures", @"Control Center Buttons",
+                                  @"Physical Orientation", @"Device State", @"Motion Gestures", @"Control Center Buttons", @"Widget Buttons",
                                   @"NFC Tags", @"WiFi Network Triggers", @"Bluetooth Device Triggers", @"Audio Output Triggers",
                                   @"Notifications", @"Notification Triggers", @"App Launch Triggers", @"App Exit Triggers",
                                   @"App Long Press Triggers", @"App Menu Item Triggers", @"Location Triggers", @"Scheduled Triggers",
@@ -350,6 +351,7 @@ BOOL RCTriggerCanBeChainStep(NSString *key) {
     }
     if (RCKeyIsMultiFinger(key)) return YES;
     if ([key hasPrefix:@"trigger_cc_button_"]) return YES;
+    if ([key hasPrefix:@"trigger_widget_button_"]) return YES;
     return [@[@"shake", @"trigger_watch_ping", @"trigger_watch_ping_hold"] containsObject:key];
 }
 

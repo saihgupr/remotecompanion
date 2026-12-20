@@ -54,6 +54,8 @@
 #import "RCMultiFingerGestures.h"
 #import "RCTriggerCatalog.h"
 #import "RCAssistant.h"
+#import "RCAssistantOverlay.h"
+#import "RCWidgetStore.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -2717,6 +2719,7 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"trigger_watch_battery_below_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_watch_battery_above_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
+    if ([key hasPrefix:@"trigger_widget_button_"]) return [NSString stringWithFormat:@"Widget Button %@", [key substringFromIndex:22]];
     if (RCIsLocationTriggerKey(key)) {
         NSString *place = g_triggerConfig[@"triggers"][key][@"place"][@"name"];
         BOOL arrive = [key hasPrefix:@"loc_arrive_"];
@@ -2876,6 +2879,7 @@ static void load_trigger_config() {
                 // Another editor (the app or the web UI) may have changed an action sequence
                 rc_note_action_sequence_edit(newConfig);
                 rc_note_cc_buttons_change(newConfig);
+                [RCWidgetStore writeSnapshotFromConfig:newConfig force:NO];
                 // A triple press binding may have changed: tell iOS whether its own shortcut is on
                 dispatch_async(dispatch_get_main_queue(), ^{ RC_RefreshAXTriplePress(); });
                 rc_watch_face_refresh_observer(newConfig);
@@ -17516,6 +17520,15 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
     NSString *sub = [cleanCmd isEqualToString:@"assistant"] ? @"status" : [[cleanCmd substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     load_trigger_config();
 
+    if ([sub isEqualToString:@"overlay"] || [sub isEqualToString:@"talk"]) {
+        RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
+        return @"Opening RC Assistant (talk)\n";
+    }
+    if ([sub isEqualToString:@"type"]) {
+        RCAssistantOverlayShow(RCAssistantOverlayModeType, nil);
+        return @"Opening RC Assistant (type)\n";
+    }
+
     if ([sub isEqualToString:@"status"] || sub.length == 0) {
         BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
         BOOL hasPasscode = (rc_saved_unlock_passcode() != nil);
@@ -17644,7 +17657,7 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Removed routine: \"%@\"\n", phrase];
     }
 
-    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
+    return @"Usage: rc assistant <status|talk|type|overlay|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
 static NSString *handle_command(NSString *cmd) {
@@ -30049,11 +30062,248 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
 
 %end
 
+static NSString *rc_find_saved_routine_phrase(NSString *rawPhrase) {
+    NSString *needle = [[rawPhrase ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if (!needle.length) return nil;
+    NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : nil;
+    for (NSString *key in routines) {
+        if (![key isKindOfClass:[NSString class]]) continue;
+        NSString *trimmed = [[key stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        if ([trimmed isEqualToString:needle]) return key;
+    }
+    return nil;
+}
+
+static BOOL rc_handle_widget_url(NSURL *url) {
+    if (!url || ![url.scheme.lowercaseString isEqualToString:@"remotecompanion"]) return NO;
+    NSString *host = url.host.lowercaseString ?: @"";
+    NSString *path = url.path.lowercaseString ?: @"";
+
+    NSURLComponents *components = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+    NSMutableDictionary<NSString *, NSString *> *query = [NSMutableDictionary dictionary];
+    for (NSURLQueryItem *item in components.queryItems) {
+        if (item.name && item.value) query[item.name.lowercaseString] = item.value;
+    }
+
+    // remotecompanion://assistant?mode=talk|type
+    if ([host isEqualToString:@"assistant"] || (host.length == 0 && [path isEqualToString:@"/assistant"])) {
+        NSString *modeStr = query[@"mode"].lowercaseString ?: @"talk";
+        RCAssistantOverlayMode mode = [modeStr isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
+        SRLogMin(@"[RCWidget] Intercepted assistant URL (mode=%@)", modeStr);
+        RCAssistantOverlayShow(mode, nil);
+        return YES;
+    }
+
+    if (![host isEqualToString:@"widget"]) return NO;
+
+    load_trigger_config();
+    if ([path isEqualToString:@"/ping"]) {
+        SRLogMin(@"[RCWidget] Ping URL intercepted");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+            rc_show_hud_toast_ex(@"RC Widget", @"Connected", @"checkmark.circle.fill", 1.8, YES);
+        });
+        return YES;
+    }
+
+    if ([path isEqualToString:@"/routine"]) {
+        NSString *phrase = rc_find_saved_routine_phrase(query[@"phrase"]);
+        if (!phrase.length) {
+            SRLogMin(@"[RCWidget] Ignored unknown routine URL");
+            return YES;
+        }
+        SRLogMin(@"[RCWidget] Running widget routine: %@", phrase);
+        RCAssistantOverlayShow(RCAssistantOverlayModeTalk, phrase);
+        return YES;
+    }
+
+    if ([path isEqualToString:@"/run"]) {
+        NSInteger slot = [query[@"slot"] integerValue];
+        NSString *btnId = query[@"btn"];
+        NSDictionary *btn = [RCWidgetStore buttonDictionaryForSlot:slot buttonId:(btnId ?: @"") inConfig:g_triggerConfig];
+        if (!btn) {
+            SRLogMin(@"[RCWidget] Ignored unknown button slot=%ld id=%@", (long)slot, btnId ?: @"");
+            return YES;
+        }
+        NSString *targetType = btn[@"targetType"] ?: @"";
+        NSString *targetRef = btn[@"targetRef"] ?: @"";
+        SRLogMin(@"[RCWidget] Button tap slot=%ld id=%@ type=%@ ref=%@", (long)slot, btnId, targetType, targetRef);
+
+        if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
+            RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
+            RCAssistantOverlayShow(mode, nil);
+            return YES;
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+        });
+
+        if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
+            NSString *phrase = rc_find_saved_routine_phrase(targetRef);
+            if (!phrase.length) {
+                SRLogMin(@"[RCWidget] Routine no longer exists: %@", targetRef);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    rc_show_hud_toast_ex(btn[@"label"] ?: @"Routine", @"Routine not found", @"exclamationmark.triangle.fill", 2.0, YES);
+                });
+                return YES;
+            }
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSDictionary *resp = rc_execute_assistant_request(phrase, NO, @"widget", YES, YES, NULL);
+                if (![resp[@"ok"] boolValue]) {
+                    NSString *err = [resp[@"error"] isKindOfClass:[NSString class]] ? resp[@"error"] : @"Failed to run routine";
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        rc_show_hud_toast_ex(btn[@"label"] ?: @"Routine", err, @"exclamationmark.triangle.fill", 2.2, YES);
+                    });
+                }
+            });
+            return YES;
+        }
+
+        if ([targetType isEqualToString:RCWidgetTargetTypeWidgetButton] || [targetType isEqualToString:RCWidgetTargetTypeTrigger]) {
+            if (!targetRef.length || [targetRef hasPrefix:@"rule_"] || [targetRef hasPrefix:@"watch_"]) return YES;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                RCExecuteTrigger(targetRef);
+            });
+            return YES;
+        }
+        return YES;
+    }
+
+    return NO;
+}
+
+static NSURL *rc_extract_open_url_from_fbs_options(id options) {
+    if (!options) return nil;
+    NSDictionary *dict = nil;
+    SEL dictSel = NSSelectorFromString(@"dictionary");
+    if ([options respondsToSelector:dictSel]) {
+        dict = ((id (*)(id, SEL))objc_msgSend)(options, dictSel);
+    } else {
+        @try {
+            dict = [options valueForKey:@"_dictionary"];
+        } @catch (__unused NSException *e) {
+        }
+    }
+    if (![dict isKindOfClass:[NSDictionary class]]) return nil;
+    id rawURL = dict[@"__PayloadURL"] ?: dict[@"FBSOpenApplicationOptionKeyPayloadURL"];
+    // Prefer the official FrontBoardServices constant when resolved
+    static NSString *const *payloadKeyPtr = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        payloadKeyPtr = (NSString *const *)dlsym(RTLD_DEFAULT, "FBSOpenApplicationOptionKeyPayloadURL");
+    });
+    if (payloadKeyPtr && *payloadKeyPtr) {
+        rawURL = dict[*payloadKeyPtr] ?: rawURL;
+    }
+    if ([rawURL isKindOfClass:[NSURL class]]) return rawURL;
+    if ([rawURL isKindOfClass:[NSString class]]) return [NSURL URLWithString:rawURL];
+    return nil;
+}
+
+static void rc_invoke_fbs_completion(id completion) {
+    if (!completion) return;
+    struct RCBlockDesc {
+        unsigned long reserved;
+        unsigned long size;
+        void *copy_helper;
+        void *dispose_helper;
+        const char *signature;
+    };
+    struct RCBlockLayout {
+        void *isa;
+        int flags;
+        int reserved;
+        void *invoke;
+        struct RCBlockDesc *descriptor;
+    };
+    NSUInteger argCount = 3; // iOS 15+ FBSOpenApplicationServiceServerInterface: (result, error)
+    struct RCBlockLayout *blk = (__bridge struct RCBlockLayout *)completion;
+    const int kHasSignature = (1 << 30);
+    const int kHasCopyDispose = (1 << 25);
+    if (blk && blk->descriptor && (blk->flags & kHasSignature)) {
+        const char *sigPtr = (blk->flags & kHasCopyDispose)
+            ? blk->descriptor->signature
+            : (const char *)blk->descriptor->copy_helper;
+        if (sigPtr) {
+            @try {
+                NSMethodSignature *sig = [NSMethodSignature signatureWithObjCTypes:sigPtr];
+                if (sig) argCount = sig.numberOfArguments;
+                SRLogMin(@"[RCWidget] FBSystemService completion signature=%s args=%lu", sigPtr, (unsigned long)argCount);
+            } @catch (__unused NSException *e) {
+            }
+        }
+    }
+    if (argCount <= 2) {
+        ((void (^)(id))completion)(nil);
+    } else {
+        ((void (^)(id, id))completion)(nil, nil);
+    }
+}
+
+%group RCWidgetURLHookFBSystemService
+%hook FBSystemService
+- (void)openApplication:(NSString *)bundleID
+            withOptions:(id)options
+             originator:(id)originator
+              requestID:(id)requestID
+             completion:(id)completion {
+    if ([bundleID isEqualToString:@"com.saihgupr.remotecompanion"]) {
+        NSURL *url = rc_extract_open_url_from_fbs_options(options);
+        if (url && rc_handle_widget_url(url)) {
+            SRLogMin(@"[RCWidget] Handled via FBSystemService: %@", url.absoluteString);
+            rc_invoke_fbs_completion(completion);
+            return;
+        }
+    }
+    %orig;
+}
+%end
+%end
+
+%group RCWidgetURLHookSpringBoard
+%hook SpringBoard
+- (void)applicationOpenURL:(NSURL *)url
+           withApplication:(id)application
+                    sender:(id)sender
+            publicURLsOnly:(BOOL)publicURLsOnly
+                 animating:(BOOL)animating
+           needsActivation:(BOOL)needsActivation
+        activationSettings:(id)activationSettings
+                withResult:(void (^)(BOOL))result {
+    if (url && rc_handle_widget_url(url)) {
+        SRLogMin(@"[RCWidget] Handled via SpringBoard applicationOpenURL: %@", url.absoluteString);
+        if (result) result(YES);
+        return;
+    }
+    %orig;
+}
+%end
+%end
+
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+
+        RCAssistantOverlayConfigure(^NSDictionary<NSString *, id> *(NSString *utterance) {
+            return rc_execute_assistant_request(utterance, NO, @"overlay", YES, YES, NULL) ?: @{};
+        }, ^NSDictionary<NSString *, id> * {
+            load_trigger_config();
+            return g_triggerConfig ?: @{};
+        });
+
+        Class fbSysClass = objc_getClass("FBSystemService");
+        if (fbSysClass && class_getInstanceMethod(fbSysClass, sel_registerName("openApplication:withOptions:originator:requestID:completion:"))) {
+            %init(RCWidgetURLHookFBSystemService);
+            SRLogMin(@"[RCWidget] Hooked FBSystemService openApplication:...");
+        }
+        Class sbClass = objc_getClass("SpringBoard");
+        if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {
+            %init(RCWidgetURLHookSpringBoard);
+            SRLogMin(@"[RCWidget] Hooked SpringBoard applicationOpenURL:...");
+        }
 
         // App long-press menu items (see RC_AppMenuItems). Each hook binds only where the method it
         // replaces exists, so an iOS version that moved one still gets the other.

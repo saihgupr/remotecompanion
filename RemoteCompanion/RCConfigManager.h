@@ -21,6 +21,8 @@
 @property (nonatomic, assign) BOOL assistantAllowUnlock;
 // RC Assistant custom phrase -> command routines
 @property (nonatomic, copy, readonly) NSDictionary<NSString *, NSString *> *assistantRoutines;
+// Home Screen / Lock Screen WidgetKit configuration (slots 1-4 + Assistant widget settings)
+@property (nonatomic, copy) NSDictionary<NSString *, id> *widgetsConfig;
 // Hold lists (and row swipe actions) still while a status bar, bottom bar,
 // or edge swipe gesture is being executed. Off by default.
 @property (nonatomic, assign) BOOL freezeListsDuringGestures;

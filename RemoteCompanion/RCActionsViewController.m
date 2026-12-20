@@ -65,6 +65,8 @@
 #import <objc/runtime.h>
 #import "RCFocusTriggerViewController.h"
 #import "RCControlCenterTriggerViewController.h"
+#import "RCWidgetButtonTriggerViewController.h"
+#import "RCWidgetStore.h"
 #import "RCAppMenuItemViewController.h"
 #import "RCSequenceEditedTriggerViewController.h"
 
@@ -2547,6 +2549,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
                           [_triggerKey hasPrefix:@"notify_"] ||
                           [_triggerKey hasPrefix:@"trigger_device_focus_"] ||
                           [_triggerKey hasPrefix:RCControlCenterButtonKeyPrefix] ||
+                          [_triggerKey hasPrefix:RCWidgetButtonKeyPrefix] ||
                           [_triggerKey hasPrefix:@"wifi_"] ||
                           [_triggerKey hasPrefix:@"loc_"] ||
                           [_triggerKey hasPrefix:@"bt_"] ||
@@ -2904,6 +2907,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     
     if (!vc && [_triggerKey hasPrefix:@"trigger_device_focus_"]) vc = [[RCFocusTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     if (!vc && [_triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) vc = [[RCControlCenterTriggerViewController alloc] initWithTriggerKey:_triggerKey];
+    if (!vc && [_triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) vc = [[RCWidgetButtonTriggerViewController alloc] initWithTriggerKey:_triggerKey];
     if (!vc && [_triggerKey hasPrefix:@"app_menu_"]) vc = [[RCAppMenuItemViewController alloc] initWithTriggerKey:_triggerKey];
     if (vc) {
         [self.navigationController pushViewController:vc animated:YES];

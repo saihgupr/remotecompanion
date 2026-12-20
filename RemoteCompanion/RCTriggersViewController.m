@@ -8,6 +8,8 @@
 #import "RCSettingsViewController.h"
 #import "RCFocusTriggerViewController.h"
 #import "RCControlCenterTriggerViewController.h"
+#import "RCWidgetButtonTriggerViewController.h"
+#import "RCWidgetStore.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnTriggersViewController.h"
 #import "RCNFCTriggerViewController.h"
@@ -317,6 +319,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
+    }
+    if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"bolt.fill";
     }
     if ([triggerKey hasPrefix:@"app_menu_"]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
@@ -905,6 +911,15 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         return [a compare:b options:NSNumericSearch];
     }];
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
+    // Widget buttons, by number
+    NSMutableArray *widgetButtonKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:RCWidgetButtonKeyPrefix]) [widgetButtonKeys addObject:key];
+    }
+    [widgetButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }];
+    addSection(widgetButtonKeys, @"Widget Buttons", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
     // Dynamic Sections (Hide if empty)
@@ -1235,6 +1250,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([RCConfigManager supportsControlCenterButtons]) {
         [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
     }
+    [items addObject:@{ @"title": @"Widget Button", @"icon": @"square.grid.2x2.fill", @"section": @"Device State", @"handler": ^{ push([[RCWidgetButtonTriggerViewController alloc] init]); } }];
 
     // A trigger over the config itself: its settings screen adds it (and is where the debounce
     // lives), then opens the action list
