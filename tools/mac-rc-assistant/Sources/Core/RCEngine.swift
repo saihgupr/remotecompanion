@@ -63,7 +63,12 @@ public enum RCEngine {
         return out
     }
 
-    public static func boot(state: inout RCState, initialPrompt: String? = nil, now: Double = Date().timeIntervalSince1970) -> RCPendingRequest? {
+    public static func boot(
+        state: inout RCState,
+        initialPrompt: String? = nil,
+        startNewChat: Bool = false,
+        now: Double = Date().timeIntervalSince1970
+    ) -> RCPendingRequest? {
         // On a cold start, recover any orphaned pending request from a prior crash/quit.
         if let leftover = state.pending {
             let elapsed = max(0, now - leftover.since)
@@ -95,7 +100,9 @@ public enum RCEngine {
             return pending
         }
 
-        if activeConversation(in: state) == nil {
+        if startNewChat {
+            _ = newChat(state: &state)
+        } else if activeConversation(in: state) == nil {
             state.active = latestConversation(in: state)?.id ?? ""
         }
         return nil

@@ -103,9 +103,14 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
             }
         }
 
+        let startOnNewChat = UserDefaults.standard.bool(forKey: RCConstants.startOnNewChatKey)
         let bootPending = storage.withStateLock { () -> RCPendingRequest? in
             var loaded = storage.loadStateUnlocked()
-            let pending = RCEngine.boot(state: &loaded, initialPrompt: initialPrompt)
+            let pending = RCEngine.boot(
+                state: &loaded,
+                initialPrompt: initialPrompt,
+                startNewChat: startOnNewChat
+            )
             do {
                 try storage.saveStateUnlocked(loaded)
             } catch {
@@ -471,11 +476,15 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
             logPath: storage.logFileURL().path,
             chatCount: state.conversations.count,
             messageCount: RCEngine.totalMessageCount(in: state),
-            isBusy: state.pending != nil
+            isBusy: state.pending != nil,
+            startOnNewChat: UserDefaults.standard.bool(forKey: RCConstants.startOnNewChatKey)
         )
         controller.onSaveBinary = { [weak self] path in
             guard let self else { return .invalid("Window closed") }
             return self.saveBinaryPath(path)
+        }
+        controller.onSaveStartOnNewChat = { enabled in
+            UserDefaults.standard.set(enabled, forKey: RCConstants.startOnNewChatKey)
         }
         controller.onRevealDataFolder = { [weak self] in
             self?.revealDataFolder()

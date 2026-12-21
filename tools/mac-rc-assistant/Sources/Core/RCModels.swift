@@ -338,4 +338,5 @@ public enum RCConstants {
     public static let rcTimeout: TimeInterval = 55.0
     public static let stalePending: TimeInterval = 75.0
     public static let sidebarCollapsedKey = "RCAssistantSidebarCollapsed"
+    public static let startOnNewChatKey = "RCAssistantStartOnNewChat"
 }

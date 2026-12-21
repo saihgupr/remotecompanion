@@ -12,7 +12,7 @@ Built with modern macOS 26/27 AppKit styling (floating Liquid Glass sidebar via 
 - **Floating glass composer**: growing multiline input (`Return` sends, `⇧Return` inserts newline, `↑`/`↓` walks prompt history across chats with draft stash), device switcher pill (`rc`, `rc-ipad`, and `PATH` wrappers), circular send button, and phase status strip.
 - **Single-instance CLI & URL scheme**: registers `rcassistant://ask?q=...` and includes `cli/rc-assistant` so running `rc-assistant` focuses or opens the window and `rc-assistant "what's playing"` opens it and submits the prompt immediately.
 - **Zero idle CPU**: strictly event-driven. A lightweight progress/elapsed timer runs only while an `rc ask --json` subprocess is active and stops immediately on completion or timeout (`55s` subprocess timeout, `75s` stale-pending recovery).
-- **Settings sheet**: edit the `rc` command path (with Browse…), inspect/reveal the data folder, open `rc-assistant.log`, view history counts, and clear saved conversations.
+- **Settings sheet**: choose whether a fresh launch starts on a new chat, edit the `rc` command path (with Browse…), inspect/reveal the data folder, open `rc-assistant.log`, view history counts, and clear saved conversations.
 
 ## Shortcuts
 

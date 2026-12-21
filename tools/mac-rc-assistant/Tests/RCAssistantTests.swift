@@ -236,6 +236,17 @@ private func runCoreTests() throws {
     let recovered = storage.loadState()
     checkEqual(recovered.conversations.count, 0, "corrupt state resets cleanly")
 
+    // Launch preference: keep the active chat by default, or start on a new chat.
+    var launch = RCState(rcBin: fakeRC.path)
+    launch.conversations.append(RCConversation(id: "saved", title: "Saved chat", created: 900, updated: 900))
+    launch.active = "saved"
+    _ = RCEngine.boot(state: &launch, now: 950)
+    checkEqual(launch.active, "saved", "boot keeps the active conversation by default")
+    _ = RCEngine.boot(state: &launch, startNewChat: true, now: 960)
+    checkEqual(launch.active, "", "boot starts on a new chat when enabled")
+    let launchPrompt = RCEngine.boot(state: &launch, initialPrompt: "hello", startNewChat: true, now: 970)
+    check(launchPrompt != nil && !launch.active.isEmpty, "an initial prompt still opens its own chat")
+
     // 6. Full flow against mock rc binary
     var flow = RCState(rcBin: fakeRC.path)
     guard case .started(let p1, let t1) = RCEngine.begin(state: &flow, prompt: "what's playing", now: 2000, availableDevices: devices) else {
