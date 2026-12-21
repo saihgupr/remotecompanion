@@ -911,6 +911,33 @@ int main(void) {
         };
         assertCode(@"lower the volume of ipad", ambClientsCtx, pol, @"ambiguous", @"remote_ambiguous_two_ipads");
 
+        // Underscores and quoted text survive normalization for raw commands.
+        assertStepCmd(@"ha turn off light.desk_led", ctx, pol, @"ha turn_off light.desk_led", @"ha_turn_off_keeps_entity_underscore");
+        assertStepCmd(@"ha turn on light.desk_led", ctx, pol, @"ha turn_on light.desk_led", @"ha_turn_on_keeps_entity_underscore");
+        assertStepCmd(@"ha toggle light.desk_led", ctx, pol, @"ha toggle light.desk_led", @"ha_toggle_keeps_entity_underscore");
+        assertStepCmd(@"toast \"Hi\"", ctx, pol, @"toast \"Hi\"", @"toast_keeps_quoted_text_case");
+        assertStepCmd(@"toast \"hi\"", ctx, pol, @"toast \"hi\"", @"toast_runs_directly");
+        check(RCAssistantValidateCommand(@"toast \"Hi\"", NULL, NULL, NULL), @"allow_toast", @"Should allow toast");
+        check(RCAssistantValidateCommand(@"ha turn_off light.desk_led", NULL, NULL, NULL), @"allow_ha", @"Should allow ha");
+
+        // Pair device list queries, like the CLI airplay/bluetooth lists.
+        assertStepCmd(@"bluetooth list", ctx, pol, @"bluetooth list", @"bluetooth_list");
+        assertStepCmd(@"list paired bluetooth devices", ctx, pol, @"bluetooth list", @"bluetooth_list_synonym");
+        assertStepCmd(@"airplay list", ctx, pol, @"airplay list", @"airplay_list");
+        assertStepCmd(@"list airplay speakers", ctx, pol, @"airplay list", @"airplay_list_synonym");
+        RCAssistantPlan *btList = RCAssistantParse(@"bluetooth list", ctx, pol);
+        check(btList.ok && btList.steps.count == 1 && btList.steps[0].isQuery &&
+              [btList.steps[0].summary isEqualToString:@"List paired Bluetooth devices"],
+              @"bluetooth_list_is_query",
+              [NSString stringWithFormat:@"ok=%d steps=%lu isQuery=%d", btList.ok, (unsigned long)btList.steps.count,
+               btList.steps.count ? btList.steps[0].isQuery : -1]);
+        RCAssistantPlan *airList = RCAssistantParse(@"airplay list", ctx, pol);
+        check(airList.ok && airList.steps.count == 1 && airList.steps[0].isQuery &&
+              [airList.steps[0].summary isEqualToString:@"List AirPlay devices"],
+              @"airplay_list_is_query",
+              [NSString stringWithFormat:@"ok=%d steps=%lu isQuery=%d", airList.ok, (unsigned long)airList.steps.count,
+               airList.steps.count ? airList.steps[0].isQuery : -1]);
+
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;
     }
