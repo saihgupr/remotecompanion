@@ -102,6 +102,7 @@
   {"command": "bt toggle", "args": "", "description": "Toggle Bluetooth", "category": "Connectivity", "example": "bt toggle", "status": "bt status"},
   {"command": "bt status", "args": "", "description": "Whether Bluetooth is on", "category": "Connectivity", "example": "bt status", "status": ""},
   {"command": "bt list", "args": "", "description": "The paired Bluetooth devices", "category": "Connectivity", "example": "bt list", "status": ""},
+  {"command": "bluetooth list", "args": "", "description": "The paired Bluetooth devices", "category": "Connectivity", "example": "bluetooth list", "status": ""},
   {"command": "bt connect <name>", "args": "device name", "description": "Connect a paired Bluetooth device", "category": "Connectivity", "example": "bt connect AirPods", "status": "bt list"},
   {"command": "bt disconnect <name>", "args": "device name", "description": "Disconnect a paired Bluetooth device", "category": "Connectivity", "example": "bt disconnect AirPods", "status": "bt list"},
   {"command": "cellular on", "args": "on|off|toggle|status", "description": "Turn cellular data on", "category": "Connectivity", "example": "cellular on", "status": "cell status"},
