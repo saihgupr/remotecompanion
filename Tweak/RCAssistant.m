@@ -871,12 +871,12 @@ static NSString *RCAssistantNormalizeUtteranceMode(NSString *raw, BOOL keepDevic
     NSString *s = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!s.length) return @"";
 
-    // Lowercase words outside quoted text, so `toast "Hi"` keeps its message case.
-    s = RCLowercaseOutsideQuotes(s);
     s = [s stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
     s = [s stringByReplacingOccurrencesOfString:@"‘" withString:@"'"];
     s = [s stringByReplacingOccurrencesOfString:@"“" withString:@"\""];
     s = [s stringByReplacingOccurrencesOfString:@"”" withString:@"\""];
+    // Lowercase words outside quoted text, so `toast "Hi"` keeps its message case.
+    s = RCLowercaseOutsideQuotes(s);
 
     // Expand common ASR contractions before punctuation cleanup.
     s = [s stringByReplacingOccurrencesOfString:@"what's" withString:@"what is"];
