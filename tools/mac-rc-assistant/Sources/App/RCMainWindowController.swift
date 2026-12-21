@@ -146,11 +146,6 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         sidebarItem.holdingPriority = NSLayoutConstraint.Priority(260)
         sidebarItem.titlebarSeparatorStyle = .none
         self.sidebarSplitItem = sidebarItem
-        self.sidebarCollapseObservation = sidebarItem.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] _, _ in
-            DispatchQueue.main.async {
-                self?.syncHeaderTitleOffset()
-            }
-        }
 
         let detailItem = NSSplitViewItem(viewController: detailController)
         detailItem.allowsFullHeightLayout = true
@@ -162,6 +157,18 @@ final class RCMainWindowController: NSWindowController, NSToolbarDelegate {
         splitViewController.splitView.setPosition(RCTheme.sidebarDefaultWidth, ofDividerAt: 0)
 
         window?.contentViewController = splitViewController
+        if UserDefaults.standard.bool(forKey: RCConstants.sidebarCollapsedKey) {
+            sidebarItem.isCollapsed = true
+        }
+        self.sidebarCollapseObservation = sidebarItem.observe(\.isCollapsed, options: [.new]) { [weak self] _, change in
+            guard let self else { return }
+            if let collapsed = change.newValue {
+                UserDefaults.standard.set(collapsed, forKey: RCConstants.sidebarCollapsedKey)
+            }
+            DispatchQueue.main.async {
+                self.syncHeaderTitleOffset()
+            }
+        }
         syncHeaderTitleOffset()
     }
 

@@ -337,4 +337,5 @@ public enum RCConstants {
     public static let defaultRCBin = "/usr/local/bin/rc"
     public static let rcTimeout: TimeInterval = 55.0
     public static let stalePending: TimeInterval = 75.0
+    public static let sidebarCollapsedKey = "RCAssistantSidebarCollapsed"
 }
