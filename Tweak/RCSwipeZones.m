@@ -10,6 +10,8 @@
 #import <notify.h>
 #import <objc/message.h>
 
+void SRLogMin(NSString *format, ...);
+
 typedef NS_ENUM(NSInteger, RCZonesMode) {
     RCZonesModeZones,
     RCZonesModeDistances,
@@ -474,6 +476,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     CGFloat w = activeLandscape ? L : S, h = activeLandscape ? S : L;
     if (w <= 0 || h <= 0) { w = win.size.width; h = win.size.height; }
     CGPoint center = CGPointMake(CGRectGetMidX(win), CGRectGetMidY(win));
+    double deg = 0;
     if (winLandscape != activeLandscape) {
         CGFloat angle;
         if (!winLandscape) {
@@ -481,10 +484,24 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         } else {
             angle = (sceneOrient == UIInterfaceOrientationLandscapeLeft) ? M_PI_2 : -M_PI_2;
         }
+        deg = angle * 180.0 / M_PI;
         self.contentView.transform = CGAffineTransformMakeRotation(angle);
         self.contentView.bounds = CGRectMake(0, 0, w, h);
         self.contentView.center = center;
+    } else if (!winLandscape) {
+        // SpringBoard's portrait window is upright for Portrait, and turned over only when the
+        // interface is upside down; the scene's own interfaceOrientation can read another way.
+        if (active == UIInterfaceOrientationPortraitUpsideDown) {
+            deg = 180;
+            self.contentView.transform = CGAffineTransformMakeRotation(M_PI);
+            self.contentView.bounds = CGRectMake(0, 0, w, h);
+            self.contentView.center = center;
+        } else {
+            self.contentView.transform = CGAffineTransformIdentity;
+            self.contentView.frame = win;
+        }
     } else if (sceneOrient != UIInterfaceOrientationUnknown && sceneOrient != active) {
+        deg = 180;
         self.contentView.transform = CGAffineTransformMakeRotation(M_PI);
         self.contentView.bounds = CGRectMake(0, 0, w, h);
         self.contentView.center = center;
@@ -492,6 +509,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         self.contentView.transform = CGAffineTransformIdentity;
         self.contentView.frame = win;
     }
+    SRLogMin(@"[RCZones] win %.0fx%.0f scene=%ld active=%ld device=%ld rot=%.0f", win.size.width, win.size.height,
+             (long)sceneOrient, (long)active, (long)[UIDevice currentDevice].orientation, deg);
     CGRect ui = self.contentView.bounds;
     self.canvas.frame = ui;
     if (self.panel) {
