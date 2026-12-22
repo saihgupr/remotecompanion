@@ -13,7 +13,16 @@
 typedef NS_ENUM(NSInteger, RCZonesMode) {
     RCZonesModeZones,
     RCZonesModeDistances,
+    RCZonesModeScreen, // iPad only: where the top edge is taken to be in portrait
 };
+
+// An iPad in portrait: its top edge is the short edge, where a swipe down from the top right
+// starts lower than on a phone. The overlay is always drawn upright in fixed portrait points,
+// so its top strip uses the same buffer the triggers do on an iPad in portrait (Tweak.x
+// RC_PadPortraitTopInset), whichever way the iPad is held when it's open.
+static BOOL RCZonesHasTopBuffer(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
 
 // One setting with a handle: its config key, name, default and range, and which view it's in
 @interface RCZoneSetting : NSObject
@@ -45,6 +54,7 @@ static NSArray<RCZoneSetting *> *RCZoneSettings(void) {
             RCZoneMake(@"swipeBottomZoneHeight", @"Bottom Zone Height", 25, 10, 100, NO, RCZonesModeZones),
             RCZoneMake(@"swipeBottomLeftZone", @"Bottom Left Zone", 33, 5, 60, YES, RCZonesModeZones),
             RCZoneMake(@"swipeBottomRightZone", @"Bottom Right Zone", 33, 5, 60, YES, RCZonesModeZones),
+            RCZoneMake(@"swipePadPortraitTop", @"iPad Portrait Top", 0, 0, 200, NO, RCZonesModeScreen),
             RCZoneMake(@"swipeStatusBarDistance", @"Status Bar Swipe", 50, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeTopDownDistance", @"Top Swipe Down", 45, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeEdgeDistance", @"Edge Swipe", 30, 10, 250, NO, RCZonesModeDistances),
@@ -87,6 +97,7 @@ static NSString *RCZoneValueText(RCZoneSetting *s, double value) {
 @property (nonatomic, strong) NSTimer *repeatTimer;
 @property (nonatomic, strong) NSTimer *saveTimer;
 - (double)value:(NSString *)key;
+- (CGFloat)topStrip;
 - (BOOL)isLocked:(NSString *)key;
 - (CGPoint)handlePointForKey:(NSString *)key;
 - (CGPoint)anchorPointForKey:(NSString *)key;
@@ -239,9 +250,10 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     RCZonesController *o = self.owner;
     CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
     BOOL zones = o.mode == RCZonesModeZones;
-    CGFloat fade = zones ? 1.0 : 0.4;
+    BOOL screen = o.mode == RCZonesModeScreen;
+    CGFloat fade = screen ? 0.0 : (zones ? 1.0 : 0.4);
 
-    CGFloat top = [o value:@"swipeStatusBarHeight"], bottom = [o value:@"swipeBottomZoneHeight"], edge = [o value:@"swipeEdgeStrip"];
+    CGFloat top = [o topStrip], bottom = [o value:@"swipeBottomZoneHeight"], edge = [o value:@"swipeEdgeStrip"];
     CGFloat sbLeft = W * [o value:@"swipeStatusBarLeftZone"] / 100.0, sbRight = W * (1 - [o value:@"swipeStatusBarRightZone"] / 100.0);
     CGFloat bLeft = W * [o value:@"swipeBottomLeftZone"] / 100.0, bRight = W * (1 - [o value:@"swipeBottomRightZone"] / 100.0);
 
@@ -271,13 +283,22 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         RCFill(CGRectMake(bottomXs[i] - 1, H - bottom, 2, bottom), line);
     }
 
+    if (screen) {
+        // Where the top edge is taken to be on an iPad in portrait: status bar height plus the
+        // iPad Portrait Top buffer, the strip where status bar and Top Swipe Down gestures start.
+        CGFloat lineY = MIN(top, H - 1);
+        RCFill(CGRectMake(0, 0, W, lineY), [[UIColor systemBlueColor] colorWithAlphaComponent:0.35]);
+        RCFill(CGRectMake(0, lineY - 1, W, 2), [UIColor colorWithWhite:1 alpha:0.9]);
+        RCText(@"top edge", CGPointMake(42, MIN(MAX(lineY - 10, 10), H - 12)), 10, [UIColor whiteColor]);
+    }
+
     for (RCZoneSetting *s in RCZoneSettings()) {
         if (s.mode != o.mode) continue;
         CGPoint knob = [o handlePointForKey:s.key];
         BOOL active = o.dragging && [o.selectedKey isEqualToString:s.key];
         BOOL selected = [o.selectedKey isEqualToString:s.key];
         UIColor *tint = [UIColor systemOrangeColor];
-        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key hasPrefix:@"swipeTop"]) tint = [UIColor systemBlueColor];
+        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key hasPrefix:@"swipeTop"] || [s.key hasPrefix:@"swipePad"]) tint = [UIColor systemBlueColor];
         if ([s.key hasPrefix:@"swipeBottom"]) tint = [UIColor systemGreenColor];
         NSString *value = RCZoneValueText(s, [o value:s.key]);
 
@@ -333,8 +354,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     NSDictionary *config = RCSwipeZonesConfig();
     for (RCZoneSetting *s in RCZoneSettings()) {
         id raw = config[s.key];
-        double v = [raw isKindOfClass:[NSNumber class]] ? [raw doubleValue] : 0;
-        if (!(v >= 5 && v <= 400)) v = s.defaultValue;
+        double v = [raw isKindOfClass:[NSNumber class]] ? [raw doubleValue] : s.defaultValue;
+        if (!(v >= -400 && v <= 400)) v = s.defaultValue;
         self.values[s.key] = @(MIN(MAX(v, s.minValue), s.maxValue));
     }
     self.openingValues = [self.values copy];
@@ -352,6 +373,14 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 }
 
 - (double)value:(NSString *)key { return self.values[key].doubleValue; }
+
+// The top strip where status bar and Top Swipe Down gestures start, with the iPad Portrait Top
+// buffer added on an iPad (the overlay is drawn upright in portrait points)
+- (CGFloat)topStrip {
+    CGFloat top = [self value:@"swipeStatusBarHeight"];
+    if (RCZonesHasTopBuffer()) top += [self value:@"swipePadPortraitTop"];
+    return MAX(1, top);
+}
 
 // Locked in Settings (its slider's lock): shown, but left as it is
 - (BOOL)isLocked:(NSString *)key {
@@ -391,7 +420,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     title.textColor = [UIColor whiteColor];
     title.textAlignment = NSTextAlignmentCenter;
 
-    self.modeControl = [[UISegmentedControl alloc] initWithItems:@[@"Zones", @"Distances"]];
+    NSArray *modes = RCZonesHasTopBuffer() ? @[@"Zones", @"Distances", @"Screen"] : @[@"Zones", @"Distances"];
+    self.modeControl = [[UISegmentedControl alloc] initWithItems:modes];
     self.modeControl.selectedSegmentIndex = 0;
     [self.modeControl addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
 
@@ -507,7 +537,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // A distance's arrow: where the swipe starts and which way it goes
 - (void)arrowForKey:(NSString *)key from:(CGPoint *)from direction:(CGPoint *)dir {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"], edge = [self value:@"swipeEdgeStrip"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"], edge = [self value:@"swipeEdgeStrip"];
     *from = CGPointZero; *dir = CGPointMake(1, 0);
     if ([key isEqualToString:@"swipeStatusBarDistance"]) { *from = CGPointMake(W * 0.12, top + 48); *dir = CGPointMake(1, 0); }
     else if ([key isEqualToString:@"swipeTopDownDistance"]) { *from = CGPointMake(W * 0.84, top / 2); *dir = CGPointMake(0, 1); }
@@ -523,7 +553,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // -anchorPointForKey:), so no handle sits where iOS's edge gestures start
 - (CGPoint)handlePointForKey:(NSString *)key {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"];
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return CGPointMake(W / 2, top);
     if ([key isEqualToString:@"swipeStatusBarHeight"]) return CGPointMake(W * [self value:@"swipeStatusBarLeftZone"] / 200.0, top + 44);
     if ([key isEqualToString:@"swipeStatusBarLeftZone"]) return CGPointMake(W * [self value:key] / 100.0, top + 24);
     if ([key isEqualToString:@"swipeStatusBarRightZone"]) return CGPointMake(W * (1 - [self value:key] / 100.0), top + 24);
@@ -540,8 +571,9 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // The point on the line a zone handle moves, for its stem
 - (CGPoint)anchorPointForKey:(NSString *)key {
     CGFloat H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"];
     CGPoint knob = [self handlePointForKey:key];
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return knob;
     if ([self settingForKey:key].mode != RCZonesModeZones) return knob;
     if ([key hasPrefix:@"swipeStatusBar"]) return CGPointMake(knob.x, top);
     if ([key isEqualToString:@"swipeEdgeStrip"]) return CGPointMake([self value:key], knob.y);
@@ -551,6 +583,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // The value a handle at p stands for, along its own axis
 - (double)valueForKey:(NSString *)key atPoint:(CGPoint)p {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return p.y - [self value:@"swipeStatusBarHeight"];
     if ([key isEqualToString:@"swipeStatusBarHeight"]) return p.y;
     if ([key isEqualToString:@"swipeStatusBarLeftZone"] || [key isEqualToString:@"swipeBottomLeftZone"]) return p.x / W * 100;
     if ([key isEqualToString:@"swipeStatusBarRightZone"] || [key isEqualToString:@"swipeBottomRightZone"]) return (W - p.x) / W * 100;
@@ -692,6 +725,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@ (Default %@)", s.title, RCZoneValueText(s, [self value:s.key]), RCZoneValueText(s, s.defaultValue)];
     } else if (self.mode == RCZonesModeZones) {
         self.detailLabel.text = @"Drag a handle, or tap one and use - and +.";
+    } else if (self.mode == RCZonesModeScreen) {
+        self.detailLabel.text = @"Drag the top edge, or tap its handle and use - and +.";
     } else {
         self.detailLabel.text = @"Drag an arrow's end, or tap one and use - and +.";
     }
@@ -700,7 +735,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 #pragma mark Buttons
 
 - (void)modeChanged:(UISegmentedControl *)control {
-    self.mode = control.selectedSegmentIndex == 1 ? RCZonesModeDistances : RCZonesModeZones;
+    self.mode = (RCZonesMode)MAX(0, control.selectedSegmentIndex);
     [self updateDetail];
     [self.canvas setNeedsDisplay];
 }

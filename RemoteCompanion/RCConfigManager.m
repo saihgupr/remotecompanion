@@ -674,8 +674,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
     id value = _config[key];
-    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
-    return (number >= 5 && number <= 400) ? number : defaultValue;
+    if (![value isKindOfClass:[NSNumber class]]) return defaultValue;
+    double number = [value doubleValue];
+    return (number >= 0 && number <= 400) ? number : defaultValue;
 }
 
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
