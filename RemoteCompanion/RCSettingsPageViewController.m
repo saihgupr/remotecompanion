@@ -703,12 +703,6 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         @{ @"title": @"Status Bar Height", @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
            @"message": @"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits.", },
     ]];
-    // An iPad in portrait has its top edge on the short edge, where a swipe down from the top right
-    // starts lower than on a phone; the buffer reaches down to catch it.
-    if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) {
-        [rows addObject:@{ @"title": @"iPad Portrait Top", @"key": @"swipePadPortraitTop", @"min": @0, @"max": @200, @"default": @0,
-            @"message": @"iPad in portrait only. Extra points below the top edge where status bar and Top Swipe Down gestures start. Raise it when a swipe that starts off the screen at the top isn't caught.", }];
-    }
     [rows addObjectsFromArray:@[
         @{ @"title": @"Status Bar Left Zone", @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the status bar, from the left, counts as its left zone. The center zone has what the left and right zones leave.", },
@@ -721,6 +715,12 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         @{ @"title": @"Bottom Right Zone", @"key": @"swipeBottomRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the bottom edge, from the right, starts a Bottom Swipe Up (Right). The center zone has what the left and right zones leave.", },
     ]];
+    // An iPad in portrait has its top edge on the short edge, where a swipe down from the top right
+    // starts lower than on a phone; the buffer reaches down to catch it.
+    if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) {
+        [rows addObject:@{ @"title": @"iPad Portrait Top", @"key": @"swipePadPortraitTop", @"min": @0, @"max": @200, @"default": @0,
+            @"message": @"iPad in portrait only. Extra points below the top edge where status bar and Top Swipe Down gestures start. Raise it when a swipe that starts off the screen at the top isn't caught.", }];
+    }
     return rows;
 }
 
