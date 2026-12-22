@@ -11926,6 +11926,7 @@ const SWIPE_SETTINGS = [
   { key: 'swipeBottomTwoFingerDistance', title: 'Multi-Finger Bottom Slide', def: 28, min: 10, max: 250 },
   { key: 'swipeTwoFingerDistance', title: 'Multi-Finger Swipe', def: 32, min: 10, max: 250 },
   { key: 'swipeStatusBarHeight', title: 'Status Bar Height', def: 25, min: 10, max: 100 },
+  { key: 'swipePadPortraitTop', title: 'iPad Portrait Top', def: 0, min: 0, max: 200, padOnly: true },
   { key: 'swipeStatusBarLeftZone', title: 'Status Bar Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeStatusBarRightZone', title: 'Status Bar Right Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomZoneHeight', title: 'Bottom Zone Height', def: 25, min: 10, max: 100 },
@@ -12091,8 +12092,10 @@ function renderSwipeSettings() {
   if (!card || !config) return;
   card.innerHTML = '';
   SWIPE_SETTINGS.forEach(item => {
-    const raw = Number(config[item.key]);
-    const current = (raw >= 5 && raw <= 400) ? raw : item.def;
+    if (item.padOnly && !(serverCapabilities && serverCapabilities.pad)) return;
+    const stored = config[item.key];
+    const raw = Number(stored);
+    const current = (stored !== undefined && stored !== null && !isNaN(raw) && raw >= item.min && raw <= item.max) ? raw : item.def;
     card.appendChild(rcSliderRow({
       title: item.title, value: current, min: item.min, max: item.max, step: 1, def: item.def,
       format: v => item.unit === '%' ? `${v}%` : `${v} pt`,

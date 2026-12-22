@@ -691,7 +691,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 // The Swipe Triggers rows: each a config key, its default (the size the tweak always used) and
 // the values to pick from, in points unless the row has its own format (the zone shares, in percent)
 - (NSArray<NSDictionary *> *)swipeRows {
-    return @[
+    NSMutableArray *rows = [NSMutableArray arrayWithArray:@[
         @{ @"title": @"Edge Strip", @"key": @"swipeEdgeStrip", @"min": @10, @"max": @60, @"default": @25,
            @"message": @"How close to the left or right side an edge swipe has to start.", },
         @{ @"title": @"Edge Swipe", @"key": @"swipeEdgeDistance", @"min": @10, @"max": @250, @"default": @30,
@@ -712,6 +712,14 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
            @"message": @"How far the fingers move together before a multi-finger swipe runs.", },
         @{ @"title": @"Status Bar Height", @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
            @"message": @"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits.", },
+    ]];
+    // An iPad in portrait has its top edge on the short edge, where a swipe down from the top right
+    // starts lower than on a phone; the buffer reaches down to catch it.
+    if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) {
+        [rows addObject:@{ @"title": @"iPad Portrait Top", @"key": @"swipePadPortraitTop", @"min": @0, @"max": @200, @"default": @0,
+            @"message": @"iPad in portrait only. Extra points below the top edge where status bar and Top Swipe Down gestures start. Raise it when a swipe that starts off the screen at the top isn't caught.", }];
+    }
+    [rows addObjectsFromArray:@[
         @{ @"title": @"Status Bar Left Zone", @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the status bar, from the left, counts as its left zone. The center zone has what the left and right zones leave.", },
         @{ @"title": @"Status Bar Right Zone", @"key": @"swipeStatusBarRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
@@ -722,7 +730,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
            @"message": @"How much of the bottom edge, from the left, starts a Bottom Swipe Up (Left). The center zone has what the left and right zones leave.", },
         @{ @"title": @"Bottom Right Zone", @"key": @"swipeBottomRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the bottom edge, from the right, starts a Bottom Swipe Up (Right). The center zone has what the left and right zones leave.", },
-    ];
+    ]];
+    return rows;
 }
 
 #pragma mark - Actions

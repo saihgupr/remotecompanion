@@ -27498,12 +27498,31 @@ static inline void RC_ScreenSL(CGFloat *outS, CGFloat *outL) {
 
 static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 
-// The status bar strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe
-// down) has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
-// Island have a taller status bar, where taps land 25-35 points down.
+// Settings > Swipe Triggers > iPad Portrait Top: extra points below the top edge where status bar
+// gestures and Top Swipe Down start on an iPad held upright. Its top edge is the short edge, so a
+// swipe that starts off the screen (on the bezel, the way Control Center is pulled down there)
+// lands further down than a phone's, and iOS reads it as a centre search. The top strip reaches
+// down that far to catch it. 0 (the default) leaves it as it is; phones and landscape don't use it.
+static CGFloat RC_PadPortraitTopInset(void) {
+    if (!rc_is_pad()) return 0;
+    id value = g_triggerConfig[@"swipePadPortraitTop"];
+    double points = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (points >= 0 && points <= 200) ? points : 0;
+}
+
+// The top strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe down)
+// has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
+// Island have a taller status bar, where taps land 25-35 points down. An iPad in portrait adds
+// its Top buffer (iPad Portrait Top) to this.
+static inline CGFloat RC_TopStripThreshold(UIInterfaceOrientation orientation) {
+    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
+    return threshold;
+}
+
 static inline BOOL RC_InTopRegion(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
-    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    CGFloat threshold = RC_TopStripThreshold(orientation);
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);  // home left: UI-top = device left
@@ -27548,6 +27567,7 @@ static inline BOOL RC_InBottomRegion(CGPoint loc, UIInterfaceOrientation orienta
 static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 75.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
@@ -27560,6 +27580,7 @@ static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orien
 static inline BOOL RC_InTopRegionMultiLoose(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 150.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
