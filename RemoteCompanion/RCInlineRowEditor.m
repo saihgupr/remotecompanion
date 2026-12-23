@@ -158,7 +158,7 @@ static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloa
         _item = item;
         _compact = compact;
         self.translatesAutoresizingMaskIntoConstraints = NO;
-        self.backgroundColor = [UIColor secondarySystemFillColor];
+        self.backgroundColor = compact ? [UIColor tertiarySystemFillColor] : [UIColor secondarySystemFillColor];
         self.layer.cornerRadius = compact ? 10 : 16;
         self.layer.cornerCurve = kCACornerCurveContinuous;
 
@@ -369,7 +369,7 @@ static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloa
         _item = item;
         _lastDetent = -1;
         self.translatesAutoresizingMaskIntoConstraints = NO;
-        self.backgroundColor = [UIColor secondarySystemFillColor];
+        self.backgroundColor = [UIColor tertiarySystemFillColor];
         self.layer.cornerRadius = 10;
         self.layer.cornerCurve = kCACornerCurveContinuous;
 
@@ -467,7 +467,6 @@ static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloa
 
 - (void)sliderReleased:(__unused UISlider *)slider {
     self.slider.value = (float)self.item.numberValue;
-    if (self.onCommit) self.onCommit();
 }
 
 - (void)refresh {
@@ -1107,7 +1106,7 @@ static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloa
 }
 
 - (UIView *)textEditor {
-    UIView *well = RCInlineRowEditorWell([UIColor secondarySystemFillColor], 10);
+    UIView *well = RCInlineRowEditorWell([self isCompact] ? [UIColor tertiarySystemFillColor] : [UIColor secondarySystemFillColor], 10);
     CGFloat height = [self isCompact] ? 40 : 52;
     CGFloat inset = [self isCompact] ? 12 : 14;
 
@@ -1183,7 +1182,6 @@ static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloa
         [self refresh];
         RCInlineRowNotifyValueChanged(self.item);
         [self reportChange];
-        if (textField.window) [self reportCommit];
         return;
     }
     if (textField.window) [self reportCommit];
