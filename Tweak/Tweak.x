@@ -6123,6 +6123,7 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"http-request"] ||
            [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
            [trimmed hasPrefix:@"ssh-run "] ||
+           [trimmed hasPrefix:@"ssh-share-trigger "] ||
            [trimmed isEqualToString:@"dev-annotate"] || [trimmed hasPrefix:@"dev-annotate "] ||
            [trimmed hasPrefix:@"rc-run "] || [trimmed hasPrefix:@"rc-run-sync "] ||
            [trimmed hasPrefix:@"tap "] || [trimmed hasPrefix:@"hold "] || [trimmed hasPrefix:@"swipe "] ||
@@ -14945,6 +14946,654 @@ static NSString *rc_ssh_test_host(NSString *hostId) {
     return [NSString stringWithFormat:@"Error: %@\n", detail];
 }
 
+static void rc_collect_km_names_for_value(id value,
+                                          NSDictionary *allKMNames,
+                                          NSRegularExpression *uuidRegex,
+                                          NSMutableDictionary<NSString *, NSString *> *outNames) {
+    if (!value || !allKMNames.count || !outNames) return;
+    if ([value isKindOfClass:[NSString class]]) {
+        NSString *str = (NSString *)value;
+        NSString *direct = allKMNames[str];
+        if ([direct isKindOfClass:[NSString class]] && direct.length > 0) {
+            outNames[str] = direct;
+        }
+        if (uuidRegex && str.length >= 30) {
+            NSArray<NSTextCheckingResult *> *matches = [uuidRegex matchesInString:str options:0 range:NSMakeRange(0, str.length)];
+            for (NSTextCheckingResult *match in matches) {
+                NSString *candidate = [str substringWithRange:match.range];
+                NSString *resolved = allKMNames[candidate];
+                if ([resolved isKindOfClass:[NSString class]] && resolved.length > 0) {
+                    outNames[candidate] = resolved;
+                }
+            }
+        }
+    } else if ([value isKindOfClass:[NSArray class]]) {
+        for (id item in (NSArray *)value) {
+            rc_collect_km_names_for_value(item, allKMNames, uuidRegex, outNames);
+        }
+    } else if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *dict = (NSDictionary *)value;
+        for (id key in dict) {
+            rc_collect_km_names_for_value(dict[key], allKMNames, uuidRegex, outNames);
+        }
+    }
+}
+
+static NSString *rc_ssh_share_trigger_script(void) {
+    return
+    @"PATH=\"/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH\"\n"
+    @"export PATH\n"
+    @"OS=\"$(uname -s 2>/dev/null || echo unknown)\"\n"
+    @"ARCH=\"$(uname -m 2>/dev/null || echo unknown)\"\n"
+    @"case \"$OS:$ARCH\" in\n"
+    @"  Darwin:iPhone*|Darwin:iPad*|Darwin:iPod*) ;;\n"
+    @"  *) echo \"RC_NOT_IOS:$OS/$ARCH\" >&2; exit 41 ;;\n"
+    @"esac\n"
+    @"TARGET_DIR=\"/var/mobile/Documents\"\n"
+    @"TARGET=\"$TARGET_DIR/rc_triggers.plist\"\n"
+    @"if [ ! -d \"$TARGET_DIR\" ]; then\n"
+    @"  echo \"RC_NO_MOBILE_DOCS\" >&2; exit 42\n"
+    @"fi\n"
+    @"umask 077\n"
+    @"TMP_IN=\"$(mktemp \"$TARGET_DIR/.rc_share_in.XXXXXX\" 2>/dev/null || printf '%s/.rc_share_in.%s' \"$TARGET_DIR\" \"$$\")\"\n"
+    @"TMP_OUT=\"$(mktemp \"$TARGET_DIR/.rc_share_out.XXXXXX\" 2>/dev/null || printf '%s/.rc_share_out.%s' \"$TARGET_DIR\" \"$$\")\"\n"
+    @"TMP_CONV=\"\"\n"
+    @"cleanup() {\n"
+    @"  rm -f \"$TMP_IN\" \"$TMP_OUT\"\n"
+    @"  [ -n \"$TMP_CONV\" ] && rm -f \"$TMP_CONV\"\n"
+    @"}\n"
+    @"trap cleanup EXIT INT TERM\n"
+    @"cat > \"$TMP_IN\" || { echo \"RC_READ_PAYLOAD_FAILED\" >&2; exit 43; }\n"
+    @"if [ ! -s \"$TMP_IN\" ]; then\n"
+    @"  echo \"RC_EMPTY_PAYLOAD\" >&2; exit 43\n"
+    @"fi\n"
+    @"PYBIN=\"\"\n"
+    @"for cand in python3 /var/jb/usr/bin/python3 /usr/bin/python3 python /var/jb/usr/bin/python; do\n"
+    @"  if command -v \"$cand\" >/dev/null 2>&1 || [ -x \"$cand\" ]; then\n"
+    @"    if \"$cand\" -c 'import sys, plistlib; sys.exit(0 if sys.version_info[0] >= 3 and hasattr(plistlib, \"loads\") else 1)' >/dev/null 2>&1; then\n"
+    @"      PYBIN=\"$cand\"\n"
+    @"      break\n"
+    @"    fi\n"
+    @"  fi\n"
+    @"done\n"
+    @"if [ -n \"$PYBIN\" ]; then\n"
+    @"  \"$PYBIN\" - \"$TMP_IN\" \"$TMP_OUT\" \"$TARGET\" <<'RC_PY_EOF'\n"
+    @"import os, plistlib, sys\n"
+    @"in_path, out_path, target_path = sys.argv[1], sys.argv[2], sys.argv[3]\n"
+    @"with open(in_path, 'rb') as f:\n"
+    @"    payload = plistlib.load(f)\n"
+    @"key = payload.get('triggerKey')\n"
+    @"trig = payload.get('trigger')\n"
+    @"km = payload.get('kmNamesByUuid') or {}\n"
+    @"if not isinstance(key, str) or not key or not isinstance(trig, dict):\n"
+    @"    raise ValueError('invalid payload')\n"
+    @"if os.path.exists(target_path):\n"
+    @"    with open(target_path, 'rb') as f:\n"
+    @"        raw = f.read()\n"
+    @"    cfg = plistlib.loads(raw) if raw.strip() else {}\n"
+    @"    if not isinstance(cfg, dict):\n"
+    @"        raise ValueError('root plist is not a dict')\n"
+    @"else:\n"
+    @"    cfg = {}\n"
+    @"triggers = cfg.get('triggers')\n"
+    @"if not isinstance(triggers, dict):\n"
+    @"    triggers = {}\n"
+    @"triggers[key] = trig\n"
+    @"cfg['triggers'] = triggers\n"
+    @"if isinstance(km, dict) and km:\n"
+    @"    existing_km = cfg.get('kmNamesByUuid')\n"
+    @"    if not isinstance(existing_km, dict):\n"
+    @"        existing_km = {}\n"
+    @"    for u, n in km.items():\n"
+    @"        if isinstance(u, str) and u and isinstance(n, str) and n:\n"
+    @"            existing_km[u] = n\n"
+    @"    cfg['kmNamesByUuid'] = existing_km\n"
+    @"with open(out_path, 'wb') as f:\n"
+    @"    plistlib.dump(cfg, f, fmt=plistlib.FMT_XML)\n"
+    @"RC_PY_EOF\n"
+    @"  if [ $? -ne 0 ]; then\n"
+    @"    echo \"RC_PLIST_ERROR\" >&2; exit 44\n"
+    @"  fi\n"
+    @"else\n"
+    @"  SRC=\"\"\n"
+    @"  if [ -f \"$TARGET\" ] && [ -s \"$TARGET\" ]; then\n"
+    @"    HEAD6=\"$(dd if=\"$TARGET\" bs=1 count=6 2>/dev/null || true)\"\n"
+    @"    case \"$HEAD6\" in\n"
+    @"      bplist*)\n"
+    @"        if command -v plutil >/dev/null 2>&1; then\n"
+    @"          TMP_CONV=\"$(mktemp \"$TARGET_DIR/.rc_share_conv.XXXXXX\" 2>/dev/null || printf '%s/.rc_share_conv.%s' \"$TARGET_DIR\" \"$$\")\"\n"
+    @"          if cp -p \"$TARGET\" \"$TMP_CONV\" 2>/dev/null && plutil -convert xml1 \"$TMP_CONV\" >/dev/null 2>&1; then\n"
+    @"            HEADC=\"$(dd if=\"$TMP_CONV\" bs=1 count=5 2>/dev/null || true)\"\n"
+    @"            if [ \"$HEADC\" = \"<?xml\" ]; then SRC=\"$TMP_CONV\"; fi\n"
+    @"          fi\n"
+    @"        fi\n"
+    @"        if [ -z \"$SRC\" ]; then\n"
+    @"          echo \"RC_NEED_PYTHON_FOR_BINARY\" >&2; exit 45\n"
+    @"        fi\n"
+    @"        ;;\n"
+    @"      '<?xml'*)\n"
+    @"        SRC=\"$TARGET\"\n"
+    @"        ;;\n"
+    @"      *)\n"
+    @"        echo \"RC_PLIST_ERROR\" >&2; exit 44\n"
+    @"        ;;\n"
+    @"    esac\n"
+    @"  fi\n"
+    @"  if ! command -v awk >/dev/null 2>&1; then\n"
+    @"    echo \"RC_NEED_PYTHON_FOR_BINARY\" >&2; exit 45\n"
+    @"  fi\n"
+    @"  RC_AWK_SCRIPT='\n"
+    @"function trim(s) { sub(/^[ \\t\\r\\n]+/, \"\", s); sub(/[ \\t\\r\\n]+$/, \"\", s); return s }\n"
+    @"function tagname(t,   s, sp) {\n"
+    @"  s = trim(t)\n"
+    @"  if (substr(s, 1, 1) == \"?\") return \"?xml\"\n"
+    @"  if (substr(s, 1, 1) == \"!\") return \"!doctype\"\n"
+    @"  if (substr(s, length(s), 1) == \"/\") {\n"
+    @"    s = trim(substr(s, 1, length(s) - 1))\n"
+    @"    sp = index(s, \" \")\n"
+    @"    if (sp > 0) s = substr(s, 1, sp - 1)\n"
+    @"    return s \"/\"\n"
+    @"  }\n"
+    @"  sp = index(s, \" \")\n"
+    @"  if (sp > 0) s = substr(s, 1, sp - 1)\n"
+    @"  return s\n"
+    @"}\n"
+    @"function is_self_close(t) { return substr(t, length(t), 1) == \"/\" }\n"
+    @"function is_container_open(t) { return t == \"dict\" || t == \"array\" }\n"
+    @"function is_container_close(t) { return t == \"/dict\" || t == \"/array\" }\n"
+    @"BEGIN { RS = \"<\"; ORS = \"\"; cdepth = 0; km_n = 0; cap_mode = \"\"; p1 = 1 }\n"
+    @"{\n"
+    @"  if (FNR == 1) {\n"
+    @"    if (FILENAME == ARGV[2]) {\n"
+    @"      if ($0 != \"\") printf \"%s\", $0\n"
+    @"    } else if (FILENAME == ARGV[1]) {\n"
+    @"      in_top_key = 0; top_key = \"\"; in_str = 0; in_km_k = 0; in_km_v = 0\n"
+    @"      trig_key_xml = \"\"; trig_val_xml = \"\"; km_entry = \"\"; cap_mode = \"\"; cdepth = 0\n"
+    @"    }\n"
+    @"    next\n"
+    @"  }\n"
+    @"  raw = \"<\" $0\n"
+    @"  gt = index($0, \">\")\n"
+    @"  if (gt == 0) { bad = 1; exit 1 }\n"
+    @"  t = tagname(substr($0, 1, gt - 1))\n"
+    @"  txt = substr($0, gt + 1)\n"
+    @"  if (FILENAME == ARGV[1]) {\n"
+    @"    if (cap_mode == \"trigger\") {\n"
+    @"      trig_val_xml = trig_val_xml raw\n"
+    @"      if (is_container_open(t)) cdepth++\n"
+    @"      else if (is_container_close(t)) {\n"
+    @"        cdepth--\n"
+    @"        if (cdepth < cap_start) {\n"
+    @"          trig_val_xml = substr(trig_val_xml, 1, length(trig_val_xml) - length(txt))\n"
+    @"          cap_mode = \"\"; top_key = \"\"\n"
+    @"        }\n"
+    @"      }\n"
+    @"      next\n"
+    @"    }\n"
+    @"    if (cap_mode == \"km\") {\n"
+    @"      if (cdepth == cap_start && t == \"key\") { in_km_k = 1; km_cur_k = txt; next }\n"
+    @"      if (in_km_k && t == \"/key\") { in_km_k = 0; next }\n"
+    @"      if (cdepth == cap_start && t == \"string\") { in_km_v = 1; km_cur_v = txt; next }\n"
+    @"      if (cdepth == cap_start && t == \"string/\") {\n"
+    @"        if (km_cur_k != \"\") { km_keys[km_cur_k] = 1; km_ord[++km_n] = km_cur_k; km_vals[km_cur_k] = \"\" }\n"
+    @"        km_cur_k = \"\"; next\n"
+    @"      }\n"
+    @"      if (in_km_v && t == \"/string\") {\n"
+    @"        if (km_cur_k != \"\") { km_keys[km_cur_k] = 1; km_ord[++km_n] = km_cur_k; km_vals[km_cur_k] = km_cur_v }\n"
+    @"        in_km_v = 0; km_cur_k = \"\"; next\n"
+    @"      }\n"
+    @"      if (is_container_open(t)) { cdepth++; next }\n"
+    @"      if (is_container_close(t)) {\n"
+    @"        cdepth--\n"
+    @"        if (cdepth < cap_start) { cap_mode = \"\"; top_key = \"\" }\n"
+    @"        next\n"
+    @"      }\n"
+    @"      next\n"
+    @"    }\n"
+    @"    if (cdepth == 1 && t == \"key\") { in_top_key = 1; top_key = txt; next }\n"
+    @"    if (in_top_key && t == \"/key\") { in_top_key = 0; next }\n"
+    @"    if (cdepth == 1 && top_key == \"triggerKey\") {\n"
+    @"      if (t == \"string\") { in_str = 1; trig_key_xml = txt; next }\n"
+    @"      if (in_str && t == \"/string\") { in_str = 0; top_key = \"\"; next }\n"
+    @"    }\n"
+    @"    if (cdepth == 1 && top_key == \"trigger\") {\n"
+    @"      if (t == \"dict/\") { trig_val_xml = \"<dict/>\"; top_key = \"\"; next }\n"
+    @"      if (t == \"dict\") { cap_mode = \"trigger\"; cap_start = cdepth + 1; trig_val_xml = \"<\" substr($0, 1, gt) txt; cdepth++; next }\n"
+    @"    }\n"
+    @"    if (cdepth == 1 && top_key == \"kmNamesByUuid\") {\n"
+    @"      if (t == \"dict/\") { top_key = \"\"; next }\n"
+    @"      if (t == \"dict\") { cap_mode = \"km\"; cap_start = cdepth + 1; cdepth++; next }\n"
+    @"    }\n"
+    @"    if (is_container_open(t)) cdepth++\n"
+    @"    else if (is_container_close(t)) cdepth--\n"
+    @"    next\n"
+    @"  }\n"
+    @"  if (!p2_init) {\n"
+    @"    p2_init = 1; p1 = 2; cdepth = 0; top_key = \"\"; sec = \"\"; skip = 0; skip_k = 0\n"
+    @"    trig_entry = \"\\t\\t<key>\" trig_key_xml \"</key>\\n\\t\\t\" trig_val_xml \"\\n\"\n"
+    @"    for (i = 1; i <= km_n; i++) {\n"
+    @"      ku = km_ord[i]\n"
+    @"      km_entry = km_entry \"\\t\\t<key>\" ku \"</key>\\n\\t\\t<string>\" km_vals[ku] \"</string>\\n\"\n"
+    @"    }\n"
+    @"  }\n"
+    @"  if (skip_k) {\n"
+    @"    if (t == \"/key\") { skip_k = 0; skip = 1 }\n"
+    @"    next\n"
+    @"  }\n"
+    @"  if (skip == 1) {\n"
+    @"    if (is_self_close(t)) { skip = 0; next }\n"
+    @"    if (is_container_open(t)) { cdepth++; skip = 3; next }\n"
+    @"    skip = 2; next\n"
+    @"  }\n"
+    @"  if (skip == 2) {\n"
+    @"    if (substr(t, 1, 1) == \"/\") skip = 0\n"
+    @"    next\n"
+    @"  }\n"
+    @"  if (skip == 3) {\n"
+    @"    if (is_container_open(t)) cdepth++\n"
+    @"    else if (is_container_close(t)) { cdepth--; if (cdepth == 2) skip = 0 }\n"
+    @"    next\n"
+    @"  }\n"
+    @"  if (cdepth == 0) {\n"
+    @"    if (t == \"dict/\") {\n"
+    @"      root_seen = 1; found_triggers = 1; found_km = 1\n"
+    @"      printf \"<dict>\\n\\t<key>triggers</key>\\n\\t<dict>\\n%s\\t</dict>\\n\", trig_entry\n"
+    @"      if (km_n > 0) printf \"\\t<key>kmNamesByUuid</key>\\n\\t<dict>\\n%s\\t</dict>\\n\", km_entry\n"
+    @"      printf \"</dict>%s\", txt\n"
+    @"      next\n"
+    @"    }\n"
+    @"    if (t == \"dict\") { root_seen = 1; cdepth++; printf \"%s\", raw; next }\n"
+    @"    if (t == \"/plist\") { plist_closed = 1; printf \"%s\", raw; next }\n"
+    @"    printf \"%s\", raw; next\n"
+    @"  }\n"
+    @"  if (cdepth == 1) {\n"
+    @"    if (t == \"key\") { top_key = txt; printf \"%s\", raw; next }\n"
+    @"    if (top_key == \"triggers\" && t == \"dict/\") {\n"
+    @"      found_triggers = 1; top_key = \"\"\n"
+    @"      printf \"<dict>\\n%s\\t</dict>%s\", trig_entry, txt\n"
+    @"      next\n"
+    @"    }\n"
+    @"    if (top_key == \"triggers\" && t == \"dict\") {\n"
+    @"      found_triggers = 1; sec = \"triggers\"; top_key = \"\"; cdepth++; printf \"%s\", raw; next\n"
+    @"    }\n"
+    @"    if (top_key == \"kmNamesByUuid\" && t == \"dict/\") {\n"
+    @"      found_km = 1; top_key = \"\"\n"
+    @"      if (km_n > 0) printf \"<dict>\\n%s\\t</dict>%s\", km_entry, txt\n"
+    @"      else printf \"%s\", raw\n"
+    @"      next\n"
+    @"    }\n"
+    @"    if (top_key == \"kmNamesByUuid\" && t == \"dict\") {\n"
+    @"      found_km = 1; sec = \"kmNamesByUuid\"; top_key = \"\"; cdepth++; printf \"%s\", raw; next\n"
+    @"    }\n"
+    @"    if (t == \"/dict\") {\n"
+    @"      if (!found_triggers) printf \"\\t<key>triggers</key>\\n\\t<dict>\\n%s\\t</dict>\\n\", trig_entry\n"
+    @"      if (km_n > 0 && !found_km) printf \"\\t<key>kmNamesByUuid</key>\\n\\t<dict>\\n%s\\t</dict>\\n\", km_entry\n"
+    @"      cdepth--; printf \"%s\", raw; next\n"
+    @"    }\n"
+    @"    if (is_container_open(t)) { top_key = \"\"; cdepth++; printf \"%s\", raw; next }\n"
+    @"    printf \"%s\", raw; next\n"
+    @"  }\n"
+    @"  if (cdepth == 2 && sec != \"\") {\n"
+    @"    if (t == \"key\") {\n"
+    @"      if ((sec == \"triggers\" && txt == trig_key_xml) || (sec == \"kmNamesByUuid\" && (txt in km_keys))) {\n"
+    @"        skip_k = 1; next\n"
+    @"      }\n"
+    @"      printf \"%s\", raw; next\n"
+    @"    }\n"
+    @"    if (t == \"/dict\") {\n"
+    @"      if (sec == \"triggers\") printf \"%s\", trig_entry\n"
+    @"      else if (sec == \"kmNamesByUuid\" && km_n > 0) printf \"%s\", km_entry\n"
+    @"      sec = \"\"; cdepth--; printf \"%s\", raw; next\n"
+    @"    }\n"
+    @"    if (is_container_open(t)) { cdepth++; printf \"%s\", raw; next }\n"
+    @"    printf \"%s\", raw; next\n"
+    @"  }\n"
+    @"  if (is_container_open(t)) cdepth++\n"
+    @"  else if (is_container_close(t)) cdepth--\n"
+    @"  printf \"%s\", raw\n"
+    @"}\n"
+    @"END {\n"
+    @"  if (bad || trig_key_xml == \"\" || trig_val_xml == \"\") exit 1\n"
+    @"  if (ARGC == 2) {\n"
+    @"    printf \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>\\n\"\n"
+    @"    printf \"<!DOCTYPE plist PUBLIC \\\"-//Apple//DTD PLIST 1.0//EN\\\" \\\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\\\">\\n\"\n"
+    @"    printf \"<plist version=\\\"1.0\\\">\\n<dict>\\n\\t<key>triggers</key>\\n\\t<dict>\\n\"\n"
+    @"    printf \"\\t\\t<key>%s</key>\\n\\t\\t%s\\n\", trig_key_xml, trig_val_xml\n"
+    @"    printf \"\\t</dict>\\n\"\n"
+    @"    if (km_n > 0) {\n"
+    @"      printf \"\\t<key>kmNamesByUuid</key>\\n\\t<dict>\\n\"\n"
+    @"      for (i = 1; i <= km_n; i++) {\n"
+    @"        ku = km_ord[i]\n"
+    @"        printf \"\\t\\t<key>%s</key>\\n\\t\\t<string>%s</string>\\n\", ku, km_vals[ku]\n"
+    @"      }\n"
+    @"      printf \"\\t</dict>\\n\"\n"
+    @"    }\n"
+    @"    printf \"</dict>\\n</plist>\\n\"\n"
+    @"    exit 0\n"
+    @"  }\n"
+    @"  if (!root_seen || !plist_closed || cdepth != 0) exit 1\n"
+    @"}\n"
+    @"'\n"
+    @"  if [ -n \"$SRC\" ]; then\n"
+    @"    awk \"$RC_AWK_SCRIPT\" \"$TMP_IN\" \"$SRC\" > \"$TMP_OUT\"\n"
+    @"  else\n"
+    @"    awk \"$RC_AWK_SCRIPT\" \"$TMP_IN\" > \"$TMP_OUT\"\n"
+    @"  fi\n"
+    @"  if [ $? -ne 0 ] || [ ! -s \"$TMP_OUT\" ]; then\n"
+    @"    echo \"RC_PLIST_ERROR\" >&2; exit 44\n"
+    @"  fi\n"
+    @"fi\n"
+    @"chmod 0600 \"$TMP_OUT\" 2>/dev/null || { echo \"RC_WRITE_FAILED\" >&2; exit 46; }\n"
+    @"if [ \"$(id -u)\" = \"0\" ]; then\n"
+    @"  if [ -f \"$TARGET\" ]; then\n"
+    @"    OWNER=\"$(stat -c '%u:%g' \"$TARGET\" 2>/dev/null || stat -f '%u:%g' \"$TARGET\" 2>/dev/null || echo 'mobile:mobile')\"\n"
+    @"  else\n"
+    @"    OWNER=\"mobile:mobile\"\n"
+    @"  fi\n"
+    @"  chown \"$OWNER\" \"$TMP_OUT\" 2>/dev/null || chown mobile:mobile \"$TMP_OUT\" 2>/dev/null || true\n"
+    @"fi\n"
+    @"mv -f \"$TMP_OUT\" \"$TARGET\" || { echo \"RC_WRITE_FAILED\" >&2; exit 46; }\n"
+    @"chmod 0600 \"$TARGET\" 2>/dev/null || true\n"
+    @"NOTIFIED=0\n"
+    @"if command -v notifyutil >/dev/null 2>&1; then\n"
+    @"  notifyutil -p com.pizzaman.rc.configchanged >/dev/null 2>&1 && NOTIFIED=1\n"
+    @"elif [ -n \"$PYBIN\" ]; then\n"
+    @"  \"$PYBIN\" -c 'import ctypes; ctypes.CDLL(\"/usr/lib/system/libsystem_notify.dylib\").notify_post(b\"com.pizzaman.rc.configchanged\")' >/dev/null 2>&1 && NOTIFIED=1\n"
+    @"fi\n"
+    @"if [ \"$NOTIFIED\" = \"1\" ]; then\n"
+    @"  echo \"RC_SHARE_OK\"\n"
+    @"else\n"
+    @"  echo \"RC_SHARE_OK_NO_NOTIFY\"\n"
+    @"fi\n";
+}
+
+// ssh-share-trigger <hostId> <triggerKey>: copy a single trigger (and any referenced
+// kmNamesByUuid display entries) into the remote iOS device's rc_triggers.plist (0600)
+// and notify com.pizzaman.rc.configchanged.
+static NSString *rc_ssh_share_trigger(NSString *hostId, NSString *triggerKey) {
+    load_trigger_config();
+    NSDictionary *config = nil;
+    @synchronized (rc_trigger_config_lock()) {
+        config = [g_triggerConfig copy];
+    }
+    NSDictionary *targetHost = nil;
+    for (NSDictionary *h in (config[@"sshHosts"] ?: @[])) {
+        if ([h isKindOfClass:[NSDictionary class]] && [h[@"id"] isEqualToString:hostId]) {
+            targetHost = h;
+            break;
+        }
+    }
+    if (!targetHost) return [NSString stringWithFormat:@"Error: SSH Host '%@' not found\n", hostId];
+
+    NSString *host = targetHost[@"host"] ?: @"";
+    NSString *hostName = [targetHost[@"name"] isKindOfClass:[NSString class]] ? [targetHost[@"name"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+    if (hostName.length == 0) hostName = host.length > 0 ? host : @"remote device";
+    NSString *user = targetHost[@"user"] ?: @"mobile";
+    if (host.length == 0) return @"Error: Host address is empty\n";
+    if ([host hasPrefix:@"-"] || [host rangeOfString:@" "].location != NSNotFound ||
+        [user hasPrefix:@"-"] || [user rangeOfString:@" "].location != NSNotFound) {
+        return @"Error: Invalid host or user\n";
+    }
+
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    NSDictionary *triggerData = triggers[triggerKey];
+    if (![triggerData isKindOfClass:[NSDictionary class]]) {
+        return @"Error: Trigger not found\n";
+    }
+    NSString *triggerName = [triggerData[@"name"] isKindOfClass:[NSString class]] ? [triggerData[@"name"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+    if (triggerName.length == 0) triggerName = triggerKey;
+
+    // Favorite state is stored globally in favoriteTriggers (source-device list), not inside
+    // triggers[triggerKey], so it is intentionally excluded from the shared payload.
+    NSMutableDictionary *payload = [NSMutableDictionary dictionary];
+    payload[@"triggerKey"] = triggerKey;
+    payload[@"trigger"] = triggerData;
+
+    NSDictionary *allKMNames = [config[@"kmNamesByUuid"] isKindOfClass:[NSDictionary class]] ? config[@"kmNamesByUuid"] : nil;
+    if (allKMNames.count > 0) {
+        NSRegularExpression *uuidRegex = [NSRegularExpression regularExpressionWithPattern:@"[0-9a-fA-F-]{30,}" options:0 error:nil];
+        NSMutableDictionary<NSString *, NSString *> *usedKM = [NSMutableDictionary dictionary];
+        rc_collect_km_names_for_value(triggerData, allKMNames, uuidRegex, usedKM);
+        if (usedKM.count > 0) {
+            payload[@"kmNamesByUuid"] = usedKM;
+        }
+    }
+
+    NSError *plistError = nil;
+    NSData *payloadData = [NSPropertyListSerialization dataWithPropertyList:payload
+                                                                     format:NSPropertyListXMLFormat_v1_0
+                                                                    options:0
+                                                                      error:&plistError];
+    if (!payloadData || payloadData.length == 0) {
+        return [NSString stringWithFormat:@"Error: Could not encode trigger (%@)\n", plistError.localizedDescription ?: @"invalid plist data"];
+    }
+
+    NSInteger port = [targetHost[@"port"] integerValue] > 0 ? [targetHost[@"port"] integerValue] : 22;
+    NSString *authType = targetHost[@"authType"] ?: @"password";
+    NSString *password = targetHost[@"password"] ?: @"";
+    NSString *keyPath = targetHost[@"keyPath"] ?: @"";
+    NSString *destination = user.length > 0 ? [NSString stringWithFormat:@"%@@%@", user, host] : host;
+    NSString *remoteCmd = rc_ssh_share_trigger_script();
+
+    BOOL useSSHPass = NO;
+    NSString *fullSSHCmd = nil;
+    if ([authType isEqualToString:@"key"] && keyPath.length > 0) {
+        fullSSHCmd = [NSString stringWithFormat:@"ssh -i %@ -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes %@ %@",
+                      rc_sh_quote([keyPath stringByExpandingTildeInPath]), (long)port,
+                      rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    } else if (password.length > 0) {
+        useSSHPass = YES;
+        fullSSHCmd = [NSString stringWithFormat:@"sshpass -e ssh -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 %@ %@",
+                      (long)port, rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    } else {
+        fullSSHCmd = [NSString stringWithFormat:@"ssh -p %ld -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes %@ %@",
+                      (long)port, rc_sh_quote(destination), rc_sh_quote(remoteCmd)];
+    }
+
+    NSString *missingErr = rc_ssh_missing_error(useSSHPass);
+    if (missingErr) return missingErr;
+
+    NSString *basePath = @"/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
+    extern char **environ;
+    NSMutableArray *envArray = [NSMutableArray array];
+    for (char **env = environ; *env != NULL; env++) {
+        NSString *envStr = [NSString stringWithUTF8String:*env];
+        if (envStr && ![envStr hasPrefix:@"PATH="] && ![envStr hasPrefix:@"SSHPASS="]) {
+            [envArray addObject:envStr];
+        }
+    }
+    [envArray addObject:[NSString stringWithFormat:@"PATH=%@", basePath]];
+    if (useSSHPass && password.length > 0) {
+        [envArray addObject:[NSString stringWithFormat:@"SSHPASS=%@", password]];
+    }
+    char **newEnviron = malloc(sizeof(char *) * (envArray.count + 1));
+    for (NSUInteger i = 0; i < envArray.count; i++) newEnviron[i] = strdup([envArray[i] UTF8String]);
+    newEnviron[envArray.count] = NULL;
+
+    int inFds[2];
+    int outFds[2];
+    if (pipe(inFds) != 0) {
+        for (NSUInteger i = 0; i < envArray.count; i++) { memset(newEnviron[i], 0, strlen(newEnviron[i])); free(newEnviron[i]); }
+        free(newEnviron);
+        return @"Error: Could not start the trigger transfer\n";
+    }
+    if (pipe(outFds) != 0) {
+        close(inFds[0]);
+        close(inFds[1]);
+        for (NSUInteger i = 0; i < envArray.count; i++) { memset(newEnviron[i], 0, strlen(newEnviron[i])); free(newEnviron[i]); }
+        free(newEnviron);
+        return @"Error: Could not start the trigger transfer\n";
+    }
+
+    posix_spawn_file_actions_t fileActions;
+    posix_spawn_file_actions_init(&fileActions);
+    posix_spawn_file_actions_adddup2(&fileActions, inFds[0], STDIN_FILENO);
+    posix_spawn_file_actions_adddup2(&fileActions, outFds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&fileActions, outFds[1], STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&fileActions, inFds[0]);
+    posix_spawn_file_actions_addclose(&fileActions, inFds[1]);
+    posix_spawn_file_actions_addclose(&fileActions, outFds[0]);
+    posix_spawn_file_actions_addclose(&fileActions, outFds[1]);
+
+    const char *sh = rc_shell_path();
+    char *args[] = {(char *)sh, "-c", (char *)[fullSSHCmd UTF8String], NULL};
+    pid_t pid = 0;
+    int spawnResult = rc_posix_spawn(&pid, sh, &fileActions, NULL, args, newEnviron);
+    posix_spawn_file_actions_destroy(&fileActions);
+    close(inFds[0]);
+    close(outFds[1]);
+
+    NSMutableData *shareOutput = [NSMutableData data];
+    int code = -1;
+    BOOL timedOut = NO;
+    if (spawnResult == 0) {
+#ifdef F_SETNOSIGPIPE
+        fcntl(inFds[1], F_SETNOSIGPIPE, 1);
+#endif
+        int inFlags = fcntl(inFds[1], F_GETFL, 0);
+        if (inFlags >= 0) fcntl(inFds[1], F_SETFL, inFlags | O_NONBLOCK);
+        int outFlags = fcntl(outFds[0], F_GETFL, 0);
+        if (outFlags >= 0) fcntl(outFds[0], F_SETFL, outFlags | O_NONBLOCK);
+
+        const uint8_t *writeBytes = payloadData.bytes;
+        NSUInteger totalLen = payloadData.length;
+        NSUInteger writeOffset = 0;
+        BOOL writeOpen = YES;
+        BOOL readOpen = YES;
+        char buf[1024];
+        time_t deadline = time(NULL) + 20;
+
+        while (writeOpen || readOpen) {
+            time_t now = time(NULL);
+            if (now >= deadline) {
+                timedOut = YES;
+                break;
+            }
+            fd_set readSet;
+            fd_set writeSet;
+            FD_ZERO(&readSet);
+            FD_ZERO(&writeSet);
+            int maxFd = -1;
+            if (readOpen) {
+                FD_SET(outFds[0], &readSet);
+                if (outFds[0] > maxFd) maxFd = outFds[0];
+            }
+            if (writeOpen) {
+                FD_SET(inFds[1], &writeSet);
+                if (inFds[1] > maxFd) maxFd = inFds[1];
+            }
+            struct timeval wait;
+            wait.tv_sec = 1;
+            wait.tv_usec = 0;
+            int ready = select(maxFd + 1, readOpen ? &readSet : NULL, writeOpen ? &writeSet : NULL, NULL, &wait);
+            if (ready < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (ready == 0) continue;
+
+            if (writeOpen && FD_ISSET(inFds[1], &writeSet)) {
+                size_t remaining = totalLen - writeOffset;
+                ssize_t w = write(inFds[1], writeBytes + writeOffset, remaining);
+                if (w > 0) {
+                    writeOffset += (NSUInteger)w;
+                    if (writeOffset >= totalLen) {
+                        close(inFds[1]);
+                        writeOpen = NO;
+                    }
+                } else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                    close(inFds[1]);
+                    writeOpen = NO;
+                }
+            }
+            if (readOpen && FD_ISSET(outFds[0], &readSet)) {
+                ssize_t n = read(outFds[0], buf, sizeof(buf));
+                if (n > 0) {
+                    if (shareOutput.length < 16384) {
+                        NSUInteger keep = MIN((NSUInteger)n, (NSUInteger)(16384 - shareOutput.length));
+                        [shareOutput appendBytes:buf length:keep];
+                    }
+                } else if (n == 0) {
+                    readOpen = NO;
+                } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                    readOpen = NO;
+                }
+            }
+        }
+        if (writeOpen) close(inFds[1]);
+        close(outFds[0]);
+        int status = 0;
+        if (timedOut) {
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+        } else {
+            time_t waitDeadline = time(NULL) + 2;
+            while (waitpid(pid, &status, WNOHANG) == 0) {
+                if (time(NULL) >= waitDeadline) {
+                    timedOut = YES;
+                    kill(pid, SIGKILL);
+                    waitpid(pid, &status, 0);
+                    break;
+                }
+                usleep(50000);
+            }
+        }
+        if (!timedOut) {
+            code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        }
+    } else {
+        close(inFds[1]);
+        close(outFds[0]);
+    }
+
+    for (NSUInteger i = 0; i < envArray.count; i++) {
+        if (newEnviron[i]) { memset(newEnviron[i], 0, strlen(newEnviron[i])); free(newEnviron[i]); }
+    }
+    free(newEnviron);
+
+    NSString *detail = [[[NSString alloc] initWithData:shareOutput encoding:NSUTF8StringEncoding] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (code == 0) {
+        if ([detail containsString:@"RC_SHARE_OK_NO_NOTIFY"]) {
+            return [NSString stringWithFormat:@"Shared '%@' to %@. Reload the app or respring on %@ to apply changes.\n", triggerName, hostName, hostName];
+        }
+        return [NSString stringWithFormat:@"Shared '%@' to %@\n", triggerName, hostName];
+    }
+
+    if (timedOut) {
+        return [NSString stringWithFormat:@"Error: Timed out while sharing to %@.\n", hostName];
+    }
+    NSRange notIosRange = [detail rangeOfString:@"RC_NOT_IOS:"];
+    if (notIosRange.location != NSNotFound) {
+        NSString *info = [[detail substringFromIndex:notIosRange.location + 11] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].firstObject;
+        if (info.length > 0) {
+            return [NSString stringWithFormat:@"Error: %@ does not look like an iOS device (%@).\n", hostName, info];
+        }
+        return [NSString stringWithFormat:@"Error: %@ does not look like an iOS device.\n", hostName];
+    }
+    if ([detail containsString:@"RC_NO_MOBILE_DOCS"]) {
+        return [NSString stringWithFormat:@"Error: /var/mobile/Documents was not found on %@.\n", hostName];
+    }
+    if ([detail containsString:@"RC_NEED_PYTHON_FOR_BINARY"]) {
+        return [NSString stringWithFormat:@"Error: %@ uses a binary plist and needs python3 (or plutil) installed to update it.\n", hostName];
+    }
+    if ([detail containsString:@"RC_PLIST_ERROR"]) {
+        return [NSString stringWithFormat:@"Error: Could not update rc_triggers.plist on %@.\n", hostName];
+    }
+    if ([detail containsString:@"RC_WRITE_FAILED"]) {
+        return [NSString stringWithFormat:@"Error: Could not write rc_triggers.plist on %@ (check file permissions).\n", hostName];
+    }
+    if ([detail containsString:@"RC_READ_PAYLOAD_FAILED"] || [detail containsString:@"RC_EMPTY_PAYLOAD"]) {
+        return [NSString stringWithFormat:@"Error: Failed to transfer trigger data to %@.\n", hostName];
+    }
+
+    if (password.length > 0 && detail.length > 0) {
+        detail = [detail stringByReplacingOccurrencesOfString:password withString:@"[redacted]"];
+    }
+    if (detail.length > 300) detail = [detail substringFromIndex:detail.length - 300];
+    if (detail.length == 0) detail = [NSString stringWithFormat:@"ssh exited with code %d", code];
+    return [NSString stringWithFormat:@"Error: %@\n", detail];
+}
+
 // Settings > iOS Tweaks holds iOS behavior tweaks that are off by default.
 // Each is one config key, so the switches in the app, the Web UI, and here all agree.
 static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
@@ -20810,6 +21459,20 @@ static NSString *handle_command(NSString *cmd) {
         NSString *testHostId = [[cleanCmd substringFromIndex:9] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (testHostId.length == 0) return @"Usage: ssh-test <hostId>\n";
         return rc_ssh_test_host(testHostId);
+
+    // ssh-share-trigger <hostId> <triggerKey>: copy a trigger to another iOS device over SSH
+    } else if ([cleanCmd hasPrefix:@"ssh-share-trigger "]) {
+        NSString *payload = [[cleanCmd substringFromIndex:18] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSRange firstSpace = [payload rangeOfString:@" "];
+        if (firstSpace.location == NSNotFound) {
+            return @"Usage: ssh-share-trigger <hostId> <triggerKey>\n";
+        }
+        NSString *shareHostId = [payload substringToIndex:firstSpace.location];
+        NSString *shareTriggerKey = [[payload substringFromIndex:firstSpace.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (shareHostId.length == 0 || shareTriggerKey.length == 0) {
+            return @"Usage: ssh-share-trigger <hostId> <triggerKey>\n";
+        }
+        return rc_ssh_share_trigger(shareHostId, shareTriggerKey);
 
     // -- Touch gesture commands ------------------------------------------------
     // gesture record|play|list|delete|rename ... (RCGestures.m)
