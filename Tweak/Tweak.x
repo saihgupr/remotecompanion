@@ -15554,36 +15554,33 @@ static NSString *rc_ssh_share_trigger(NSString *hostId, NSString *triggerKey) {
     NSString *detail = [[[NSString alloc] initWithData:shareOutput encoding:NSUTF8StringEncoding] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (code == 0) {
         if ([detail containsString:@"RC_SHARE_OK_NO_NOTIFY"]) {
-            return [NSString stringWithFormat:@"Shared '%@' to %@. Reload the app or respring on %@ to apply changes.\n", triggerName, hostName, hostName];
+            return [NSString stringWithFormat:@"Shared '%@' to %@. Reload app or respring to apply.\n", triggerName, hostName];
         }
         return [NSString stringWithFormat:@"Shared '%@' to %@\n", triggerName, hostName];
     }
 
     if (timedOut) {
-        return [NSString stringWithFormat:@"Error: Timed out while sharing to %@.\n", hostName];
+        return [NSString stringWithFormat:@"Error: Timed out sending to %@.\n", hostName];
     }
     NSRange notIosRange = [detail rangeOfString:@"RC_NOT_IOS:"];
     if (notIosRange.location != NSNotFound) {
         NSString *info = [[detail substringFromIndex:notIosRange.location + 11] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].firstObject;
         if (info.length > 0) {
-            return [NSString stringWithFormat:@"Error: %@ does not look like an iOS device (%@).\n", hostName, info];
+            return [NSString stringWithFormat:@"Error: %@ isn\u2019t an iOS device (%@).\n", hostName, info];
         }
-        return [NSString stringWithFormat:@"Error: %@ does not look like an iOS device.\n", hostName];
+        return [NSString stringWithFormat:@"Error: %@ isn\u2019t an iOS device.\n", hostName];
     }
     if ([detail containsString:@"RC_NO_MOBILE_DOCS"]) {
-        return [NSString stringWithFormat:@"Error: /var/mobile/Documents was not found on %@.\n", hostName];
+        return [NSString stringWithFormat:@"Error: /var/mobile/Documents not found on %@.\n", hostName];
     }
     if ([detail containsString:@"RC_NEED_PYTHON_FOR_BINARY"]) {
-        return [NSString stringWithFormat:@"Error: %@ uses a binary plist and needs python3 (or plutil) installed to update it.\n", hostName];
+        return [NSString stringWithFormat:@"Error: Install python3 or plutil on %@.\n", hostName];
     }
-    if ([detail containsString:@"RC_PLIST_ERROR"]) {
-        return [NSString stringWithFormat:@"Error: Could not update rc_triggers.plist on %@.\n", hostName];
-    }
-    if ([detail containsString:@"RC_WRITE_FAILED"]) {
-        return [NSString stringWithFormat:@"Error: Could not write rc_triggers.plist on %@ (check file permissions).\n", hostName];
+    if ([detail containsString:@"RC_PLIST_ERROR"] || [detail containsString:@"RC_WRITE_FAILED"]) {
+        return [NSString stringWithFormat:@"Error: Couldn\u2019t update rc_triggers.plist on %@.\n", hostName];
     }
     if ([detail containsString:@"RC_READ_PAYLOAD_FAILED"] || [detail containsString:@"RC_EMPTY_PAYLOAD"]) {
-        return [NSString stringWithFormat:@"Error: Failed to transfer trigger data to %@.\n", hostName];
+        return [NSString stringWithFormat:@"Error: Couldn\u2019t send trigger to %@.\n", hostName];
     }
 
     if (password.length > 0 && detail.length > 0) {
