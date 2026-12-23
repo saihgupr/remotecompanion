@@ -24,4 +24,12 @@ launchctl kickstart -p system/com.apple.companionfindlocallyd 2>/dev/null || tru
 killall -9 bulletindistributord 2>/dev/null || /var/jb/usr/bin/killall -9 bulletindistributord 2>/dev/null
 launchctl kickstart -p system/com.apple.bulletindistributord 2>/dev/null || true
 
+# Register RemoteCompanion.app (and nested WidgetKit .appex) and nudge chronod so widgets appear immediately
+for APP_PATH in /var/jb/Applications/RemoteCompanion.app /Applications/RemoteCompanion.app; do
+    if [ -d "$APP_PATH" ]; then
+        uicache -p "$APP_PATH" >/dev/null 2>&1 || /var/jb/usr/bin/uicache -p "$APP_PATH" >/dev/null 2>&1 || true
+    fi
+done
+killall chronod 2>/dev/null || /var/jb/usr/bin/killall chronod 2>/dev/null || true
+
 exit 0

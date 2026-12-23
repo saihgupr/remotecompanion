@@ -108,6 +108,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"spotlight ",
     @"springcut ",
     @"ssh-run ",
+    @"ssh-share-trigger ",
     @"ssh-test ",
     @"stop run ",
     @"stop trigger ",

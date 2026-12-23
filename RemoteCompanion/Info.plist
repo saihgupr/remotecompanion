@@ -72,6 +72,17 @@
 	<string>Your location centers the map when you choose a place for a Location trigger.</string>
 	<key>SBAppUsesLocalNotifications</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>sparkles</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>RC Assistant</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.saihgupr.remotecompanion.assistant</string>
+		</dict>
+	</array>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>

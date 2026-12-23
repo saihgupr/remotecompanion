@@ -308,6 +308,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Reachability", @"command": @"reachability", @"icon": @"arrow.down.to.line" },
             @{ @"name": @"Notification Center", @"command": @"open notification center", @"icon": @"bell.badge" },
             @{ @"name": @"Activate Siri", @"command": @"siri", @"icon": @"mic.circle.fill" },
+            @{ @"name": @"Ask RC Assistant (Talk)", @"command": @"assistant talk", @"icon": @"mic.fill", @"keywords": @"assistant voice talk siri overlay speak command" },
+            @{ @"name": @"Ask RC Assistant (Type)", @"command": @"assistant type", @"icon": @"keyboard", @"keywords": @"assistant type text siri overlay prompt command" },
             @{ @"name": @"Play Gesture...", @"command": @"__PLAY_GESTURE__", @"icon": @"hand.draw.fill" },
             @{ @"name": @"Record Gesture", @"command": @"__RECORD_GESTURE__", @"icon": @"record.circle" },
             @{ @"name": @"Tap Text on Screen...", @"command": @"__SCREEN_TAP__", @"icon": [RCScreenActions iconForVerb:@"tap"] },

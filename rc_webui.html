@@ -14900,7 +14900,7 @@ const RULE_PREFIX = 'rule_';
 const RULE_EVENT_KEYS = ['event_cli_command', 'event_log_entry'];
 const RULE_PICKER_SECTION_ORDER = ['Events', 'Volume Buttons', 'Power Button', 'Status Bar', 'Edge Gestures', 'Bottom Bar Gestures',
   'Multi-Finger Gestures', 'Home Button', 'Ringer Switch', 'Apple Watch', 'Device State', 'Physical Orientation', 'Motion Gestures',
-  'Control Center Buttons', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
+  'Control Center Buttons', 'Widget Buttons', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
   'Notification Triggers', 'App Launch Triggers', 'App Exit Triggers', 'App Long Press Triggers', 'Location Triggers',
   'Scheduled Triggers', 'Chained Triggers', 'MQTT Subscription Triggers', 'Add-on Triggers', 'Configuration', 'Other'];
 
@@ -15485,6 +15485,7 @@ function createdTriggerSectionTitle(key) {
   if (key.startsWith('trigger_device_focus_') || key.startsWith('trigger_device_battery_') || key.startsWith('trigger_device_') ||
       key.startsWith('trigger_power_') || key.startsWith('trigger_media_') || key.startsWith('trigger_carplay_')) return 'Device State';
   if (key.startsWith('trigger_cc_button_')) return 'Control Center Buttons';
+  if (key.startsWith('trigger_widget_button_')) return 'Widget Buttons';
   if (key.startsWith('nfc_')) return 'NFC Tags';
   if (key.startsWith('wifi_')) return 'WiFi Network Triggers';
   if (key.startsWith('bt_')) return 'Bluetooth Device Triggers';

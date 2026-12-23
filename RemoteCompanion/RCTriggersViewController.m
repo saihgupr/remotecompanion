@@ -8,6 +8,8 @@
 #import "RCSettingsViewController.h"
 #import "RCFocusTriggerViewController.h"
 #import "RCControlCenterTriggerViewController.h"
+#import "RCWidgetButtonTriggerViewController.h"
+#import "RCWidgetStore.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnTriggersViewController.h"
 #import "RCNFCTriggerViewController.h"
@@ -31,6 +33,9 @@
 #import "RCTriggersGrid.h"
 #import "RCTriggerIcons.h"
 #import "RCServerClient.h"
+#import "RCToastPill.h"
+#import "RCSSHHostEditorViewController.h"
+#import "RCSSHSettingsViewController.h"
 #import "RCDevicePickerViewController.h"
 #import "RCHolidayMode.h"
 
@@ -282,6 +287,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 // The name and version footer under the list and the grid
 @property (nonatomic, strong) UIView *tableFooterView;
 @property (nonatomic, strong) UIView *gridFooterView;
+@property (nonatomic, strong) RCToastPillView *shareToastPill;
+@property (nonatomic, assign) NSUInteger shareToastGeneration;
 - (void)updateSectionIndexBarAnimated:(BOOL)animated;
 - (void)layoutSectionIndexBar;
 @end
@@ -317,6 +324,10 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
+    }
+    if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"bolt.fill";
     }
     if ([triggerKey hasPrefix:@"app_menu_"]) {
         NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
@@ -905,6 +916,15 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         return [a compare:b options:NSNumericSearch];
     }];
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
+    // Widget buttons, by number
+    NSMutableArray *widgetButtonKeys = [NSMutableArray array];
+    for (NSString *key in [[RCConfigManager sharedManager] allConfiguredTriggerKeys]) {
+        if ([key hasPrefix:RCWidgetButtonKeyPrefix]) [widgetButtonKeys addObject:key];
+    }
+    [widgetButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }];
+    addSection(widgetButtonKeys, @"Widget Buttons", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
     // Dynamic Sections (Hide if empty)
@@ -1235,6 +1255,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     if ([RCConfigManager supportsControlCenterButtons]) {
         [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
     }
+    [items addObject:@{ @"title": @"Widget Button", @"icon": @"square.grid.2x2.fill", @"section": @"Device State", @"handler": ^{ push([[RCWidgetButtonTriggerViewController alloc] init]); } }];
 
     // A trigger over the config itself: its settings screen adds it (and is where the debounce
     // lives), then opens the action list
@@ -1772,7 +1793,229 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     favoriteAction.backgroundColor = isFavorite ? [UIColor systemGrayColor] : [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0];
     favoriteAction.image = [UIImage systemImageNamed:isFavorite ? @"star.slash.fill" : @"star.fill"];
 
-    return [UISwipeActionsConfiguration configurationWithActions:@[favoriteAction]];
+    __weak typeof(self) weakSelf = self;
+    UIContextualAction *shareAction = [UIContextualAction
+        contextualActionWithStyle:UIContextualActionStyleNormal
+        title:@"Share"
+        handler:^(UIContextualAction * _Nonnull action, __kindof UIView * _Nonnull sourceView, void (^ _Nonnull completionHandler)(BOOL)) {
+            UIView *anchorView = [tableView cellForRowAtIndexPath:indexPath] ?: sourceView;
+            completionHandler(YES);
+            [weakSelf shareTrigger:triggerKey sourceView:anchorView];
+        }];
+
+    shareAction.backgroundColor = [UIColor systemBlueColor];
+    shareAction.image = [UIImage systemImageNamed:@"square.and.arrow.up"];
+
+    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[favoriteAction, shareAction]];
+    configuration.performsFirstActionWithFullSwipe = NO;
+    return configuration;
+}
+
+#pragma mark - Share Trigger Over SSH
+
+- (NSString *)displayNameForSSHHost:(NSDictionary *)host {
+    NSString *name = [host[@"name"] isKindOfClass:[NSString class]]
+        ? [host[@"name"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        : @"";
+    if (name.length > 0) return name;
+    NSString *address = [host[@"host"] isKindOfClass:[NSString class]]
+        ? [host[@"host"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        : @"";
+    return address.length > 0 ? address : @"SSH Device";
+}
+
+- (void)hideShareToastAnimated:(BOOL)animated {
+    self.shareToastGeneration += 1;
+    RCToastPillView *pill = self.shareToastPill;
+    if (!pill) return;
+    self.shareToastPill = nil;
+    if (!animated) {
+        [pill removeFromSuperview];
+        return;
+    }
+    [UIView animateWithDuration:0.2 animations:^{
+        pill.alpha = 0.0;
+        pill.transform = CGAffineTransformMakeTranslation(0, -10.0);
+    } completion:^(__unused BOOL finished) {
+        [pill removeFromSuperview];
+    }];
+}
+
+- (void)showShareToastWithTitle:(NSString *)title iconName:(NSString *)iconName autoHideDelay:(NSTimeInterval)delay {
+    UIView *container = self.navigationController.view ?: self.view;
+    if (!container) return;
+
+    self.shareToastGeneration += 1;
+    NSUInteger generation = self.shareToastGeneration;
+
+    CGFloat maxWidth = [RCToastPillView maxPillWidthForScreenWidth:CGRectGetWidth(container.bounds)];
+    CGSize pillSize = [RCToastPillView sizeForTitle:title message:nil iconName:iconName wrapsMessage:NO maxWidth:maxWidth];
+    CGFloat topY = container.safeAreaInsets.top + 8.0;
+    CGRect targetFrame = CGRectMake((CGRectGetWidth(container.bounds) - pillSize.width) / 2.0,
+                                    topY,
+                                    pillSize.width,
+                                    pillSize.height);
+
+    if (self.shareToastPill && self.shareToastPill.superview == container) {
+        self.shareToastPill.pillTitle = title;
+        self.shareToastPill.pillMessage = nil;
+        self.shareToastPill.pillIconName = iconName;
+        [UIView animateWithDuration:0.2 animations:^{
+            self.shareToastPill.frame = targetFrame;
+            self.shareToastPill.alpha = 1.0;
+            self.shareToastPill.transform = CGAffineTransformIdentity;
+        }];
+    } else {
+        [self.shareToastPill removeFromSuperview];
+        RCToastPillView *pill = [[RCToastPillView alloc] initWithTitle:title message:nil iconName:iconName];
+        pill.frame = targetFrame;
+        pill.alpha = 0.0;
+        pill.transform = CGAffineTransformMakeTranslation(0, -12.0);
+        pill.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+        [container addSubview:pill];
+        self.shareToastPill = pill;
+        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            pill.alpha = 1.0;
+            pill.transform = CGAffineTransformIdentity;
+        } completion:nil];
+    }
+
+    if (delay > 0) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self || self.shareToastGeneration != generation) return;
+            [self hideShareToastAnimated:YES];
+        });
+    }
+}
+
+- (void)showShareAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)shareTrigger:(NSString *)triggerKey sourceView:(UIView *)sourceView {
+    if (!triggerKey.length) return;
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    NSArray<NSDictionary *> *hosts = config.sshHosts;
+
+    __weak typeof(self) weakSelf = self;
+    if (hosts.count == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"No SSH Devices"
+                                                                       message:nil
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Add Device" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            if (![RCSSHSettingsViewController ensureSSHInstalledInViewController:self requireSSHPass:NO]) {
+                return;
+            }
+            RCSSHHostEditorViewController *editor = [[RCSSHHostEditorViewController alloc] initWithHost:nil];
+            editor.onSave = ^(NSDictionary *savedHost) {
+                __strong typeof(weakSelf) innerSelf = weakSelf;
+                if (!innerSelf || !savedHost) return;
+                [innerSelf shareTrigger:triggerKey toSSHHost:savedHost];
+            };
+            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+            [self presentViewController:nav animated:YES completion:nil];
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
+    NSString *lastHostId = [[NSUserDefaults standardUserDefaults] stringForKey:@"RCLastSharedSSHHostId"];
+    NSMutableArray<NSDictionary *> *sortedHosts = [hosts mutableCopy];
+    if (lastHostId.length > 0 && sortedHosts.count > 1) {
+        NSUInteger matchIdx = [sortedHosts indexOfObjectPassingTest:^BOOL(NSDictionary *obj, __unused NSUInteger idx, __unused BOOL *stop) {
+            return [obj isKindOfClass:[NSDictionary class]] && [obj[@"id"] isEqualToString:lastHostId];
+        }];
+        if (matchIdx != NSNotFound && matchIdx > 0) {
+            NSDictionary *lastHost = sortedHosts[matchIdx];
+            [sortedHosts removeObjectAtIndex:matchIdx];
+            [sortedHosts insertObject:lastHost atIndex:0];
+        }
+    }
+
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil
+                                                                   message:nil
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *host in sortedHosts) {
+        if (![host isKindOfClass:[NSDictionary class]]) continue;
+        NSString *title = [self displayNameForSSHHost:host];
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [weakSelf shareTrigger:triggerKey toSSHHost:host];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+
+    UIPopoverPresentationController *popover = sheet.popoverPresentationController;
+    if (popover) {
+        UIView *anchor = (sourceView && sourceView.window) ? sourceView : self.view;
+        popover.sourceView = anchor;
+        popover.sourceRect = (anchor == sourceView && sourceView)
+            ? sourceView.bounds
+            : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)shareTrigger:(NSString *)triggerKey toSSHHost:(NSDictionary *)host {
+    NSString *hostId = [host[@"id"] isKindOfClass:[NSString class]] ? host[@"id"] : @"";
+    NSString *hostName = [self displayNameForSSHHost:host];
+    if (hostId.length == 0) {
+        [self showShareAlertWithTitle:@"Share Failed" message:@"Selected SSH device is missing an ID."];
+        return;
+    }
+
+    BOOL needsPass = ![host[@"authType"] isEqualToString:@"key"] && [host[@"password"] length] > 0;
+    if (![RCSSHSettingsViewController ensureSSHInstalledInViewController:self requireSSHPass:needsPass]) {
+        return;
+    }
+
+    [self showShareToastWithTitle:[NSString stringWithFormat:@"Sending to %@…", hostName]
+                         iconName:@"square.and.arrow.up"
+                    autoHideDelay:0];
+
+    __weak typeof(self) weakSelf = self;
+    NSString *command = [NSString stringWithFormat:@"ssh-share-trigger %@ %@", hostId, triggerKey];
+    [[RCServerClient sharedClient] executeCommand:command timeout:25.0 completion:^(NSString *output, NSError *error) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        if (error) {
+            [self hideShareToastAnimated:NO];
+            [self showShareAlertWithTitle:@"Share Failed" message:(error.localizedDescription ?: [NSString stringWithFormat:@"Couldn’t send to %@.", hostName])];
+            return;
+        }
+        NSString *text = [output stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if ([text.lowercaseString hasPrefix:@"error"]) {
+            NSString *detail = text;
+            if ([detail.lowercaseString hasPrefix:@"error:"]) {
+                detail = [[detail substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            } else if (detail.length > 5) {
+                detail = [[detail substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            }
+            [self hideShareToastAnimated:NO];
+            [self showShareAlertWithTitle:@"Share Failed" message:(detail.length > 0 ? detail : [NSString stringWithFormat:@"Couldn’t send to %@.", hostName])];
+        } else if ([text hasPrefix:@"Shared "]) {
+            [[NSUserDefaults standardUserDefaults] setObject:hostId forKey:@"RCLastSharedSSHHostId"];
+            if ([text containsString:@". Reload "]) {
+                [self hideShareToastAnimated:NO];
+                [self showShareAlertWithTitle:@"Shared" message:[NSString stringWithFormat:@"Sent to %@. Reload app or respring to apply.", hostName]];
+            } else {
+                [self showShareToastWithTitle:[NSString stringWithFormat:@"Sent to %@", hostName]
+                                     iconName:@"checkmark.circle.fill"
+                                autoHideDelay:2.0];
+            }
+        } else {
+            [self hideShareToastAnimated:NO];
+            [self showShareAlertWithTitle:@"Share Failed" message:(text.length > 0 ? text : @"No response from SSH.")];
+        }
+    }];
 }
 
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {

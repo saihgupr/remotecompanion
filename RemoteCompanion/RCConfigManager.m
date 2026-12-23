@@ -1,4 +1,5 @@
 #import "RCTriggerCatalog.h"
+#import "RCWidgetStore.h"
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
@@ -612,6 +613,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (NSDictionary<NSString *, NSString *> *)assistantRoutines {
     NSDictionary *routines = _config[@"assistantRoutines"];
     return [routines isKindOfClass:[NSDictionary class]] ? [routines copy] : @{};
+}
+
+- (NSDictionary<NSString *, id> *)widgetsConfig {
+    return [RCWidgetStore normalizedWidgetsConfig:_config[@"widgets"]];
+}
+
+- (void)setWidgetsConfig:(NSDictionary<NSString *, id> *)widgetsConfig {
+    _config[@"widgets"] = [RCWidgetStore normalizedWidgetsConfig:widgetsConfig];
+    [self saveConfig];
 }
 
 - (NSString *)generateRandomApiToken {
@@ -1497,7 +1507,7 @@ static NSString *RCActionCommand(id item) {
     if (![trigger isKindOfClass:[NSDictionary class]]) return nil;
     NSString *custom = [trigger[@"customName"] description];
     if (custom.length) return custom;
-    if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"] || [triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
         NSString *name = [trigger[@"name"] description];
         NSString *def = [self defaultNameForTrigger:triggerKey];
         if (name.length && ![name isEqualToString:def]) return name;
@@ -1510,10 +1520,10 @@ static NSString *RCActionCommand(id item) {
     NSMutableDictionary *trigger = [self triggerDict:triggerKey];
     if (trimmed.length) {
         trigger[@"customName"] = trimmed;
-        if ([triggerKey hasPrefix:@"trigger_cc_button_"]) trigger[@"name"] = trimmed;
+        if ([triggerKey hasPrefix:@"trigger_cc_button_"] || [triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) trigger[@"name"] = trimmed;
     } else {
         [trigger removeObjectForKey:@"customName"];
-        if ([triggerKey hasPrefix:@"trigger_cc_button_"]) trigger[@"name"] = [self defaultNameForTrigger:triggerKey];
+        if ([triggerKey hasPrefix:@"trigger_cc_button_"] || [triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) trigger[@"name"] = [self defaultNameForTrigger:triggerKey];
     }
     [self saveConfig];
 }
@@ -1577,6 +1587,9 @@ static NSString *RCActionCommand(id item) {
 
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
+    }
+    if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
+        return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
     }
     // A chained trigger: named after its steps when it was saved
     if ([triggerKey hasPrefix:@"chain_"]) {
@@ -1831,6 +1844,9 @@ static NSString *RCActionCommand(id item) {
     } else {
         NSLog(@"[RCConfigManager] Could not open shared path (errno=%d): %@", errno, kConfigPath);
     }
+    
+    // Keep the secret-free WidgetKit snapshot in sync when triggers, routines, or widgets change
+    [RCWidgetStore writeSnapshotFromConfig:_config force:NO];
     
     // Notify tweak of config change
     notify_post(kConfigChangedNotification);

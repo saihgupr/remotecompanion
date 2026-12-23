@@ -1,0 +1,1307 @@
+#import "RCAssistantOverlay.h"
+#import "RCSpawn.h"
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import <errno.h>
+#import <objc/message.h>
+#import <unistd.h>
+
+extern void SRLogMin(NSString *format, ...);
+extern void RCMenuWakeScreenIfOff(void);
+
+static RCAssistantOverlayExecutor g_executor = nil;
+static RCAssistantOverlayConfigProvider g_configProvider = nil;
+
+void RCAssistantOverlayConfigure(RCAssistantOverlayExecutor executor,
+                                 RCAssistantOverlayConfigProvider configProvider) {
+    g_executor = [executor copy];
+    g_configProvider = [configProvider copy];
+}
+
+// Secure window so the overlay renders above apps, Control Center, and the Lock Screen.
+@interface RCAssistantOverlayWindow : UIWindow
+@end
+@implementation RCAssistantOverlayWindow
+- (BOOL)_shouldCreateContextAsSecure { return YES; }
+@end
+
+static UIWindowScene *RCAssistantOverlayWindowScene(void) {
+    id app = [UIApplication sharedApplication];
+    SEL wsmSel = NSSelectorFromString(@"windowSceneManager");
+    id wsm = [app respondsToSelector:wsmSel] ? ((id (*)(id, SEL))objc_msgSend)(app, wsmSel) : nil;
+    SEL embeddedSel = NSSelectorFromString(@"embeddedDisplayWindowScene");
+    id scene = [wsm respondsToSelector:embeddedSel] ? ((id (*)(id, SEL))objc_msgSend)(wsm, embeddedSel) : nil;
+    if ([scene isKindOfClass:[UIWindowScene class]]) return scene;
+    for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+        if ([s isKindOfClass:[UIWindowScene class]]) return (UIWindowScene *)s;
+    }
+    return nil;
+}
+
+static BOOL RCAssistantOverlayDeviceIsLocked(void) {
+    Class cls = NSClassFromString(@"SBLockScreenManager");
+    if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return NO;
+    id mgr = ((id (*)(id, SEL))objc_msgSend)(cls, @selector(sharedInstance));
+    SEL sel = NSSelectorFromString(@"isUILocked");
+    if (!mgr || ![mgr respondsToSelector:sel]) return NO;
+    return ((BOOL (*)(id, SEL))objc_msgSend)(mgr, sel);
+}
+
+static void rc_ao_move_fd_above_stdio(int *fd) {
+    if (!fd || *fd < 0 || *fd > STDERR_FILENO) return;
+    int moved = fcntl(*fd, F_DUPFD_CLOEXEC, 3);
+    if (moved >= 0) {
+        close(*fd);
+        *fd = moved;
+    }
+}
+
+static int rc_ao_posix_spawn(pid_t *pid,
+                             const char *path,
+                             const posix_spawn_file_actions_t *fileActions,
+                             char *const argv[],
+                             char *const envp[]) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+#endif
+    int ret = posix_spawn(pid, path, fileActions, &attr, argv, envp);
+    posix_spawnattr_destroy(&attr);
+    return ret;
+}
+
+static BOOL RCAssistantShouldAutoDismissForSteps(NSArray *steps) {
+    if (steps.count == 0) return YES;
+    for (NSDictionary *step in steps) {
+        if (![step isKindOfClass:[NSDictionary class]]) continue;
+        if ([step[@"isQuery"] boolValue]) return NO;
+        NSString *output = [step[@"output"] isKindOfClass:[NSString class]] ? step[@"output"] : @"";
+        if (output.length > 0) return NO;
+    }
+    return YES;
+}
+
+static BOOL RCAssistantShouldDismissImmediatelyForSteps(NSArray *steps) {
+    for (NSDictionary *step in steps) {
+        if (![step isKindOfClass:[NSDictionary class]]) continue;
+        NSString *cmd = [step[@"command"] isKindOfClass:[NSString class]] ? [step[@"command"] lowercaseString] : @"";
+        if ([cmd isEqualToString:@"lock"] ||
+            [cmd hasPrefix:@"lock-toggle"] ||
+            [cmd isEqualToString:@"respring"] ||
+            [cmd isEqualToString:@"safemode"] ||
+            [cmd hasPrefix:@"open "]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+typedef NS_ENUM(NSInteger, RCAssistantUIState) {
+    RCAssistantUIStateIdle = 0,
+    RCAssistantUIStateListening,
+    RCAssistantUIStateThinking,
+    RCAssistantUIStateResult,
+    RCAssistantUIStateError,
+};
+
+@interface RCAssistantOverlayController : UIViewController <UITextFieldDelegate, UIGestureRecognizerDelegate>
+@property (nonatomic, strong) RCAssistantOverlayWindow *window;
+@property (nonatomic, strong) UIView *dimView;
+@property (nonatomic, strong) UIView *cardContainer;
+@property (nonatomic, strong) UIVisualEffectView *blurView;
+@property (nonatomic, strong) NSLayoutConstraint *cardBottomConstraint;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) UIButton *closeButton;
+@property (nonatomic, strong) UIView *grabberView;
+
+// Orb / Voice readout
+@property (nonatomic, strong) UIView *voiceSection;
+@property (nonatomic, strong) UIView *micPulseOuter;
+@property (nonatomic, strong) UIView *micPulseInner;
+@property (nonatomic, strong) UIButton *orbButton;
+@property (nonatomic, strong) UILabel *transcriptLabel;
+@property (nonatomic, strong) UIActivityIndicatorView *spinner;
+
+// Reply & Steps
+@property (nonatomic, strong) UIView *resultSection;
+@property (nonatomic, strong) UILabel *replyLabel;
+@property (nonatomic, strong) UIStackView *stepsStack;
+@property (nonatomic, strong) UIScrollView *alternativesScroll;
+@property (nonatomic, strong) UIStackView *alternativesStack;
+
+// Routine Chips
+@property (nonatomic, strong) UIScrollView *routinesScroll;
+@property (nonatomic, strong) UIStackView *routinesStack;
+
+// Composer Bar
+@property (nonatomic, strong) UIView *composerView;
+@property (nonatomic, strong) UITextField *textField;
+@property (nonatomic, strong) UIButton *micButton;
+@property (nonatomic, strong) UIButton *sendButton;
+
+// State
+@property (nonatomic, assign) RCAssistantOverlayMode mode;
+@property (nonatomic, assign) RCAssistantUIState uiState;
+@property (nonatomic, assign) BOOL dismissed;
+@property (nonatomic, assign) BOOL isLocked;
+@property (nonatomic, assign) BOOL showRoutineChips;
+@property (nonatomic, assign) NSTimeInterval autoSendSilenceSeconds;
+@property (nonatomic, strong) NSArray<NSDictionary<NSString *, NSString *> *> *routines;
+@property (nonatomic, copy) NSString *liveTranscript;
+@property (nonatomic, copy, nullable) NSString *inlineHint;
+
+// Timers
+@property (nonatomic, strong, nullable) NSTimer *silenceTimer;
+@property (nonatomic, strong, nullable) NSTimer *autoDismissTimer;
+@property (nonatomic, assign) NSUInteger requestGeneration;
+
+// Dictation subprocess (rc-dictate)
+@property (nonatomic, strong) NSObject *dictateLock;
+@property (nonatomic, assign) NSUInteger dictateGeneration;
+@property (nonatomic, assign) pid_t dictatePid;
+@property (nonatomic, assign) int dictateInFd;
+@property (nonatomic, assign) BOOL dictating;
+@property (nonatomic, assign) BOOL submittingDictation;
+@property (nonatomic, assign) BOOL receivedSpeech;
+@property (nonatomic, copy, nullable) NSString *pendingUtteranceAfterStop;
+
+@property (nonatomic, copy) void (^onDismiss)(void);
+@end
+
+@implementation RCAssistantOverlayController
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _dictateLock = [NSObject new];
+        _dictatePid = -1;
+        _dictateInFd = -1;
+        _autoSendSilenceSeconds = 1.2;
+        _showRoutineChips = YES;
+        _liveTranscript = @"";
+        _routines = @[];
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self invalidateTimers];
+    [self stopDictationWaitSeconds:0.0];
+}
+
+- (void)loadConfigSnapshot {
+    NSDictionary *cfg = g_configProvider ? g_configProvider() : @{};
+    NSDictionary *widgets = [cfg[@"widgets"] isKindOfClass:[NSDictionary class]] ? cfg[@"widgets"] : nil;
+    NSDictionary *assistant = [widgets[@"assistant"] isKindOfClass:[NSDictionary class]] ? widgets[@"assistant"] : nil;
+    if (assistant) {
+        if ([assistant[@"showRoutineChips"] respondsToSelector:@selector(boolValue)]) {
+            self.showRoutineChips = [assistant[@"showRoutineChips"] boolValue];
+        }
+        if ([assistant[@"autoSendSilenceSeconds"] respondsToSelector:@selector(doubleValue)]) {
+            double v = [assistant[@"autoSendSilenceSeconds"] doubleValue];
+            self.autoSendSilenceSeconds = (v <= 0.0) ? 0.0 : MIN(4.0, MAX(0.5, v));
+        }
+    }
+    NSDictionary *rawRoutines = [cfg[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? cfg[@"assistantRoutines"] : @{};
+    NSMutableArray *list = [NSMutableArray array];
+    for (NSString *phrase in [[rawRoutines allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
+        if (![phrase isKindOfClass:[NSString class]]) continue;
+        NSString *trimmed = [phrase stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!trimmed.length) continue;
+        [list addObject:@{
+            @"phrase": trimmed,
+            @"label": [trimmed capitalizedString],
+        }];
+        if (list.count >= 8) break;
+    }
+    self.routines = list;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+    [self buildUI];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleKeyboardFrameChange:)
+                                                 name:UIKeyboardWillChangeFrameNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleKeyboardFrameChange:)
+                                                 name:UIKeyboardWillHideNotification
+                                               object:nil];
+}
+
+- (void)buildUI {
+    UIView *view = self.view;
+
+    self.dimView = [[UIView alloc] initWithFrame:view.bounds];
+    self.dimView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.dimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.32];
+    self.dimView.alpha = 0.0;
+    UITapGestureRecognizer *dimTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissTapped)];
+    [self.dimView addGestureRecognizer:dimTap];
+    [view addSubview:self.dimView];
+
+    self.cardContainer = [[UIView alloc] init];
+    self.cardContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    self.cardContainer.layer.cornerRadius = 26.0;
+    if (@available(iOS 13.0, *)) {
+        self.cardContainer.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    self.cardContainer.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.cardContainer.layer.shadowOpacity = 0.42;
+    self.cardContainer.layer.shadowRadius = 24.0;
+    self.cardContainer.layer.shadowOffset = CGSizeMake(0, 10);
+    [view addSubview:self.cardContainer];
+
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleCardPan:)];
+    pan.delegate = self;
+    [self.cardContainer addGestureRecognizer:pan];
+
+    UIBlurEffectStyle blurStyle = UIBlurEffectStyleSystemChromeMaterialDark;
+    self.blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:blurStyle]];
+    self.blurView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.blurView.layer.cornerRadius = 26.0;
+    if (@available(iOS 13.0, *)) {
+        self.blurView.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    self.blurView.layer.masksToBounds = YES;
+    self.blurView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+    self.blurView.layer.borderWidth = 0.75;
+    self.blurView.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self.cardContainer addSubview:self.blurView];
+
+    UIView *content = self.blurView.contentView;
+    content.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.12 alpha:0.35];
+
+    UIStackView *rootStack = [[UIStackView alloc] init];
+    rootStack.axis = UILayoutConstraintAxisVertical;
+    rootStack.spacing = 12.0;
+    rootStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [content addSubview:rootStack];
+
+    // Top grabber
+    UIView *grabberWrap = [[UIView alloc] init];
+    grabberWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    self.grabberView = [[UIView alloc] init];
+    self.grabberView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.grabberView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.25];
+    self.grabberView.layer.cornerRadius = 2.0;
+    [grabberWrap addSubview:self.grabberView];
+    [NSLayoutConstraint activateConstraints:@[
+        [grabberWrap.heightAnchor constraintEqualToConstant:6.0],
+        [self.grabberView.centerXAnchor constraintEqualToAnchor:grabberWrap.centerXAnchor],
+        [self.grabberView.centerYAnchor constraintEqualToAnchor:grabberWrap.centerYAnchor],
+        [self.grabberView.widthAnchor constraintEqualToConstant:36.0],
+        [self.grabberView.heightAnchor constraintEqualToConstant:4.0],
+    ]];
+    [rootStack addArrangedSubview:grabberWrap];
+
+    // Header row
+    UIStackView *header = [[UIStackView alloc] init];
+    header.axis = UILayoutConstraintAxisHorizontal;
+    header.alignment = UIStackViewAlignmentCenter;
+    header.spacing = 8.0;
+
+    UIImageView *sparkIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
+    sparkIcon.tintColor = [UIColor colorWithRed:0.45 green:0.65 blue:1.0 alpha:1.0];
+    sparkIcon.contentMode = UIViewContentModeScaleAspectFit;
+    [sparkIcon.widthAnchor constraintEqualToConstant:18.0].active = YES;
+    [sparkIcon.heightAnchor constraintEqualToConstant:18.0].active = YES;
+    [header addArrangedSubview:sparkIcon];
+
+    self.titleLabel = [[UILabel alloc] init];
+    self.titleLabel.text = @"RC Assistant";
+    self.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    self.titleLabel.textColor = [UIColor whiteColor];
+    [header addArrangedSubview:self.titleLabel];
+
+    self.statusLabel = [[UILabel alloc] init];
+    self.statusLabel.text = @"";
+    self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+    self.statusLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    self.statusLabel.textAlignment = NSTextAlignmentRight;
+    [self.statusLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [header addArrangedSubview:self.statusLabel];
+
+    self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *xCfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    [self.closeButton setImage:[UIImage systemImageNamed:@"xmark.circle.fill" withConfiguration:xCfg] forState:UIControlStateNormal];
+    self.closeButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.45];
+    [self.closeButton addTarget:self action:@selector(dismissTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.closeButton.widthAnchor constraintEqualToConstant:28.0].active = YES;
+    [self.closeButton.heightAnchor constraintEqualToConstant:28.0].active = YES;
+    [header addArrangedSubview:self.closeButton];
+    [rootStack addArrangedSubview:header];
+
+    // Voice / listening section
+    self.voiceSection = [[UIView alloc] init];
+    self.voiceSection.translatesAutoresizingMaskIntoConstraints = NO;
+    self.micPulseOuter = [[UIView alloc] init];
+    self.micPulseOuter.translatesAutoresizingMaskIntoConstraints = NO;
+    self.micPulseOuter.backgroundColor = [UIColor colorWithRed:0.33 green:0.52 blue:1.0 alpha:0.18];
+    self.micPulseOuter.layer.cornerRadius = 38.0;
+
+    self.micPulseInner = [[UIView alloc] init];
+    self.micPulseInner.translatesAutoresizingMaskIntoConstraints = NO;
+    self.micPulseInner.backgroundColor = [UIColor colorWithRed:0.42 green:0.36 blue:1.0 alpha:0.28];
+    self.micPulseInner.layer.cornerRadius = 30.0;
+
+    self.orbButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.orbButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.orbButton.backgroundColor = [UIColor colorWithRed:0.26 green:0.48 blue:1.0 alpha:1.0];
+    self.orbButton.layer.cornerRadius = 24.0;
+    UIImageSymbolConfiguration *orbCfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+    [self.orbButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:orbCfg] forState:UIControlStateNormal];
+    self.orbButton.tintColor = [UIColor whiteColor];
+    [self.orbButton addTarget:self action:@selector(orbTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    self.spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    self.spinner.translatesAutoresizingMaskIntoConstraints = NO;
+    self.spinner.color = [UIColor whiteColor];
+    self.spinner.hidesWhenStopped = YES;
+    [self.orbButton addSubview:self.spinner];
+
+    self.transcriptLabel = [[UILabel alloc] init];
+    self.transcriptLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.transcriptLabel.font = [UIFont systemFontOfSize:19.0 weight:UIFontWeightMedium];
+    self.transcriptLabel.textColor = [UIColor whiteColor];
+    self.transcriptLabel.numberOfLines = 3;
+    self.transcriptLabel.userInteractionEnabled = YES;
+    UITapGestureRecognizer *transcriptTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(transcriptTapped)];
+    [self.transcriptLabel addGestureRecognizer:transcriptTap];
+
+    [self.voiceSection addSubview:self.micPulseOuter];
+    [self.voiceSection addSubview:self.micPulseInner];
+    [self.voiceSection addSubview:self.orbButton];
+    [self.voiceSection addSubview:self.transcriptLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.voiceSection.heightAnchor constraintGreaterThanOrEqualToConstant:64.0],
+        [self.orbButton.leadingAnchor constraintEqualToAnchor:self.voiceSection.leadingAnchor constant:12.0],
+        [self.orbButton.centerYAnchor constraintEqualToAnchor:self.voiceSection.centerYAnchor],
+        [self.orbButton.widthAnchor constraintEqualToConstant:48.0],
+        [self.orbButton.heightAnchor constraintEqualToConstant:48.0],
+        [self.micPulseInner.centerXAnchor constraintEqualToAnchor:self.orbButton.centerXAnchor],
+        [self.micPulseInner.centerYAnchor constraintEqualToAnchor:self.orbButton.centerYAnchor],
+        [self.micPulseInner.widthAnchor constraintEqualToConstant:60.0],
+        [self.micPulseInner.heightAnchor constraintEqualToConstant:60.0],
+        [self.micPulseOuter.centerXAnchor constraintEqualToAnchor:self.orbButton.centerXAnchor],
+        [self.micPulseOuter.centerYAnchor constraintEqualToAnchor:self.orbButton.centerYAnchor],
+        [self.micPulseOuter.widthAnchor constraintEqualToConstant:76.0],
+        [self.micPulseOuter.heightAnchor constraintEqualToConstant:76.0],
+        [self.spinner.centerXAnchor constraintEqualToAnchor:self.orbButton.centerXAnchor],
+        [self.spinner.centerYAnchor constraintEqualToAnchor:self.orbButton.centerYAnchor],
+        [self.transcriptLabel.leadingAnchor constraintEqualToAnchor:self.orbButton.trailingAnchor constant:18.0],
+        [self.transcriptLabel.trailingAnchor constraintEqualToAnchor:self.voiceSection.trailingAnchor constant:-4.0],
+        [self.transcriptLabel.centerYAnchor constraintEqualToAnchor:self.voiceSection.centerYAnchor],
+        [self.transcriptLabel.topAnchor constraintGreaterThanOrEqualToAnchor:self.voiceSection.topAnchor constant:4.0],
+        [self.transcriptLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.voiceSection.bottomAnchor constant:-4.0],
+    ]];
+    [rootStack addArrangedSubview:self.voiceSection];
+
+    // Result / reply section
+    self.resultSection = [[UIView alloc] init];
+    self.resultSection.translatesAutoresizingMaskIntoConstraints = NO;
+    self.resultSection.hidden = YES;
+
+    UIStackView *resultStack = [[UIStackView alloc] init];
+    resultStack.axis = UILayoutConstraintAxisVertical;
+    resultStack.spacing = 8.0;
+    resultStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.resultSection addSubview:resultStack];
+
+    self.replyLabel = [[UILabel alloc] init];
+    self.replyLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightMedium];
+    self.replyLabel.textColor = [UIColor whiteColor];
+    self.replyLabel.numberOfLines = 4;
+    [resultStack addArrangedSubview:self.replyLabel];
+
+    self.stepsStack = [[UIStackView alloc] init];
+    self.stepsStack.axis = UILayoutConstraintAxisVertical;
+    self.stepsStack.spacing = 4.0;
+    [resultStack addArrangedSubview:self.stepsStack];
+
+    self.alternativesScroll = [[UIScrollView alloc] init];
+    self.alternativesScroll.showsHorizontalScrollIndicator = NO;
+    self.alternativesScroll.hidden = YES;
+    self.alternativesStack = [[UIStackView alloc] init];
+    self.alternativesStack.axis = UILayoutConstraintAxisHorizontal;
+    self.alternativesStack.spacing = 8.0;
+    self.alternativesStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.alternativesScroll addSubview:self.alternativesStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.alternativesScroll.heightAnchor constraintEqualToConstant:34.0],
+        [self.alternativesStack.leadingAnchor constraintEqualToAnchor:self.alternativesScroll.contentLayoutGuide.leadingAnchor],
+        [self.alternativesStack.trailingAnchor constraintEqualToAnchor:self.alternativesScroll.contentLayoutGuide.trailingAnchor],
+        [self.alternativesStack.topAnchor constraintEqualToAnchor:self.alternativesScroll.contentLayoutGuide.topAnchor],
+        [self.alternativesStack.bottomAnchor constraintEqualToAnchor:self.alternativesScroll.contentLayoutGuide.bottomAnchor],
+        [self.alternativesStack.heightAnchor constraintEqualToAnchor:self.alternativesScroll.frameLayoutGuide.heightAnchor],
+    ]];
+    [resultStack addArrangedSubview:self.alternativesScroll];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [resultStack.topAnchor constraintEqualToAnchor:self.resultSection.topAnchor],
+        [resultStack.bottomAnchor constraintEqualToAnchor:self.resultSection.bottomAnchor],
+        [resultStack.leadingAnchor constraintEqualToAnchor:self.resultSection.leadingAnchor],
+        [resultStack.trailingAnchor constraintEqualToAnchor:self.resultSection.trailingAnchor],
+    ]];
+    [rootStack addArrangedSubview:self.resultSection];
+
+    // Routine chips row
+    self.routinesScroll = [[UIScrollView alloc] init];
+    self.routinesScroll.showsHorizontalScrollIndicator = NO;
+    self.routinesScroll.hidden = YES;
+    self.routinesStack = [[UIStackView alloc] init];
+    self.routinesStack.axis = UILayoutConstraintAxisHorizontal;
+    self.routinesStack.spacing = 8.0;
+    self.routinesStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.routinesScroll addSubview:self.routinesStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.routinesScroll.heightAnchor constraintEqualToConstant:32.0],
+        [self.routinesStack.leadingAnchor constraintEqualToAnchor:self.routinesScroll.contentLayoutGuide.leadingAnchor],
+        [self.routinesStack.trailingAnchor constraintEqualToAnchor:self.routinesScroll.contentLayoutGuide.trailingAnchor],
+        [self.routinesStack.topAnchor constraintEqualToAnchor:self.routinesScroll.contentLayoutGuide.topAnchor],
+        [self.routinesStack.bottomAnchor constraintEqualToAnchor:self.routinesScroll.contentLayoutGuide.bottomAnchor],
+        [self.routinesStack.heightAnchor constraintEqualToAnchor:self.routinesScroll.frameLayoutGuide.heightAnchor],
+    ]];
+    [rootStack addArrangedSubview:self.routinesScroll];
+
+    // Composer pill
+    self.composerView = [[UIView alloc] init];
+    self.composerView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.composerView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    self.composerView.layer.cornerRadius = 22.0;
+    if (@available(iOS 13.0, *)) {
+        self.composerView.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    self.composerView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    self.composerView.layer.borderWidth = 0.5;
+
+    self.textField = [[UITextField alloc] init];
+    self.textField.translatesAutoresizingMaskIntoConstraints = NO;
+    self.textField.delegate = self;
+    self.textField.textColor = [UIColor whiteColor];
+    self.textField.tintColor = [UIColor colorWithRed:0.45 green:0.65 blue:1.0 alpha:1.0];
+    self.textField.font = [UIFont systemFontOfSize:16.0];
+    self.textField.returnKeyType = UIReturnKeySend;
+    self.textField.clearButtonMode = UITextFieldViewModeNever;
+    self.textField.autocorrectionType = UITextAutocorrectionTypeYes;
+    self.textField.attributedPlaceholder = [[NSAttributedString alloc]
+        initWithString:@"Ask RemoteCompanion…"
+            attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.42]}];
+    [self.textField addTarget:self action:@selector(textFieldChanged:) forControlEvents:UIControlEventEditingChanged];
+
+    self.micButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.micButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImageSymbolConfiguration *compCfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+    [self.micButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:compCfg] forState:UIControlStateNormal];
+    self.micButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    [self.micButton addTarget:self action:@selector(micToggleTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    self.sendButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.sendButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImageSymbolConfiguration *sendCfg = [UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold];
+    [self.sendButton setImage:[UIImage systemImageNamed:@"arrow.up.circle.fill" withConfiguration:sendCfg] forState:UIControlStateNormal];
+    self.sendButton.tintColor = [UIColor colorWithRed:0.35 green:0.56 blue:1.0 alpha:1.0];
+    self.sendButton.enabled = NO;
+    self.sendButton.alpha = 0.35;
+    [self.sendButton addTarget:self action:@selector(sendTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    [self.composerView addSubview:self.textField];
+    [self.composerView addSubview:self.micButton];
+    [self.composerView addSubview:self.sendButton];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.composerView.heightAnchor constraintEqualToConstant:44.0],
+        [self.textField.leadingAnchor constraintEqualToAnchor:self.composerView.leadingAnchor constant:16.0],
+        [self.textField.centerYAnchor constraintEqualToAnchor:self.composerView.centerYAnchor],
+        [self.micButton.leadingAnchor constraintEqualToAnchor:self.textField.trailingAnchor constant:6.0],
+        [self.micButton.centerYAnchor constraintEqualToAnchor:self.composerView.centerYAnchor],
+        [self.micButton.widthAnchor constraintEqualToConstant:32.0],
+        [self.micButton.heightAnchor constraintEqualToConstant:32.0],
+        [self.sendButton.leadingAnchor constraintEqualToAnchor:self.micButton.trailingAnchor constant:4.0],
+        [self.sendButton.trailingAnchor constraintEqualToAnchor:self.composerView.trailingAnchor constant:-6.0],
+        [self.sendButton.centerYAnchor constraintEqualToAnchor:self.composerView.centerYAnchor],
+        [self.sendButton.widthAnchor constraintEqualToConstant:32.0],
+        [self.sendButton.heightAnchor constraintEqualToConstant:32.0],
+    ]];
+    [rootStack addArrangedSubview:self.composerView];
+
+    self.cardBottomConstraint = [self.cardContainer.bottomAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.bottomAnchor constant:-12.0];
+    NSLayoutConstraint *preferWide = [self.cardContainer.widthAnchor constraintEqualToConstant:520.0];
+    preferWide.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [self.cardContainer.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
+        [self.cardContainer.widthAnchor constraintLessThanOrEqualToConstant:520.0],
+        [self.cardContainer.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:14.0],
+        [self.cardContainer.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-14.0],
+        preferWide,
+        self.cardBottomConstraint,
+        [self.blurView.topAnchor constraintEqualToAnchor:self.cardContainer.topAnchor],
+        [self.blurView.bottomAnchor constraintEqualToAnchor:self.cardContainer.bottomAnchor],
+        [self.blurView.leadingAnchor constraintEqualToAnchor:self.cardContainer.leadingAnchor],
+        [self.blurView.trailingAnchor constraintEqualToAnchor:self.cardContainer.trailingAnchor],
+        [rootStack.topAnchor constraintEqualToAnchor:content.topAnchor constant:10.0],
+        [rootStack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14.0],
+        [rootStack.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:16.0],
+        [rootStack.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-16.0],
+    ]];
+}
+
+#pragma mark - Presentation & Mode
+
+- (void)presentWithMode:(RCAssistantOverlayMode)mode initialUtterance:(nullable NSString *)initialUtterance {
+    [self loadConfigSnapshot];
+    self.isLocked = RCAssistantOverlayDeviceIsLocked();
+    [self rebuildRoutineChips];
+
+    self.cardContainer.transform = CGAffineTransformMakeTranslation(0, 60);
+    self.cardContainer.alpha = 0.0;
+    [self.view layoutIfNeeded];
+
+    [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.84 initialSpringVelocity:0.3 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.dimView.alpha = 1.0;
+        self.cardContainer.alpha = 1.0;
+        self.cardContainer.transform = CGAffineTransformIdentity;
+    } completion:nil];
+
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+
+    NSString *trimmed = [initialUtterance stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length > 0) {
+        self.mode = RCAssistantOverlayModeType;
+        self.textField.text = trimmed;
+        [self updateSendButtonState];
+        [self submitUtterance:trimmed];
+        return;
+    }
+
+    [self switchToMode:mode];
+}
+
+- (void)switchToMode:(RCAssistantOverlayMode)mode {
+    [self cancelAutoDismissTimer];
+    self.mode = mode;
+    self.inlineHint = nil;
+
+    if (mode == RCAssistantOverlayModeTalk) {
+        [self.textField resignFirstResponder];
+        self.voiceSection.hidden = NO;
+        self.resultSection.hidden = YES;
+        self.uiState = RCAssistantUIStateListening;
+        self.liveTranscript = @"";
+        self.receivedSpeech = NO;
+        self.transcriptLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.6];
+        self.transcriptLabel.text = @"Listening…";
+        self.statusLabel.text = @"Tap mic to send";
+        [self updateOrbAppearance];
+        [self updateRoutineVisibility];
+        [self startDictation];
+    } else {
+        [self stopDictationWaitSeconds:0.0];
+        [self cancelSilenceTimer];
+        self.voiceSection.hidden = YES;
+        self.resultSection.hidden = YES;
+        self.uiState = RCAssistantUIStateIdle;
+        self.statusLabel.text = self.isLocked ? @"Locked" : @"";
+        [self updateOrbAppearance];
+        [self updateRoutineVisibility];
+        if (!self.isLocked) {
+            [self.textField becomeFirstResponder];
+        } else {
+            self.resultSection.hidden = NO;
+            self.replyLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
+            self.replyLabel.text = @"Tap the mic to talk, or unlock to type.";
+        }
+    }
+}
+
+- (void)rebuildRoutineChips {
+    for (UIView *sub in [self.routinesStack.arrangedSubviews copy]) {
+        [self.routinesStack removeArrangedSubview:sub];
+        [sub removeFromSuperview];
+    }
+    for (NSUInteger i = 0; i < self.routines.count; i++) {
+        NSDictionary *item = self.routines[i];
+        UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
+        chip.tag = (NSInteger)i;
+        [chip setTitle:item[@"label"] forState:UIControlStateNormal];
+        [chip setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.9] forState:UIControlStateNormal];
+        chip.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+        chip.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.11];
+        chip.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
+        chip.layer.cornerRadius = 15.0;
+        chip.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+        chip.layer.borderWidth = 0.5;
+        [chip addTarget:self action:@selector(routineChipTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [self.routinesStack addArrangedSubview:chip];
+    }
+}
+
+- (void)updateRoutineVisibility {
+    BOOL shouldShow = self.showRoutineChips && self.routines.count > 0 &&
+                      (self.uiState == RCAssistantUIStateIdle || (self.uiState == RCAssistantUIStateListening && !self.receivedSpeech));
+    self.routinesScroll.hidden = !shouldShow;
+}
+
+- (void)updateOrbAppearance {
+    BOOL listening = (self.uiState == RCAssistantUIStateListening && self.dictating);
+    BOOL thinking = (self.uiState == RCAssistantUIStateThinking);
+
+    self.micPulseOuter.hidden = thinking;
+    self.micPulseInner.hidden = thinking;
+    if (thinking) {
+        self.orbButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.16];
+        [self.orbButton setImage:nil forState:UIControlStateNormal];
+        [self.spinner startAnimating];
+    } else if (listening) {
+        self.orbButton.backgroundColor = [UIColor colorWithRed:0.26 green:0.50 blue:1.0 alpha:1.0];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+        [self.orbButton setImage:[UIImage systemImageNamed:@"waveform" withConfiguration:cfg] forState:UIControlStateNormal];
+        [self.spinner stopAnimating];
+    } else {
+        self.orbButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.18];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+        [self.orbButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:cfg] forState:UIControlStateNormal];
+        [self.spinner stopAnimating];
+        self.micPulseOuter.transform = CGAffineTransformIdentity;
+        self.micPulseInner.transform = CGAffineTransformIdentity;
+    }
+
+    self.micButton.tintColor = listening
+        ? [UIColor colorWithRed:0.40 green:0.64 blue:1.0 alpha:1.0]
+        : [UIColor colorWithWhite:1.0 alpha:0.85];
+}
+
+- (void)updateSendButtonState {
+    NSString *trimmed = [self.textField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    BOOL enabled = trimmed.length > 0 && self.uiState != RCAssistantUIStateThinking;
+    self.sendButton.enabled = enabled;
+    self.sendButton.alpha = enabled ? 1.0 : 0.35;
+}
+
+#pragma mark - Actions
+
+- (void)dismissTapped {
+    [self dismissAnimated:YES];
+}
+
+- (void)orbTapped {
+    [self cancelAutoDismissTimer];
+    if (self.uiState == RCAssistantUIStateThinking) return;
+    if (self.dictating) {
+        [self finishDictationAndSubmit];
+    } else {
+        [self switchToMode:RCAssistantOverlayModeTalk];
+    }
+}
+
+- (void)transcriptTapped {
+    if (self.uiState == RCAssistantUIStateThinking) return;
+    NSString *text = self.liveTranscript ?: @"";
+    [self stopDictationWaitSeconds:0.0];
+    [self cancelSilenceTimer];
+    self.textField.text = text;
+    [self updateSendButtonState];
+    [self switchToMode:RCAssistantOverlayModeType];
+}
+
+- (void)micToggleTapped {
+    [self cancelAutoDismissTimer];
+    if (self.dictating) {
+        [self finishDictationAndSubmit];
+    } else {
+        [self switchToMode:RCAssistantOverlayModeTalk];
+    }
+}
+
+- (void)sendTapped {
+    NSString *text = [self.textField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!text.length) return;
+    [self submitUtterance:text];
+}
+
+- (void)routineChipTapped:(UIButton *)sender {
+    NSInteger idx = sender.tag;
+    if (idx < 0 || idx >= (NSInteger)self.routines.count) return;
+    NSString *phrase = self.routines[(NSUInteger)idx][@"phrase"];
+    if (!phrase.length) return;
+    [self stopDictationWaitSeconds:0.0];
+    [self cancelSilenceTimer];
+    self.textField.text = phrase;
+    [self updateSendButtonState];
+    [self submitUtterance:phrase];
+}
+
+- (void)alternativeChipTapped:(UIButton *)sender {
+    NSString *title = [sender titleForState:UIControlStateNormal];
+    if (!title.length) return;
+    self.textField.text = title;
+    [self updateSendButtonState];
+    [self submitUtterance:title];
+}
+
+- (void)textFieldChanged:(UITextField *)field {
+    [self cancelAutoDismissTimer];
+    [self updateSendButtonState];
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [self sendTapped];
+    return YES;
+}
+
+- (void)handleCardPan:(UIPanGestureRecognizer *)pan {
+    CGPoint translation = [pan translationInView:self.view];
+    CGPoint velocity = [pan velocityInView:self.view];
+    if (pan.state == UIGestureRecognizerStateChanged) {
+        if (translation.y > 0) {
+            self.cardContainer.transform = CGAffineTransformMakeTranslation(0, translation.y * 0.85);
+            self.dimView.alpha = MAX(0.0, 1.0 - translation.y / 260.0);
+        }
+    } else if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+        if (translation.y > 90.0 || velocity.y > 600.0) {
+            [self dismissAnimated:YES];
+        } else {
+            [UIView animateWithDuration:0.22 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0.2 options:0 animations:^{
+                self.cardContainer.transform = CGAffineTransformIdentity;
+                self.dimView.alpha = 1.0;
+            } completion:nil];
+        }
+    }
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    if ([touch.view isKindOfClass:[UIControl class]] || [touch.view isDescendantOfView:self.routinesScroll] || [touch.view isDescendantOfView:self.alternativesScroll]) {
+        return NO;
+    }
+    return YES;
+}
+
+#pragma mark - Keyboard Tracking
+
+- (void)handleKeyboardFrameChange:(NSNotification *)note {
+    if (self.dismissed) return;
+    NSDictionary *info = note.userInfo;
+    CGRect endFrame = [info[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    double duration = [info[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationOptions opts = ([info[UIKeyboardAnimationCurveUserInfoKey] unsignedIntegerValue] << 16);
+
+    CGFloat overlap = 0.0;
+    if (![note.name isEqualToString:UIKeyboardWillHideNotification]) {
+        CGRect viewBounds = self.view.bounds;
+        overlap = MAX(0.0, CGRectGetMaxY(viewBounds) - endFrame.origin.y);
+    }
+    CGFloat safeBottom = self.view.safeAreaInsets.bottom;
+    CGFloat offset = (overlap > safeBottom) ? -(overlap - safeBottom + 10.0) : -12.0;
+
+    self.cardBottomConstraint.constant = offset;
+    [UIView animateWithDuration:MAX(0.15, duration) delay:0 options:opts animations:^{
+        [self.view layoutIfNeeded];
+    } completion:nil];
+}
+
+#pragma mark - Execution & Rendering
+
+- (void)submitUtterance:(NSString *)rawUtterance {
+    NSString *utterance = [rawUtterance stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!utterance.length) return;
+    if (!g_executor) return;
+
+    [self cancelAutoDismissTimer];
+    [self cancelSilenceTimer];
+    [self stopDictationWaitSeconds:0.0];
+    [self.textField resignFirstResponder];
+
+    NSUInteger gen = ++self.requestGeneration;
+    self.uiState = RCAssistantUIStateThinking;
+    self.voiceSection.hidden = NO;
+    self.resultSection.hidden = YES;
+    self.routinesScroll.hidden = YES;
+    self.transcriptLabel.textColor = [UIColor whiteColor];
+    self.transcriptLabel.text = utterance;
+    self.statusLabel.text = @"Thinking…";
+    [self updateOrbAppearance];
+    [self updateSendButtonState];
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSDictionary *resp = g_executor(utterance) ?: @{ @"ok": @NO, @"error": @"No response" };
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.dismissed || strongSelf.requestGeneration != gen) return;
+            [strongSelf renderResponse:resp];
+        });
+    });
+}
+
+- (void)renderResponse:(NSDictionary *)resp {
+    BOOL ok = [resp[@"ok"] boolValue];
+    NSArray *steps = [resp[@"steps"] isKindOfClass:[NSArray class]] ? resp[@"steps"] : @[];
+    NSString *reply = [resp[@"spokenReply"] isKindOfClass:[NSString class]] ? resp[@"spokenReply"] : @"";
+    NSString *err = [resp[@"error"] isKindOfClass:[NSString class]] ? resp[@"error"] : @"";
+    NSArray *alts = [resp[@"alternatives"] isKindOfClass:[NSArray class]] ? resp[@"alternatives"] : @[];
+
+    if (ok && RCAssistantShouldDismissImmediatelyForSteps(steps)) {
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [self dismissAnimated:YES];
+        return;
+    }
+
+    self.uiState = ok ? RCAssistantUIStateResult : RCAssistantUIStateError;
+    self.voiceSection.hidden = YES;
+    self.resultSection.hidden = NO;
+    self.routinesScroll.hidden = YES;
+    self.statusLabel.text = ok ? @"Done" : @"Couldn't run";
+    [self updateOrbAppearance];
+    [self updateSendButtonState];
+
+    self.replyLabel.textColor = ok ? [UIColor whiteColor] : [UIColor colorWithRed:1.0 green:0.55 blue:0.50 alpha:1.0];
+    self.replyLabel.text = reply.length ? reply : (err.length ? err : (ok ? @"Done" : @"Couldn't understand that."));
+
+    for (UIView *sub in [self.stepsStack.arrangedSubviews copy]) {
+        [self.stepsStack removeArrangedSubview:sub];
+        [sub removeFromSuperview];
+    }
+
+    for (NSDictionary *step in steps) {
+        if (![step isKindOfClass:[NSDictionary class]]) continue;
+        NSString *summary = [step[@"summary"] isKindOfClass:[NSString class]] ? step[@"summary"] : @"";
+        NSString *cmd = [step[@"command"] isKindOfClass:[NSString class]] ? step[@"command"] : @"";
+        NSString *stepOut = [step[@"output"] isKindOfClass:[NSString class]] ? step[@"output"] : @"";
+        BOOL stepErr = [stepOut hasPrefix:@"Error:"];
+
+        UIStackView *row = [[UIStackView alloc] init];
+        row.axis = UILayoutConstraintAxisHorizontal;
+        row.alignment = UIStackViewAlignmentFirstBaseline;
+        row.spacing = 6.0;
+
+        UILabel *dot = [[UILabel alloc] init];
+        dot.text = stepErr ? @"✕" : @"●";
+        dot.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
+        dot.textColor = stepErr ? [UIColor systemRedColor] : [UIColor colorWithRed:0.30 green:0.85 blue:0.45 alpha:1.0];
+        [dot setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [row addArrangedSubview:dot];
+
+        UILabel *label = [[UILabel alloc] init];
+        NSMutableAttributedString *attr = [[NSMutableAttributedString alloc]
+            initWithString:(summary.length ? summary : cmd)
+                attributes:@{
+                    NSFontAttributeName: [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium],
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.9],
+                }];
+        if (cmd.length && ![summary isEqualToString:cmd]) {
+            [attr appendAttributedString:[[NSAttributedString alloc]
+                initWithString:[NSString stringWithFormat:@"  %@", cmd]
+                    attributes:@{
+                        NSFontAttributeName: [UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular],
+                        NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.45],
+                    }]];
+        }
+        label.attributedText = attr;
+        label.numberOfLines = 2;
+        [row addArrangedSubview:label];
+        [self.stepsStack addArrangedSubview:row];
+    }
+
+    for (UIView *sub in [self.alternativesStack.arrangedSubviews copy]) {
+        [self.alternativesStack removeArrangedSubview:sub];
+        [sub removeFromSuperview];
+    }
+    if (!ok && alts.count > 0) {
+        for (NSDictionary *alt in alts) {
+            if (![alt isKindOfClass:[NSDictionary class]]) continue;
+            NSString *name = [alt[@"name"] isKindOfClass:[NSString class]] ? alt[@"name"] : @"";
+            if (!name.length) continue;
+            UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
+            [chip setTitle:name forState:UIControlStateNormal];
+            [chip setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+            chip.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+            chip.backgroundColor = [UIColor colorWithRed:0.30 green:0.50 blue:1.0 alpha:0.28];
+            chip.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
+            chip.layer.cornerRadius = 15.0;
+            [chip addTarget:self action:@selector(alternativeChipTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [self.alternativesStack addArrangedSubview:chip];
+        }
+        self.alternativesScroll.hidden = (self.alternativesStack.arrangedSubviews.count == 0);
+    } else {
+        self.alternativesScroll.hidden = YES;
+    }
+
+    if (ok) {
+        self.textField.text = @"";
+        [self updateSendButtonState];
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        if (RCAssistantShouldAutoDismissForSteps(steps)) {
+            [self scheduleAutoDismissAfter:2.2];
+        }
+    } else {
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeError];
+    }
+}
+
+#pragma mark - Timers
+
+- (void)invalidateTimers {
+    [self cancelSilenceTimer];
+    [self cancelAutoDismissTimer];
+}
+
+- (void)cancelSilenceTimer {
+    [self.silenceTimer invalidate];
+    self.silenceTimer = nil;
+}
+
+- (void)scheduleSilenceTimer {
+    [self cancelSilenceTimer];
+    if (self.autoSendSilenceSeconds <= 0.0 || !self.receivedSpeech || !self.dictating) return;
+    __weak typeof(self) weakSelf = self;
+    self.silenceTimer = [NSTimer scheduledTimerWithTimeInterval:self.autoSendSilenceSeconds repeats:NO block:^(__unused NSTimer *t) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.dismissed || !strongSelf.dictating) return;
+        [strongSelf finishDictationAndSubmit];
+    }];
+}
+
+- (void)cancelAutoDismissTimer {
+    [self.autoDismissTimer invalidate];
+    self.autoDismissTimer = nil;
+}
+
+- (void)scheduleAutoDismissAfter:(NSTimeInterval)seconds {
+    [self cancelAutoDismissTimer];
+    __weak typeof(self) weakSelf = self;
+    self.autoDismissTimer = [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(__unused NSTimer *t) {
+        [weakSelf dismissAnimated:YES];
+    }];
+}
+
+#pragma mark - Dictation Bridge (rc-dictate)
+
+- (void)finishDictationAndSubmit {
+    if (self.submittingDictation) return;
+    self.submittingDictation = YES;
+    [self cancelSilenceTimer];
+    self.statusLabel.text = @"Finishing…";
+    [self stopDictationWaitSeconds:0.8];
+    NSString *finalText = [self.liveTranscript stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    self.submittingDictation = NO;
+    if (finalText.length > 0) {
+        [self submitUtterance:finalText];
+    } else {
+        self.statusLabel.text = @"No speech heard";
+        [self updateOrbAppearance];
+    }
+}
+
+- (void)startDictation {
+    if (self.dismissed) return;
+    NSString *toolPath = rc_tool_path(@"rc-dictate");
+    if (!toolPath) {
+        SRLogMin(@"[RCAssistantOverlay] rc-dictate not found");
+        [self fallbackToTypeWithHint:@"Mic unavailable — type a command"];
+        return;
+    }
+
+    [self stopDictationWaitSeconds:0.0];
+
+    int inPipe[2] = { -1, -1 };
+    int outPipe[2] = { -1, -1 };
+    if (pipe(inPipe) != 0) {
+        [self fallbackToTypeWithHint:@"Mic unavailable — type a command"];
+        return;
+    }
+    if (pipe(outPipe) != 0) {
+        close(inPipe[0]);
+        close(inPipe[1]);
+        [self fallbackToTypeWithHint:@"Mic unavailable — type a command"];
+        return;
+    }
+
+    int devNull = open("/dev/null", O_WRONLY);
+    rc_ao_move_fd_above_stdio(&inPipe[0]);
+    rc_ao_move_fd_above_stdio(&inPipe[1]);
+    rc_ao_move_fd_above_stdio(&outPipe[0]);
+    rc_ao_move_fd_above_stdio(&outPipe[1]);
+    rc_ao_move_fd_above_stdio(&devNull);
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO);
+    if (devNull >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, devNull, STDERR_FILENO);
+        if (devNull > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, devNull);
+    }
+    if (inPipe[0] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, inPipe[0]);
+    if (inPipe[1] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, inPipe[1]);
+    if (outPipe[0] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, outPipe[0]);
+    if (outPipe[1] > STDERR_FILENO) posix_spawn_file_actions_addclose(&actions, outPipe[1]);
+
+    char *argv[] = { (char *)toolPath.fileSystemRepresentation, NULL };
+    pid_t pid = -1;
+    int err = rc_ao_posix_spawn(&pid, argv[0], &actions, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (devNull >= 0) close(devNull);
+    close(inPipe[0]);
+    close(outPipe[1]);
+
+    if (err != 0 || pid <= 0) {
+        SRLogMin(@"[RCAssistantOverlay] Failed to spawn rc-dictate: %d", err);
+        close(inPipe[1]);
+        close(outPipe[0]);
+        [self fallbackToTypeWithHint:@"Mic unavailable — type a command"];
+        return;
+    }
+
+#ifdef F_SETNOSIGPIPE
+    fcntl(inPipe[1], F_SETNOSIGPIPE, 1);
+#endif
+
+    NSUInteger gen = 0;
+    @synchronized (self.dictateLock) {
+        self.dictateGeneration++;
+        gen = self.dictateGeneration;
+        self.dictatePid = pid;
+        self.dictateInFd = inPipe[1];
+    }
+
+    self.dictating = YES;
+    [self updateOrbAppearance];
+
+    int readFd = outPipe[0];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableData *buf = [NSMutableData data];
+        char chunk[2048];
+        while (true) {
+            ssize_t n = read(readFd, chunk, sizeof(chunk));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            [buf appendBytes:chunk length:(NSUInteger)n];
+            while (true) {
+                const uint8_t *bytes = buf.bytes;
+                NSUInteger len = buf.length;
+                NSUInteger nl = NSNotFound;
+                for (NSUInteger i = 0; i < len; i++) {
+                    if (bytes[i] == '\n') { nl = i; break; }
+                }
+                if (nl == NSNotFound) break;
+                NSData *lineData = [buf subdataWithRange:NSMakeRange(0, nl)];
+                [buf replaceBytesInRange:NSMakeRange(0, nl + 1) withBytes:NULL length:0];
+                if (lineData.length == 0) continue;
+                id parsed = [NSJSONSerialization JSONObjectWithData:lineData options:0 error:nil];
+                if (![parsed isKindOfClass:[NSDictionary class]]) continue;
+                NSDictionary *event = parsed;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(weakSelf) strongSelf = weakSelf;
+                    if (!strongSelf) return;
+                    [strongSelf handleDictateEvent:event generation:gen];
+                });
+            }
+        }
+        close(readFd);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            @synchronized (strongSelf.dictateLock) {
+                if (strongSelf.dictateGeneration == gen) {
+                    strongSelf.dictatePid = -1;
+                    if (strongSelf.dictateInFd >= 0) {
+                        close(strongSelf.dictateInFd);
+                        strongSelf.dictateInFd = -1;
+                    }
+                    strongSelf.dictating = NO;
+                    [strongSelf updateOrbAppearance];
+                }
+            }
+        });
+    });
+}
+
+- (void)handleDictateEvent:(NSDictionary *)event generation:(NSUInteger)gen {
+    @synchronized (self.dictateLock) {
+        if (self.dictateGeneration != gen) return;
+    }
+    if (self.dismissed) return;
+
+    NSString *type = [event[@"type"] description] ?: @"";
+    if ([type isEqualToString:@"level"]) {
+        if (!self.dictating) return;
+        double clamped = MIN(1.0, MAX(0.0, [event[@"v"] doubleValue]));
+        CGFloat innerScale = 1.0 + (CGFloat)clamped * 0.34;
+        CGFloat outerScale = 1.0 + (CGFloat)clamped * 0.56;
+        [UIView animateWithDuration:0.08 animations:^{
+            self.micPulseInner.transform = CGAffineTransformMakeScale(innerScale, innerScale);
+            self.micPulseOuter.transform = CGAffineTransformMakeScale(outerScale, outerScale);
+            self.micPulseInner.alpha = 0.25 + (CGFloat)clamped * 0.45;
+            self.micPulseOuter.alpha = 0.14 + (CGFloat)clamped * 0.38;
+        }];
+    } else if ([type isEqualToString:@"partial"] || [type isEqualToString:@"final"]) {
+        NSString *speech = [event[@"text"] isKindOfClass:[NSString class]] ? event[@"text"] : @"";
+        if (!speech.length) return;
+        self.receivedSpeech = YES;
+        self.liveTranscript = speech;
+        self.transcriptLabel.textColor = [UIColor whiteColor];
+        self.transcriptLabel.text = speech;
+        self.routinesScroll.hidden = YES;
+        if ([type isEqualToString:@"partial"]) {
+            [self scheduleSilenceTimer];
+        }
+    } else if ([type isEqualToString:@"error"]) {
+        NSString *msg = [event[@"message"] description] ?: @"Mic error";
+        SRLogMin(@"[RCAssistantOverlay] Dictation error: %@", msg);
+        [self fallbackToTypeWithHint:@"Mic unavailable — type a command"];
+    }
+}
+
+- (void)fallbackToTypeWithHint:(NSString *)hint {
+    [self stopDictationWaitSeconds:0.0];
+    [self cancelSilenceTimer];
+    self.mode = RCAssistantOverlayModeType;
+    self.uiState = RCAssistantUIStateIdle;
+    self.voiceSection.hidden = YES;
+    self.resultSection.hidden = NO;
+    self.alternativesScroll.hidden = YES;
+    for (UIView *sub in [self.stepsStack.arrangedSubviews copy]) {
+        [self.stepsStack removeArrangedSubview:sub];
+        [sub removeFromSuperview];
+    }
+    self.replyLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.65];
+    self.replyLabel.text = hint;
+    self.statusLabel.text = @"";
+    [self updateOrbAppearance];
+    [self updateRoutineVisibility];
+    if (!self.isLocked) {
+        [self.textField becomeFirstResponder];
+    }
+}
+
+- (void)stopDictationWaitSeconds:(NSTimeInterval)waitSeconds {
+    pid_t pid = -1;
+    int inFd = -1;
+    @synchronized (self.dictateLock) {
+        pid = self.dictatePid;
+        inFd = self.dictateInFd;
+        self.dictateInFd = -1;
+        if (waitSeconds <= 0.0) {
+            self.dictateGeneration++;
+            self.dictatePid = -1;
+        }
+    }
+    if (inFd >= 0) {
+        const char *stopMsg = "stop\n";
+        (void)write(inFd, stopMsg, 5);
+        close(inFd);
+    }
+    if (pid > 0) {
+        if (waitSeconds > 0.0) {
+            CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + waitSeconds;
+            while (CFAbsoluteTimeGetCurrent() < deadline) {
+                pid_t curPid = -1;
+                @synchronized (self.dictateLock) {
+                    curPid = self.dictatePid;
+                }
+                if (curPid <= 0) {
+                    pid = -1;
+                    break;
+                }
+                [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                         beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+            }
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+        if (pid > 0) {
+            kill(pid, SIGTERM);
+            @synchronized (self.dictateLock) {
+                self.dictateGeneration++;
+                self.dictatePid = -1;
+            }
+        }
+    }
+    self.dictating = NO;
+}
+
+#pragma mark - Dismiss
+
+- (void)dismissAnimated:(BOOL)animated {
+    if (self.dismissed) return;
+    self.dismissed = YES;
+    [self invalidateTimers];
+    [self stopDictationWaitSeconds:0.0];
+    [self.textField resignFirstResponder];
+
+    RCAssistantOverlayWindow *win = self.window;
+    void (^cleanup)(void) = ^{
+        win.hidden = YES;
+        self.window = nil;
+        if (self.onDismiss) self.onDismiss();
+    };
+    if (!animated) {
+        cleanup();
+        return;
+    }
+    [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
+        self.dimView.alpha = 0.0;
+        self.cardContainer.alpha = 0.0;
+        self.cardContainer.transform = CGAffineTransformMakeTranslation(0, 40);
+    } completion:^(__unused BOOL finished) {
+        cleanup();
+    }];
+}
+
+@end
+
+static RCAssistantOverlayController *g_activeOverlay = nil;
+
+void RCAssistantOverlayShow(RCAssistantOverlayMode mode, NSString * _Nullable initialUtterance) {
+    dispatch_block_t work = ^{
+        RCMenuWakeScreenIfOff();
+        if (g_activeOverlay && !g_activeOverlay.dismissed) {
+            if (initialUtterance.length) {
+                [g_activeOverlay presentWithMode:mode initialUtterance:initialUtterance];
+            } else {
+                [g_activeOverlay switchToMode:mode];
+            }
+            return;
+        }
+        UIWindowScene *scene = RCAssistantOverlayWindowScene();
+        RCAssistantOverlayWindow *window = scene
+            ? [[RCAssistantOverlayWindow alloc] initWithWindowScene:scene]
+            : [[RCAssistantOverlayWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+        window.frame = [UIScreen mainScreen].bounds;
+        window.windowLevel = UIWindowLevelAlert + 2600.0;
+        window.backgroundColor = [UIColor clearColor];
+
+        RCAssistantOverlayController *vc = [[RCAssistantOverlayController alloc] init];
+        vc.window = window;
+        __weak typeof(vc) weakVC = vc;
+        vc.onDismiss = ^{
+            if (g_activeOverlay == weakVC) g_activeOverlay = nil;
+        };
+        g_activeOverlay = vc;
+        window.rootViewController = vc;
+        [window makeKeyAndVisible];
+        [vc presentWithMode:mode initialUtterance:initialUtterance];
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
+}
+
+void RCAssistantOverlayDismiss(void) {
+    dispatch_block_t work = ^{
+        [g_activeOverlay dismissAnimated:YES];
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
+}
+
+BOOL RCAssistantOverlayIsVisible(void) {
+    return (g_activeOverlay != nil && !g_activeOverlay.dismissed);
+}

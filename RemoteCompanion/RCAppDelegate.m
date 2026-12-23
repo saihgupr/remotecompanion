@@ -12,6 +12,9 @@
 #import "RCExcludedAppsViewController.h"
 #import "RCTestKitViewController.h"
 #import "RCWebUIAccessViewController.h"
+#import "RCWidgetsSettingsViewController.h"
+#import "RCWidgetStore.h"
+#import "RCConfigManager.h"
 #import "RCActionsViewController.h"
 #import "RCAddOnsViewController.h"
 #import "RCAddOnDetailViewController.h"
@@ -149,6 +152,21 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 
+// Fallback if the RC Assistant quick action reaches the app instead of being intercepted by SpringBoard
+- (void)application:(UIApplication *)application
+performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
+  completionHandler:(void (^)(BOOL))completionHandler {
+    if ([shortcutItem.type isEqualToString:@"com.saihgupr.remotecompanion.assistant"]) {
+        [[RCServerClient sharedClient] executeCommand:@"assistant talk" completion:^(__unused NSString *out, __unused NSError *err) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completionHandler) completionHandler(err == nil);
+            });
+        }];
+        return;
+    }
+    if (completionHandler) completionHandler(NO);
+}
+
 - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
     RCLog(@"openURL received: %@", url);
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"remotecompanion"]) {
@@ -160,6 +178,9 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     
     // Support remotecompanion://settings, remotecompanion://nav/settings, remotecompanion:///settings
     NSString *destination = host;
+    if ([host isEqualToString:@"widget"] && [path isEqualToString:@"/run"]) {
+        destination = @"widget-run";
+    }
     if ([host isEqualToString:@"nav"] || host.length == 0) {
         if ([path hasPrefix:@"/"]) {
             destination = [path substringFromIndex:1];
@@ -264,6 +285,48 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     
     if ([destination isEqualToString:@"settings"]) {
         [rootNav presentViewController:settingsNav animated:NO completion:nil];
+        return;
+    }
+
+    if ([destination isEqualToString:@"widgets"]) {
+        [rootNav presentViewController:settingsNav animated:NO completion:^{
+            [settingsNav pushViewController:[[RCWidgetsSettingsViewController alloc] init] animated:NO];
+        }];
+        return;
+    }
+
+    if ([destination isEqualToString:@"assistant"]) {
+        NSString *mode = [queryParams[@"mode"] lowercaseString];
+        NSString *cmd = [mode isEqualToString:@"type"] ? @"assistant type" : @"assistant talk";
+        [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *output, __unused NSError *error) {}];
+        return;
+    }
+
+    if ([destination isEqualToString:@"widget-run"]) {
+        NSInteger slot = [queryParams[@"slot"] integerValue];
+        NSString *btnId = queryParams[@"btn"] ?: @"";
+        [[RCConfigManager sharedManager] loadConfig];
+        NSDictionary *config = @{
+            @"widgets": [RCConfigManager sharedManager].widgetsConfig ?: @{},
+            @"assistantRoutines": [RCConfigManager sharedManager].assistantRoutines ?: @{},
+        };
+        NSDictionary *btn = [RCWidgetStore buttonDictionaryForSlot:slot buttonId:btnId inConfig:config];
+        if (!btn) return;
+        NSString *targetType = btn[@"targetType"] ?: @"";
+        NSString *targetRef = btn[@"targetRef"] ?: @"";
+        if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
+            NSString *cmd = [targetRef isEqualToString:@"type"] ? @"assistant type" : @"assistant talk";
+            [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {}];
+        } else if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
+            if ([RCConfigManager sharedManager].assistantRoutines[targetRef]) {
+                NSString *cmd = [@"ask " stringByAppendingString:targetRef];
+                [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {}];
+            }
+        } else if (([targetType isEqualToString:RCWidgetTargetTypeWidgetButton] || [targetType isEqualToString:RCWidgetTargetTypeTrigger]) &&
+                   targetRef.length && ![targetRef hasPrefix:@"rule_"] && ![targetRef hasPrefix:@"watch_"]) {
+            NSString *cmd = [@"trigger " stringByAppendingString:targetRef];
+            [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {}];
+        }
         return;
     }
     

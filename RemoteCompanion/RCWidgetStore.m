@@ -1,0 +1,441 @@
+#import "RCWidgetStore.h"
+#import "RCTriggerCatalog.h"
+#import <dlfcn.h>
+#import <notify.h>
+#import <objc/message.h>
+#import <sys/stat.h>
+
+NSString *const RCWidgetAppGroupID = @"group.com.saihgupr.remotecompanion";
+NSString *const RCWidgetExtensionBundleID = @"com.saihgupr.remotecompanion.widget";
+NSString *const RCWidgetSnapshotFileName = @"rc_widgets.json";
+NSString *const RCWidgetReloadDarwinNotification = @"com.saihgupr.remotecompanion.widgets.reload";
+NSString *const RCWidgetButtonKeyPrefix = @"trigger_widget_button_";
+
+NSString *const RCWidgetKindAssistant = @"com.saihgupr.remotecompanion.widget.assistant";
+NSString *const RCWidgetKindButtonsPrefix = @"com.saihgupr.remotecompanion.widget.buttons.";
+
+const NSInteger RCWidgetSlotCount = 4;
+const NSInteger RCWidgetMaxButtonsSmall = 4;
+const NSInteger RCWidgetMaxButtonsMedium = 8;
+const NSInteger RCWidgetMaxButtonsLarge = 16;
+
+NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
+NSString *const RCWidgetTargetTypeTrigger = @"trigger";
+NSString *const RCWidgetTargetTypeRoutine = @"routine";
+NSString *const RCWidgetTargetTypeAssistant = @"assistant";
+
+static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGroup";
+
+@implementation RCWidgetStore
+
++ (nullable NSURL *)sharedContainerURL {
+    static NSURL *cachedURL = nil;
+    static NSObject *cacheLock = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        cacheLock = [NSObject new];
+    });
+
+    @synchronized (cacheLock) {
+        if (cachedURL && [[NSFileManager defaultManager] fileExistsAtPath:cachedURL.path]) {
+            return cachedURL;
+        }
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSURL *url = [fm containerURLForSecurityApplicationGroupIdentifier:RCWidgetAppGroupID];
+        if (url && [fm fileExistsAtPath:url.path]) {
+            cachedURL = url;
+            return cachedURL;
+        }
+
+        // SpringBoard does not carry our App Group entitlement; locate the container by metadata.
+        NSArray<NSString *> *entries = [fm contentsOfDirectoryAtPath:kRCAppGroupsRoot error:nil];
+        for (NSString *entry in entries) {
+            if (entry.length < 10) continue;
+            NSString *dir = [kRCAppGroupsRoot stringByAppendingPathComponent:entry];
+            NSString *metaPath = [dir stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
+            NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:metaPath];
+            NSString *identifier = [meta[@"MCMMetadataIdentifier"] isKindOfClass:[NSString class]] ? meta[@"MCMMetadataIdentifier"] : nil;
+            if ([identifier isEqualToString:RCWidgetAppGroupID]) {
+                cachedURL = [NSURL fileURLWithPath:dir isDirectory:YES];
+                return cachedURL;
+            }
+        }
+        return nil;
+    }
+}
+
++ (nullable NSString *)snapshotFilePath {
+    NSURL *container = [self sharedContainerURL];
+    if (!container) return nil;
+    return [container.path stringByAppendingPathComponent:RCWidgetSnapshotFileName];
+}
+
++ (NSString *)widgetKindForSlot:(NSInteger)slot {
+    NSInteger clamped = MAX(1, MIN(RCWidgetSlotCount, slot));
+    return [NSString stringWithFormat:@"%@%ld", RCWidgetKindButtonsPrefix, (long)clamped];
+}
+
++ (NSArray<NSString *> *)allWidgetKinds {
+    NSMutableArray<NSString *> *kinds = [NSMutableArray arrayWithObject:RCWidgetKindAssistant];
+    for (NSInteger slot = 1; slot <= RCWidgetSlotCount; slot++) {
+        [kinds addObject:[self widgetKindForSlot:slot]];
+    }
+    return [kinds copy];
+}
+
++ (NSArray<NSString *> *)availableTintNames {
+    return @[@"blue", @"indigo", @"purple", @"pink", @"red", @"orange", @"yellow", @"green", @"mint", @"teal", @"cyan", @"gray"];
+}
+
++ (NSString *)displayNameForTintName:(nullable NSString *)tintName {
+    NSString *key = tintName.lowercaseString ?: @"blue";
+    if (![[self availableTintNames] containsObject:key]) key = @"blue";
+    return [key capitalizedString];
+}
+
++ (UIColor *)uiColorForTintName:(nullable NSString *)tintName {
+    NSString *key = tintName.lowercaseString ?: @"blue";
+    if ([key isEqualToString:@"indigo"]) return [UIColor systemIndigoColor];
+    if ([key isEqualToString:@"purple"]) return [UIColor systemPurpleColor];
+    if ([key isEqualToString:@"pink"]) return [UIColor systemPinkColor];
+    if ([key isEqualToString:@"red"]) return [UIColor systemRedColor];
+    if ([key isEqualToString:@"orange"]) return [UIColor systemOrangeColor];
+    if ([key isEqualToString:@"yellow"]) return [UIColor systemYellowColor];
+    if ([key isEqualToString:@"green"]) return [UIColor systemGreenColor];
+    if ([key isEqualToString:@"mint"]) {
+        if (@available(iOS 15.0, *)) return [UIColor systemMintColor];
+        return [UIColor colorWithRed:0.0 green:0.78 blue:0.75 alpha:1.0];
+    }
+    if ([key isEqualToString:@"teal"]) return [UIColor systemTealColor];
+    if ([key isEqualToString:@"cyan"]) {
+        if (@available(iOS 15.0, *)) return [UIColor systemCyanColor];
+        return [UIColor colorWithRed:0.20 green:0.68 blue:0.90 alpha:1.0];
+    }
+    if ([key isEqualToString:@"gray"]) return [UIColor systemGrayColor];
+    return [UIColor systemBlueColor];
+}
+
++ (NSString *)sanitizedTintName:(id)raw {
+    if ([raw isKindOfClass:[NSString class]]) {
+        NSString *lower = [(NSString *)raw lowercaseString];
+        if ([[self availableTintNames] containsObject:lower]) return lower;
+    }
+    return @"blue";
+}
+
++ (NSString *)trimmedString:(id)raw maxLength:(NSUInteger)maxLen {
+    if (![raw isKindOfClass:[NSString class]]) return @"";
+    NSString *trimmed = [(NSString *)raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length > maxLen) trimmed = [trimmed substringToIndex:maxLen];
+    return trimmed;
+}
+
++ (NSString *)newButtonId {
+    NSString *uuid = [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString;
+    return [NSString stringWithFormat:@"btn-%@", [uuid substringToIndex:8]];
+}
+
++ (NSMutableDictionary<NSString *, id> *)defaultAssistantSettings {
+    return [@{
+        @"showRoutineChips": @YES,
+        @"autoSendSilenceSeconds": @(1.2),
+    } mutableCopy];
+}
+
++ (NSMutableDictionary<NSString *, id> *)defaultSlotDictionary:(NSInteger)slot {
+    NSInteger clamped = MAX(1, MIN(RCWidgetSlotCount, slot));
+    return [@{
+        @"slot": @(clamped),
+        @"id": [NSString stringWithFormat:@"slot-%ld", (long)clamped],
+        @"title": (clamped == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)clamped],
+        @"showHeader": @YES,
+        @"buttons": [NSMutableArray array],
+    } mutableCopy];
+}
+
++ (double)normalizedAutoSendSeconds:(id)raw {
+    if (![raw respondsToSelector:@selector(doubleValue)]) return 1.2;
+    double val = [raw doubleValue];
+    if (val <= 0.0) return 0.0; // Off (manual send / tap mic)
+    return MIN(4.0, MAX(0.5, val));
+}
+
++ (NSMutableDictionary<NSString *, id> *)normalizedWidgetsConfig:(nullable id)rawWidgets {
+    NSDictionary *dict = [rawWidgets isKindOfClass:[NSDictionary class]] ? rawWidgets : nil;
+    NSMutableDictionary<NSString *, id> *assistant = [self defaultAssistantSettings];
+    NSDictionary *rawAssistant = [dict[@"assistant"] isKindOfClass:[NSDictionary class]] ? dict[@"assistant"] : nil;
+    if (rawAssistant) {
+        if ([rawAssistant[@"showRoutineChips"] respondsToSelector:@selector(boolValue)]) {
+            assistant[@"showRoutineChips"] = @([rawAssistant[@"showRoutineChips"] boolValue]);
+        }
+        if (rawAssistant[@"autoSendSilenceSeconds"]) {
+            assistant[@"autoSendSilenceSeconds"] = @([self normalizedAutoSendSeconds:rawAssistant[@"autoSendSilenceSeconds"]]);
+        }
+    }
+
+    NSMutableDictionary<NSNumber *, NSDictionary *> *existingBySlot = [NSMutableDictionary dictionary];
+    NSArray *rawSlots = [dict[@"slots"] isKindOfClass:[NSArray class]] ? dict[@"slots"] : nil;
+    for (id item in rawSlots) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSInteger slot = [item[@"slot"] respondsToSelector:@selector(integerValue)] ? [item[@"slot"] integerValue] : 0;
+        if (slot < 1 || slot > RCWidgetSlotCount) continue;
+        existingBySlot[@(slot)] = item;
+    }
+
+    NSMutableArray<NSMutableDictionary<NSString *, id> *> *slots = [NSMutableArray arrayWithCapacity:RCWidgetSlotCount];
+    for (NSInteger slot = 1; slot <= RCWidgetSlotCount; slot++) {
+        NSMutableDictionary<NSString *, id> *entry = [self defaultSlotDictionary:slot];
+        NSDictionary *src = existingBySlot[@(slot)];
+        if (src) {
+            NSString *title = [self trimmedString:src[@"title"] maxLength:40];
+            if (title.length) entry[@"title"] = title;
+            else entry[@"title"] = @"";
+            if ([src[@"showHeader"] respondsToSelector:@selector(boolValue)]) {
+                entry[@"showHeader"] = @([src[@"showHeader"] boolValue]);
+            }
+            NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
+            NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
+            for (id rawBtn in rawButtons) {
+                if (![rawBtn isKindOfClass:[NSDictionary class]]) continue;
+                if ((NSInteger)buttons.count >= RCWidgetMaxButtonsLarge) break;
+                NSString *targetType = [self trimmedString:rawBtn[@"targetType"] maxLength:32].lowercaseString;
+                if (![@[RCWidgetTargetTypeWidgetButton, RCWidgetTargetTypeTrigger, RCWidgetTargetTypeRoutine, RCWidgetTargetTypeAssistant] containsObject:targetType]) {
+                    continue;
+                }
+                NSString *targetRef = [self trimmedString:rawBtn[@"targetRef"] maxLength:256];
+                if (!targetRef.length) continue;
+                if ([targetType isEqualToString:RCWidgetTargetTypeTrigger] && ([targetRef hasPrefix:@"rule_"] || [targetRef hasPrefix:@"watch_"])) {
+                    continue;
+                }
+                if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
+                    targetRef = [targetRef.lowercaseString isEqualToString:@"type"] ? @"type" : @"talk";
+                }
+                NSString *btnId = [self trimmedString:rawBtn[@"id"] maxLength:40];
+                if (!btnId.length) btnId = [self newButtonId];
+                NSString *label = [self trimmedString:rawBtn[@"label"] maxLength:32];
+                NSString *icon = [self trimmedString:rawBtn[@"icon"] maxLength:80];
+                if (!icon.length) icon = [self defaultIconForTargetType:targetType targetRef:targetRef];
+                NSString *tint = [self sanitizedTintName:rawBtn[@"tint"]];
+                [buttons addObject:[@{
+                    @"id": btnId,
+                    @"label": label.length ? label : @"Action",
+                    @"icon": icon,
+                    @"tint": tint,
+                    @"targetType": targetType,
+                    @"targetRef": targetRef,
+                } mutableCopy]];
+            }
+            entry[@"buttons"] = buttons;
+        }
+        [slots addObject:entry];
+    }
+
+    return [@{
+        @"assistant": assistant,
+        @"slots": slots,
+    } mutableCopy];
+}
+
++ (NSString *)defaultIconForTargetType:(NSString *)targetType targetRef:(NSString *)targetRef {
+    if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
+        return [targetRef isEqualToString:@"type"] ? @"keyboard" : @"mic.fill";
+    }
+    if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
+        return @"sparkles";
+    }
+    return @"bolt.fill";
+}
+
++ (nullable NSDictionary<NSString *, id> *)slotDictionaryForSlot:(NSInteger)slot inConfig:(nullable NSDictionary *)config {
+    if (slot < 1 || slot > RCWidgetSlotCount) return nil;
+    NSDictionary *normalized = [self normalizedWidgetsConfig:config[@"widgets"]];
+    for (NSDictionary *entry in normalized[@"slots"]) {
+        if ([entry[@"slot"] integerValue] == slot) return entry;
+    }
+    return nil;
+}
+
++ (nullable NSDictionary<NSString *, id> *)buttonDictionaryForSlot:(NSInteger)slot
+                                                           buttonId:(NSString *)buttonId
+                                                           inConfig:(nullable NSDictionary *)config {
+    if (!buttonId.length) return nil;
+    NSDictionary *slotDict = [self slotDictionaryForSlot:slot inConfig:config];
+    if (!slotDict) return nil;
+    for (NSDictionary *btn in slotDict[@"buttons"]) {
+        if ([btn[@"id"] isEqualToString:buttonId]) return btn;
+    }
+    return nil;
+}
+
++ (NSString *)resolvedTriggerLabel:(NSString *)triggerKey triggers:(NSDictionary *)triggers {
+    NSDictionary *data = [triggers[triggerKey] isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
+    NSString *custom = [self trimmedString:data[@"customName"] maxLength:32];
+    if (custom.length) return custom;
+    NSString *name = [self trimmedString:data[@"name"] maxLength:32];
+    if (name.length) return name;
+    NSString *builtIn = RCTriggerBuiltInTitle(triggerKey);
+    if (builtIn.length) return builtIn;
+    if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
+        return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
+    }
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
+        return [NSString stringWithFormat:@"CC Button %@", [triggerKey substringFromIndex:18]];
+    }
+    return @"Action";
+}
+
++ (NSString *)guessRoutineIconForPhrase:(NSString *)phrase {
+    NSString *p = phrase.lowercaseString ?: @"";
+    if ([p containsString:@"night"] || [p containsString:@"sleep"] || [p containsString:@"bed"]) return @"moon.fill";
+    if ([p containsString:@"morning"] || [p containsString:@"wake"]) return @"sunrise.fill";
+    if ([p containsString:@"light"] || [p containsString:@"torch"] || [p containsString:@"flash"]) return @"flashlight.on.fill";
+    if ([p containsString:@"music"] || [p containsString:@"play"] || [p containsString:@"song"]) return @"music.note";
+    if ([p containsString:@"mute"] || [p containsString:@"quiet"] || [p containsString:@"dnd"]) return @"bell.slash.fill";
+    if ([p containsString:@"home"] || [p containsString:@"arrive"]) return @"house.fill";
+    if ([p containsString:@"work"] || [p containsString:@"focus"]) return @"laptopcomputer";
+    if ([p containsString:@"car"] || [p containsString:@"drive"]) return @"car.fill";
+    return @"sparkles";
+}
+
++ (NSDictionary<NSString *, id> *)snapshotDictionaryFromConfig:(nullable NSDictionary *)config {
+    NSDictionary *normalized = [self normalizedWidgetsConfig:config[@"widgets"]];
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : @{};
+    NSDictionary *routines = [config[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? config[@"assistantRoutines"] : @{};
+
+    // Quick routines expose ONLY safe display labels/phrases, never raw command strings.
+    NSMutableArray<NSDictionary<NSString *, id> *> *quickRoutines = [NSMutableArray array];
+    NSArray<NSString *> *sortedPhrases = [routines.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    for (NSString *phrase in sortedPhrases) {
+        if (![phrase isKindOfClass:[NSString class]]) continue;
+        NSString *trimmed = [self trimmedString:phrase maxLength:48];
+        if (!trimmed.length) continue;
+        NSString *label = [trimmed capitalizedString];
+        if (label.length > 18) label = [label substringToIndex:18];
+        [quickRoutines addObject:@{
+            @"id": trimmed.lowercaseString,
+            @"label": label,
+            @"phrase": trimmed,
+            @"icon": [self guessRoutineIconForPhrase:trimmed],
+        }];
+        if (quickRoutines.count >= 6) break;
+    }
+
+    NSDictionary *assistantCfg = normalized[@"assistant"];
+    NSDictionary *assistantSnapshot = @{
+        @"showRoutineChips": @([assistantCfg[@"showRoutineChips"] boolValue]),
+        @"autoSendSilenceSeconds": assistantCfg[@"autoSendSilenceSeconds"] ?: @(1.2),
+        @"quickRoutines": quickRoutines,
+    };
+
+    // Strictly secret-free button payload: no target commands, tokens, URLs, or credentials.
+    NSMutableArray<NSDictionary<NSString *, id> *> *slotsSnapshot = [NSMutableArray arrayWithCapacity:RCWidgetSlotCount];
+    for (NSDictionary *slotDict in normalized[@"slots"]) {
+        NSInteger slot = [slotDict[@"slot"] integerValue];
+        NSMutableArray<NSDictionary<NSString *, id> *> *buttonsSnapshot = [NSMutableArray array];
+        for (NSDictionary *btn in slotDict[@"buttons"]) {
+            NSString *targetType = btn[@"targetType"];
+            NSString *targetRef = btn[@"targetRef"];
+            NSString *label = btn[@"label"];
+            NSString *icon = btn[@"icon"];
+            NSString *tint = btn[@"tint"];
+
+            if ([targetType isEqualToString:RCWidgetTargetTypeWidgetButton]) {
+                NSDictionary *trig = [triggers[targetRef] isKindOfClass:[NSDictionary class]] ? triggers[targetRef] : nil;
+                if (!label.length && trig) label = [self resolvedTriggerLabel:targetRef triggers:triggers];
+                if (!icon.length && [trig[@"icon"] isKindOfClass:[NSString class]]) icon = trig[@"icon"];
+                if (!tint.length && [trig[@"tint"] isKindOfClass:[NSString class]]) tint = [self sanitizedTintName:trig[@"tint"]];
+            } else if ([targetType isEqualToString:RCWidgetTargetTypeTrigger]) {
+                if (!label.length) label = [self resolvedTriggerLabel:targetRef triggers:triggers];
+            } else if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
+                if (!label.length) label = [targetRef capitalizedString];
+            }
+
+            [buttonsSnapshot addObject:@{
+                @"id": btn[@"id"] ?: @"",
+                @"label": label.length ? label : @"Action",
+                @"icon": icon.length ? icon : @"bolt.fill",
+                @"tint": [self sanitizedTintName:tint],
+                @"targetType": targetType ?: @"",
+            }];
+        }
+        [slotsSnapshot addObject:@{
+            @"slot": @(slot),
+            @"id": slotDict[@"id"] ?: [NSString stringWithFormat:@"slot-%ld", (long)slot],
+            @"title": slotDict[@"title"] ?: @"",
+            @"showHeader": @([slotDict[@"showHeader"] boolValue]),
+            @"buttons": buttonsSnapshot,
+        }];
+    }
+
+    return @{
+        @"version": @1,
+        @"assistant": assistantSnapshot,
+        @"slots": slotsSnapshot,
+    };
+}
+
++ (BOOL)writeSnapshotFromConfig:(nullable NSDictionary *)config force:(BOOL)force {
+    NSString *path = [self snapshotFilePath];
+    if (!path.length) return NO;
+
+    NSDictionary *payload = [self snapshotDictionaryFromConfig:config];
+    NSError *err = nil;
+    NSJSONWritingOptions opts = 0;
+    if (@available(iOS 11.0, *)) {
+        opts = NSJSONWritingSortedKeys;
+    }
+    NSData *newData = [NSJSONSerialization dataWithJSONObject:payload options:opts error:&err];
+    if (!newData || err) return NO;
+
+    if (!force) {
+        NSData *existing = [NSData dataWithContentsOfFile:path];
+        if (existing && [existing isEqualToData:newData]) {
+            return NO;
+        }
+    }
+
+    NSString *dir = [path stringByDeletingLastPathComponent];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+
+    BOOL wrote = [newData writeToFile:path atomically:YES];
+    if (wrote) {
+        chmod(path.fileSystemRepresentation, 0644);
+        [self requestTimelineReload];
+    }
+    return wrote;
+}
+
++ (void)requestTimelineReload {
+    notify_post(RCWidgetReloadDarwinNotification.UTF8String);
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        static dispatch_once_t loadOnce;
+        static Class controllerClass = Nil;
+        dispatch_once(&loadOnce, ^{
+            dlopen("/System/Library/PrivateFrameworks/ChronoServices.framework/ChronoServices", RTLD_LAZY);
+            controllerClass = NSClassFromString(@"CHSTimelineController");
+        });
+        if (!controllerClass) return;
+
+        SEL initSel = NSSelectorFromString(@"initForAvocadoIdentifier:inBundleIdentifier:");
+        SEL reloadWithReasonSel = NSSelectorFromString(@"reloadTimelineWithReason:");
+        SEL reloadSel = NSSelectorFromString(@"reloadTimeline");
+        if (![controllerClass instancesRespondToSelector:initSel]) return;
+
+        for (NSString *kind in [self allWidgetKinds]) {
+            @try {
+                id obj = [controllerClass alloc];
+                id controller = ((id (*)(id, SEL, id, id))objc_msgSend)(obj, initSel, kind, RCWidgetExtensionBundleID);
+                if (!controller) continue;
+                if ([controller respondsToSelector:reloadWithReasonSel]) {
+                    ((id (*)(id, SEL, id))objc_msgSend)(controller, reloadWithReasonSel, @"rc-widget-update");
+                } else if ([controller respondsToSelector:reloadSel]) {
+                    ((id (*)(id, SEL))objc_msgSend)(controller, reloadSel);
+                }
+            } @catch (__unused NSException *e) {
+            }
+        }
+    });
+}
+
+@end

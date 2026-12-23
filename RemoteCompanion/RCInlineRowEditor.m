@@ -95,6 +95,26 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
     return item.unitNeedsSpace ? [NSString stringWithFormat:@" %@", item.unit] : item.unit;
 }
 
+static BOOL RCInlineRowItemUsesSlider(RCInlineRowItem *item) {
+    return item.kind == RCInlineRowKindNumber && !item.durationStyle && [item.unit isEqualToString:@"%"];
+}
+
+static UIButton *RCInlineRowStepButton(NSString *symbol, NSString *label, CGFloat side) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    CGFloat pointSize = side >= 44 ? 18 : (side >= 34 ? 15 : 13);
+    [button setImage:RCInlineRowEditorSymbol(symbol, pointSize, UIImageSymbolWeightSemibold) forState:UIControlStateNormal];
+    button.tintColor = [UIColor labelColor];
+    button.backgroundColor = [UIColor tertiarySystemFillColor];
+    button.layer.cornerRadius = side / 2;
+    button.accessibilityLabel = label;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [button.widthAnchor constraintEqualToConstant:side],
+        [button.heightAnchor constraintEqualToConstant:side],
+    ]];
+    return button;
+}
+
 #pragma mark - The step buttons and the readout between them
 
 @interface RCInlineRowReadoutControl : UIControl
@@ -138,19 +158,19 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _item = item;
         _compact = compact;
         self.translatesAutoresizingMaskIntoConstraints = NO;
-        self.backgroundColor = [UIColor secondarySystemFillColor];
-        self.layer.cornerRadius = compact ? 12 : 16;
+        self.backgroundColor = compact ? [UIColor tertiarySystemFillColor] : [UIColor secondarySystemFillColor];
+        self.layer.cornerRadius = compact ? 10 : 16;
         self.layer.cornerCurve = kCACornerCurveContinuous;
 
-        CGFloat side = compact ? 38 : 46;
-        CGFloat inset = compact ? 10 : 14;
+        CGFloat side = compact ? 28 : 46;
+        CGFloat inset = compact ? 6 : 14;
 
-        _minusButton = [self stepButtonNamed:@"minus" label:(compact ? @"Decrease" : @"Decrease by one step") side:side];
-        _plusButton = [self stepButtonNamed:@"plus" label:(compact ? @"Increase" : @"Increase by one step") side:side];
+        _minusButton = RCInlineRowStepButton(@"minus", (compact ? @"Decrease" : @"Decrease by one step"), side);
+        _plusButton = RCInlineRowStepButton(@"plus", (compact ? @"Increase" : @"Increase by one step"), side);
         [_minusButton addTarget:self action:@selector(stepDown) forControlEvents:UIControlEventTouchUpInside];
         [_plusButton addTarget:self action:@selector(stepUp) forControlEvents:UIControlEventTouchUpInside];
 
-        _readout = RCInlineRowEditorLabel(nil, RCInlineRowEditorDigitFontSized(compact ? 26 : 34, compact ? UIFontTextStyleTitle2 : UIFontTextStyleTitle1, UIFontWeightSemibold), [UIColor labelColor]);
+        _readout = RCInlineRowEditorLabel(nil, RCInlineRowEditorDigitFontSized(compact ? 20 : 34, compact ? UIFontTextStyleTitle3 : UIFontTextStyleTitle1, UIFontWeightSemibold), [UIColor labelColor]);
         _readout.adjustsFontSizeToFitWidth = YES;
         _readout.minimumScaleFactor = 0.5;
         [_readout setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
@@ -177,13 +197,13 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         _valueRowCenterXConstraint.priority = UILayoutPriorityDefaultHigh;
 
         _field = [[UITextField alloc] init];
-        _field.font = RCInlineRowEditorDigitFontSized(compact ? 26 : 34, compact ? UIFontTextStyleTitle2 : UIFontTextStyleTitle1, UIFontWeightSemibold);
+        _field.font = RCInlineRowEditorDigitFontSized(compact ? 20 : 34, compact ? UIFontTextStyleTitle3 : UIFontTextStyleTitle1, UIFontWeightSemibold);
         _field.adjustsFontSizeToFitWidth = YES;
         _field.minimumFontSize = 14;
         _field.textColor = [UIColor labelColor];
         _field.tintColor = [UIColor systemBlueColor];
         _field.backgroundColor = [UIColor tertiarySystemFillColor];
-        _field.layer.cornerRadius = compact ? 8 : 10;
+        _field.layer.cornerRadius = compact ? 7 : 10;
         _field.layer.cornerCurve = kCACornerCurveContinuous;
         _field.clipsToBounds = YES;
         _field.textAlignment = NSTextAlignmentCenter;
@@ -211,7 +231,7 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         [self addSubview:_valueButton];
         [self addSubview:_field];
         [NSLayoutConstraint activateConstraints:@[
-            [self.heightAnchor constraintGreaterThanOrEqualToConstant:compact ? 56 : 92],
+            [self.heightAnchor constraintGreaterThanOrEqualToConstant:compact ? 40 : 92],
             [_minusButton.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:inset],
             [_minusButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
             [_minusButton.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:inset],
@@ -231,26 +251,11 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
             [_field.leadingAnchor constraintEqualToAnchor:_minusButton.trailingAnchor constant:10],
             [_field.trailingAnchor constraintEqualToAnchor:_plusButton.leadingAnchor constant:-10],
             [_field.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-            [_field.heightAnchor constraintEqualToConstant:compact ? 38 : 48],
+            [_field.heightAnchor constraintEqualToConstant:compact ? 28 : 48],
         ]];
         [self refresh];
     }
     return self;
-}
-
-- (UIButton *)stepButtonNamed:(NSString *)symbol label:(NSString *)label side:(CGFloat)side {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    [button setImage:RCInlineRowEditorSymbol(symbol, side >= 44 ? 18 : 15, UIImageSymbolWeightSemibold) forState:UIControlStateNormal];
-    button.tintColor = [UIColor labelColor];
-    button.backgroundColor = [UIColor tertiarySystemFillColor];
-    button.layer.cornerRadius = side / 2;
-    button.accessibilityLabel = label;
-    button.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [button.widthAnchor constraintEqualToConstant:side],
-        [button.heightAnchor constraintEqualToConstant:side],
-    ]];
-    return button;
 }
 
 - (void)beginTyping {
@@ -316,14 +321,14 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 
 - (void)refresh {
     if (self.item.variableName.length) {
-        self.readout.font = RCInlineRowEditorMonoFontSized(self.compact ? 20 : 22, UIFontTextStyleTitle3, UIFontWeightSemibold);
+        self.readout.font = RCInlineRowEditorMonoFontSized(self.compact ? 16 : 22, self.compact ? UIFontTextStyleCallout : UIFontTextStyleTitle3, UIFontWeightSemibold);
         self.readout.text = [NSString stringWithFormat:@"{%@}", self.item.variableName];
         self.unitLabel.hidden = YES;
         self.valueRowCenterXConstraint.constant = -7.0;
         self.minusButton.enabled = NO;
         self.plusButton.enabled = NO;
     } else {
-        self.readout.font = RCInlineRowEditorDigitFontSized(self.compact ? 26 : 34, self.compact ? UIFontTextStyleTitle2 : UIFontTextStyleTitle1, UIFontWeightSemibold);
+        self.readout.font = RCInlineRowEditorDigitFontSized(self.compact ? 20 : 34, self.compact ? UIFontTextStyleTitle3 : UIFontTextStyleTitle1, UIFontWeightSemibold);
         self.readout.text = [self.item numberText];
         self.unitLabel.text = self.item.unit;
         self.unitLabel.hidden = self.item.unit.length == 0;
@@ -332,6 +337,154 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         self.plusButton.enabled = self.item.numberValue < self.item.maximumValue;
     }
     self.valueButton.accessibilityLabel = [self.item displayValue];
+    self.minusButton.alpha = self.minusButton.enabled ? 1.0 : 0.35;
+    self.plusButton.alpha = self.plusButton.enabled ? 1.0 : 0.35;
+}
+
+@end
+
+#pragma mark - Percentage slider with step buttons
+
+@interface RCInlineRowSliderStrip : UIView
+@property (nonatomic, strong, readonly) UIButton *minusButton;
+@property (nonatomic, strong, readonly) UIButton *plusButton;
+@property (nonatomic, strong, readonly) UISlider *slider;
+@property (nonatomic, copy) void (^onChange)(void);
+@property (nonatomic, copy) void (^onCommit)(void);
+- (instancetype)initWithItem:(RCInlineRowItem *)item;
+- (void)refresh;
+@end
+
+@interface RCInlineRowSliderStrip ()
+@property (nonatomic, strong) RCInlineRowItem *item;
+@property (nonatomic, assign) double lastDetent;
+- (void)stepBy:(double)delta;
+@end
+
+@implementation RCInlineRowSliderStrip
+
+- (instancetype)initWithItem:(RCInlineRowItem *)item {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        _item = item;
+        _lastDetent = -1;
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        self.backgroundColor = [UIColor tertiarySystemFillColor];
+        self.layer.cornerRadius = 10;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+
+        CGFloat side = 28;
+        CGFloat inset = 6;
+        _minusButton = RCInlineRowStepButton(@"minus", @"Decrease", side);
+        _plusButton = RCInlineRowStepButton(@"plus", @"Increase", side);
+        [_minusButton addTarget:self action:@selector(stepDown) forControlEvents:UIControlEventTouchUpInside];
+        [_plusButton addTarget:self action:@selector(stepUp) forControlEvents:UIControlEventTouchUpInside];
+
+        _slider = [[UISlider alloc] init];
+        _slider.minimumValue = (float)item.minimumValue;
+        _slider.maximumValue = (float)MAX(item.minimumValue, item.maximumValue);
+        _slider.continuous = YES;
+        _slider.exclusiveTouch = YES;
+        _slider.minimumTrackTintColor = RCInlineRowEditorAccent(self);
+        _slider.maximumTrackTintColor = [UIColor tertiarySystemFillColor];
+        _slider.accessibilityLabel = item.caption.length ? item.caption : item.name;
+        _slider.translatesAutoresizingMaskIntoConstraints = NO;
+        [_slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
+        [_slider addTarget:self action:@selector(sliderReleased:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+
+        [self addSubview:_minusButton];
+        [self addSubview:_slider];
+        [self addSubview:_plusButton];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.heightAnchor constraintEqualToConstant:40],
+            [_minusButton.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:inset],
+            [_minusButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [_plusButton.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-inset],
+            [_plusButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [_slider.leadingAnchor constraintEqualToAnchor:_minusButton.trailingAnchor constant:10],
+            [_slider.trailingAnchor constraintEqualToAnchor:_plusButton.leadingAnchor constant:-10],
+            [_slider.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        ]];
+        [self refresh];
+    }
+    return self;
+}
+
+- (void)tintColorDidChange {
+    [super tintColorDidChange];
+    self.slider.minimumTrackTintColor = RCInlineRowEditorAccent(self);
+}
+
+- (void)stepDown {
+    [self stepBy:-MAX(1.0, self.item.step)];
+}
+
+- (void)stepUp {
+    [self stepBy:MAX(1.0, self.item.step)];
+}
+
+- (void)stepBy:(double)delta {
+    double maxVal = MAX(self.item.minimumValue, self.item.maximumValue);
+    self.item.variableName = nil;
+    self.item.numberValue = MAX(self.item.minimumValue, MIN(maxVal, self.item.numberValue + delta));
+    [self refresh];
+    RCInlineRowEditorImpact();
+    RCInlineRowNotifyValueChanged(self.item);
+    if (self.onChange) self.onChange();
+}
+
+- (void)sliderChanged:(UISlider *)slider {
+    double step = self.item.step > 0 ? self.item.step : 1.0;
+    double maxVal = MAX(self.item.minimumValue, self.item.maximumValue);
+    double snapped = round((double)slider.value / step) * step;
+    snapped = MAX(self.item.minimumValue, MIN(maxVal, snapped));
+
+    BOOL hadVariable = self.item.variableName.length > 0;
+    if (!hadVariable && fabs(snapped - self.item.numberValue) < 0.0001) return;
+
+    self.item.variableName = nil;
+    self.item.numberValue = snapped;
+    self.slider.alpha = 1.0;
+    self.minusButton.enabled = snapped > self.item.minimumValue;
+    self.plusButton.enabled = snapped < maxVal;
+    self.minusButton.alpha = self.minusButton.enabled ? 1.0 : 0.35;
+    self.plusButton.alpha = self.plusButton.enabled ? 1.0 : 0.35;
+    self.slider.accessibilityValue = [self.item displayValue];
+
+    // Light tick only at the ends and quarter stops so dragging stays crisp instead of buzzing
+    if (maxVal - self.item.minimumValue >= 100 && ((NSInteger)snapped % 25 == 0)) {
+        if (fabs(self.lastDetent - snapped) > 0.01) {
+            self.lastDetent = snapped;
+            RCInlineRowEditorImpact();
+        }
+    } else {
+        self.lastDetent = -1;
+    }
+
+    RCInlineRowNotifyValueChanged(self.item);
+    if (self.onChange) self.onChange();
+}
+
+- (void)sliderReleased:(__unused UISlider *)slider {
+    self.slider.value = (float)self.item.numberValue;
+}
+
+- (void)refresh {
+    double maxVal = MAX(self.item.minimumValue, self.item.maximumValue);
+    if (self.item.variableName.length) {
+        self.slider.alpha = 0.35;
+        self.slider.accessibilityValue = [self.item displayValue];
+        self.minusButton.enabled = NO;
+        self.plusButton.enabled = NO;
+    } else {
+        self.slider.alpha = 1.0;
+        if (!self.slider.isTracking) {
+            self.slider.value = (float)MAX(self.item.minimumValue, MIN(maxVal, self.item.numberValue));
+        }
+        self.slider.accessibilityValue = [self.item displayValue];
+        self.minusButton.enabled = self.item.numberValue > self.item.minimumValue;
+        self.plusButton.enabled = self.item.numberValue < maxVal;
+    }
     self.minusButton.alpha = self.minusButton.enabled ? 1.0 : 0.35;
     self.plusButton.alpha = self.plusButton.enabled ? 1.0 : 0.35;
 }
@@ -583,6 +736,10 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 @property (nonatomic, strong) UILabel *captionLabel;
 @property (nonatomic, strong) UIButton *variableButton;
 @property (nonatomic, strong) RCInlineRowStepperStrip *stepper;
+@property (nonatomic, strong) RCInlineRowSliderStrip *sliderStrip;
+@property (nonatomic, strong) RCInlineRowReadoutControl *sliderValueButton;
+@property (nonatomic, strong) UILabel *sliderValueLabel;
+@property (nonatomic, strong) UITextField *sliderValueField;
 @property (nonatomic, strong) UISegmentedControl *unitControl;
 @property (nonatomic, strong) RCInlineRowExactField *exactRow;
 @property (nonatomic, strong) NSArray<RCInlineRowChoiceChip *> *choiceChips;
@@ -645,9 +802,16 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
         }
 
         if (item.kind == RCInlineRowKindNumber) {
-            self.stepper = [[RCInlineRowStepperStrip alloc] initWithItem:item compact:[self isCompact]];
-            self.stepper.onChange = ^{ [weakSelf refresh]; [weakSelf reportChange]; };
-            [stack addArrangedSubview:self.stepper];
+            if ([self isCompact] && RCInlineRowItemUsesSlider(item)) {
+                self.sliderStrip = [[RCInlineRowSliderStrip alloc] initWithItem:item];
+                self.sliderStrip.onChange = ^{ [weakSelf refresh]; [weakSelf reportChange]; };
+                self.sliderStrip.onCommit = ^{ [weakSelf reportCommit]; };
+                [stack addArrangedSubview:self.sliderStrip];
+            } else {
+                self.stepper = [[RCInlineRowStepperStrip alloc] initWithItem:item compact:[self isCompact]];
+                self.stepper.onChange = ^{ [weakSelf refresh]; [weakSelf reportChange]; };
+                [stack addArrangedSubview:self.stepper];
+            }
             if (item.durationStyle) [stack addArrangedSubview:[self unitEditor]];
 
             if (![self isCompact]) {
@@ -726,19 +890,122 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 
     [row addSubview:self.captionLabel];
     [row addSubview:insert];
-    [NSLayoutConstraint activateConstraints:@[
+    NSMutableArray<NSLayoutConstraint *> *constraints = [NSMutableArray arrayWithArray:@[
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:34],
         [self.captionLabel.leadingAnchor constraintEqualToAnchor:row.leadingAnchor],
         [self.captionLabel.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [self.captionLabel.topAnchor constraintGreaterThanOrEqualToAnchor:row.topAnchor constant:2],
         [self.captionLabel.bottomAnchor constraintLessThanOrEqualToAnchor:row.bottomAnchor constant:-2],
-        [self.captionLabel.trailingAnchor constraintLessThanOrEqualToAnchor:insert.leadingAnchor constant:-8],
         [insert.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
         [insert.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [insert.widthAnchor constraintEqualToConstant:34],
         [insert.heightAnchor constraintEqualToConstant:34],
     ]];
+
+    if ([self isCompact] && RCInlineRowItemUsesSlider(self.item)) {
+        RCInlineRowReadoutControl *valueButton = [[RCInlineRowReadoutControl alloc] init];
+        valueButton.translatesAutoresizingMaskIntoConstraints = NO;
+        valueButton.isAccessibilityElement = YES;
+        valueButton.accessibilityTraits = UIAccessibilityTraitButton;
+        valueButton.accessibilityHint = @"Double tap to type an exact value";
+        [valueButton addTarget:self action:@selector(beginSliderTyping) forControlEvents:UIControlEventTouchUpInside];
+
+        UILabel *valueLabel = RCInlineRowEditorLabel([self.item displayValue], RCInlineRowEditorDigitFontSized(15, UIFontTextStyleSubheadline, UIFontWeightSemibold), [UIColor labelColor]);
+        valueLabel.textAlignment = NSTextAlignmentRight;
+        valueLabel.userInteractionEnabled = NO;
+        [valueButton addSubview:valueLabel];
+
+        UITextField *valueField = [[UITextField alloc] init];
+        valueField.font = RCInlineRowEditorDigitFontSized(15, UIFontTextStyleSubheadline, UIFontWeightSemibold);
+        valueField.textColor = [UIColor labelColor];
+        valueField.tintColor = [UIColor systemBlueColor];
+        valueField.backgroundColor = [UIColor tertiarySystemFillColor];
+        valueField.layer.cornerRadius = 7;
+        valueField.layer.cornerCurve = kCACornerCurveContinuous;
+        valueField.clipsToBounds = YES;
+        valueField.textAlignment = NSTextAlignmentCenter;
+        valueField.keyboardType = self.item.allowsDecimals ? UIKeyboardTypeDecimalPad : UIKeyboardTypeNumberPad;
+        valueField.autocorrectionType = UITextAutocorrectionTypeNo;
+        valueField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        valueField.spellCheckingType = UITextSpellCheckingTypeNo;
+        valueField.returnKeyType = UIReturnKeyDone;
+        valueField.delegate = self;
+        valueField.hidden = YES;
+        valueField.translatesAutoresizingMaskIntoConstraints = NO;
+        valueField.accessibilityLabel = self.item.caption.length ? [self.item.caption stringByAppendingString:@" value"] : @"Value";
+        [valueField addTarget:self action:@selector(sliderFieldChanged) forControlEvents:UIControlEventEditingChanged];
+
+        UIToolbar *toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+        [toolbar sizeToFit];
+        toolbar.items = @[
+            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
+            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finishSliderTyping)],
+        ];
+        valueField.inputAccessoryView = toolbar;
+
+        [row addSubview:valueButton];
+        [row addSubview:valueField];
+        self.sliderValueButton = valueButton;
+        self.sliderValueLabel = valueLabel;
+        self.sliderValueField = valueField;
+
+        [constraints addObjectsFromArray:@[
+            [valueButton.trailingAnchor constraintEqualToAnchor:insert.leadingAnchor constant:-6],
+            [valueButton.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [valueButton.heightAnchor constraintEqualToConstant:30],
+            [valueButton.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.captionLabel.trailingAnchor constant:8],
+            [valueLabel.leadingAnchor constraintEqualToAnchor:valueButton.leadingAnchor constant:6],
+            [valueLabel.trailingAnchor constraintEqualToAnchor:valueButton.trailingAnchor constant:-4],
+            [valueLabel.centerYAnchor constraintEqualToAnchor:valueButton.centerYAnchor],
+            [valueField.trailingAnchor constraintEqualToAnchor:insert.leadingAnchor constant:-6],
+            [valueField.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [valueField.widthAnchor constraintEqualToConstant:68],
+            [valueField.heightAnchor constraintEqualToConstant:28],
+            [self.captionLabel.trailingAnchor constraintLessThanOrEqualToAnchor:valueField.leadingAnchor constant:-8],
+        ]];
+        [self refreshSliderValueLabel];
+    } else {
+        [constraints addObject:[self.captionLabel.trailingAnchor constraintLessThanOrEqualToAnchor:insert.leadingAnchor constant:-8]];
+    }
+    [NSLayoutConstraint activateConstraints:constraints];
     return row;
+}
+
+- (void)beginSliderTyping {
+    if (!self.sliderValueField) return;
+    if (self.item.variableName.length) {
+        self.sliderValueField.text = @"";
+        self.sliderValueField.placeholder = [self.item editableNumberText];
+    } else {
+        self.sliderValueField.text = [self.item numberText];
+        self.sliderValueField.placeholder = nil;
+    }
+    self.sliderValueButton.hidden = YES;
+    self.sliderValueField.hidden = NO;
+    [self.sliderValueField becomeFirstResponder];
+}
+
+- (void)finishSliderTyping {
+    [self.sliderValueField resignFirstResponder];
+}
+
+- (void)sliderFieldChanged {
+    [self.item applyEditableNumberText:self.sliderValueField.text];
+    [self.sliderStrip refresh];
+    RCInlineRowNotifyValueChanged(self.item);
+    [self reportChange];
+}
+
+- (void)refreshSliderValueLabel {
+    if (!self.sliderValueLabel || !self.sliderValueButton) return;
+    if (self.item.variableName.length) {
+        self.sliderValueLabel.font = RCInlineRowEditorMonoFontSized(14, UIFontTextStyleSubheadline, UIFontWeightSemibold);
+        self.sliderValueLabel.text = [NSString stringWithFormat:@"{%@}", self.item.variableName];
+    } else {
+        self.sliderValueLabel.font = RCInlineRowEditorDigitFontSized(15, UIFontTextStyleSubheadline, UIFontWeightSemibold);
+        self.sliderValueLabel.text = [self.item displayValue];
+    }
+    self.sliderValueButton.accessibilityLabel = [self.item displayValue];
 }
 
 // A time's unit: what the step buttons move by, and what a typed number means. The value itself
@@ -839,8 +1106,8 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
 }
 
 - (UIView *)textEditor {
-    UIView *well = RCInlineRowEditorWell([UIColor secondarySystemFillColor], 10);
-    CGFloat height = [self isCompact] ? 46 : 52;
+    UIView *well = RCInlineRowEditorWell([self isCompact] ? [UIColor tertiarySystemFillColor] : [UIColor secondarySystemFillColor], 10);
+    CGFloat height = [self isCompact] ? 40 : 52;
     CGFloat inset = [self isCompact] ? 12 : 14;
 
     UITextField *field = [[UITextField alloc] init];
@@ -898,8 +1165,25 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
     [self.textField resignFirstResponder];
 }
 
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return NO;
+}
+
 // Return, or the keyboard going away: the value is ready to keep
 - (void)textFieldDidEndEditing:(UITextField *)textField {
+    if (textField == self.sliderValueField) {
+        if (!self.item.variableName.length) {
+            double maxVal = MAX(self.item.minimumValue, self.item.maximumValue);
+            self.item.numberValue = MAX(self.item.minimumValue, MIN(maxVal, self.item.numberValue));
+        }
+        self.sliderValueField.hidden = YES;
+        self.sliderValueButton.hidden = NO;
+        [self refresh];
+        RCInlineRowNotifyValueChanged(self.item);
+        [self reportChange];
+        return;
+    }
     if (textField.window) [self reportCommit];
 }
 
@@ -915,6 +1199,8 @@ static NSString *RCInlineRowEditorUnitSuffix(RCInlineRowItem *item) {
     self.captionLabel.text = self.item.caption;
     if (self.unitControl) self.unitControl.selectedSegmentIndex = [self indexForUnitSeconds:self.item.unitSeconds];
     [self.stepper refresh];
+    [self.sliderStrip refresh];
+    if (!self.sliderValueField.isFirstResponder) [self refreshSliderValueLabel];
     [self.exactRow refresh];
     for (RCInlineRowChoiceChip *chip in self.choiceChips) {
         chip.chosen = (chip.tag == self.item.choiceIndex);

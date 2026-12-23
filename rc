@@ -642,7 +642,7 @@ if [[ "$1" == "clear-notification" || "$1" == "clear-notifications" || ( "$1" ==
 fi
 
 # RC Assistant: natural-language command execution, interactive chat, & settings
-if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "${2:-}" != "status" && "${2:-}" != "music-player" && "${2:-}" != "allow-unlock" && "${2:-}" != "routine" && "${2:-}" != "--help" && "${2:-}" != "-h" && "${2:-}" != "help" ]]; }; then
+if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "${2:-}" != "status" && "${2:-}" != "talk" && "${2:-}" != "type" && "${2:-}" != "overlay" && "${2:-}" != "music-player" && "${2:-}" != "allow-unlock" && "${2:-}" != "routine" && "${2:-}" != "--help" && "${2:-}" != "-h" && "${2:-}" != "help" ]]; }; then
     shift 1
     print_ask_help() {
         echo "Usage: rc ask [--dry-run] [--json] [--plain] [phrase]"
@@ -2880,6 +2880,9 @@ if [[ "$1" == "assistant" ]]; then
         echo "Usage:"
         echo "  rc assistant                        # Start interactive chat (same as rc chat)"
         echo "  rc assistant status"
+        echo "  rc assistant talk                   # Open floating overlay listening"
+        echo "  rc assistant type                   # Open floating overlay with keyboard"
+        echo "  rc assistant overlay                # Same as rc assistant talk"
         echo "  rc assistant music-player [spotify|music|auto]"
         echo "  rc assistant allow-unlock <on|off>"
         echo "  rc assistant routine list"
@@ -2889,6 +2892,8 @@ if [[ "$1" == "assistant" ]]; then
 
     if [[ "$1" == "status" ]]; then
         RESPONSE="$(rc_send_command "assistant status")"
+    elif [[ "$1" == "talk" || "$1" == "type" || "$1" == "overlay" ]]; then
+        RESPONSE="$(rc_send_command "assistant $1")"
     elif [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
         print_assistant_help
         exit 0
