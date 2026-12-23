@@ -552,9 +552,17 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     self.navTitleLabel.text = @"RemoteCompanion";
     self.navTitleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     self.navTitleLabel.textColor = [UIColor labelColor];
+    self.navTitleLabel.textAlignment = NSTextAlignmentCenter;
     [self.navTitleLabel sizeToFit];
     self.navTitleLabel.alpha = 0.0;
-    self.navigationItem.titleView = self.navTitleLabel;
+    self.navTitleLabel.hidden = YES;
+    self.navTitleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    // Wrap the label so UINavigationBar push/pop transitions cannot animate its alpha back to 1
+    UIView *navTitleContainer = [[UIView alloc] initWithFrame:self.navTitleLabel.bounds];
+    navTitleContainer.userInteractionEnabled = NO;
+    self.navTitleLabel.frame = navTitleContainer.bounds;
+    [navTitleContainer addSubview:self.navTitleLabel];
+    self.navigationItem.titleView = navTitleContainer;
     
     // Use default appearance for translucent blur
     // We do NOT set standardAppearance/scrollEdgeAppearance to opaque here anymore
@@ -1044,6 +1052,16 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     self.refreshInsetScrollView = nil;
 }
 
+- (BOOL)isInNavigationTransition {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.topViewController != self) return YES;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    if (!coordinator) return NO;
+    UIViewController *from = [coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
+    UIViewController *to = [coordinator viewControllerForKey:UITransitionContextToViewControllerKey];
+    return from && to && from != to;
+}
+
 - (void)layoutSearchBar {
     if (!self.topHeaderView) return;
     UIScrollView *active = [self activeScrollView];
@@ -1108,11 +1126,18 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if (showTitle) {
         self.inlineTitleView.frame = CGRectMake(0, RCSearchBarHeight, width, RCInlineTitleHeight);
         self.inlineTitleLabel.frame = CGRectMake(leftPad, 0, MAX(40.0, width - leftPad - rightPad), RCInlineTitleHeight - 2.0);
-        // Fade compact nav bar title in once the inline title scrolls underneath it
-        CGFloat scrolledPast = active.contentOffset.y + active.safeAreaInsets.top + catHeight + 24.0;
-        self.navTitleLabel.alpha = MIN(1.0, MAX(0.0, scrolledPast / 20.0));
-    } else {
-        self.navTitleLabel.alpha = 1.0;
+    }
+    // Keep the compact nav title unchanged while a nav transition is resizing the bar
+    // (active.safeAreaInsets.top jumps by the large-title height on push and pop).
+    if (![self isInNavigationTransition]) {
+        CGFloat titleAlpha = 1.0;
+        if (showTitle) {
+            // Fade compact nav bar title in once the inline title scrolls underneath it
+            CGFloat scrolledPast = active.contentOffset.y + active.safeAreaInsets.top + catHeight + 24.0;
+            titleAlpha = MIN(1.0, MAX(0.0, scrolledPast / 20.0));
+        }
+        self.navTitleLabel.alpha = titleAlpha;
+        self.navTitleLabel.hidden = (titleAlpha <= 0.001);
     }
 
     if (!self.pullIndicatorView.hidden) [self.view bringSubviewToFront:self.pullIndicatorView];
