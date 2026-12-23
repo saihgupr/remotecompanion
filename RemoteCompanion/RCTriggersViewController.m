@@ -52,6 +52,27 @@
 }
 @end
 
+// Sits in self.view above the scroll view (never inside UITableView at negative y, which caused
+// UIKit first-responder auto-scroll to add a blank gap when tapping the search field). Passes
+// non-control drags through to the scroll view underneath unless pinned over filtered rows.
+@interface RCTopHeaderView : UIView
+@property (nonatomic, weak) UIView *searchFieldContainer;
+@property (nonatomic, weak) UIControl *searchField;
+@property (nonatomic, assign) BOOL absorbsTouches;
+@end
+
+@implementation RCTopHeaderView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (!hit) return nil;
+    if ([hit isKindOfClass:[UIControl class]]) return hit;
+    if (self.searchFieldContainer && (hit == self.searchFieldContainer || [hit isDescendantOfView:self.searchFieldContainer])) {
+        return self.searchField ?: hit;
+    }
+    return self.absorbsTouches ? hit : nil;
+}
+@end
+
 #pragma mark - Empty state
 
 static UIFont *RCEmptyTitleFont(CGFloat size) {
@@ -340,7 +361,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, assign) BOOL needsInitialScrollOffset;
 @property (nonatomic, assign) BOOL refreshLatched;
 @property (nonatomic, strong) UILabel *navTitleLabel;
-@property (nonatomic, strong) UIView *topHeaderView;
+@property (nonatomic, strong) RCTopHeaderView *topHeaderView;
 @property (nonatomic, strong) UIView *inlineTitleView;
 @property (nonatomic, strong) UILabel *inlineTitleLabel;
 @property (nonatomic, strong) UIView *searchBarContainer;
@@ -593,8 +614,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     self.pullMediumFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
 
     [self setupNoMatchesView];
-    [self setupPullIndicator];
     [self setupSearchBar];
+    [self setupPullIndicator];
     self.needsInitialScrollOffset = YES;
 
     // Edit button will be shown/hidden based on favorites
@@ -778,8 +799,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 }
 
 - (void)setupSearchBar {
-    self.topHeaderView = [[UIView alloc] initWithFrame:CGRectZero];
-    self.topHeaderView.layer.zPosition = 999;
+    self.topHeaderView = [[RCTopHeaderView alloc] initWithFrame:CGRectZero];
+    self.topHeaderView.clipsToBounds = YES;
 
     self.searchBarContainer = [[UIView alloc] initWithFrame:CGRectZero];
 
@@ -838,6 +859,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     [self.inlineTitleView addSubview:self.inlineTitleLabel];
     [self.topHeaderView addSubview:self.searchBarContainer];
     [self.topHeaderView addSubview:self.inlineTitleView];
+    self.topHeaderView.searchFieldContainer = self.searchFieldContainer;
+    self.topHeaderView.searchField = self.searchField;
+    [self.view addSubview:self.topHeaderView];
 }
 
 - (void)setupPullIndicator {
@@ -1024,32 +1048,34 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if (!self.topHeaderView) return;
     UIScrollView *active = [self activeScrollView];
     if (!active) return;
-    if (self.topHeaderView.superview != active) {
-        [active addSubview:self.topHeaderView];
+    if (self.topHeaderView.superview != self.view) {
+        [self.view addSubview:self.topHeaderView];
     }
 
-    CGFloat width = CGRectGetWidth(active.bounds);
-    UIEdgeInsets safe = active.safeAreaInsets;
+    CGFloat navBottom = [self navigationBarBottomInView];
+    CGFloat width = CGRectGetWidth(self.view.bounds);
+    UIEdgeInsets safe = self.view.safeAreaInsets;
     CGFloat leftPad = safe.left + 16.0;
     CGFloat rightPad = safe.right + 16.0;
     BOOL showTitle = [self showsInlineTitle];
     BOOL filtering = [self isSearchFiltering];
     CGFloat headerHeight = showTitle ? (RCSearchBarHeight + RCInlineTitleHeight) : RCSearchBarHeight;
     CGFloat catHeight = [self activeCategoryBarHeight];
+    CGFloat offsetFromOpen = active.contentOffset.y + active.adjustedContentInset.top;
 
     CGFloat originY;
     if (filtering) {
         // Keep the search bar pinned directly below the compact nav bar while browsing results
-        originY = active.contentOffset.y + safe.top;
-    } else if (showTitle) {
-        // Static inline slot above the RemoteCompanion title and category bar
-        originY = -(catHeight + headerHeight);
+        originY = navBottom;
     } else {
-        // Empty triggers screen: search bar sits above the content, hidden behind the nav bar until scrolled up
-        originY = -RCSearchBarHeight;
+        // Track the scroll position 1:1 in self.view coordinates so the search bar sits above
+        // RemoteCompanion (hidden behind the opaque nav bar on load) without living at negative y
+        // inside UITableView.
+        originY = navBottom - offsetFromOpen;
     }
 
-    self.topHeaderView.hidden = NO;
+    self.topHeaderView.absorbsTouches = filtering;
+    self.topHeaderView.hidden = (!filtering && self.allSections.count == 0);
     self.topHeaderView.frame = CGRectMake(0, originY, width, headerHeight);
     self.searchBarContainer.frame = CGRectMake(0, 0, width, RCSearchBarHeight);
 
@@ -1083,14 +1109,13 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         self.inlineTitleView.frame = CGRectMake(0, RCSearchBarHeight, width, RCInlineTitleHeight);
         self.inlineTitleLabel.frame = CGRectMake(leftPad, 0, MAX(40.0, width - leftPad - rightPad), RCInlineTitleHeight - 2.0);
         // Fade compact nav bar title in once the inline title scrolls underneath it
-        CGFloat scrolledPast = active.contentOffset.y + safe.top + catHeight + 24.0;
+        CGFloat scrolledPast = active.contentOffset.y + active.safeAreaInsets.top + catHeight + 24.0;
         self.navTitleLabel.alpha = MIN(1.0, MAX(0.0, scrolledPast / 20.0));
     } else {
         self.navTitleLabel.alpha = 1.0;
     }
 
-    [active bringSubviewToFront:self.topHeaderView];
-    if (self.categoryBar.superview == active) [active bringSubviewToFront:self.categoryBar];
+    if (!self.pullIndicatorView.hidden) [self.view bringSubviewToFront:self.pullIndicatorView];
 }
 
 - (void)layoutPullIndicatorForDistance:(CGFloat)pullDistance {
@@ -1317,7 +1342,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     UIScrollView *active = [self activeScrollView];
     if (active && active.window && ![self isSearchFiltering]) {
         CGFloat openY = -active.adjustedContentInset.top;
-        if (active.contentOffset.y > openY) {
+        if (fabs(active.contentOffset.y - openY) > 0.5) {
             [active setContentOffset:CGPointMake(active.contentOffset.x, openY) animated:YES];
         }
     }
