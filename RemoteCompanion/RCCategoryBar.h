@@ -17,6 +17,8 @@
 // Category Bar setting (Settings > Layout's screens). Set before setChipTitles:.
 @property (nonatomic, assign) BOOL picker;
 - (instancetype)initWithWidth:(CGFloat)width screen:(NSString *)screen;
+// Extra header height placed above this bar inside the scroll view (e.g. search bar + inline title).
+@property (nonatomic, assign) CGFloat headerInsetAbove;
 // The bar's height for its number of lines
 - (CGFloat)height;
 

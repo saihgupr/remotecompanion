@@ -30,6 +30,13 @@
 // its letter tag's badge (nil for none)
 - (NSArray<UIImage *> *)gridStepImagesForTrigger:(NSString *)key;
 - (UIImage *)gridStepsLetterForTrigger:(NSString *)key;
+// Drag callbacks for inline search settling and deep-pull refresh
+- (void)gridWillBeginDragging:(UIScrollView *)scrollView;
+- (void)gridWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset;
+- (void)gridDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate;
+- (void)gridDidEndDecelerating:(UIScrollView *)scrollView;
+// Return NO while searching so Favorites cannot be reordered from a filtered subset
+- (BOOL)gridAllowsFavoriteReordering;
 @end
 
 @interface RCTriggersGrid : NSObject <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>

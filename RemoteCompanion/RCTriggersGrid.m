@@ -623,6 +623,37 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     [self.source gridDidScroll:scrollView];
 }
 
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    if ([self.source respondsToSelector:@selector(gridWillBeginDragging:)]) {
+        [self.source gridWillBeginDragging:scrollView];
+    }
+}
+
+- (void)scrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    if ([self.source respondsToSelector:@selector(gridWillEndDragging:withVelocity:targetContentOffset:)]) {
+        [self.source gridWillEndDragging:scrollView withVelocity:velocity targetContentOffset:targetContentOffset];
+    }
+}
+
+- (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    if ([self.source respondsToSelector:@selector(gridDidEndDragging:willDecelerate:)]) {
+        [self.source gridDidEndDragging:scrollView willDecelerate:decelerate];
+    }
+}
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    if ([self.source respondsToSelector:@selector(gridDidEndDecelerating:)]) {
+        [self.source gridDidEndDecelerating:scrollView];
+    }
+}
+
+- (BOOL)allowsFavoriteReordering {
+    if ([self.source respondsToSelector:@selector(gridAllowsFavoriteReordering)]) {
+        return [self.source gridAllowsFavoriteReordering];
+    }
+    return YES;
+}
+
 // Long press: run the trigger now; in Edit, drag a favorite to a new place
 - (void)longPressed:(UILongPressGestureRecognizer *)press {
     CGPoint point = [press locationInView:self.collectionView];
@@ -631,7 +662,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
             NSIndexPath *path = [self.collectionView indexPathForItemAtPoint:point];
             if (!path) return;
             if (self.editing) {
-                if (![self.source gridSectionIsFavorites:path.section]) return;
+                if (![self.source gridSectionIsFavorites:path.section] || ![self allowsFavoriteReordering]) return;
                 self.moving = [self.collectionView beginInteractiveMovementForItemAtIndexPath:path];
                 if (self.moving) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
             } else {
@@ -655,7 +686,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 }
 
 - (BOOL)collectionView:(UICollectionView *)collectionView canMoveItemAtIndexPath:(NSIndexPath *)indexPath {
-    return self.editing && [self.source gridSectionIsFavorites:indexPath.section];
+    return self.editing && [self.source gridSectionIsFavorites:indexPath.section] && [self allowsFavoriteReordering];
 }
 
 // A favorite stays among the favorites

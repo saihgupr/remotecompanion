@@ -263,7 +263,64 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 
 @end
 
-@interface RCTriggersViewController () <RCTriggersGridSource>
+static const CGFloat RCSearchBarHeight = 52.0;
+static const CGFloat RCInlineTitleHeight = 46.0;
+static const CGFloat RCPullRefreshThreshold = 74.0;
+static const CGFloat RCPullRefreshIndicatorHeight = 44.0;
+
+static void RCAppendSearchableString(id value, NSMutableArray<NSString *> *parts) {
+    if (![value isKindOfClass:[NSString class]]) return;
+    NSString *trimmed = [(NSString *)value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length > 0) [parts addObject:trimmed];
+}
+
+static void RCAppendSearchableActionObject(id object, RCConfigManager *config, NSMutableArray<NSString *> *parts, BOOL formatStrings, NSUInteger depth) {
+    if (!object || depth > 16) return;
+    if ([object isKindOfClass:[NSString class]]) {
+        RCAppendSearchableString(object, parts);
+        if (formatStrings && config) {
+            RCAppendSearchableString([config nameForCommand:object truncate:NO], parts);
+        }
+        return;
+    }
+    if ([object isKindOfClass:[NSArray class]]) {
+        for (id item in (NSArray *)object) {
+            RCAppendSearchableActionObject(item, config, parts, formatStrings, depth + 1);
+        }
+        return;
+    }
+    if ([object isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *dict = (NSDictionary *)object;
+        if (config && (dict[@"command"] || dict[@"type"])) {
+            RCAppendSearchableString([config nameForCommand:dict truncate:NO], parts);
+        }
+        static NSSet<NSString *> *textFields;
+        static NSSet<NSString *> *nestedActionKeys;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            textFields = [NSSet setWithArray:@[@"command", @"conditionTitle", @"expectedTitle", @"name", @"title"]];
+            nestedActionKeys = [NSSet setWithArray:@[@"actions", @"then", @"else", @"commands", @"steps", @"items", @"body", @"elseActions", @"thenActions"]];
+        });
+        for (NSString *field in textFields) {
+            id value = dict[field];
+            if ([value isKindOfClass:[NSString class]]) {
+                RCAppendSearchableString(value, parts);
+            } else if ([value isKindOfClass:[NSDictionary class]] || [value isKindOfClass:[NSArray class]]) {
+                RCAppendSearchableActionObject(value, config, parts, [field isEqualToString:@"command"], depth + 1);
+            }
+        }
+        for (id key in dict) {
+            if ([textFields containsObject:key]) continue;
+            id value = dict[key];
+            if ([value isKindOfClass:[NSDictionary class]] || [value isKindOfClass:[NSArray class]]) {
+                BOOL isActionList = [key isKindOfClass:[NSString class]] && [nestedActionKeys containsObject:key];
+                RCAppendSearchableActionObject(value, config, parts, isActionList, depth + 1);
+            }
+        }
+    }
+}
+
+@interface RCTriggersViewController () <RCTriggersGridSource, UITextFieldDelegate>
 // Compact: the grid, its pull-to-refresh, and the bar buttons without Edit
 @property (nonatomic, strong) RCTriggersGrid *grid;
 @property (nonatomic, strong) UIRefreshControl *gridRefresh;
@@ -272,8 +329,43 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 // The red present at the left of the header: turns the holiday snow on and off. Only in the
 // list while Holiday Mode is on.
 @property (nonatomic, assign) UITableViewStyle tableStyle;
+@property (nonatomic, strong) NSArray<NSArray<NSString *> *> *allSections;
+@property (nonatomic, strong) NSArray<NSString *> *allSectionTitles;
 @property (nonatomic, strong) NSArray<NSArray<NSString *> *> *sections;
 @property (nonatomic, strong) NSArray<NSString *> *sectionTitles;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *triggerSectionByKey;
+@property (nonatomic, strong) NSSet<NSString *> *favoriteKeySet;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *searchTextCache;
+@property (nonatomic, copy) NSString *searchText;
+@property (nonatomic, assign) BOOL needsInitialScrollOffset;
+@property (nonatomic, assign) BOOL refreshLatched;
+@property (nonatomic, strong) UILabel *navTitleLabel;
+@property (nonatomic, strong) UIView *topHeaderView;
+@property (nonatomic, strong) UIView *inlineTitleView;
+@property (nonatomic, strong) UILabel *inlineTitleLabel;
+@property (nonatomic, strong) UIView *searchBarContainer;
+@property (nonatomic, strong) UIView *searchFieldContainer;
+@property (nonatomic, strong) UIImageView *searchIconView;
+@property (nonatomic, strong) UITextField *searchField;
+@property (nonatomic, strong) UIButton *searchClearButton;
+@property (nonatomic, strong) UIButton *searchCancelButton;
+@property (nonatomic, strong) UIView *searchBottomLine;
+@property (nonatomic, weak) UIScrollView *headerInsetScrollView;
+@property (nonatomic, assign) CGFloat headerInsetAmount;
+@property (nonatomic, strong) UIView *pullIndicatorView;
+@property (nonatomic, strong) UIActivityIndicatorView *pullSpinner;
+@property (nonatomic, assign) BOOL pullTrackingActive;
+@property (nonatomic, assign) BOOL isRefreshing;
+@property (nonatomic, weak) UIScrollView *refreshInsetScrollView;
+@property (nonatomic, assign) BOOL refreshInsetApplied;
+@property (nonatomic, strong) UIImpactFeedbackGenerator *pullLightFeedback;
+@property (nonatomic, strong) UIImpactFeedbackGenerator *pullMediumFeedback;
+@property (nonatomic, strong) UIView *noMatchesView;
+@property (nonatomic, strong) UIImageView *noMatchesIconView;
+@property (nonatomic, strong) UILabel *noMatchesTitleLabel;
+@property (nonatomic, strong) UILabel *noMatchesBodyLabel;
+@property (nonatomic, strong) UIButton *noMatchesClearButton;
+@property (nonatomic, assign) CGFloat keyboardOverlapHeight;
 // Category bar: the section shown on its own, or nil for all. Kept by title because
 // sections come and go (Favorites, NFC, Wi-Fi, ... only appear when they have triggers).
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
@@ -430,10 +522,18 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     
-    // Enable Large Titles
+    // Keep prefersLargeTitles on the navigation bar for pushed screens, while rendering
+    // the Triggers screen title inline inside the scroll view so the search bar sits above it.
     self.navigationController.navigationBar.prefersLargeTitles = YES;
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.title = @"RemoteCompanion";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.title = @"";
+    self.navTitleLabel = [[UILabel alloc] init];
+    self.navTitleLabel.text = @"RemoteCompanion";
+    self.navTitleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    self.navTitleLabel.textColor = [UIColor labelColor];
+    [self.navTitleLabel sizeToFit];
+    self.navTitleLabel.alpha = 0.0;
+    self.navigationItem.titleView = self.navTitleLabel;
     
     // Use default appearance for translucent blur
     // We do NOT set standardAppearance/scrollEdgeAppearance to opaque here anymore
@@ -459,6 +559,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     // Long names (a device or app name, a chain of actions) wrap, and the row grows with them
     self.tableView.rowHeight = [[NSUserDefaults standardUserDefaults] boolForKey:@"RCWrapLongNamesEnabled"] ? UITableViewAutomaticDimension : 64.0;
     self.tableView.estimatedRowHeight = 64;
+    self.tableView.alwaysBounceVertical = YES;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     if (@available(iOS 15.0, *)) {
         // Spacing above headers is built into the header views instead (see
         // heightForHeaderInSection:), so the first one can sit close to the category bar
@@ -482,11 +584,18 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     self.sectionIndexBar.tableView = self.tableView;
     [self.view addSubview:self.sectionIndexBar];
 
-    // Pull-to-refresh
+    // Keep refreshControl unattached so UIKit doesn't fire refresh on a light pull;
+    // our two-stage pull reveals search first and triggers handleRefresh deeper.
     self.refreshControl = [[UIRefreshControl alloc] init];
     self.refreshControl.tintColor = [UIColor systemGrayColor];
-    [self.refreshControl addTarget:self action:@selector(handleRefresh) forControlEvents:UIControlEventValueChanged];
-    self.tableView.refreshControl = self.refreshControl;
+
+    self.pullLightFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    self.pullMediumFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+
+    [self setupNoMatchesView];
+    [self setupPullIndicator];
+    [self setupSearchBar];
+    self.needsInitialScrollOffset = YES;
 
     // Edit button will be shown/hidden based on favorites
 
@@ -508,11 +617,17 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
                                                  name:@"RCConfigTweaksChangedNotification" 
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(wrapLongNamesSettingChanged:) name:@"RCWrapLongNamesSettingChanged" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
                                                
     [self setupFooterView];
     self.tableFooterView = self.tableView.tableFooterView;
     [self setupGrid];
     [self applyTweaks];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
 #pragma mark - Layout (List or Compact)
@@ -530,11 +645,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     UICollectionView *collection = self.grid.collectionView;
     collection.frame = self.view.bounds;
     collection.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    collection.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.view addSubview:collection];
+    // Keep gridRefresh unattached so two-stage pull owns search reveal and refresh.
     self.gridRefresh = [[UIRefreshControl alloc] init];
     self.gridRefresh.tintColor = [UIColor systemGrayColor];
-    [self.gridRefresh addTarget:self action:@selector(handleRefresh) forControlEvents:UIControlEventValueChanged];
-    collection.refreshControl = self.gridRefresh;
     // The same footer (name and version) under the grid
     UIView *tableFooter = self.tableView.tableFooterView;
     [self setupFooterView];
@@ -543,6 +658,779 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     self.tableView.tableFooterView = tableFooter;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutSettingChanged:) name:RCLayoutChangedNotification object:nil];
     [self applyLayout];
+}
+
+#pragma mark - Search & refresh
+
+- (UIImage *)iconForSectionTitle:(NSString *)title {
+    return RCTriggerCategoryIcon(title);
+}
+
+- (NSArray<NSString *> *)searchTokens {
+    NSString *trimmed = [self.searchText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0) return @[];
+    NSArray<NSString *> *rawTokens = [trimmed componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSMutableArray<NSString *> *tokens = [NSMutableArray arrayWithCapacity:rawTokens.count];
+    for (NSString *token in rawTokens) {
+        if (token.length > 0) [tokens addObject:token];
+    }
+    return tokens;
+}
+
+- (BOOL)isSearchFiltering {
+    return [self searchTokens].count > 0;
+}
+
+- (NSString *)searchableTextForTriggerKey:(NSString *)key {
+    if (!key.length) return @"";
+    if (!self.searchTextCache) self.searchTextCache = [NSMutableDictionary dictionary];
+    NSString *cached = self.searchTextCache[key];
+    if (cached) return cached;
+
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+
+    RCAppendSearchableString([config displayNameForTrigger:key], parts);
+    RCAppendSearchableString([config defaultNameForTrigger:key], parts);
+    RCAppendSearchableString([config customNameForTrigger:key], parts);
+    RCAppendSearchableString(self.triggerSectionByKey[key], parts);
+    if ([self.favoriteKeySet containsObject:key]) [parts addObject:@"Favorites"];
+    RCAppendSearchableString(key, parts);
+
+    NSDictionary *data = [config triggerDataForKey:key];
+    id apps = [data isKindOfClass:[NSDictionary class]] ? data[@"apps"] : nil;
+    if ([apps isKindOfClass:[NSArray class]] && [(NSArray *)apps count] > 0) {
+        RCAppendSearchableString(RCAppNamesForBundleIds(apps), parts);
+    }
+
+    NSArray *actions = [config actionsForTrigger:key];
+    if ([actions isKindOfClass:[NSArray class]]) {
+        for (id action in actions) {
+            RCAppendSearchableActionObject(action, config, parts, YES, 0);
+        }
+    }
+
+    NSString *haystack = [parts componentsJoinedByString:@"\n"];
+    self.searchTextCache[key] = haystack;
+    return haystack;
+}
+
+- (BOOL)haystack:(NSString *)haystack matchesTokens:(NSArray<NSString *> *)tokens {
+    if (tokens.count == 0) return YES;
+    NSStringCompareOptions options = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    for (NSString *token in tokens) {
+        if ([haystack rangeOfString:token options:options].location == NSNotFound) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+- (void)applyActiveFilter {
+    NSArray<NSString *> *tokens = [self searchTokens];
+    if (tokens.count == 0) {
+        self.sections = self.allSections ?: @[];
+        self.sectionTitles = self.allSectionTitles ?: @[];
+    } else {
+        NSMutableArray<NSArray<NSString *> *> *filteredSections = [NSMutableArray array];
+        NSMutableArray<NSString *> *filteredTitles = [NSMutableArray array];
+        NSMutableSet<NSString *> *seenKeys = [NSMutableSet set];
+
+        for (NSUInteger i = 0; i < self.allSections.count; i++) {
+            NSString *title = self.allSectionTitles[i];
+            NSMutableArray<NSString *> *matches = [NSMutableArray array];
+            for (NSString *key in self.allSections[i]) {
+                if ([seenKeys containsObject:key]) continue;
+                if ([self haystack:[self searchableTextForTriggerKey:key] matchesTokens:tokens]) {
+                    [seenKeys addObject:key];
+                    [matches addObject:key];
+                }
+            }
+            if (matches.count > 0) {
+                [filteredSections addObject:matches];
+                [filteredTitles addObject:title];
+            }
+        }
+
+        self.sections = filteredSections;
+        self.sectionTitles = filteredTitles;
+    }
+
+    // Category bar chips always track the full trigger sections so exiting search restores selection cleanly
+    NSMutableArray *chipTitles = [NSMutableArray array];
+    NSMutableArray *chipIcons = [NSMutableArray array];
+    for (NSString *title in self.allSectionTitles) {
+        [chipTitles addObject:[title hasSuffix:@" Triggers"] ? [title substringToIndex:title.length - 9] : title];
+        [chipIcons addObject:[self iconForSectionTitle:title] ?: [NSNull null]];
+    }
+    [self.categoryBar setChipTitles:chipTitles icons:chipIcons];
+    NSUInteger selected = self.selectedCategoryTitle ? [self.allSectionTitles indexOfObject:self.selectedCategoryTitle] : NSNotFound;
+    if (selected == NSNotFound) self.selectedCategoryTitle = nil;
+    self.categoryBar.selectedIndex = (selected == NSNotFound) ? -1 : (NSInteger)selected;
+
+    // Index bar follows the currently displayed sections
+    NSMutableArray *indexIcons = [NSMutableArray arrayWithCapacity:self.sectionTitles.count];
+    for (NSString *title in self.sectionTitles) {
+        [indexIcons addObject:[self iconForSectionTitle:title] ?: [NSNull null]];
+    }
+    [self.sectionIndexBar setSectionTitles:self.sectionTitles icons:indexIcons];
+    [self updateSectionIndexBarAnimated:NO];
+}
+
+- (void)setupSearchBar {
+    self.topHeaderView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.topHeaderView.layer.zPosition = 999;
+
+    self.searchBarContainer = [[UIView alloc] initWithFrame:CGRectZero];
+
+    self.searchFieldContainer = [[UIView alloc] initWithFrame:CGRectZero];
+    self.searchFieldContainer.layer.cornerRadius = 10.0;
+    self.searchFieldContainer.layer.cornerCurve = kCACornerCurveContinuous;
+    self.searchFieldContainer.layer.borderWidth = 1.0;
+
+    self.searchIconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"magnifyingglass"]];
+    self.searchIconView.contentMode = UIViewContentModeCenter;
+    [self.searchIconView setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightMedium]];
+
+    self.searchField = [[UITextField alloc] initWithFrame:CGRectZero];
+    self.searchField.delegate = self;
+    self.searchField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.searchField.autocorrectionType = UITextAutocorrectionTypeNo;
+    self.searchField.spellCheckingType = UITextSpellCheckingTypeNo;
+    self.searchField.returnKeyType = UIReturnKeySearch;
+    self.searchField.clearButtonMode = UITextFieldViewModeNever;
+    self.searchField.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.searchField.accessibilityIdentifier = @"RCTriggersSearchField";
+    self.searchField.accessibilityLabel = @"Search triggers and actions";
+    [self.searchField addTarget:self action:@selector(searchFieldTextChanged:) forControlEvents:UIControlEventEditingChanged];
+
+    self.searchClearButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.searchClearButton setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
+    [self.searchClearButton setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
+    self.searchClearButton.hidden = YES;
+    self.searchClearButton.accessibilityLabel = @"Clear Search";
+    self.searchClearButton.accessibilityIdentifier = @"RCTriggersSearchClearButton";
+    [self.searchClearButton addTarget:self action:@selector(clearSearchText) forControlEvents:UIControlEventTouchUpInside];
+
+    self.searchCancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.searchCancelButton setTitle:@"Cancel" forState:UIControlStateNormal];
+    self.searchCancelButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.searchCancelButton.hidden = YES;
+    self.searchCancelButton.accessibilityLabel = @"Cancel Search";
+    self.searchCancelButton.accessibilityIdentifier = @"RCTriggersSearchCancelButton";
+    [self.searchCancelButton addTarget:self action:@selector(cancelSearchTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    self.searchBottomLine = [[UIView alloc] initWithFrame:CGRectZero];
+
+    self.inlineTitleView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.inlineTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.inlineTitleLabel.text = @"RemoteCompanion";
+    self.inlineTitleLabel.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
+    self.inlineTitleLabel.adjustsFontSizeToFitWidth = YES;
+    self.inlineTitleLabel.minimumScaleFactor = 0.75;
+
+    [self.searchFieldContainer addSubview:self.searchIconView];
+    [self.searchFieldContainer addSubview:self.searchField];
+    [self.searchFieldContainer addSubview:self.searchClearButton];
+    [self.searchBarContainer addSubview:self.searchFieldContainer];
+    [self.searchBarContainer addSubview:self.searchCancelButton];
+    [self.searchBarContainer addSubview:self.searchBottomLine];
+    [self.inlineTitleView addSubview:self.inlineTitleLabel];
+    [self.topHeaderView addSubview:self.searchBarContainer];
+    [self.topHeaderView addSubview:self.inlineTitleView];
+}
+
+- (void)setupPullIndicator {
+    self.pullIndicatorView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.pullIndicatorView.userInteractionEnabled = NO;
+    self.pullIndicatorView.hidden = YES;
+    self.pullIndicatorView.alpha = 0.0;
+
+    self.pullSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    self.pullSpinner.hidesWhenStopped = YES;
+    [self.pullIndicatorView addSubview:self.pullSpinner];
+    [self.view addSubview:self.pullIndicatorView];
+}
+
+- (void)setupNoMatchesView {
+    self.noMatchesView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.noMatchesView.hidden = YES;
+    self.noMatchesView.backgroundColor = [UIColor clearColor];
+
+    self.noMatchesIconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"magnifyingglass"]];
+    self.noMatchesIconView.contentMode = UIViewContentModeCenter;
+    [self.noMatchesIconView setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightRegular]];
+
+    self.noMatchesTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.noMatchesTitleLabel.text = @"No Matches";
+    self.noMatchesTitleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold];
+    self.noMatchesTitleLabel.textAlignment = NSTextAlignmentCenter;
+    self.noMatchesTitleLabel.numberOfLines = 0;
+
+    self.noMatchesBodyLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.noMatchesBodyLabel.text = @"Try another trigger, action, or app name.";
+    self.noMatchesBodyLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+    self.noMatchesBodyLabel.textAlignment = NSTextAlignmentCenter;
+    self.noMatchesBodyLabel.numberOfLines = 0;
+
+    self.noMatchesClearButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.noMatchesClearButton setTitle:@"Clear Search" forState:UIControlStateNormal];
+    self.noMatchesClearButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    self.noMatchesClearButton.layer.cornerRadius = 16.0;
+    self.noMatchesClearButton.layer.cornerCurve = kCACornerCurveContinuous;
+    [self.noMatchesClearButton addTarget:self action:@selector(clearSearchText) forControlEvents:UIControlEventTouchUpInside];
+
+    [self.noMatchesView addSubview:self.noMatchesIconView];
+    [self.noMatchesView addSubview:self.noMatchesTitleLabel];
+    [self.noMatchesView addSubview:self.noMatchesBodyLabel];
+    [self.noMatchesView addSubview:self.noMatchesClearButton];
+    [self.view addSubview:self.noMatchesView];
+}
+
+- (void)applySearchStyling {
+    if (!self.searchBarContainer) return;
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    UIColor *mainBg = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    UIColor *fieldBg = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    UIColor *border = [cm tweakColorForKey:@"borders" defaultVal:0.14];
+    UIColor *sep = [cm tweakColorForKey:@"separators" defaultVal:0.30];
+
+    self.topHeaderView.backgroundColor = mainBg;
+    self.searchBarContainer.backgroundColor = mainBg;
+    self.inlineTitleView.backgroundColor = mainBg;
+    self.inlineTitleLabel.textColor = [UIColor labelColor];
+    self.navTitleLabel.textColor = [UIColor labelColor];
+    self.searchFieldContainer.backgroundColor = fieldBg;
+    if (@available(iOS 13.0, *)) {
+        self.searchFieldContainer.layer.borderColor = [[border resolvedColorWithTraitCollection:self.traitCollection] colorWithAlphaComponent:0.85].CGColor;
+    } else {
+        self.searchFieldContainer.layer.borderColor = [border colorWithAlphaComponent:0.85].CGColor;
+    }
+    self.searchBottomLine.backgroundColor = [sep colorWithAlphaComponent:0.55];
+    self.searchIconView.tintColor = [UIColor secondaryLabelColor];
+    self.searchField.textColor = [UIColor labelColor];
+    self.searchField.tintColor = [UIColor labelColor];
+    self.searchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search triggers and actions"
+                                                                               attributes:@{ NSForegroundColorAttributeName: [UIColor secondaryLabelColor] }];
+    self.searchClearButton.tintColor = [UIColor secondaryLabelColor];
+    self.searchCancelButton.tintColor = [UIColor labelColor];
+
+    self.pullSpinner.color = [UIColor secondaryLabelColor];
+
+    self.noMatchesIconView.tintColor = [UIColor secondaryLabelColor];
+    self.noMatchesTitleLabel.textColor = [UIColor labelColor];
+    self.noMatchesBodyLabel.textColor = [UIColor secondaryLabelColor];
+    self.noMatchesClearButton.backgroundColor = fieldBg;
+    [self.noMatchesClearButton setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+    self.noMatchesClearButton.layer.borderWidth = 1.0;
+    self.noMatchesClearButton.layer.borderColor = self.searchFieldContainer.layer.borderColor;
+}
+
+- (CGFloat)navigationBarBottomInView {
+    UINavigationBar *navBar = self.navigationController.navigationBar;
+    if (navBar && navBar.window && !navBar.hidden) {
+        CGRect navFrame = [navBar convertRect:navBar.bounds toView:self.view];
+        if (CGRectGetHeight(navFrame) > 0) return CGRectGetMaxY(navFrame);
+    }
+    return self.view.safeAreaInsets.top;
+}
+
+- (BOOL)showsInlineTitle {
+    return ![self isSearchFiltering] && self.allSections.count > 0;
+}
+
+- (CGFloat)desiredHeaderInsetHeight {
+    if (![self showsInlineTitle]) return RCSearchBarHeight;
+    return RCSearchBarHeight + RCInlineTitleHeight;
+}
+
+- (CGFloat)activeCategoryBarHeight {
+    UIScrollView *active = [self activeScrollView];
+    return (self.categoryBar.superview == active) ? [self.categoryBar height] : 0.0;
+}
+
+- (void)applyHeaderInset:(CGFloat)amount toScrollView:(UIScrollView *)scrollView {
+    if (!scrollView) return;
+    if (self.headerInsetScrollView == scrollView && fabs(self.headerInsetAmount - amount) < 0.01) return;
+    if (self.headerInsetScrollView && self.headerInsetScrollView != scrollView) {
+        [self removeHeaderInsetFromCurrentScrollView];
+    }
+    CGFloat delta = amount - self.headerInsetAmount;
+    UIEdgeInsets inset = scrollView.contentInset;
+    inset.top = MAX(0.0, inset.top + delta);
+    scrollView.contentInset = inset;
+    if (@available(iOS 13.0, *)) {
+        UIEdgeInsets indicators = scrollView.verticalScrollIndicatorInsets;
+        indicators.top = MAX(0.0, indicators.top + delta);
+        scrollView.verticalScrollIndicatorInsets = indicators;
+    }
+    self.headerInsetScrollView = scrollView;
+    self.headerInsetAmount = amount;
+}
+
+- (void)removeHeaderInsetFromCurrentScrollView {
+    if (!self.headerInsetScrollView || self.headerInsetAmount <= 0.0) {
+        self.headerInsetScrollView = nil;
+        self.headerInsetAmount = 0.0;
+        return;
+    }
+    UIScrollView *scrollView = self.headerInsetScrollView;
+    UIEdgeInsets inset = scrollView.contentInset;
+    inset.top = MAX(0.0, inset.top - self.headerInsetAmount);
+    scrollView.contentInset = inset;
+    if (@available(iOS 13.0, *)) {
+        UIEdgeInsets indicators = scrollView.verticalScrollIndicatorInsets;
+        indicators.top = MAX(0.0, indicators.top - self.headerInsetAmount);
+        scrollView.verticalScrollIndicatorInsets = indicators;
+    }
+    self.headerInsetScrollView = nil;
+    self.headerInsetAmount = 0.0;
+}
+
+- (void)applyRefreshInsetToScrollView:(UIScrollView *)scrollView {
+    if (!scrollView) return;
+    if (self.refreshInsetApplied && self.refreshInsetScrollView == scrollView) return;
+    [self removeRefreshInsetFromCurrentScrollView];
+    UIEdgeInsets inset = scrollView.contentInset;
+    inset.top += RCPullRefreshIndicatorHeight;
+    scrollView.contentInset = inset;
+    if (@available(iOS 13.0, *)) {
+        UIEdgeInsets indicators = scrollView.verticalScrollIndicatorInsets;
+        indicators.top += RCPullRefreshIndicatorHeight;
+        scrollView.verticalScrollIndicatorInsets = indicators;
+    }
+    self.refreshInsetApplied = YES;
+    self.refreshInsetScrollView = scrollView;
+}
+
+- (void)removeRefreshInsetFromCurrentScrollView {
+    if (!self.refreshInsetApplied) return;
+    UIScrollView *scrollView = self.refreshInsetScrollView;
+    if (scrollView) {
+        UIEdgeInsets inset = scrollView.contentInset;
+        inset.top = MAX(0.0, inset.top - RCPullRefreshIndicatorHeight);
+        scrollView.contentInset = inset;
+        if (@available(iOS 13.0, *)) {
+            UIEdgeInsets indicators = scrollView.verticalScrollIndicatorInsets;
+            indicators.top = MAX(0.0, indicators.top - RCPullRefreshIndicatorHeight);
+            scrollView.verticalScrollIndicatorInsets = indicators;
+        }
+    }
+    self.refreshInsetApplied = NO;
+    self.refreshInsetScrollView = nil;
+}
+
+- (void)layoutSearchBar {
+    if (!self.topHeaderView) return;
+    UIScrollView *active = [self activeScrollView];
+    if (!active) return;
+    if (self.topHeaderView.superview != active) {
+        [active addSubview:self.topHeaderView];
+    }
+
+    CGFloat width = CGRectGetWidth(active.bounds);
+    UIEdgeInsets safe = active.safeAreaInsets;
+    CGFloat leftPad = safe.left + 16.0;
+    CGFloat rightPad = safe.right + 16.0;
+    BOOL showTitle = [self showsInlineTitle];
+    BOOL filtering = [self isSearchFiltering];
+    CGFloat headerHeight = showTitle ? (RCSearchBarHeight + RCInlineTitleHeight) : RCSearchBarHeight;
+    CGFloat catHeight = [self activeCategoryBarHeight];
+
+    CGFloat originY;
+    if (filtering) {
+        // Keep the search bar pinned directly below the compact nav bar while browsing results
+        originY = active.contentOffset.y + safe.top;
+    } else if (showTitle) {
+        // Static inline slot above the RemoteCompanion title and category bar
+        originY = -(catHeight + headerHeight);
+    } else {
+        // Empty triggers screen: search bar sits above the content, hidden behind the nav bar until scrolled up
+        originY = -RCSearchBarHeight;
+    }
+
+    self.topHeaderView.hidden = NO;
+    self.topHeaderView.frame = CGRectMake(0, originY, width, headerHeight);
+    self.searchBarContainer.frame = CGRectMake(0, 0, width, RCSearchBarHeight);
+
+    BOOL showCancel = self.searchField.isFirstResponder || self.searchField.text.length > 0;
+    self.searchCancelButton.hidden = !showCancel;
+    CGFloat cancelWidth = 0.0;
+    if (showCancel) {
+        CGSize cancelSize = [self.searchCancelButton sizeThatFits:CGSizeMake(120.0, RCSearchBarHeight)];
+        cancelWidth = ceil(cancelSize.width) + 4.0;
+    }
+    CGFloat fieldHeight = 36.0;
+    CGFloat fieldY = (RCSearchBarHeight - fieldHeight) * 0.5;
+    CGFloat fieldWidth = MAX(40.0, width - leftPad - rightPad - (showCancel ? (cancelWidth + 10.0) : 0.0));
+
+    self.searchFieldContainer.frame = CGRectMake(leftPad, fieldY, fieldWidth, fieldHeight);
+    self.searchIconView.frame = CGRectMake(8.0, 0, 22.0, fieldHeight);
+    self.searchClearButton.frame = CGRectMake(fieldWidth - 30.0, 0, 28.0, fieldHeight);
+    CGFloat textRight = self.searchClearButton.hidden ? (fieldWidth - 10.0) : (fieldWidth - 32.0);
+    self.searchField.frame = CGRectMake(32.0, 0, MAX(10.0, textRight - 32.0), fieldHeight);
+    if (showCancel) {
+        self.searchCancelButton.frame = CGRectMake(CGRectGetMaxX(self.searchFieldContainer.frame) + 10.0, 0, cancelWidth, RCSearchBarHeight);
+    }
+
+    CGFloat displayScale = (self.traitCollection.displayScale > 0) ? self.traitCollection.displayScale : UIScreen.mainScreen.scale;
+    CGFloat hairline = 1.0 / MAX(1.0, displayScale);
+    self.searchBottomLine.hidden = showTitle;
+    self.searchBottomLine.frame = CGRectMake(0, RCSearchBarHeight - hairline, width, hairline);
+
+    self.inlineTitleView.hidden = !showTitle;
+    if (showTitle) {
+        self.inlineTitleView.frame = CGRectMake(0, RCSearchBarHeight, width, RCInlineTitleHeight);
+        self.inlineTitleLabel.frame = CGRectMake(leftPad, 0, MAX(40.0, width - leftPad - rightPad), RCInlineTitleHeight - 2.0);
+        // Fade compact nav bar title in once the inline title scrolls underneath it
+        CGFloat scrolledPast = active.contentOffset.y + safe.top + catHeight + 24.0;
+        self.navTitleLabel.alpha = MIN(1.0, MAX(0.0, scrolledPast / 20.0));
+    } else {
+        self.navTitleLabel.alpha = 1.0;
+    }
+
+    [active bringSubviewToFront:self.topHeaderView];
+    if (self.categoryBar.superview == active) [active bringSubviewToFront:self.categoryBar];
+}
+
+- (void)layoutPullIndicatorForDistance:(CGFloat)pullDistance {
+    if (!self.pullIndicatorView) return;
+    CGFloat width = CGRectGetWidth(self.view.bounds);
+    CGFloat topY = [self navigationBarBottomInView];
+    CGFloat centerY = self.isRefreshing
+        ? (topY + RCPullRefreshIndicatorHeight * 0.5)
+        : (topY + MIN(MAX(0.0, pullDistance) * 0.35, 24.0));
+    self.pullIndicatorView.frame = CGRectMake(0, centerY - 18.0, width, 36.0);
+    self.pullSpinner.center = CGPointMake(width * 0.5, 18.0);
+}
+
+- (void)layoutPullIndicator {
+    if (!self.pullIndicatorView || self.pullIndicatorView.hidden) return;
+    UIScrollView *active = [self activeScrollView];
+    CGFloat pull = active ? -(active.contentOffset.y + active.adjustedContentInset.top) : 0.0;
+    [self layoutPullIndicatorForDistance:pull];
+}
+
+- (void)layoutNoMatchesView {
+    if (!self.noMatchesView) return;
+    CGFloat topY = [self navigationBarBottomInView] + RCSearchBarHeight;
+    CGFloat bottomInset = MAX(self.view.safeAreaInsets.bottom, self.keyboardOverlapHeight);
+    CGFloat width = CGRectGetWidth(self.view.bounds);
+    CGFloat height = CGRectGetHeight(self.view.bounds);
+    CGFloat usableHeight = MAX(140.0, height - topY - bottomInset);
+    self.noMatchesView.frame = CGRectMake(0, topY, width, usableHeight);
+
+    CGFloat side = MIN(300.0, MAX(120.0, width - self.view.safeAreaInsets.left - self.view.safeAreaInsets.right - 48.0));
+    CGFloat centerX = width * 0.5;
+    CGSize titleSize = [self.noMatchesTitleLabel sizeThatFits:CGSizeMake(side, CGFLOAT_MAX)];
+    CGSize bodySize = [self.noMatchesBodyLabel sizeThatFits:CGSizeMake(side, CGFLOAT_MAX)];
+    CGFloat buttonWidth = 132.0;
+    CGFloat buttonHeight = 36.0;
+    CGFloat total = 44.0 + 10.0 + titleSize.height + 6.0 + bodySize.height + 18.0 + buttonHeight;
+    CGFloat y = MAX(18.0, (usableHeight - total) * 0.38);
+
+    self.noMatchesIconView.frame = CGRectMake(centerX - 22.0, y, 44.0, 44.0);
+    y += 54.0;
+    self.noMatchesTitleLabel.frame = CGRectMake(centerX - side * 0.5, y, side, titleSize.height);
+    y += titleSize.height + 6.0;
+    self.noMatchesBodyLabel.frame = CGRectMake(centerX - side * 0.5, y, side, bodySize.height);
+    y += bodySize.height + 18.0;
+    self.noMatchesClearButton.frame = CGRectMake(centerX - buttonWidth * 0.5, y, buttonWidth, buttonHeight);
+}
+
+- (void)applyInitialScrollOffsetIfNeeded {
+    if (!self.needsInitialScrollOffset) return;
+    UIScrollView *active = [self activeScrollView];
+    if (!active || !active.window) return;
+    if ([self isSearchFiltering]) {
+        self.needsInitialScrollOffset = NO;
+        return;
+    }
+    // Start scrolled just past the 52pt search bar so it sits hidden above RemoteCompanion on load
+    CGFloat tuckedY = -active.adjustedContentInset.top + RCSearchBarHeight;
+    [active setContentOffset:CGPointMake(active.contentOffset.x, tuckedY) animated:NO];
+    self.needsInitialScrollOffset = NO;
+    [self layoutSearchBar];
+    if (self.categoryBar.superview == active) [self.categoryBar layoutInScrollView:active];
+    [self layoutSectionIndexBar];
+}
+
+- (void)syncCategoryBarAndInsets {
+    UIScrollView *active = [self activeScrollView];
+    UIScrollView *other = [self compactLayout] ? (UIScrollView *)self.tableView : self.grid.collectionView;
+    if (other) [self.categoryBar detachFromScrollView:other];
+
+    CGFloat headerHeight = [self desiredHeaderInsetHeight];
+    BOOL showCategoryBar = (self.allSections.count > 0) && ![self isSearchFiltering];
+    self.categoryBar.headerInsetAbove = showCategoryBar ? headerHeight : 0.0;
+
+    if (showCategoryBar && active) {
+        if (self.categoryBar.superview != active) {
+            [self.categoryBar attachToScrollView:active];
+        }
+        self.categoryBar.hidden = (self.categoryBar.rows <= 0);
+        [self.categoryBar layoutInScrollView:active];
+    } else {
+        if (active) [self.categoryBar detachFromScrollView:active];
+        self.categoryBar.hidden = YES;
+    }
+
+    [self applyHeaderInset:headerHeight toScrollView:active];
+
+    if (self.isRefreshing) {
+        [self applyRefreshInsetToScrollView:active];
+        [self.view bringSubviewToFront:self.pullIndicatorView];
+    } else {
+        [self removeRefreshInsetFromCurrentScrollView];
+    }
+
+    [self applyInitialScrollOffsetIfNeeded];
+    [self layoutSearchBar];
+    [self layoutPullIndicator];
+    [self layoutSectionIndexBar];
+    [self layoutNoMatchesView];
+}
+
+- (void)updatePullIndicatorForDistance:(CGFloat)pullDistance {
+    if (self.isRefreshing) {
+        self.pullIndicatorView.hidden = NO;
+        self.pullIndicatorView.alpha = 1.0;
+        self.pullSpinner.transform = CGAffineTransformIdentity;
+        if (!self.pullSpinner.isAnimating) [self.pullSpinner startAnimating];
+        [self layoutPullIndicatorForDistance:pullDistance];
+        [self.view bringSubviewToFront:self.pullIndicatorView];
+        return;
+    }
+
+    CGFloat showStart = 20.0;
+    if (!self.pullTrackingActive || pullDistance <= showStart) {
+        self.pullIndicatorView.hidden = YES;
+        self.pullIndicatorView.alpha = 0.0;
+        [self.pullSpinner stopAnimating];
+        return;
+    }
+
+    CGFloat progress = MIN(1.0, MAX(0.0, (pullDistance - showStart) / MAX(1.0, RCPullRefreshThreshold - showStart)));
+    self.pullIndicatorView.hidden = NO;
+    self.pullIndicatorView.alpha = progress;
+    if (!self.pullSpinner.isAnimating) [self.pullSpinner startAnimating];
+    CGFloat scale = 0.72 + 0.28 * progress;
+    self.pullSpinner.transform = CGAffineTransformMakeScale(scale, scale);
+    [self layoutPullIndicatorForDistance:pullDistance];
+    [self.view bringSubviewToFront:self.pullIndicatorView];
+}
+
+- (void)triggerTwoStageRefreshOnScrollView:(UIScrollView *)scrollView {
+    if (self.isRefreshing) return;
+    self.isRefreshing = YES;
+    self.pullTrackingActive = NO;
+    self.refreshLatched = NO;
+    [self applyRefreshInsetToScrollView:scrollView];
+    [self updatePullIndicatorForDistance:RCPullRefreshIndicatorHeight];
+    if (scrollView.window) {
+        [UIView animateWithDuration:0.2 animations:^{
+            scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, -scrollView.adjustedContentInset.top);
+        }];
+    }
+    [self handleRefresh];
+}
+
+- (void)endTwoStageRefresh {
+    if (!self.isRefreshing) return;
+    self.isRefreshing = NO;
+    UIScrollView *scrollView = self.refreshInsetScrollView ?: [self activeScrollView];
+    BOOL wasNearTop = scrollView ? ((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) <= 60.0) : NO;
+    [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        [self removeRefreshInsetFromCurrentScrollView];
+        self.pullIndicatorView.alpha = 0.0;
+        if (wasNearTop && scrollView && scrollView.window) {
+            scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, -scrollView.adjustedContentInset.top);
+        }
+        [self layoutSearchBar];
+        [self layoutSectionIndexBar];
+    } completion:^(__unused BOOL finished) {
+        if (!self.isRefreshing) {
+            [self.pullSpinner stopAnimating];
+            self.pullIndicatorView.hidden = YES;
+        }
+    }];
+}
+
+- (void)searchFieldTextChanged:(UITextField *)textField {
+    BOOL wasFiltering = [self isSearchFiltering];
+    self.searchText = textField.text ?: @"";
+    BOOL nowFiltering = [self isSearchFiltering];
+    self.searchClearButton.hidden = (textField.text.length == 0);
+
+    [self applyActiveFilter];
+    if (wasFiltering != nowFiltering) {
+        [self syncCategoryBarAndInsets];
+        UIScrollView *active = [self activeScrollView];
+        if (active && active.window) {
+            active.contentOffset = CGPointMake(active.contentOffset.x, -active.adjustedContentInset.top);
+        }
+    }
+    [self updateEmptyState];
+    [self.tableView reloadData];
+    [self.grid reload];
+    [self layoutSearchBar];
+    [self layoutSectionIndexBar];
+    [self layoutNoMatchesView];
+}
+
+- (void)clearSearchText {
+    self.searchField.text = @"";
+    [self searchFieldTextChanged:self.searchField];
+    if (!self.searchField.isFirstResponder) {
+        [self.searchField becomeFirstResponder];
+    }
+}
+
+- (void)cancelSearchTapped {
+    BOOL wasFiltering = [self isSearchFiltering];
+    self.searchField.text = @"";
+    self.searchText = @"";
+    self.searchClearButton.hidden = YES;
+    [self.searchField resignFirstResponder];
+
+    if (wasFiltering) {
+        [self applyActiveFilter];
+    }
+    [self syncCategoryBarAndInsets];
+    [self updateEmptyState];
+    if (wasFiltering) {
+        [self.tableView reloadData];
+        [self.grid reload];
+    }
+    UIScrollView *active = [self activeScrollView];
+    if (active && active.window) {
+        CGFloat tuckedY = -active.adjustedContentInset.top + RCSearchBarHeight;
+        [active setContentOffset:CGPointMake(active.contentOffset.x, tuckedY) animated:YES];
+    }
+    [self layoutSearchBar];
+    [self layoutSectionIndexBar];
+    [self layoutNoMatchesView];
+}
+
+- (void)textFieldDidBeginEditing:(UITextField *)textField {
+    [self layoutSearchBar];
+    UIScrollView *active = [self activeScrollView];
+    if (active && active.window && ![self isSearchFiltering]) {
+        CGFloat openY = -active.adjustedContentInset.top;
+        if (active.contentOffset.y > openY) {
+            [active setContentOffset:CGPointMake(active.contentOffset.x, openY) animated:YES];
+        }
+    }
+}
+
+- (void)textFieldDidEndEditing:(UITextField *)textField {
+    [self layoutSearchBar];
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+- (void)keyboardWillChangeFrame:(NSNotification *)note {
+    if (!self.isViewLoaded || !self.view.window) return;
+    CGRect endFrame = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect localFrame = [self.view convertRect:endFrame fromView:nil];
+    CGFloat overlap = MAX(0.0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(localFrame));
+    NSTimeInterval duration = [note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationCurve curve = (UIViewAnimationCurve)[note.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue];
+    self.keyboardOverlapHeight = overlap;
+    [UIView animateWithDuration:duration delay:0 options:(UIViewAnimationOptions)(curve << 16) animations:^{
+        [self layoutNoMatchesView];
+    } completion:nil];
+}
+
+- (void)keyboardWillHide:(NSNotification *)note {
+    NSTimeInterval duration = [note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationCurve curve = (UIViewAnimationCurve)[note.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue];
+    self.keyboardOverlapHeight = 0.0;
+    [UIView animateWithDuration:duration delay:0 options:(UIViewAnimationOptions)(curve << 16) animations:^{
+        [self layoutNoMatchesView];
+    } completion:nil];
+}
+
+- (void)handleScrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    if (scrollView != [self activeScrollView]) return;
+    if (scrollView == self.tableView) [self.sectionIndexBar cancelScrollAnimation];
+    if (!self.isRefreshing) {
+        self.pullTrackingActive = YES;
+        self.refreshLatched = NO;
+        [self.pullMediumFeedback prepare];
+    }
+}
+
+- (void)handleScrollViewDidScroll:(UIScrollView *)scrollView {
+    if (scrollView != [self activeScrollView]) return;
+    if (self.categoryBar.superview == scrollView) {
+        [self.categoryBar scrollViewDidScroll:scrollView];
+    }
+    [self layoutSearchBar];
+    if (![self isSearchFiltering]) {
+        [self layoutSectionIndexBar];
+    }
+    if (self.isRefreshing) {
+        [self layoutPullIndicatorForDistance:RCPullRefreshIndicatorHeight];
+        return;
+    }
+
+    if (self.pullTrackingActive && scrollView.isDragging) {
+        CGFloat pull = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top);
+        BOOL nowRefresh = (pull >= RCPullRefreshThreshold);
+        if (nowRefresh && !self.refreshLatched) {
+            [self.pullMediumFeedback impactOccurred];
+        }
+        self.refreshLatched = nowRefresh;
+        [self updatePullIndicatorForDistance:pull];
+    } else if (!self.pullIndicatorView.hidden) {
+        self.pullIndicatorView.hidden = YES;
+        self.pullIndicatorView.alpha = 0.0;
+        [self.pullSpinner stopAnimating];
+    }
+}
+
+- (void)handleScrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    if (scrollView != [self activeScrollView] || [self isSearchFiltering] || self.refreshLatched) return;
+    // Settle cleanly either fully showing or fully hiding the static search bar slot above the title
+    CGFloat searchOpenY = -scrollView.adjustedContentInset.top;
+    CGFloat searchHiddenY = searchOpenY + RCSearchBarHeight;
+    if (targetContentOffset->y > searchOpenY && targetContentOffset->y < searchHiddenY) {
+        targetContentOffset->y = (targetContentOffset->y < (searchOpenY + RCSearchBarHeight * 0.5))
+            ? searchOpenY
+            : searchHiddenY;
+    }
+}
+
+- (void)handleScrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    if (scrollView != [self activeScrollView]) return;
+    BOOL shouldRefresh = self.refreshLatched;
+    self.pullTrackingActive = NO;
+    self.refreshLatched = NO;
+
+    if (shouldRefresh) {
+        [self triggerTwoStageRefreshOnScrollView:scrollView];
+        return;
+    }
+
+    if (!self.pullIndicatorView.hidden && !self.isRefreshing) {
+        [UIView animateWithDuration:0.15 animations:^{
+            self.pullIndicatorView.alpha = 0.0;
+        } completion:^(__unused BOOL finished) {
+            if (!self.pullTrackingActive && !self.isRefreshing) {
+                [self.pullSpinner stopAnimating];
+                self.pullIndicatorView.hidden = YES;
+            }
+        }];
+    }
+}
+
+- (void)handleScrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    if (scrollView != [self activeScrollView]) return;
+    [self layoutSearchBar];
 }
 
 // The top left: Edit in Compact, and Resume while button triggers are paused by the action
@@ -561,10 +1449,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
     [coordinator animateAlongsideTransition:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
         [self.grid.collectionView.collectionViewLayout invalidateLayout];
+        [self layoutSearchBar];
+        [self layoutPullIndicator];
+        [self layoutNoMatchesView];
+        if (self.categoryBar.superview == [self activeScrollView]) {
+            [self.categoryBar layoutInScrollView:[self activeScrollView]];
+        }
+        [self layoutSectionIndexBar];
     } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
         [self.grid reload];
-        [self.categoryBar layoutInScrollView:[self activeScrollView]];
-        [self layoutSectionIndexBar];
+        [self syncCategoryBarAndInsets];
     }];
 }
 
@@ -589,7 +1483,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     UIScrollView *active = compact ? self.grid.collectionView : self.tableView;
     UIScrollView *other = compact ? (UIScrollView *)self.tableView : self.grid.collectionView;
     [self.categoryBar detachFromScrollView:other];
-    if (self.categoryBar.superview != active) [self.categoryBar attachToScrollView:active];
     active.hidden = NO;
     other.hidden = YES;
     // The large title follows the first scroll view
@@ -597,9 +1490,11 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     [self.view sendSubviewToBack:active];
     if (@available(iOS 15.0, *)) [self setContentScrollView:active forEdge:NSDirectionalRectEdgeAll];
     [self updateLeftItems];
+    [self updateEmptyState];
+    if (![self isSearchFiltering]) self.needsInitialScrollOffset = YES;
     [self.tableView reloadData];
     [self.grid reload];
-    [self.categoryBar layoutInScrollView:active];
+    [self syncCategoryBarAndInsets];
     [self updateSectionIndexBarAnimated:YES];
     [self layoutSectionIndexBar];
 }
@@ -620,6 +1515,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     self.tableView.backgroundColor = self.view.backgroundColor;
     self.grid.collectionView.backgroundColor = self.view.backgroundColor;
+    [self applySearchStyling];
     [self.tableView reloadData];
     [self.grid reload];
 }
@@ -703,6 +1599,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self.refreshControl endRefreshing];
         [self.gridRefresh endRefreshing];
+        [self endTwoStageRefresh];
     });
 }
 
@@ -714,7 +1611,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [self.categoryBar layoutInScrollView:[self activeScrollView]];
+    [self syncCategoryBarAndInsets];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -1051,30 +1948,34 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         titles = sortedTitles;
     }
 
-    self.sections = sections;
-    self.sectionTitles = titles;
+    self.allSections = sections;
+    self.allSectionTitles = titles;
 
-    // Chips follow the sections; a selected section that has gone away falls back to All
-    NSMutableArray *chipTitles = [NSMutableArray array];
-    for (NSString *title in titles) {
-        [chipTitles addObject:[title hasSuffix:@" Triggers"] ? [title substringToIndex:title.length - 9] : title];
+    NSMutableDictionary<NSString *, NSString *> *sectionByKey = [NSMutableDictionary dictionary];
+    NSMutableSet<NSString *> *favoritesSet = [NSMutableSet set];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSString *title = titles[i];
+        BOOL isFavorites = [title isEqualToString:@"Favorites"];
+        for (NSString *key in sections[i]) {
+            if (isFavorites) {
+                [favoritesSet addObject:key];
+            } else if (!sectionByKey[key]) {
+                sectionByKey[key] = title;
+            }
+        }
     }
-    NSMutableArray *chipIcons = [NSMutableArray array];
-    for (NSString *title in titles) [chipIcons addObject:RCTriggerCategoryIcon(title) ?: [NSNull null]];
-    [self.categoryBar setChipTitles:chipTitles icons:chipIcons];
-    NSUInteger selected = self.selectedCategoryTitle ? [titles indexOfObject:self.selectedCategoryTitle] : NSNotFound;
-    if (selected == NSNotFound) self.selectedCategoryTitle = nil;
-    self.categoryBar.selectedIndex = (selected == NSNotFound) ? -1 : (NSInteger)selected;
+    self.triggerSectionByKey = sectionByKey;
+    self.favoriteKeySet = favoritesSet;
+    [self.searchTextCache removeAllObjects];
 
-    // The left rail: the alphabet, one letter per category initial, the same icons as the chips
-    [self.sectionIndexBar setSectionTitles:titles icons:chipIcons];
-    [self updateSectionIndexBarAnimated:NO];
+    [self applyActiveFilter];
 
     [self updatePauseState]; // the left button is Resume while paused, otherwise none
 
     [self updateEmptyState];
     [self.tableView reloadData];
     [self.grid reload];
+    [self syncCategoryBarAndInsets];
 }
 
 #pragma mark - Onboarding
@@ -1082,28 +1983,50 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 // The left rail belongs to the full list: the Compact grid, a single category
 // and an empty screen all leave nothing to scrub.
 - (void)updateSectionIndexBarAnimated:(BOOL)animated {
-    BOOL show = !self.compactLayout && self.selectedCategoryTitle == nil && self.sectionTitles.count > 1;
+    BOOL show = !self.compactLayout && (self.selectedCategoryTitle == nil || [self isSearchFiltering]) && self.sectionTitles.count > 1;
     [self.sectionIndexBar setShown:show animated:animated];
 }
 
-// The rail starts below the navigation bar, the large title and the category
-// bar (one to three lines, per Settings > Layout). The table's adjusted inset
+// The rail starts below the navigation bar, the large title, search bar (if shown)
+// and category bar (one to three lines, per Settings > Layout). The table's adjusted inset
 // is exactly the top of its first visible row.
 - (void)layoutSectionIndexBar {
-    self.sectionIndexBar.topChrome = self.tableView.adjustedContentInset.top;
+    UIScrollView *active = [self activeScrollView];
+    CGFloat minChrome = [self navigationBarBottomInView] + ([self isSearchFiltering] ? RCSearchBarHeight : 0.0);
+    CGFloat rowZeroScreenY = active ? (-active.contentOffset.y) : minChrome;
+    self.sectionIndexBar.topChrome = MAX(minChrome, rowZeroScreenY);
     [self.sectionIndexBar layoutInView:self.view];
 }
 
-// With no trigger added, the list is empty: hide the category bar and show the invitation
+// With no trigger added (and not searching), show the invitation. Empty search results
+// use a separate no-matches view so RCEmptyTriggersView stays reserved for first run.
 - (void)updateEmptyState {
     [self updateSectionIndexBarAnimated:NO];
-    BOOL empty = self.sections.count == 0;
-    BOOL wasHidden = self.emptyView.hidden || self.emptyView.superview == nil;
-    self.categoryBar.hidden = empty;
-    // The name and version under the list would otherwise sit inside the invitation
-    self.tableView.tableFooterView = empty ? nil : self.tableFooterView;
-    self.grid.footerView = empty ? nil : self.gridFooterView;
-    if (!empty) {
+    BOOL filtering = [self isSearchFiltering];
+    BOOL hasAnyTriggers = self.allSections.count > 0;
+    BOOL showEmpty = !filtering && !hasAnyTriggers;
+    BOOL showNoMatches = filtering && self.sections.count == 0;
+    BOOL wasEmptyHidden = self.emptyView.hidden || self.emptyView.superview == nil;
+
+    if (filtering || !hasAnyTriggers) {
+        self.categoryBar.hidden = YES;
+    } else {
+        self.categoryBar.hidden = (self.categoryBar.rows <= 0);
+    }
+
+    BOOL hideFooter = showEmpty || showNoMatches || (!hasAnyTriggers && !filtering);
+    self.tableView.tableFooterView = hideFooter ? nil : self.tableFooterView;
+    self.grid.footerView = hideFooter ? nil : self.gridFooterView;
+
+    if (showNoMatches) {
+        self.noMatchesView.hidden = NO;
+        [self layoutNoMatchesView];
+        [self.view bringSubviewToFront:self.noMatchesView];
+    } else {
+        self.noMatchesView.hidden = YES;
+    }
+
+    if (!showEmpty) {
         self.emptyView.hidden = YES;
         return;
     }
@@ -1121,7 +2044,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     self.emptyView.hidden = NO;
     [self.emptyView setNeedsLayout];
     [self.emptyView layoutIfNeeded];
-    if (wasHidden) [self.emptyView playIntro];
+    if (wasEmptyHidden) [self.emptyView playIntro];
 }
 
 
@@ -1577,18 +2500,36 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-    [self.categoryBar scrollViewDidScroll:scrollView];
+    [self handleScrollViewDidScroll:scrollView];
 }
 
 // A finger on the list takes over from a section glide still running
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
-    [self.sectionIndexBar cancelScrollAnimation];
+    [self handleScrollViewWillBeginDragging:scrollView];
+}
+
+- (void)scrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    [self handleScrollViewWillEndDragging:scrollView withVelocity:velocity targetContentOffset:targetContentOffset];
+}
+
+- (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    [self handleScrollViewDidEndDragging:scrollView willDecelerate:decelerate];
+}
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    [self handleScrollViewDidEndDecelerating:scrollView];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    [self.categoryBar layoutInScrollView:[self activeScrollView]];
+    if (self.categoryBar.superview == [self activeScrollView]) {
+        [self.categoryBar layoutInScrollView:[self activeScrollView]];
+    }
+    [self applyInitialScrollOffsetIfNeeded];
+    [self layoutSearchBar];
+    [self layoutPullIndicator];
     [self layoutSectionIndexBar];
+    [self layoutNoMatchesView];
 
     // Keep the invitation below the navigation bar when its height changes
     if (!self.emptyView.hidden) [self.emptyView setNeedsLayout];
@@ -1609,13 +2550,17 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 
 // The sections the table shows: all of them, or just the selected category
 - (NSInteger)realSectionForDisplaySection:(NSInteger)section {
-    if (!self.selectedCategoryTitle) return section;
+    if ([self isSearchFiltering] || !self.selectedCategoryTitle) return section;
     NSUInteger idx = [self.sectionTitles indexOfObject:self.selectedCategoryTitle];
     return idx == NSNotFound ? section : (NSInteger)idx;
 }
 
 - (NSInteger)displaySectionCount {
-    return self.selectedCategoryTitle ? 1 : self.sections.count;
+    if ([self isSearchFiltering]) return self.sections.count;
+    if (self.selectedCategoryTitle) {
+        return [self.sectionTitles indexOfObject:self.selectedCategoryTitle] != NSNotFound ? 1 : 0;
+    }
+    return self.sections.count;
 }
 
 - (NSString *)triggerKeyAtIndexPath:(NSIndexPath *)indexPath {
@@ -1644,7 +2589,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     }
 
     // The section's icon before its title, in the title's colour
-    UIImage *icon = RCTriggerCategoryIcon(title);
+    UIImage *icon = [self iconForSectionTitle:title];
     if (icon) {
         UIImageView *iconView = [[UIImageView alloc] initWithImage:icon];
         iconView.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
@@ -2052,6 +2997,7 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
+    if ([self isSearchFiltering]) return NO;
     if (_sectionTitles.count > 0 && [_sectionTitles[[self realSectionForDisplaySection:indexPath.section]] isEqualToString:@"Favorites"]) {
         return YES;
     }
@@ -2358,7 +3304,7 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 // Compact Sections: Hide (and no category picked) shows every trigger in one grid, without titles
 - (BOOL)gridIsOneSection {
-    return RCLayoutSectionsHidden(RCLayoutTriggers) && !self.selectedCategoryTitle;
+    return RCLayoutSectionsHidden(RCLayoutTriggers) && !self.selectedCategoryTitle && ![self isSearchFiltering];
 }
 
 - (NSInteger)gridSectionCount {
@@ -2490,6 +3436,7 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 }
 
 - (void)gridMoveFavoriteFrom:(NSInteger)from to:(NSInteger)to {
+    if ([self isSearchFiltering]) return;
     // The favorites as shown (Favorites is the first section when there are any)
     NSUInteger section = [self.sectionTitles indexOfObject:@"Favorites"];
     if (section == NSNotFound) return;
@@ -2502,8 +3449,28 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
     [self reloadTableData];
 }
 
+- (BOOL)gridAllowsFavoriteReordering {
+    return ![self isSearchFiltering];
+}
+
 - (void)gridDidScroll:(UIScrollView *)scrollView {
-    [self.categoryBar scrollViewDidScroll:scrollView];
+    [self handleScrollViewDidScroll:scrollView];
+}
+
+- (void)gridWillBeginDragging:(UIScrollView *)scrollView {
+    [self handleScrollViewWillBeginDragging:scrollView];
+}
+
+- (void)gridWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    [self handleScrollViewWillEndDragging:scrollView withVelocity:velocity targetContentOffset:targetContentOffset];
+}
+
+- (void)gridDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    [self handleScrollViewDidEndDragging:scrollView willDecelerate:decelerate];
+}
+
+- (void)gridDidEndDecelerating:(UIScrollView *)scrollView {
+    [self handleScrollViewDidEndDecelerating:scrollView];
 }
 
 @end
