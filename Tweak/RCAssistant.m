@@ -2791,13 +2791,24 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
     for (NSString *art in @[@"the ", @"my "]) {
         if ([body hasPrefix:art]) {
             NSString *afterArt = RCTrimmed([body substringFromIndex:art.length]);
-            for (NSString *kw in @[@"playlist ", @"album ", @"artist ", @"song ", @"track "]) {
+            for (NSString *kw in @[@"playlist ", @"album ", @"artist ", @"song ", @"track ", @"genre "]) {
                 if ([afterArt hasPrefix:kw]) {
                     body = afterArt;
                     break;
                 }
             }
             break;
+        }
+    }
+
+    // Strip trailing generic nouns ("play some jazz music" -> "jazz").
+    for (NSString *suf in @[@" music", @" tracks", @" songs"]) {
+        if ([body hasSuffix:suf] && body.length > suf.length) {
+            NSString *trimmed = RCTrimmed([body substringToIndex:body.length - suf.length]);
+            if (trimmed.length > 0 && ![@[@"some", @"the", @"my", @"a", @"an"] containsObject:trimmed]) {
+                body = trimmed;
+                break;
+            }
         }
     }
 
@@ -2817,9 +2828,17 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
             query = RCTrimmed([body substringFromIndex:5]);
         } else if ([body hasPrefix:@"track "] && body.length > 6) {
             query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"genre "] && body.length > 6) {
+            query = RCTrimmed([body substringFromIndex:6]);
         }
     } else {
-        if ([body hasPrefix:@"artist "] && body.length > 7) {
+        if ([body hasPrefix:@"genre "] && body.length > 6) {
+            kind = @"genre";
+            query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
+            kind = @"playlist";
+            query = RCTrimmed([body substringFromIndex:9]);
+        } else if ([body hasPrefix:@"artist "] && body.length > 7) {
             kind = @"artist";
             query = RCTrimmed([body substringFromIndex:7]);
         } else if ([body hasPrefix:@"album "] && body.length > 6) {
@@ -2831,8 +2850,6 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
         } else if ([body hasPrefix:@"track "] && body.length > 6) {
             kind = @"song";
             query = RCTrimmed([body substringFromIndex:6]);
-        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
-            query = RCTrimmed([body substringFromIndex:9]);
         }
     }
 

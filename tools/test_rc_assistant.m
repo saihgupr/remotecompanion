@@ -471,7 +471,13 @@ int main(void) {
         assertTwoStepCmds(@"play jazz", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_jazz");
         assertTwoStepCmds(@"play mile davis", musicCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_music_mile_davis");
         assertTwoStepCmds(@"play album kind of blue", musicCtx, pol, @"open com.apple.Music", @"music name album -- kind of blue", @"default_music_album");
-        assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name any -- chill", @"default_music_playlist");
+        assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name playlist -- chill", @"default_music_playlist");
+        assertTwoStepCmds(@"play genre jazz", musicCtx, pol, @"open com.apple.Music", @"music name genre -- jazz", @"default_music_genre");
+        assertTwoStepCmds(@"play some jazz music", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_some_jazz_music");
+        assertTwoStepCmds(@"play genre jazz on music", ctx, pol, @"open com.apple.Music", @"music name genre -- jazz", @"music_play_genre");
+        assertTwoStepCmds(@"play playlist worldwide jazz on music", ctx, pol, @"open com.apple.Music", @"music name playlist -- worldwide jazz", @"music_play_playlist");
+        assertTwoStepCmds(@"play rock music on music", ctx, pol, @"open com.apple.Music", @"music name any -- rock", @"music_play_rock_music");
+        assertStepCmd(@"play music", musicCtx, pol, @"play", @"default_music_nonreg_play_music");
 
         // Per-app playback via Mixer
         assertStepCmd(@"pause youtube", ctx, pol, @"mixer playback pause -- com.google.ios.youtube", @"mixer_pb_pause_yt");
