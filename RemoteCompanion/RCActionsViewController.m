@@ -840,12 +840,14 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 @end
 
-@interface RCActionsViewController () <UIGestureRecognizerDelegate>
+@interface RCActionsViewController () <UIGestureRecognizerDelegate, UITextViewDelegate>
 @property (nonatomic, strong) NSString *triggerKey;
 @property (nonatomic, strong) NSMutableArray *actions;
-// The title shown above the actions (a long one), and the name field for a trigger just made
+// The title shown above the actions (a long one or a renamable trigger's inline editor)
 @property (nonatomic, assign) BOOL titleInHeader;
-@property (nonatomic, assign) BOOL namePromptShown;
+@property (nonatomic, strong) UITextView *titleTextView;
+@property (nonatomic, assign) CGFloat titleHeaderExtraHeight;
+@property (nonatomic, strong) UITapGestureRecognizer *titleDismissTap;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
 // A multi-finger gesture's count, shown in the navigation bar as "3 Fingers"
 @property (nonatomic, strong) UIBarButtonItem *fingersButton;
@@ -2184,8 +2186,11 @@ static void RCSetRunWatching(BOOL watching) {
             bar.backgroundColor = barColor;
         }];
     }
-    // Leaving the screen with a value editor open keeps what it shows
-    if (self.isMovingFromParentViewController || self.isBeingDismissed) [self commitInlineRowEditor];
+    // Leaving the screen with a value or title editor open keeps what it shows
+    if (self.isMovingFromParentViewController || self.isBeingDismissed) {
+        [self commitInlineRowEditor];
+        if (self.titleTextView.isFirstResponder) [self.titleTextView resignFirstResponder];
+    }
     [self stopRunWatch];
 }
 
@@ -2653,11 +2658,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 }
 
 // A long trigger name ("Launch Alaska, Amazon, Notes") is cut off in a large title, which can't wrap:
-// when it doesn't fit, the name is shown wrapped above the list instead, and the bar title is left empty.
-// Once the screen shows the name that way it keeps doing so until it is closed: the navigation bar
-// can't be switched back to a large title in place (it stayed at its small size), so a name that
-// becomes short just shows in the same header at the large-title size.
+// when it doesn't fit, or when the trigger can be renamed by tapping its title, the name is shown
+// above the list instead and the bar title is left empty. Once the screen shows the name that way
+// it keeps doing so until it is closed: the navigation bar can't be switched back to a large title
+// in place (it stayed at its small size), so a name that becomes short just shows in the same header
+// at the large-title size.
 - (void)updateWrappedTitle {
+    if (self.titleTextView.isFirstResponder) return;
     NSString *name = self.title ?: @"";
     // Known before the screen is laid out for the first time, so the right title is there from the start
     CGFloat width = self.tableView.bounds.size.width;
@@ -2666,11 +2673,11 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     CGFloat available = width - 40.0;
     UIFont *largeFont = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
     BOOL fits = ceil([name sizeWithAttributes:@{ NSFontAttributeName: largeFont }].width) <= available;
-    BOOL wrapTitle = !fits || self.titleInHeader;
-    BOOL askName = [self asksForName];
-    self.namePromptShown = askName;
+    BOOL canRename = [RCConfigManager canRenameTrigger:self.triggerKey];
+    BOOL wrapTitle = !fits || self.titleInHeader || canRename;
     BOOL linkRow = [self.triggerKey hasPrefix:@"notiftap_"] || [self.triggerKey hasPrefix:@"notifbtn_"];
-    if (!wrapTitle && !askName && !linkRow) {
+    if (!wrapTitle && !linkRow) {
+        self.titleTextView = nil;
         self.tableView.tableHeaderView = nil; // an ordinary large title
         return;
     }
@@ -2681,86 +2688,138 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     }
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, available + 40.0, 10)];
     CGFloat y = 4.0;
+    self.titleTextView = nil;
     if (wrapTitle) {
-        UILabel *label = [[UILabel alloc] init];
-        label.numberOfLines = 0;
-        label.lineBreakMode = NSLineBreakByWordWrapping;
-        label.font = fits ? largeFont : [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
-        label.textColor = [UIColor labelColor];
-        label.text = name;
-        CGSize size = [label sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)];
-        label.frame = CGRectMake(20.0, y, available, ceil(size.height));
-        label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [header addSubview:label];
-        y += ceil(size.height) + 14.0;
+        UIFont *titleFont = fits ? largeFont : [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+        if (canRename) {
+            UITextView *textView = [[UITextView alloc] init];
+            textView.backgroundColor = [UIColor clearColor];
+            textView.scrollEnabled = NO;
+            textView.textContainerInset = UIEdgeInsetsZero;
+            textView.textContainer.lineFragmentPadding = 0;
+            textView.font = titleFont;
+            textView.textColor = [UIColor labelColor];
+            textView.tintColor = [UIColor systemBlueColor];
+            textView.autocapitalizationType = UITextAutocapitalizationTypeWords;
+            textView.returnKeyType = UIReturnKeyDone;
+            textView.delegate = self;
+            textView.text = name;
+            textView.accessibilityLabel = @"Trigger name";
+            textView.accessibilityHint = @"Tap to edit name";
+            CGSize size = [textView sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)];
+            textView.frame = CGRectMake(20.0, y, available, ceil(size.height));
+            textView.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+            [header addSubview:textView];
+            self.titleTextView = textView;
+            y += ceil(size.height) + 14.0;
+        } else {
+            UILabel *label = [[UILabel alloc] init];
+            label.numberOfLines = 0;
+            label.lineBreakMode = NSLineBreakByWordWrapping;
+            label.font = titleFont;
+            label.textColor = [UIColor labelColor];
+            label.text = name;
+            CGSize size = [label sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)];
+            label.frame = CGRectMake(20.0, y, available, ceil(size.height));
+            label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+            [header addSubview:label];
+            y += ceil(size.height) + 14.0;
+        }
     }
-    if (askName) {
-        [header addSubview:[self namePromptViewAt:y width:available]];
-        y += 46.0 + 14.0;
-    }
+    CGFloat extraHeight = 6.0;
     if (linkRow) {
         [header addSubview:[self linkedNotificationViewAt:y width:available]];
         y += 56.0 + 14.0;
+        extraHeight += 56.0 + 14.0;
     }
+    self.titleHeaderExtraHeight = 4.0 + 14.0 + extraHeight;
     header.frame = CGRectMake(0, 0, available + 40.0, y + 6.0);
     self.tableView.tableHeaderView = header;
 }
 
-// A trigger just made (one the user makes, without a name or actions yet) offers a name at the top
-- (BOOL)asksForName {
-    RCConfigManager *config = [RCConfigManager sharedManager];
-    if (![RCConfigManager canRenameTrigger:self.triggerKey] || [config customNameForTrigger:self.triggerKey]) return NO;
-    if (self.actions.count > 0) return NO;
-    return ![[config triggerDataForKey:self.triggerKey][@"namePromptDone"] boolValue];
-}
-
-// The name field: its default name as the placeholder, Done to keep it, × to go on without one
-- (UIView *)namePromptViewAt:(CGFloat)y width:(CGFloat)width {
-    RCConfigManager *config = [RCConfigManager sharedManager];
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(20.0, y, width, 46.0)];
-    box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    box.backgroundColor = [config tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    box.layer.cornerRadius = 12.0;
-    box.layer.cornerCurve = kCACornerCurveContinuous;
-    UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(14.0, 0, width - 58.0, 46.0)];
-    field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    field.placeholder = [NSString stringWithFormat:@"Name (optional): %@", [config defaultNameForTrigger:self.triggerKey]];
-    field.font = [UIFont systemFontOfSize:17];
-    field.textColor = [UIColor labelColor];
-    field.autocapitalizationType = UITextAutocapitalizationTypeWords;
-    field.returnKeyType = UIReturnKeyDone;
-    field.clearButtonMode = UITextFieldViewModeWhileEditing;
-    field.accessibilityLabel = @"Name";
-    [field addTarget:self action:@selector(nameFieldDone:) forControlEvents:UIControlEventEditingDidEndOnExit];
-    [box addSubview:field];
-    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-    close.frame = CGRectMake(width - 44.0, 0, 44.0, 46.0);
-    close.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
-    close.tintColor = [UIColor tertiaryLabelColor];
-    close.accessibilityLabel = @"No Name";
-    [close addTarget:self action:@selector(dismissNamePrompt) forControlEvents:UIControlEventTouchUpInside];
-    [box addSubview:close];
-    return box;
-}
-
-- (void)nameFieldDone:(UITextField *)field {
-    RCConfigManager *config = [RCConfigManager sharedManager];
-    NSString *name = [field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (name.length) [config setCustomName:name forTrigger:self.triggerKey];
-    [self dismissNamePrompt];
-}
-
-- (void)dismissNamePrompt {
-    RCConfigManager *config = [RCConfigManager sharedManager];
-    NSMutableDictionary *data = [[config triggerDataForKey:self.triggerKey] mutableCopy];
-    if (data) {
-        data[@"namePromptDone"] = @YES;
-        [config updateTrigger:self.triggerKey withData:data];
+- (void)dismissTitleKeyboard {
+    if (self.titleTextView.isFirstResponder) {
+        [self.titleTextView resignFirstResponder];
     }
-    [self.view endEditing:YES];
-    self.title = [config displayNameForTrigger:self.triggerKey];
-    [UIView animateWithDuration:0.25 animations:^{ [self updateWrappedTitle]; }];
+}
+
+#pragma mark - UITextViewDelegate (Inline Title Editing)
+
+- (void)textViewDidBeginEditing:(UITextView *)textView {
+    if (textView != self.titleTextView) return;
+    if (!self.titleDismissTap) {
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissTitleKeyboard)];
+        tap.cancelsTouchesInView = NO;
+        self.titleDismissTap = tap;
+    }
+    if (!self.titleDismissTap.view) {
+        [self.tableView addGestureRecognizer:self.titleDismissTap];
+    }
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+}
+
+- (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text {
+    if (textView != self.titleTextView) return YES;
+    if ([text rangeOfString:@"\n"].location != NSNotFound) {
+        if ([text isEqualToString:@"\n"]) {
+            [textView resignFirstResponder];
+            return NO;
+        }
+        NSString *singleLine = [[text stringByReplacingOccurrencesOfString:@"\r\n" withString:@" "]
+                                stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+        NSString *current = textView.text ?: @"";
+        textView.text = [current stringByReplacingCharactersInRange:range withString:singleLine];
+        [self textViewDidChange:textView];
+        return NO;
+    }
+    return YES;
+}
+
+- (void)textViewDidChange:(UITextView *)textView {
+    if (textView != self.titleTextView) return;
+    UIView *header = self.tableView.tableHeaderView;
+    if (!header) return;
+    CGFloat available = CGRectGetWidth(header.bounds) - 40.0;
+    if (available <= 0) return;
+    CGSize size = [textView sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)];
+    CGFloat newTextHeight = ceil(size.height);
+    CGFloat deltaY = newTextHeight - CGRectGetHeight(textView.frame);
+    if (fabs(deltaY) < 0.5) return;
+    CGRect tvFrame = textView.frame;
+    tvFrame.size.height = newTextHeight;
+    textView.frame = tvFrame;
+    for (UIView *sub in header.subviews) {
+        if (sub == textView) continue;
+        CGRect f = sub.frame;
+        f.origin.y += deltaY;
+        sub.frame = f;
+    }
+    CGRect headerFrame = header.frame;
+    headerFrame.size.height = newTextHeight + self.titleHeaderExtraHeight;
+    header.frame = headerFrame;
+    [UIView performWithoutAnimation:^{
+        [self.tableView beginUpdates];
+        [self.tableView endUpdates];
+    }];
+}
+
+- (void)textViewDidEndEditing:(UITextView *)textView {
+    if (textView != self.titleTextView) return;
+    if (self.titleDismissTap.view) {
+        [self.titleDismissTap.view removeGestureRecognizer:self.titleDismissTap];
+    }
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;
+    NSString *trimmed = [[(textView.text ?: @"") stringByReplacingOccurrencesOfString:@"\n" withString:@" "]
+                         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    NSString *defaultName = [config defaultNameForTrigger:self.triggerKey];
+    NSString *existingCustom = [config customNameForTrigger:self.triggerKey];
+    if (trimmed.length == 0 || [trimmed isEqualToString:defaultName]) {
+        if (existingCustom.length > 0) [config setCustomName:nil forTrigger:self.triggerKey];
+    } else if (![trimmed isEqualToString:existingCustom]) {
+        [config setCustomName:trimmed forTrigger:self.triggerKey];
+    }
+    [self refreshTitle];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -2945,6 +3004,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 }
 
 - (void)renameTrigger {
+    if (self.titleTextView && [RCConfigManager canRenameTrigger:self.triggerKey]) {
+        [self.titleTextView becomeFirstResponder];
+        return;
+    }
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *defaultName = [config defaultNameForTrigger:self.triggerKey];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Rename Trigger"
@@ -3513,7 +3576,6 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     [self finishAdding]; // closes the picker once this save is done
     [self recordActionsForUndo];
     [[RCConfigManager sharedManager] setActions:_actions forTrigger:_triggerKey];
-    if (self.namePromptShown && _actions.count > 0) [self updateWrappedTitle];
     [self updatePasteButton];
     // Require Face ID / Touch ID shows whether the list starts with Authenticate
     if (self.moreButton) [self refreshMoreMenu];
@@ -5765,7 +5827,6 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     self.actionsBaseline = RCActionSnapshot(self.actions);
     // Write directly: this is the restored state, not a new change to record
     [[RCConfigManager sharedManager] setActions:self.actions forTrigger:self.triggerKey];
-    if (self.namePromptShown && self.actions.count > 0) [self updateWrappedTitle];
     [self.tableView reloadData];
     [self updatePasteButton];
     [self updateUndoButtons];
