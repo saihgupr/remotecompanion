@@ -359,6 +359,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *searchTextCache;
 @property (nonatomic, copy) NSString *searchText;
 @property (nonatomic, assign) BOOL needsInitialScrollOffset;
+@property (nonatomic, assign) CGFloat lastSettledOffsetFromOpen;
+@property (nonatomic, assign) BOOL shouldTuckSearchOnReturn;
 @property (nonatomic, assign) BOOL refreshLatched;
 @property (nonatomic, strong) UILabel *navTitleLabel;
 @property (nonatomic, strong) RCTopHeaderView *topHeaderView;
@@ -1092,9 +1094,15 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         originY = navBottom - offsetFromOpen;
     }
 
+    BOOL inNavTransition = [self isInNavigationTransition];
+    if (!inNavTransition) {
+        self.lastSettledOffsetFromOpen = offsetFromOpen;
+    }
+
     self.topHeaderView.absorbsTouches = filtering;
     self.topHeaderView.hidden = (!filtering && self.allSections.count == 0);
     self.topHeaderView.frame = CGRectMake(0, originY, width, headerHeight);
+    self.searchBarContainer.hidden = (self.shouldTuckSearchOnReturn && !filtering && inNavTransition && self.navigationController.topViewController == self);
     self.searchBarContainer.frame = CGRectMake(0, 0, width, RCSearchBarHeight);
 
     BOOL showCancel = self.searchField.isFirstResponder || self.searchField.text.length > 0;
@@ -1129,7 +1137,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     }
     // Keep the compact nav title unchanged while a nav transition is resizing the bar
     // (active.safeAreaInsets.top jumps by the large-title height on push and pop).
-    if (![self isInNavigationTransition]) {
+    if (!inNavTransition) {
         CGFloat titleAlpha = 1.0;
         if (showTitle) {
             // Fade compact nav bar title in once the inline title scrolls underneath it
@@ -1288,13 +1296,17 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 - (void)endTwoStageRefresh {
     if (!self.isRefreshing) return;
     self.isRefreshing = NO;
+    if (![self isSearchFiltering] && self.searchField.isFirstResponder) {
+        [self.searchField resignFirstResponder];
+    }
     UIScrollView *scrollView = self.refreshInsetScrollView ?: [self activeScrollView];
     BOOL wasNearTop = scrollView ? ((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) <= 60.0) : NO;
     [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         [self removeRefreshInsetFromCurrentScrollView];
         self.pullIndicatorView.alpha = 0.0;
         if (wasNearTop && scrollView && scrollView.window) {
-            scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, -scrollView.adjustedContentInset.top);
+            CGFloat restingY = -scrollView.adjustedContentInset.top + ([self isSearchFiltering] ? 0.0 : RCSearchBarHeight);
+            scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, restingY);
         }
         [self layoutSearchBar];
         [self layoutSectionIndexBar];
@@ -1670,19 +1682,41 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    UIViewController *fromVC = [self.transitionCoordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
+    if ([fromVC isKindOfClass:[RCNewTriggerViewController class]]) {
+        self.shouldTuckSearchOnReturn = NO;
+    }
     [self reloadTableData];
     [self updatePauseState];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    BOOL tuckOnReturn = self.shouldTuckSearchOnReturn;
+    self.shouldTuckSearchOnReturn = NO;
     [self syncCategoryBarAndInsets];
+    if (tuckOnReturn && ![self isSearchFiltering]) {
+        UIScrollView *active = [self activeScrollView];
+        if (active && active.window) {
+            CGFloat tuckedY = -active.adjustedContentInset.top + RCSearchBarHeight;
+            if (active.contentOffset.y < tuckedY - 0.5) {
+                [active setContentOffset:CGPointMake(active.contentOffset.x, tuckedY) animated:NO];
+                [self layoutSearchBar];
+                if (self.categoryBar.superview == active) [self.categoryBar layoutInScrollView:active];
+                [self layoutSectionIndexBar];
+            }
+        }
+    }
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     // The invitation belongs to this screen, not to the editor pushed above it
     self.emptyView.hidden = YES;
+    if (self.navigationController && self.navigationController.topViewController != self && ![self isSearchFiltering]) {
+        if (self.searchField.isFirstResponder) [self.searchField resignFirstResponder];
+        self.shouldTuckSearchOnReturn = (self.lastSettledOffsetFromOpen <= RCSearchBarHeight + 1.0);
+    }
 }
 
 // Paused button triggers (the Button Triggers action, or another tweak): a line above the title,
