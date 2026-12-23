@@ -1510,11 +1510,26 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
 - (void)applyTweaks {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    self.view.backgroundColor = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    UIColor *mainBg = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    self.view.backgroundColor = mainBg;
     self.navigationController.navigationBar.backgroundColor = [cm tweakColorForKey:@"navBar" defaultVal:0.09];
+    // Keep this screen's nav bar seamless with mainBackground so starting scrolled past the
+    // hidden search bar doesn't trigger the lighter blurred standardAppearance strip.
+    UINavigationBarAppearance *appearance = [[UINavigationBarAppearance alloc] init];
+    [appearance configureWithOpaqueBackground];
+    appearance.backgroundColor = mainBg;
+    appearance.backgroundEffect = nil;
+    appearance.shadowColor = [UIColor clearColor];
+    appearance.titleTextAttributes = @{ NSForegroundColorAttributeName: [UIColor labelColor] };
+    self.navigationItem.standardAppearance = appearance;
+    self.navigationItem.scrollEdgeAppearance = appearance;
+    self.navigationItem.compactAppearance = appearance;
+    if (@available(iOS 15.0, *)) {
+        self.navigationItem.compactScrollEdgeAppearance = appearance;
+    }
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
-    self.tableView.backgroundColor = self.view.backgroundColor;
-    self.grid.collectionView.backgroundColor = self.view.backgroundColor;
+    self.tableView.backgroundColor = mainBg;
+    self.grid.collectionView.backgroundColor = mainBg;
     [self applySearchStyling];
     [self.tableView reloadData];
     [self.grid reload];
