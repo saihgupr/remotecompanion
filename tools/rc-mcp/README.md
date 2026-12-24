@@ -2,10 +2,10 @@
 
 A small [MCP](https://modelcontextprotocol.io) server that lets an AI assistant (Claude Code, the Claude desktop app, or any MCP client) see and use an iPhone running RemoteCompanion.
 
-The assistant looks at screenshots with a grid labelled in screen points, reads the screen's text with text recognition, and acts with real touches and RemoteCompanion commands. It all runs over SSH from your computer. Nothing extra is installed on the phone.
+The assistant sees the screen as a fast text snapshot (`screen`), acts on it (`press`, gestures, touches, text), reads the screen's text with text recognition when positions are needed, and runs RemoteCompanion commands. It all runs over SSH from your computer. Nothing extra is installed on the phone.
 
 ## Needs
-- RemoteCompanion 4.6 for `look`, `read_text`, `tap_text` and `wait_text`. The touch, app and `rc_command` tools also work on 4.5.
+- RemoteCompanion 4.6 for `look`, `read_text`, `tap_text` and `wait_text`. `screen` and `press` need the `rc-screen` tool in a recent build; without it they say so and the rest still works.
 - SSH to the phone as `mobile`, with a key (no password prompt).
 - RemoteCompanion's Web UI server, which runs on the phone, for the trigger and config tools. `rc_state` falls back to `rc-client` status commands when the Web UI cannot answer.
 - `curl` on the phone for the config and backup tools, which reach the Web UI over SSH. It is in Procursus; if it is missing those tools fail with `command not found: curl` and everything else still works. `sudo apt-get install curl`.
@@ -54,11 +54,13 @@ For a client with a JSON config:
 | `rc_config` | `get`, `backup`, `restore`, `set` |
 | `rc_sequence` | `validate`: check a trigger's actions before saving them |
 | `rc_deeplink` | Open a RemoteCompanion screen with `remotecompanion://` |
-| `rc_dev` | `logs`, `runs`, `history`, `file`, `screenshot`: read-only debugging |
+| `rc_dev` | `logs`, `runs`, `history`, `file`, `screenshot`: read-only debugging (`screenshot` saves a full-size JPEG on this Mac; use `screen` or `look` to see the screen) |
 | `rc_testkit` | The app's Test Kit: `info`, `probe`, `run`, `capture`, `replay`, `journal`, `mark`, `suites`, `suite`, `report`, `reports`, `snapshot`, `restore` |
 | `rc_addon` | Add-on development: `list`, `validate`, `parse`, `trace`, `reload`, `enable`, `disable`, `settings`, `set` |
 | `status` | Screen on or off, locked, the app in front, the RemoteCompanion version, and the battery |
-| `look` | A screenshot with a grid labelled in screen points (half size by default) |
+| `screen` | The fast snapshot of the screen as text (no screenshot): outline by default, or `list` with positions / `json`; `ocr: true` adds text only text recognition sees |
+| `press` | Activates an element by its label or `#N` from `screen`, the way VoiceOver does (no touch, fast) |
+| `look` | A screenshot with a grid labelled in screen points (half size by default). Use it only when the picture is needed; `screen` first |
 | `read_text` | The screen's text once it stops changing, a line each with its position in points |
 | `gesture` | One touch or gesture: `kind` is `tap`, `hold`, `swipe`, `drag`, `two_finger_swipe` or `pinch` |
 | `tap_text`, `wait_text` | Tap text on the screen, or wait until it shows |
@@ -91,8 +93,10 @@ screenshots and taps: no waiting for the screen to settle, no position to get wr
    works with no phone at all.
 3. `rc_command`: prefer the explicit setters (`wifi on`, `bt off`, `dnd on`, `appearance dark`,
    `rotate lock`) over toggles, so the phone ends in the state you meant.
-4. Touches, `look` and `read_text` are for what has no command, or to verify that a command did what
-   it said.
+4. To see the screen, call `screen` first: it reads the accessibility tree as text, takes no
+   screenshot and is several times faster than `look`. Act on its elements with `press` (by label
+   or `#N`). `read_text` gives text positions and `look` gives a picture with a grid, for maps,
+   games, pictures or anything `screen` can't read.
 
 Triggers and the config are read and written through the phone's own Web UI (`127.0.0.1:8080`), by
 `curl` on the phone, so the requests are local and need no API token. `rc_trigger save` and `delete`
@@ -116,7 +120,8 @@ inside of a trigger.
 - `rc_dev` reads the phone's log (`logs`: the last 150 lines, with `lines` and a case-insensitive
   `grep`), the runs going (`runs`), the runs that ended (`history`), a file off the phone (`file`: as
   text, or its size and a base64 head when it isn't UTF-8), and saves a full-size screenshot on this
-  Mac (`screenshot`). The Test Kit journal is separate: use `rc_testkit journal`.
+  Mac (`screenshot`) for debugging; to see the screen, use `screen` or `look`. The Test Kit journal
+  is separate: use `rc_testkit journal`.
 - `rc_testkit` is the app's own Test Kit: `info` and `probe` (state), `run` (runs a command now),
   `capture` (dry-run on or off), `replay` (button presses at exact times), `journal` (`since`, `type`,
   `limit`), `mark` (annotates the journal), `suites` and `suite` (a suite can take up to 5 minutes),

@@ -739,6 +739,20 @@ def screen_capable(phone):
     return not (parts and parts < (4, 6))
 
 
+def rc_screen(phone, *words, timeout=20):
+    """Runs rc-screen on the phone: the fast text snapshot of the screen (no screenshot taken), and
+    press on it. Returns (exit status, stdout, stderr)."""
+    command = "rc-screen" + (" " + " ".join(shlex.quote(str(w)) for w in words) if words else "")
+    return ssh(phone, command, timeout=timeout)
+
+
+def rc_screen_missing(text):
+    """Whether rc-screen isn't installed on the phone (an older build)"""
+    lower = text.lower()
+    return ("not found: rc-screen" in lower or "rc-screen: not found" in lower
+            or "rc-screen: command not found" in lower)
+
+
 # ---- the screen ----
 
 def settle_steps():
@@ -836,6 +850,50 @@ def t_look(args):
     phone = phone_for(args.get("phone"))
     state = screen_ready(phone)
     return look(phone, args, locked_note(state))
+
+
+def t_screen(args):
+    """The fast snapshot of the screen as text (rc-screen), without taking a screenshot"""
+    fmt = str(args.get("format") or "outline").strip().lower()
+    if fmt not in ("outline", "list", "json"):
+        raise ToolError("format must be outline, list or json.")
+    phone = phone_for(args.get("phone"))
+    words = {"outline": ["--outline"], "list": [], "json": ["--json"]}[fmt]
+    if not flag(args, "ocr", False):
+        words.append("--no-ocr")  # text recognition is the slow part; the tree is already the screen
+    code, out, err = rc_screen(phone, *words)
+    text = "\n".join(t for t in (out, err) if t).strip()
+    if code == 0 and text and not text.startswith("Error"):
+        return text
+    if code == 127 or rc_screen_missing(text):
+        raise ToolError("rc-screen isn't installed on this phone: update RemoteCompanion to a build with the "
+                        "fast screen snapshot, or use look/read_text instead.")
+    # Say why it failed: screen off, locked, or the app not answering
+    try:
+        state = probe(phone, fresh=True)
+    except ToolError:
+        state = {}
+    if state.get("screenOn") is False:
+        raise ToolError("The screen is off. Call wake to turn it on and unlock the phone.")
+    if state.get("locked"):
+        return (text + "\n" if text else "") + "The phone is locked: call wake to unlock it."
+    raise ToolError("Couldn't read the screen: %s" % (text or "no reply"))
+
+
+def t_press(args):
+    """Activates an element the way VoiceOver does, without a touch (rc-screen press)"""
+    target = str(args.get("target") or "").strip()
+    if not target:
+        raise ToolError("Give the element to press: its label (or #N from screen).")
+    phone = phone_for(args.get("phone"))
+    code, out, err = rc_screen(phone, "press", target)
+    text = "\n".join(t for t in (out, err) if t).strip()
+    if code == 0 and not text.startswith("Error"):
+        return text or "Pressed %s." % target
+    if code == 127 or rc_screen_missing(text):
+        raise ToolError("rc-screen isn't installed on this phone: update RemoteCompanion to a build with the "
+                        "fast screen snapshot, or use tap_text/gesture instead.")
+    raise ToolError(text or "Couldn't press %s." % target)
 
 
 def t_read_text(args):
@@ -2019,15 +2077,38 @@ TOOLS = [
     ("status", t_status,
      "What the phone is doing: screen on or off, locked or unlocked, the app in front, its RemoteCompanion "
      "version, and the battery. Check it first, or when a screenshot looks wrong.", {}, []),
+    ("screen", t_screen,
+     "The fast snapshot of the phone's screen, as text: what's on it now, without taking a screenshot. The default "
+     "outline: the app and page title, then anything in the way (ALERT …, keyboard: up), the top bar (top:), the "
+     "content by section (## Header) with side-by-side elements on one row, a web page's text with its links "
+     "inline, scroll hints (↑ more above, ↓ more below) and the bottom bar (bottom:). Notation: [Button] or "
+     "[Row › Value], [Link](link), <Field: text>, Name: on/off for a switch, Name: 52% (adjustable), ✓ selected, "
+     "(dimmed) disabled; #N is the number to press it with (press). Prefer this to look: it is far faster and "
+     "costs far fewer tokens. format 'list' gives one line per element with positions; 'json' everything; ocr "
+     "true adds text only text recognition sees (slower).",
+     {"format": {"type": "string", "enum": ["outline", "list", "json"], "description": "Default outline."},
+      "ocr": {"type": "boolean", "description": "Also include text only text recognition sees (default false; slower)."}}, []),
+    ("press", t_press,
+     "Activates an element the way VoiceOver does, without a touch: a button, row, switch or link, by its label "
+     "or #N from screen (#N is exact; a label matches an exact label first, then a containing one). Much faster "
+     "and more precise than tapping by point or text recognition; the answer says what it pressed. Read screen "
+     "again to see the new screen. Use gesture or tap_text for what press can't reach (games, custom views, web "
+     "content).",
+     {"target": {"type": "string", "description": "The element: its label or value (exact first, then contains), or #N from screen."}}, ["target"]),
     ("look", t_look,
-     "A screenshot of the phone with a grid labelled in screen points: see the screen and pick where to touch. "
-     "Actions return one after they finish, so call look on its own only to start or after waiting.",
+     "A picture of the phone with a grid labelled in screen points. Use screen first (the fast text snapshot); "
+     "call look only when you need the picture itself or screen can't show it: a map, a game, a camera view, a "
+     "picture, a drawing, an unlabeled area. Actions return one after they finish, so call look on its own only "
+     "to start or after waiting. settle false skips the wait for the screen to stop changing (faster when it is "
+     "already still).",
      {"scale": {"type": "number", "description": "Picture size as a share of the screen (default 0.5, 0.2 to 1)."},
       "grid": GRID, "settle": {"type": "boolean", "description": "Wait for the screen to stop changing (default true)."}}, []),
     ("read_text", t_read_text,
      "The text on the screen, read with text recognition: one line per piece of text, 'x,y WxH  text' in screen "
      "points. Waits for the screen to stop changing first, so the positions match what is there when the next "
-     "touch lands. Cheaper than look when the words are what you need; it can't see icons or pictures.",
+     "touch lands. Use screen first for reading the screen; read_text gives positions for tapping, and can see "
+     "text drawn where accessibility can't. Cheaper than look when the words are what you need; fast true is a "
+     "quicker, rougher read.",
      {"fast": {"type": "boolean", "description": "A quicker, rougher read."},
       "settle": {"type": "boolean", "description": "Wait for the screen to stop changing before reading (default true)."}}, []),
     ("gesture", t_gesture,
@@ -2071,7 +2152,8 @@ TOOLS = [
      "rotate lock/unlock) over toggles. Common commands: play, pause, next, volume 30, brightness 50, wifi "
      "on|off, bt on|off, airplane on|off, low power on|off, cellular on|off, dnd on|off, focus on <name>, "
      "focus off, appearance dark|light, lock, unlock, home, switcher, open <app>, uiopen <bundleId>, "
-     "screenshot, flashlight toggle, autolock never|2m|status, rotate lock|unlock|status, timer 10m, "
+     "screenshot (saves a photo to Photos; to see the screen use screen or look, not screenshot), "
+     "flashlight toggle, autolock never|2m|status, rotate lock|unlock|status, timer 10m, "
      'shortcut:"Name", notify "Title" "Body", trigger:<id>, stop trigger <id>, list-triggers, running, '
      "backup config, screen ocr, screen tap \"Text\", gesture tap X Y, ha toggle, km trigger <name>, "
      "mqtt pub <topic> <payload>, http-request <url|json>. An empty reply means the command may not exist: "
@@ -2149,7 +2231,8 @@ TOOLS = [
      []),
     ("rc_dev", t_rc_dev,
      "Read-only debugging: logs (last 150 lines; lines, grep), runs, history, file (text, else size and "
-     "base64), screenshot (JPEG on this Mac). Journal: rc_testkit. Logs can hold personal data.",
+     "base64), screenshot (a full-size JPEG saved on this Mac for debugging; to see the screen use screen or "
+     "look instead). Journal: rc_testkit. Logs can hold personal data.",
      {"action": {"type": "string", "enum": list(DEV_ACTIONS)},
       "lines": {"type": "number", "description": "logs: how many (default 80, max 150)."},
       "grep": {"type": "string", "description": "logs: only lines containing this, any case."},
@@ -2229,10 +2312,12 @@ def handle(msg):
                        "instructions": "Use an iPhone running RemoteCompanion. For anything that has a command, "
                                        "use rc_command first: it is faster and steadier than touching the screen. "
                                        "Call rc_help when you are unsure of a command's spelling or form, and "
-                                       "rc_state to see what is on or off before setting it. Use look, read_text "
-                                       "and tap_text only to verify what happened, or when no command does the "
-                                       "job. Check status first: if the screen is off or the phone is locked, "
-                                       "call wake."})
+                                       "rc_state to see what is on or off before setting it. See the screen with "
+                                       "screen first: it is a fast text snapshot, no screenshot taken, and press "
+                                       "acts on its #N or label without a touch. Use read_text when you need text "
+                                       "positions, and look only when you need the picture; don't use screenshot "
+                                       "commands just to see the screen. Check status first: if the screen is off "
+                                       "or the phone is locked, call wake."})
     elif method == "ping":
         reply(msg_id, {})
     elif method == "tools/list":
