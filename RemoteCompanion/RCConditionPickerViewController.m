@@ -422,8 +422,9 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
     } else if ([kind isEqualToString:@"input"]) {
         void (^onInput)(NSDictionary *) = self.onInputRequested;
         if ([condition[@"key"] isEqualToString:@"front_app"]) {
-            // The app list opens on top of this screen
-            if (self.searchController.isActive) self.searchController.active = NO;
+            // The app list opens on top of this screen. The search stays up underneath: closing
+            // it is a dismissal of its own, and a push made while that runs is dropped, which
+            // left the list showing again instead of the apps
             if (onInput) onInput(condition);
         } else {
             // The other prompts are alerts on the editor, so show them once we're gone
