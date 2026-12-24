@@ -4132,6 +4132,17 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">square_grid_2x2</i>Multitasking</div>
+    <div class="action-list-card">
+      <div class="settings-row" data-requires="ipad">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">ellipsis_circle</i></div>
+        <span class="settings-label" style="flex:1">Hide Multitasking Button</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-hide-multitasking-button" onchange="config.hideMultitaskingButton=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0" data-requires="ipad">Hides the ••• button at the top center of the screen in landscape, so it no longer sits over the split view. It comes back in portrait or when switched off.</div>
   </div>
 </div>
 
@@ -4554,7 +4565,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, hideMultitaskingButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -14756,7 +14767,8 @@ function applyTweaksRequirements() {
   const panel = document.getElementById('tweaks-panel');
   if (!panel) return;
   panel.querySelectorAll('[data-requires]').forEach(el => {
-    el.style.display = (pad && el.getAttribute('data-requires') === 'iphone') ? 'none' : '';
+    const req = el.getAttribute('data-requires');
+    el.style.display = ((pad && req === 'iphone') || (!pad && req === 'ipad')) ? 'none' : '';
   });
   // A section left without rows goes with them: its header, card and footer
   panel.querySelectorAll('[data-tweaks-section]').forEach(el => {
@@ -14781,6 +14793,8 @@ function openTweaksPanel() {
   if (keepAudioEl) keepAudioEl.checked = !!config.keepAudioPlayingWhenLocked;
   const hideAssistiveTouchEl = document.getElementById('setting-hide-assistive-touch');
   if (hideAssistiveTouchEl) hideAssistiveTouchEl.checked = !!config.hideAssistiveTouchButton;
+  const hideMultitaskingEl = document.getElementById('setting-hide-multitasking-button');
+  if (hideMultitaskingEl) hideMultitaskingEl.checked = !!config.hideMultitaskingButton;
   document.getElementById('tweaks-panel').classList.add('active');
 }
 

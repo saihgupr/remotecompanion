@@ -2205,6 +2205,8 @@ static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
 static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
 static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
+static volatile BOOL g_rcHideMultitaskingButton = NO;
+static void rc_top_affordance_refresh(void);
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
@@ -2426,10 +2428,12 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
         hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
         g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
+        g_rcHideMultitaskingButton = [config isKindOfClass:[NSDictionary class]] && [config[@"hideMultitaskingButton"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
     rc_sync_hide_assistive_touch_state(hideAssistiveTouch);
+    rc_top_affordance_refresh();
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -14100,6 +14104,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
             @[@"tweaks keep-audio [on|off|toggle]", @"Keep audio playing when the phone is locked"],
             @[@"tweaks hide-assistive-touch [on|off|toggle]", @"Hide the AssistiveTouch button but keep AssistiveTouch on"],
+            @[@"tweaks hide-multitasking [on|off|toggle]", @"Hide the \u2022\u2022\u2022 multitasking button at the top in landscape on iPad"],
             @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
@@ -15670,6 +15675,8 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
         @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
           @"config": @"hideAssistiveTouchButton", @"name": @"Hide AssistiveTouch Button"},
+        @{@"key": @"hide-multitasking", @"aliases": @[@"hide multitasking", @"multitasking button", @"hide multitasking button", @"three dots", @"hide three dots", @"top affordance"],
+          @"config": @"hideMultitaskingButton", @"name": @"Hide Multitasking Button", @"requires": @"ipad"},
     ];
 }
 
@@ -15730,6 +15737,7 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
         for (NSDictionary *spec in rc_tweaks_specs()) {
             // A switch that would do nothing on this device is not listed
             if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
+            if ([spec[@"requires"] isEqualToString:@"ipad"] && !rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -31341,6 +31349,105 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 %end
 %end
 
+// Settings > iOS Tweaks > Multitasking: hides the ••• multitasking button iPadOS 15 draws at
+// the top center of the screen (SpringBoard's "top affordance", SBTopAffordanceViewController)
+// while the iPad is in landscape, so it no longer sits over the split view. It comes back in
+// portrait or when the switch is off. The class is iPad-only; the hook is only installed where
+// it exists.
+static NSHashTable *rc_top_affordance_controllers(void) {
+    static NSHashTable *controllers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        controllers = [NSHashTable weakObjectsHashTable];
+    });
+    return controllers;
+}
+
+static BOOL rc_hide_multitasking_button_wanted(void) {
+    return g_rcHideMultitaskingButton && rc_is_pad() && rc_screen_is_landscape();
+}
+
+static void rc_top_affordance_apply(UIViewController *controller) {
+    if (!controller) return;
+    UIView *view = controller.view;
+    if (!view) return;
+    static char hiddenByTweakKey;
+    if (rc_hide_multitasking_button_wanted()) {
+        if (!objc_getAssociatedObject(controller, &hiddenByTweakKey)) {
+            SRLog(@"[TopAffordance] hiding %@", controller);
+        }
+        view.hidden = YES;
+        view.userInteractionEnabled = NO;
+        objc_setAssociatedObject(controller, &hiddenByTweakKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (objc_getAssociatedObject(controller, &hiddenByTweakKey)) {
+        SRLog(@"[TopAffordance] showing %@", controller);
+        view.hidden = NO;
+        view.userInteractionEnabled = YES;
+        objc_setAssociatedObject(controller, &hiddenByTweakKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static void rc_top_affordance_refresh(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray *controllers = [rc_top_affordance_controllers() allObjects];
+        for (UIViewController *controller in controllers) {
+            rc_top_affordance_apply(controller);
+        }
+    });
+}
+
+%group RCTopAffordance
+%hook SBTopAffordanceViewController
+
+- (void)viewDidLoad {
+    %orig;
+    [rc_top_affordance_controllers() addObject:self];
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)viewWillLayoutSubviews {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)setHidden:(BOOL)hidden {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)setHidden:(BOOL)hidden forReason:(id)reason animated:(BOOL)animated {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_updatePresence {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_updatePresence:(long)presence withAnimationSettings:(id)settings {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_setTopAffordanceMode:(long)mode withSelectedButtonType:(long)selectedButtonType animated:(BOOL)animated {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)configureButtonsWithLayoutRole:(long)layoutRole spaceConfiguration:(long)spaceConfiguration floatingConfiguration:(long)floatingConfiguration interfaceOrientation:(long)interfaceOrientation duration:(double)duration {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)traitCollectionDidChange:(id)previousTraitCollection {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+%end
+%end
+
 %group RCWidgetURLHookSpringBoard
 %hook SpringBoard
 - (void)applicationOpenURL:(NSURL *)url
@@ -31523,7 +31630,13 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
         
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             SRLog(@"Delayed Initialization & Gesture Setup...");
-            
+
+            // iOS Tweaks > Multitasking: hides the ••• button iPadOS 15 draws at the top center
+            if (rc_is_pad() && objc_getClass("SBTopAffordanceViewController")) {
+                %init(RCTopAffordance);
+                SRLog(@"[TopAffordance] Hide Multitasking Button hook installed");
+            }
+
             load_trigger_config();
             Class uiCls = objc_getClass("SBUIController");
             Class lsmCls = objc_getClass("SBLockScreenManager");

@@ -109,6 +109,9 @@
 // Lift Control Center's modules into the empty band under its status bar, so less of the
 // screen goes unused at the top. Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL removeControlCenterTopGap;
+// Hide the ••• multitasking button at the top center of the screen in landscape on iPad, so it
+// no longer sits over the split view. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL hideMultitaskingButton;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;

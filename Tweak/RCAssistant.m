@@ -2211,6 +2211,7 @@ static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clau
         @"unlocked-vibration": @[@"unlocked vibration", @"notification vibration"],
         @"keep-audio": @[@"keep audio", @"keep audio playing", @"background audio"],
         @"hide-assistive-touch": @[@"hide assistive touch", @"hide assistive touch button"],
+        @"hide-multitasking": @[@"hide multitasking", @"hide multitasking button", @"multitasking button", @"hide three dots"],
         @"all": @[@"all tweaks"]
     };
     for (NSString *key in tweakMap) {
