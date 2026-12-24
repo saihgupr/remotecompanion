@@ -125,6 +125,22 @@ extern NSString *const RCLandscapeSplitChangedNotification;
 BOOL RCLandscapeSplitEnabled(void);
 void RCLandscapeSplitSetEnabled(BOOL on);
 
+// Landscape Split View's look, picked in Settings > Layout under Split View (1 when unset):
+// Floating Sidebar puts the list in a rounded inset card at 40% with the actions plain beside
+// it; Dual Panels puts both in rounded cards with a draggable handle between them.
+typedef NS_ENUM(NSInteger, RCLandscapeSplitStyle) {
+    RCLandscapeSplitStyleFloatingSidebar = 1,
+    RCLandscapeSplitStyleDualPanels = 2,
+};
+// Posts RCLandscapeSplitStyleChangedNotification on change.
+extern NSString *const RCLandscapeSplitStyleChangedNotification;
+RCLandscapeSplitStyle RCLandscapeSplitStyleGet(void);
+void RCLandscapeSplitStyleSet(RCLandscapeSplitStyle style);
+// "Floating Sidebar" or "Dual Panels"
+NSString *RCLandscapeSplitStyleName(RCLandscapeSplitStyle style);
+// The lighter surface the floating sidebar and the Dual Panels cards sit on (follows the tweaks)
+UIColor *RCLandscapeSplitPanelColor(void);
+
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
 // Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen);

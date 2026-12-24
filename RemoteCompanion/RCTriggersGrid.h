@@ -45,6 +45,8 @@
 @property (nonatomic, assign) BOOL editing;
 // Split View: the trigger shown in the pane (nil: none), its tile ringed
 @property (nonatomic, copy) NSString *selectedKey;
+// Split View: the ring's colour (nil: system blue)
+@property (nonatomic, strong) UIColor *selectedAccentColor;
 // Split View: beside the pane, the most tiles per row it draws (0: whatever the setting says)
 @property (nonatomic, assign) NSInteger splitMaxPerRow;
 // Shown under the last section (the app's name and version)

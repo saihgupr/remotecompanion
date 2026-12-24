@@ -97,6 +97,7 @@ static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
 static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
+static NSString *const RCRowLandscapeStyle = @"landscapeStyle";
 
 @implementation RCSettingsPageViewController
 
@@ -156,16 +157,20 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
 - (NSArray<NSDictionary *> *)sections {
     NSMutableArray *rows;
     switch (self.page) {
-        case RCSettingsPageLayout:
+        case RCSettingsPageLayout: {
             rows = [NSMutableArray array];
             for (NSArray *option in RCLayoutOptionRows([self currentLayoutScreen])) [rows addObject:[@"layout:" stringByAppendingString:option[1]]];
+            // The layout choice shows only while Split View is on
+            NSMutableArray *landscapeRows = [NSMutableArray arrayWithObject:RCRowLandscapeSplit];
+            if (RCLandscapeSplitEnabled()) [landscapeRows addObject:RCRowLandscapeStyle];
             return @[
-                @{ @"title": @"Landscape", @"rows": @[RCRowLandscapeSplit],
+                @{ @"title": @"Landscape", @"rows": landscapeRows,
                    @"footer": @"In landscape, a trigger opens beside the list instead of over it. Tap the selected trigger again to close it." },
                 @{ @"title": @"Screen", @"rows": rows,
                    @"footer": @"Each screen is set up on its own. Compact shows a grid of tiles instead of a list; hiding the tile names makes the icons larger." },
                 @{ @"title": @"Names", @"rows": @[RCRowWrapLongNames] },
             ];
+        }
         case RCSettingsPageBanners:
             // Only for search: the page opens as the Banners list, with Wake Screen above it
             return @[ @{ @"title": @"Notification Banners", @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
@@ -251,7 +256,8 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
                               RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowSavedPasscode: @"Saved Passcode",
-                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
+                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View",
+                              RCRowLandscapeStyle: @"Split Layout" };
     return titles[rowID] ?: rowID;
 }
 
@@ -537,6 +543,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.developerMode action:@selector(developerModeToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowLandscapeSplit]) {
         toggle = [self switchOn:RCLandscapeSplitEnabled() action:@selector(landscapeSplitToggleChanged:)];
+    } else if ([rowID isEqualToString:RCRowLandscapeStyle]) {
+        cell.detailTextLabel.text = RCLandscapeSplitStyleName(RCLandscapeSplitStyleGet());
     } else if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) {
         double (^get)(void) = [self timingRowForRowID:rowID][@"get"];
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%.2f s", get()];
@@ -630,6 +638,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     } else if ([rowID isEqualToString:RCRowAdjustOnScreen]) {
         // SpringBoard draws it over every app (RCSwipeZones.m in the tweak)
         notify_post("com.pizzaman.rc.swipe_zones.show");
+    } else if ([rowID isEqualToString:RCRowLandscapeStyle]) {
+        [self chooseLandscapeStyleFromView:source];
     }
 }
 
@@ -759,6 +769,28 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 
 - (void)landscapeSplitToggleChanged:(UISwitch *)sender {
     RCLandscapeSplitSetEnabled(sender.on);
+    // Split Layout sits under the switch, so it comes and goes with it
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationFade];
+}
+
+// Floating Sidebar or Dual Panels
+- (void)chooseLandscapeStyleFromView:(UIView *)sourceView {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Split Layout"
+        message:@"Choose how the Triggers list and the action sequence sit beside each other in landscape."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    RCLandscapeSplitStyle current = RCLandscapeSplitStyleGet();
+    for (NSNumber *number in @[@(RCLandscapeSplitStyleFloatingSidebar), @(RCLandscapeSplitStyleDualPanels)]) {
+        RCLandscapeSplitStyle style = (RCLandscapeSplitStyle)number.integerValue;
+        NSString *title = [NSString stringWithFormat:@"%ld · %@%@", (long)style, RCLandscapeSplitStyleName(style), style == current ? @" \u2713" : @""];
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            RCLandscapeSplitStyleSet(style);
+            [self.tableView reloadData];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = sourceView;
+    sheet.popoverPresentationController.sourceRect = sourceView.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)freezeListsToggleChanged:(UISwitch *)sender {

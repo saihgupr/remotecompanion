@@ -2884,10 +2884,16 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
 - (void)applyTweaks {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    self.view.backgroundColor = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
-    self.navigationController.navigationBar.backgroundColor = [cm tweakColorForKey:@"navBar" defaultVal:0.09];
+    self.view.backgroundColor = self.splitSurfaceColor ?: [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    self.navigationController.navigationBar.backgroundColor = self.splitSurfaceColor ?: [cm tweakColorForKey:@"navBar" defaultVal:0.09];
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     [self.tableView reloadData];
+}
+
+- (void)setSplitSurfaceColor:(UIColor *)splitSurfaceColor {
+    if (splitSurfaceColor == _splitSurfaceColor || [splitSurfaceColor isEqual:_splitSurfaceColor]) return;
+    _splitSurfaceColor = splitSurfaceColor;
+    if (self.isViewLoaded) [self applyTweaks];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {

@@ -10,8 +10,34 @@
 @interface RCLargeTitleNavigationController : UINavigationController
 @end
 
-// Half and half: the list takes half the window's width, the pane the rest, less the 1 pt divider
-static const CGFloat RCSplitDividerWidth = 1.0;
+// Dual Panels' handle: a drag to set the widths, or VoiceOver's swipe up/down
+@interface RCSplitHandleView : UIView
+@property (nonatomic, copy) void (^onIncrement)(void);
+@property (nonatomic, copy) void (^onDecrement)(void);
+@end
+
+@implementation RCSplitHandleView
+- (void)accessibilityIncrement { if (self.onIncrement) self.onIncrement(); }
+- (void)accessibilityDecrement { if (self.onDecrement) self.onDecrement(); }
+@end
+
+// The two looks (Settings > Layout > Landscape > Split Layout):
+// Floating Sidebar: the list in a rounded inset card at 40% of the width, the actions plain
+// beside it with no divider.
+// Dual Panels: both in rounded cards with dark space between them and a draggable handle.
+static const CGFloat RCSplitSidebarCornerRadius = 24.0;
+static const CGFloat RCSplitPanelCornerRadius = 22.0;
+static const CGFloat RCSplitSidebarMargin = 10.0;
+static const CGFloat RCSplitPanelMargin = 8.0;
+static const CGFloat RCSplitDualGap = 16.0;
+static const CGFloat RCSplitHandleWidth = 28.0;
+static const CGFloat RCSplitHandleHeight = 64.0;
+static const CGFloat RCSplitHandlePillWidth = 4.0;
+static const CGFloat RCSplitHandlePillHeight = 40.0;
+static const CGFloat RCSplitDualMinLeft = 240.0;
+static const CGFloat RCSplitDualMinRight = 240.0;
+static const CGFloat RCSplitDualDefaultFraction = 0.44;
+static NSString *const RCSplitDualFractionKey = @"RCLandscapeDualSplitFraction";
 // Motion
 static const NSTimeInterval RCSplitOpenDuration = 0.32;
 static const CGFloat RCSplitOpenDamping = 0.86;
@@ -26,9 +52,15 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 @property (nonatomic, strong) UINavigationController *paneNavigationController;
 // The trigger shown in the pane (nil: closed)
 @property (nonatomic, copy) NSString *paneTriggerKey;
-// The seam: a hairline and the pane's leading shadow
-@property (nonatomic, strong) UIView *divider;
+// The soft edges: the sidebar's (or left panel's) under the list, the pane's under the pane
+@property (nonatomic, strong) UIView *sidebarShadow;
 @property (nonatomic, strong) UIView *shadow;
+// Dual Panels: the grabber in the gap between the cards
+@property (nonatomic, strong) UIView *handle;
+@property (nonatomic, strong) UIView *handlePill;
+@property (nonatomic, assign) CGFloat dualSplitFraction;
+@property (nonatomic, assign) CGFloat dragStartLeftWidth;
+@property (nonatomic, assign) BOOL dragHitLimit;
 // The one running open, swap or close, stopped when another takes over
 @property (nonatomic, strong) UIViewPropertyAnimator *animator;
 @property (nonatomic, assign) BOOL paneShown;
@@ -65,6 +97,11 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor systemBackgroundColor];
 
+    // The sidebar's shadow sits under the list; the pane's sits over the list and under the
+    // pane, so its soft edge falls on the list beside it
+    self.sidebarShadow = [self makeShadowView];
+    [self.view addSubview:self.sidebarShadow];
+
     UINavigationController *primary = self.primaryNavigationController;
     primary.view.frame = self.view.bounds;
     primary.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -72,25 +109,34 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     [self.view addSubview:primary.view];
     [primary didMoveToParentViewController:self];
 
-    // The shadow sits over the list, under the pane; its path is the pane's rectangle, so the
-    // soft edge falls on the list beside it
-    self.shadow = [[UIView alloc] initWithFrame:CGRectZero];
-    self.shadow.userInteractionEnabled = NO;
-    self.shadow.hidden = YES;
-    self.shadow.backgroundColor = [UIColor clearColor];
-    self.shadow.layer.shadowColor = [UIColor blackColor].CGColor;
-    self.shadow.layer.shadowOpacity = 0.22;
-    self.shadow.layer.shadowRadius = 12.0;
-    self.shadow.layer.shadowOffset = CGSizeZero;
+    self.shadow = [self makeShadowView];
     [self.view addSubview:self.shadow];
 
-    self.divider = [[UIView alloc] initWithFrame:CGRectZero];
-    self.divider.userInteractionEnabled = NO;
-    self.divider.hidden = YES;
-    [self.view addSubview:self.divider];
+    // Dual Panels: the handle in the gap between the cards, dragged sideways to set their widths
+    RCSplitHandleView *handle = [[RCSplitHandleView alloc] initWithFrame:CGRectZero];
+    handle.backgroundColor = [UIColor clearColor];
+    handle.hidden = YES;
+    handle.isAccessibilityElement = YES;
+    handle.accessibilityLabel = @"Resize Panels";
+    handle.accessibilityHint = @"Swipe up or down to change the width of each panel.";
+    handle.accessibilityTraits = UIAccessibilityTraitAdjustable;
+    __weak typeof(self) weakSelf = self;
+    handle.onIncrement = ^{ [weakSelf nudgeDualSplitBy:24.0]; };
+    handle.onDecrement = ^{ [weakSelf nudgeDualSplitBy:-24.0]; };
+    UIView *pill = [[UIView alloc] initWithFrame:CGRectMake((RCSplitHandleWidth - RCSplitHandlePillWidth) / 2.0,
+                                                           (RCSplitHandleHeight - RCSplitHandlePillHeight) / 2.0,
+                                                           RCSplitHandlePillWidth, RCSplitHandlePillHeight)];
+    pill.userInteractionEnabled = NO;
+    pill.layer.cornerRadius = RCSplitHandlePillWidth / 2.0;
+    [handle addSubview:pill];
+    [handle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanned:)]];
+    self.handle = handle;
+    self.handlePill = pill;
+    [self.view addSubview:handle];
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:self selector:@selector(splitSettingChanged:) name:RCLandscapeSplitChangedNotification object:nil];
+    [center addObserver:self selector:@selector(splitStyleChanged:) name:RCLandscapeSplitStyleChangedNotification object:nil];
     [center addObserver:self selector:@selector(configChanged:) name:RCConfigChangedNotification object:nil];
     [center addObserver:self selector:@selector(tweaksChanged:) name:@"RCConfigTweaksChangedNotification" object:nil];
     // A backstop only: viewWillTransitionToSize: is the real signal
@@ -98,7 +144,7 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [center addObserver:self selector:@selector(orientationBackstop:) name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
 #pragma clang diagnostic pop
-    [self applyTweaks];
+    [self applyStyle];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -115,11 +161,40 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 
 #pragma mark - Appearance
 
+- (UIView *)makeShadowView {
+    UIView *shadow = [[UIView alloc] initWithFrame:CGRectZero];
+    shadow.userInteractionEnabled = NO;
+    shadow.hidden = YES;
+    shadow.backgroundColor = [UIColor clearColor];
+    shadow.layer.shadowColor = [UIColor blackColor].CGColor;
+    shadow.layer.shadowOpacity = 0.22;
+    shadow.layer.shadowRadius = 12.0;
+    shadow.layer.shadowOffset = CGSizeZero;
+    return shadow;
+}
+
+// The accent the selected trigger takes: blue for Floating Sidebar, teal for Dual Panels
+- (UIColor *)accentColorForStyle:(RCLandscapeSplitStyle)style {
+    return style == RCLandscapeSplitStyleDualPanels ? [UIColor systemTealColor] : [UIColor systemBlueColor];
+}
+
+// The list's selected row/tile and the pane's surface follow the picked look
+- (void)applyStyle {
+    RCLandscapeSplitStyle style = RCLandscapeSplitStyleGet();
+    self.triggersVC.splitHighlightTint = [self accentColorForStyle:style];
+    UIColor *paneSurface = style == RCLandscapeSplitStyleDualPanels ? RCLandscapeSplitPanelColor() : nil;
+    for (UIViewController *vc in self.paneNavigationController.viewControllers) {
+        if ([vc isKindOfClass:[RCActionsViewController class]]) ((RCActionsViewController *)vc).splitSurfaceColor = paneSurface;
+    }
+    [self applyTweaks];
+}
+
 - (void)applyTweaks {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     self.view.backgroundColor = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
-    self.divider.backgroundColor = [[cm tweakColorForKey:@"separators" defaultVal:0.30] colorWithAlphaComponent:0.6];
+    self.handlePill.backgroundColor = [[UIColor labelColor] colorWithAlphaComponent:0.35];
     if (self.paneNavigationController) self.paneNavigationController.view.backgroundColor = self.view.backgroundColor;
+    if (!self.animator && !self.rotating) [self layoutPanes];
 }
 
 - (void)tweaksChanged:(NSNotification *)note {
@@ -147,40 +222,119 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     return size.width > size.height;
 }
 
-- (CGFloat)listWidthForWidth:(CGFloat)width {
-    return round(width / 2.0);
+// A panel's frame with the rounded card look (radius 0: plain full-width screen)
+- (void)applyCardStyleToView:(UIView *)view panel:(BOOL)panel radius:(CGFloat)radius {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    view.backgroundColor = panel ? RCLandscapeSplitPanelColor() : [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    view.layer.cornerRadius = radius;
+    view.layer.cornerCurve = kCACornerCurveContinuous;
+    view.clipsToBounds = radius > 0.0;
 }
 
-// Places the two panes for the current state: the list full width, or the split with the
-// divider and the shadow between them
+- (void)placeShadow:(UIView *)shadow behindView:(UIView *)view radius:(CGFloat)radius {
+    shadow.frame = view.frame;
+    shadow.hidden = NO;
+    shadow.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:shadow.bounds cornerRadius:radius].CGPath;
+}
+
+// The Dual Panels' left width range and usable width for the current bounds
+- (void)dualPanelRangeMin:(CGFloat *)outMin max:(CGFloat *)outMax usable:(CGFloat *)outUsable {
+    CGRect bounds = self.view.bounds;
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGFloat usable = MAX(0.0, bounds.size.width - safe.left - safe.right - 2.0 * RCSplitPanelMargin - RCSplitDualGap);
+    CGFloat minLeft = MIN(RCSplitDualMinLeft, usable * 0.5);
+    CGFloat maxLeft = MAX(minLeft, usable - MIN(RCSplitDualMinRight, usable * 0.5));
+    if (outMin) *outMin = minLeft;
+    if (outMax) *outMax = maxLeft;
+    if (outUsable) *outUsable = usable;
+}
+
+// The frames of the split for the picked look: the list, the pane and (Dual Panels) the handle
+- (void)splitFramesList:(CGRect *)outList pane:(CGRect *)outPane handle:(CGRect *)outHandle {
+    CGRect bounds = self.view.bounds;
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGFloat width = bounds.size.width, height = bounds.size.height;
+    if (RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels) {
+        CGFloat leftX = safe.left + RCSplitPanelMargin;
+        CGFloat rightEdge = width - safe.right - RCSplitPanelMargin;
+        CGFloat top = safe.top + RCSplitPanelMargin;
+        CGFloat panelHeight = MAX(0.0, height - safe.top - safe.bottom - 2.0 * RCSplitPanelMargin);
+        CGFloat minLeft = 0.0, maxLeft = 0.0, usable = 0.0;
+        [self dualPanelRangeMin:&minLeft max:&maxLeft usable:&usable];
+        CGFloat leftWidth = round(usable * self.dualSplitFraction);
+        leftWidth = MAX(minLeft, MIN(maxLeft, leftWidth));
+        CGRect list = CGRectMake(leftX, top, leftWidth, panelHeight);
+        CGFloat paneX = CGRectGetMaxX(list) + RCSplitDualGap;
+        CGRect pane = CGRectMake(paneX, top, MAX(0.0, rightEdge - paneX), panelHeight);
+        CGRect handle = CGRectMake(CGRectGetMaxX(list) + (RCSplitDualGap - RCSplitHandleWidth) / 2.0,
+                                   top + (panelHeight - RCSplitHandleHeight) / 2.0,
+                                   RCSplitHandleWidth, RCSplitHandleHeight);
+        if (outList) *outList = list;
+        if (outPane) *outPane = pane;
+        if (outHandle) *outHandle = handle;
+        return;
+    }
+    // Floating Sidebar: the list in a rounded card at 40% of the usable width, the actions plain
+    // and full-bleed on the right
+    CGFloat usable = MAX(0.0, width - safe.left - safe.right);
+    CGFloat sidebarWidth = round(usable * 0.40);
+    sidebarWidth = MAX(260.0, MIN(460.0, sidebarWidth));
+    sidebarWidth = MIN(sidebarWidth, MAX(200.0, usable - RCSplitSidebarMargin - 280.0));
+    CGRect list = CGRectMake(safe.left + RCSplitSidebarMargin, safe.top + RCSplitSidebarMargin,
+                             sidebarWidth, MAX(0.0, height - safe.top - safe.bottom - 2.0 * RCSplitSidebarMargin));
+    CGFloat paneX = CGRectGetMaxX(list) + RCSplitSidebarMargin;
+    CGRect pane = CGRectMake(paneX, 0.0, MAX(0.0, width - paneX), height);
+    if (outList) *outList = list;
+    if (outPane) *outPane = pane;
+    if (outHandle) *outHandle = CGRectZero;
+}
+
+// Places the two panes for the current state: the list full width, or the split with the cards
+// and the handle
 - (void)layoutPanes {
     CGRect bounds = self.view.bounds;
     UINavigationController *paneNav = self.paneNavigationController;
+    UINavigationController *primary = self.primaryNavigationController;
     if (!self.paneShown || !paneNav) {
-        self.primaryNavigationController.view.frame = bounds;
-        self.divider.hidden = YES;
+        primary.view.frame = bounds;
+        [self applyCardStyleToView:primary.view panel:NO radius:0.0];
         self.shadow.hidden = YES;
+        self.sidebarShadow.hidden = YES;
+        self.handle.hidden = YES;
         return;
     }
-    CGFloat width = bounds.size.width, height = bounds.size.height;
-    CGFloat left = [self listWidthForWidth:width];
-    CGRect paneFrame = CGRectMake(left + RCSplitDividerWidth, 0, MAX(0, width - left - RCSplitDividerWidth), height);
-    self.primaryNavigationController.view.frame = CGRectMake(0, 0, left, height);
+    RCLandscapeSplitStyle style = RCLandscapeSplitStyleGet();
+    CGRect listFrame, paneFrame, handleFrame;
+    [self splitFramesList:&listFrame pane:&paneFrame handle:&handleFrame];
+    primary.view.frame = listFrame;
     paneNav.view.frame = paneFrame;
-    self.divider.frame = CGRectMake(left, 0, RCSplitDividerWidth, height);
-    self.divider.hidden = NO;
-    self.shadow.frame = paneFrame;
-    self.shadow.hidden = NO;
-    self.shadow.layer.shadowPath = [UIBezierPath bezierPathWithRect:self.shadow.bounds].CGPath;
+    if (style == RCLandscapeSplitStyleDualPanels) {
+        [self applyCardStyleToView:primary.view panel:YES radius:RCSplitPanelCornerRadius];
+        [self applyCardStyleToView:paneNav.view panel:YES radius:RCSplitPanelCornerRadius];
+        [self placeShadow:self.sidebarShadow behindView:primary.view radius:RCSplitPanelCornerRadius];
+        [self placeShadow:self.shadow behindView:paneNav.view radius:RCSplitPanelCornerRadius];
+        self.handle.frame = handleFrame;
+        self.handle.hidden = NO;
+        // Above both cards: the pane is built after the handle, so a drag at its edge still lands
+        [self.view bringSubviewToFront:self.handle];
+    } else {
+        [self applyCardStyleToView:primary.view panel:YES radius:RCSplitSidebarCornerRadius];
+        [self applyCardStyleToView:paneNav.view panel:NO radius:0.0];
+        [self placeShadow:self.sidebarShadow behindView:primary.view radius:RCSplitSidebarCornerRadius];
+        self.shadow.hidden = YES;
+        self.handle.hidden = YES;
+    }
 }
 
 // Shows or hides the pane's views for the current state, without moving anything
 - (void)applyPaneVisibility {
     UINavigationController *paneNav = self.paneNavigationController;
     BOOL shown = self.paneShown && paneNav != nil;
+    BOOL dual = shown && RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels;
     if (paneNav) paneNav.view.hidden = !shown;
-    self.divider.hidden = !shown;
-    self.shadow.hidden = !shown;
+    self.shadow.hidden = !dual;
+    self.sidebarShadow.hidden = !shown;
+    self.handle.hidden = !dual;
 }
 
 #pragma mark - Motion
@@ -212,6 +366,7 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 - (RCActionsViewController *)actionsControllerForTriggerKey:(NSString *)triggerKey {
     RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
     actionsVC.embeddedInSplit = YES;
+    actionsVC.splitSurfaceColor = RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels ? RCLandscapeSplitPanelColor() : nil;
     __weak typeof(self) weakSelf = self;
     actionsVC.onTriggerDeleted = ^(NSString *key) {
         __strong typeof(weakSelf) self = weakSelf;
@@ -228,6 +383,7 @@ static const CGFloat RCSplitSwapDrift = 10.0;
         if (![vc isKindOfClass:[RCActionsViewController class]]) continue;
         RCActionsViewController *actionsVC = (RCActionsViewController *)vc;
         actionsVC.embeddedInSplit = YES;
+        actionsVC.splitSurfaceColor = RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels ? RCLandscapeSplitPanelColor() : nil;
         actionsVC.onTriggerDeleted = ^(NSString *key) {
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
@@ -243,6 +399,7 @@ static const CGFloat RCSplitSwapDrift = 10.0;
         RCActionsViewController *actionsVC = (RCActionsViewController *)vc;
         [actionsVC prepareToLeaveSplit];
         actionsVC.embeddedInSplit = NO;
+        actionsVC.splitSurfaceColor = nil;
         actionsVC.onTriggerDeleted = nil;
     }
 }
@@ -276,8 +433,12 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     [paneNav removeFromParentViewController];
     self.paneNavigationController = nil;
     self.paneShown = NO;
-    self.divider.hidden = YES;
     self.shadow.hidden = YES;
+    self.sidebarShadow.hidden = YES;
+    self.handle.hidden = YES;
+    self.shadow.alpha = 1;
+    self.sidebarShadow.alpha = 1;
+    self.handle.alpha = 1;
 }
 
 // Shows the trigger in the pane, sliding it in when the pane was closed, or replacing a hidden
@@ -298,13 +459,14 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 
     UIView *paneView = paneNav.view;
     CGRect bounds = self.view.bounds;
-    CGFloat width = bounds.size.width;
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
-    self.divider.alpha = 0;
+    BOOL dual = RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels;
     self.shadow.alpha = 0;
-    self.divider.hidden = NO;
-    self.shadow.hidden = NO;
+    self.sidebarShadow.alpha = 0;
+    self.handle.alpha = 0;
+    self.sidebarShadow.hidden = NO;
     paneView.hidden = NO;
+    paneView.alpha = 1;
     if (reduceMotion) {
         // Reduce Motion: the new widths apply straight away and the pane only fades in
         paneView.alpha = 0;
@@ -314,22 +476,30 @@ static const CGFloat RCSplitSwapDrift = 10.0;
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
             self.paneNavigationController.view.alpha = 1;
-            self.divider.alpha = 1;
-            self.shadow.alpha = 1;
+            self.shadow.alpha = dual ? 1 : 0;
+            self.sidebarShadow.alpha = 1;
+            self.handle.alpha = dual ? 1 : 0;
         } completion:nil];
     } else {
-        // The pane starts at the trailing edge and the list at full width, then they slide apart
-        CGRect paneFrame = CGRectMake(width, 0, MAX(0, width - [self listWidthForWidth:width] - RCSplitDividerWidth), bounds.size.height);
+        // The list starts full width and the pane at the trailing edge, then they settle into
+        // the picked look (the sidebar shrinking into its card, or the two panels sliding apart)
+        CGRect listFrame, paneFrame, handleFrame;
+        [self splitFramesList:&listFrame pane:&paneFrame handle:&handleFrame];
         self.primaryNavigationController.view.frame = bounds;
-        paneView.frame = paneFrame;
+        self.primaryNavigationController.view.layer.cornerRadius = 0.0;
+        self.primaryNavigationController.view.clipsToBounds = YES;
+        paneView.frame = CGRectMake(bounds.size.width, paneFrame.origin.y, paneFrame.size.width, paneFrame.size.height);
         paneView.transform = CGAffineTransformIdentity;
+        self.handle.frame = handleFrame;
         __weak typeof(self) weakSelf = self;
         [self animateSplit:RCSplitOpenDuration damping:RCSplitOpenDamping animations:^{
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
             [self layoutPanes];
-            self.divider.alpha = 1;
-            self.shadow.alpha = 1;
+            self.paneNavigationController.view.alpha = 1;
+            self.shadow.alpha = dual ? 1 : 0;
+            self.sidebarShadow.alpha = 1;
+            self.handle.alpha = dual ? 1 : 0;
         } completion:nil];
     }
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
@@ -398,22 +568,26 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     }
     UIView *paneView = paneNav.view;
     CGRect bounds = self.view.bounds;
+    BOOL dual = RCLandscapeSplitStyleGet() == RCLandscapeSplitStyleDualPanels;
     __weak typeof(self) weakSelf = self;
     if (UIAccessibilityIsReduceMotionEnabled()) {
         // Reduce Motion: the list takes its full width straight away and the pane fades out
         [self layoutPanes];
         paneView.hidden = NO;
         paneView.alpha = 1;
-        self.divider.hidden = NO;
-        self.shadow.hidden = NO;
-        self.divider.alpha = 1;
+        self.shadow.hidden = !dual;
+        self.handle.hidden = !dual;
+        self.sidebarShadow.hidden = NO;
         self.shadow.alpha = 1;
+        self.sidebarShadow.alpha = 1;
+        self.handle.alpha = 1;
         [self animateSplit:RCSplitFadeDuration damping:1.0 animations:^{
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
             paneView.alpha = 0;
-            self.divider.alpha = 0;
             self.shadow.alpha = 0;
+            self.sidebarShadow.alpha = 0;
+            self.handle.alpha = 0;
         } completion:^(BOOL finished) {
             __strong typeof(weakSelf) self = weakSelf;
             if (!self || !finished) return; // another tap took over
@@ -425,25 +599,65 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     [self animateSplit:RCSplitCloseDuration damping:RCSplitOpenDamping animations:^{
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
-        CGFloat width = bounds.size.width;
         self.primaryNavigationController.view.frame = bounds;
+        self.primaryNavigationController.view.layer.cornerRadius = 0.0;
         CGRect frame = paneView.frame;
-        frame.origin.x = width;
+        frame.origin.x = bounds.size.width;
         paneView.frame = frame;
-        CGRect shadowFrame = self.shadow.frame;
-        shadowFrame.origin.x = width;
-        self.shadow.frame = shadowFrame;
-        CGRect dividerFrame = self.divider.frame;
-        dividerFrame.origin.x = width;
-        self.divider.frame = dividerFrame;
-        self.divider.alpha = 0;
         self.shadow.alpha = 0;
+        self.sidebarShadow.alpha = 0;
+        self.handle.alpha = 0;
     } completion:^(BOOL finished) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self || !finished) return; // another tap took over
         [self tearDownPane];
         [self layoutPanes];
     }];
+}
+
+#pragma mark - Dual Panels handle
+
+- (CGFloat)dualSplitFraction {
+    if (_dualSplitFraction <= 0.0) {
+        double saved = [[NSUserDefaults standardUserDefaults] doubleForKey:RCSplitDualFractionKey];
+        if (saved < 0.2 || saved > 0.7) saved = RCSplitDualDefaultFraction;
+        _dualSplitFraction = (CGFloat)saved;
+    }
+    return _dualSplitFraction;
+}
+
+- (void)handlePanned:(UIPanGestureRecognizer *)pan {
+    if (!self.paneShown || RCLandscapeSplitStyleGet() != RCLandscapeSplitStyleDualPanels) return;
+    CGFloat minLeft = 0.0, maxLeft = 0.0, usable = 0.0;
+    [self dualPanelRangeMin:&minLeft max:&maxLeft usable:&usable];
+    if (usable <= 0.0) return;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        self.dragStartLeftWidth = round(usable * self.dualSplitFraction);
+        self.dragHitLimit = NO;
+    }
+    CGFloat proposed = self.dragStartLeftWidth + [pan translationInView:self.view].x;
+    BOOL atLimit = proposed <= minLeft || proposed >= maxLeft;
+    CGFloat clamped = MAX(minLeft, MIN(maxLeft, proposed));
+    self.dualSplitFraction = clamped / usable;
+    [self layoutPanes];
+    if (atLimit && !self.dragHitLimit) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    self.dragHitLimit = atLimit;
+    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled || pan.state == UIGestureRecognizerStateFailed) {
+        [[NSUserDefaults standardUserDefaults] setDouble:self.dualSplitFraction forKey:RCSplitDualFractionKey];
+        self.dragHitLimit = NO;
+    }
+}
+
+- (void)nudgeDualSplitBy:(CGFloat)dx {
+    if (!self.paneShown || RCLandscapeSplitStyleGet() != RCLandscapeSplitStyleDualPanels) return;
+    CGFloat minLeft = 0.0, maxLeft = 0.0, usable = 0.0;
+    [self dualPanelRangeMin:&minLeft max:&maxLeft usable:&usable];
+    if (usable <= 0.0) return;
+    CGFloat left = round(usable * self.dualSplitFraction) + dx;
+    left = MAX(minLeft, MIN(maxLeft, left));
+    self.dualSplitFraction = left / usable;
+    [[NSUserDefaults standardUserDefaults] setDouble:self.dualSplitFraction forKey:RCSplitDualFractionKey];
+    [self layoutPanes];
 }
 
 #pragma mark - Opening and hand-offs
@@ -536,8 +750,9 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     self.paneTriggerKey = nil;
     self.triggersVC.highlightedTriggerKey = nil;
     self.triggersVC.splitPaneOpen = NO;
-    self.divider.hidden = YES;
     self.shadow.hidden = YES;
+    self.sidebarShadow.hidden = YES;
+    self.handle.hidden = YES;
     [paneNav willMoveToParentViewController:nil];
     [paneNav.view removeFromSuperview];
     [paneNav removeFromParentViewController];
@@ -634,6 +849,17 @@ static const CGFloat RCSplitSwapDrift = 10.0;
             [self layoutPanes];
             [self applyPaneVisibility];
         }
+    });
+}
+
+- (void)splitStyleChanged:(NSNotification *)note {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        [self applyStyle];
+        [self layoutPanes];
+        [self applyPaneVisibility];
     });
 }
 
