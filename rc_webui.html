@@ -7362,6 +7362,10 @@ function renderActionList() {
     row.appendChild(delBtn);
 
     // Sliding inner content
+    const cmdStr = (typeof action === 'object' && action !== null && typeof action.command === 'string') ? action.command : action;
+    const isSuppressedToast = !isToastsEnabledForTrigger(currentKey)
+      && typeof cmdStr === 'string'
+      && (cmdStr === 'toast' || cmdStr.startsWith('toast '));
     const inner = document.createElement('div');
     inner.className = 'action-seq-inner';
     inner.style.paddingLeft = '16px';
@@ -7372,7 +7376,7 @@ function renderActionList() {
       <div class="action-row-icon ${cls}" style="width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0">
         <i class="f7-icons" style="font-size:13px">${icon}</i>
       </div>
-      <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}</div>
+      <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}${isSuppressedToast ? `<div style="font-size:12px;color:var(--rc-label-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Notification Banners off</div>` : ''}</div>
       ${g_selectingActions ? `<i class="f7-icons selection-mark" style="color:${rowSelected ? 'var(--rc-blue)' : 'var(--rc-glyph)'}">${rowSelected ? 'checkmark_circle_fill' : 'circle'}</i>` : ''}
       <i class="f7-icons drag-handle" style="color: var(--rc-glyph);font-size:18px;flex-shrink:0;margin-left:8px;cursor:grab;">bars</i>
     `;
@@ -11788,6 +11792,7 @@ function toggleCurrentTriggerToasts() {
   }
   showToast(next ? '✓ Notification Banners Enabled' : '✓ Notification Banners Disabled');
   saveConfig();
+  renderActionList();
 }
 
 function clearCurrentActions() {

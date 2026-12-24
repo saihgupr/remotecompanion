@@ -778,11 +778,28 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     // off the card.
     if (self.inlinePanel) {
         CGFloat midY = self.inlineRowContentHeight / 2.0;
-        for (UIView *view in @[self.imageView, self.textLabel, self.detailTextLabel]) {
-            if (!view || view.hidden || CGRectIsEmpty(view.frame)) continue;
-            CGRect frame = view.frame;
+        if (self.imageView && !self.imageView.hidden && !CGRectIsEmpty(self.imageView.frame)) {
+            CGRect frame = self.imageView.frame;
             frame.origin.y = midY - CGRectGetHeight(frame) / 2.0;
-            view.frame = frame;
+            self.imageView.frame = frame;
+        }
+        BOOL hasDetail = self.detailTextLabel && !self.detailTextLabel.hidden && !CGRectIsEmpty(self.detailTextLabel.frame);
+        BOOL hasText = self.textLabel && !self.textLabel.hidden && !CGRectIsEmpty(self.textLabel.frame);
+        if (hasText && hasDetail) {
+            CGRect textFrame = self.textLabel.frame;
+            CGRect detailFrame = self.detailTextLabel.frame;
+            CGFloat totalH = CGRectGetHeight(textFrame) + 1.0 + CGRectGetHeight(detailFrame);
+            textFrame.origin.y = midY - totalH / 2.0;
+            detailFrame.origin.y = CGRectGetMaxY(textFrame) + 1.0;
+            self.textLabel.frame = textFrame;
+            self.detailTextLabel.frame = detailFrame;
+        } else {
+            for (UIView *view in @[self.textLabel, self.detailTextLabel]) {
+                if (!view || view.hidden || CGRectIsEmpty(view.frame)) continue;
+                CGRect frame = view.frame;
+                frame.origin.y = midY - CGRectGetHeight(frame) / 2.0;
+                view.frame = frame;
+            }
         }
         UIView *accessory = self.accessoryView;
         if (accessory && !accessory.hidden && !CGRectIsEmpty(accessory.frame)) {
@@ -809,6 +826,13 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
             // card opens or closes; the row's centre until that spot has been measured
             CGFloat centerY = self.rcFoldedTitleCenterY > 0 ? self.rcFoldedTitleCenterY : midY;
             inlineTitle.frame = CGRectMake(x, centerY - h / 2.0, maxW, h);
+            if (hasDetail) {
+                CGRect detailFrame = self.detailTextLabel.frame;
+                detailFrame.origin.x = x;
+                detailFrame.size.width = maxW;
+                detailFrame.origin.y = CGRectGetMaxY(inlineTitle.frame) + 1.0;
+                self.detailTextLabel.frame = detailFrame;
+            }
         }
     }
     [self rc_syncSwipeAppearance];
@@ -1668,6 +1692,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 - (void)setToastsEnabledForTrigger:(BOOL)enabled {
     [[RCConfigManager sharedManager] setToastsEnabled:enabled forTrigger:_triggerKey];
     self.moreButton.menu = [self moreMenu];
+    [self.tableView reloadData];
 }
 
 - (void)presentWhenTriggeredAgainPicker {
@@ -7255,8 +7280,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         }
     }
 
+    BOOL suppressedToast = !remoteParts && ![self isToastsEnabledForTrigger] && ([action isEqualToString:@"toast"] || [action hasPrefix:@"toast "]);
     if (remoteParts) {
         subtitle = [NSString stringWithFormat:@"Remote: %@", [self remoteClientNameForId:remoteParts[@"clientId"]]];
+    } else if (suppressedToast) {
+        subtitle = @"Notification Banners off";
     }
 
     if (subtitle) {
@@ -7271,6 +7299,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             
             cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
             cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+        } else if (suppressedToast) {
+            cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+            cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+            cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
         } else {
              cell.detailTextLabel.font = [UIFont systemFontOfSize:15];
              cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];

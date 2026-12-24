@@ -8340,6 +8340,68 @@ static void RCNoteIntentionalWifiOff(void) {
     g_rcIntentionalWifiOffUntil = [[NSDate date] timeIntervalSince1970] + 10.0;
 }
 
+typedef struct __WiFiManager *RCWiFiManagerRef;
+typedef RCWiFiManagerRef (*RCWiFiManagerClientCreateFn)(CFAllocatorRef, int32_t);
+typedef int (*RCWiFiManagerClientGetUserAutoJoinStateFn)(RCWiFiManagerRef);
+typedef void (*RCWiFiManagerClientEnableUserAutoJoinFn)(RCWiFiManagerRef);
+
+static void rc_load_mobile_wifi(RCWiFiManagerClientCreateFn *outCreate,
+                                RCWiFiManagerClientGetUserAutoJoinStateFn *outGet,
+                                RCWiFiManagerClientEnableUserAutoJoinFn *outEnable) {
+    static RCWiFiManagerClientCreateFn createFn = NULL;
+    static RCWiFiManagerClientGetUserAutoJoinStateFn getFn = NULL;
+    static RCWiFiManagerClientEnableUserAutoJoinFn enableFn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *handle = dlopen("/System/Library/PrivateFrameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+        if (!handle) return;
+        createFn = (RCWiFiManagerClientCreateFn)dlsym(handle, "WiFiManagerClientCreate");
+        getFn = (RCWiFiManagerClientGetUserAutoJoinStateFn)dlsym(handle, "WiFiManagerClientGetUserAutoJoinState");
+        enableFn = (RCWiFiManagerClientEnableUserAutoJoinFn)dlsym(handle, "WiFiManagerClientEnableUserAutoJoin");
+    });
+    if (outCreate) *outCreate = createFn;
+    if (outGet) *outGet = getFn;
+    if (outEnable) *outEnable = enableFn;
+}
+
+// Control Center's Wi-Fi toggle disconnects without powering off the radio: wiFiEnabled stays YES,
+// while user auto-join turns off ("Disconnected until tomorrow"). Fails open to YES if unavailable.
+static BOOL rc_wifi_user_auto_join_enabled(void) {
+    RCWiFiManagerClientCreateFn createFn = NULL;
+    RCWiFiManagerClientGetUserAutoJoinStateFn getFn = NULL;
+    rc_load_mobile_wifi(&createFn, &getFn, NULL);
+    if (!createFn || !getFn) return YES;
+    RCWiFiManagerRef client = createFn(kCFAllocatorDefault, 0);
+    if (!client) return YES;
+    int state = getFn(client);
+    CFRelease(client);
+    return state != 0;
+}
+
+static void rc_wifi_enable_user_auto_join(void) {
+    RCWiFiManagerClientCreateFn createFn = NULL;
+    RCWiFiManagerClientEnableUserAutoJoinFn enableFn = NULL;
+    rc_load_mobile_wifi(&createFn, NULL, &enableFn);
+    if (!createFn || !enableFn) return;
+    RCWiFiManagerRef client = createFn(kCFAllocatorDefault, 0);
+    if (!client) return;
+    enableFn(client);
+    CFRelease(client);
+}
+
+// YES only when Wi-Fi is powered on and not temporarily turned off from Control Center.
+static BOOL rc_wifi_is_effectively_on(SBWiFiManager *manager) {
+    if (!manager || ![manager wiFiEnabled]) return NO;
+    __block NSString *ssid = nil;
+    rc_dispatch_sync_main_safe(^{
+        if ([manager respondsToSelector:@selector(currentNetworkName)]) {
+            ssid = [manager currentNetworkName];
+        }
+    });
+    if (ssid.length > 0) return YES;
+    return rc_wifi_user_auto_join_enabled();
+}
+
 static void handle_wifi_transition() {
     SBWiFiManager *wifiManager = [objc_getClass("SBWiFiManager") sharedInstance];
     NSString *currentSSID = [wifiManager currentNetworkName];
@@ -20578,12 +20640,18 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi-on"] || [cleanCmd isEqualToString:@"wi-on"] || [cleanCmd isEqualToString:@"wifi on"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL cur = [manager wiFiEnabled];
-            if (cur) {
+            BOOL radioOn = [manager wiFiEnabled];
+            BOOL effectivelyOn = rc_wifi_is_effectively_on(manager);
+            if (radioOn && effectivelyOn) {
                 return @"WiFi Already ON\n";
             }
-            [manager setWiFiEnabled:YES];
-            SRLog(@"WiFi enabled");
+            if (!radioOn) {
+                [manager setWiFiEnabled:YES];
+            }
+            if (!rc_wifi_user_auto_join_enabled()) {
+                rc_wifi_enable_user_auto_join();
+            }
+            SRLog(@"WiFi enabled%@", radioOn ? @" (re-enabled auto-join)" : @"");
             return @"WiFi Enabled\n";
         }
         return @"Error: SBWiFiManager not found\n";
@@ -20596,7 +20664,7 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi status"] || [cleanCmd isEqualToString:@"wi status"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL isEnabled = [manager wiFiEnabled];
+            BOOL isEnabled = rc_wifi_is_effectively_on(manager);
             return [NSString stringWithFormat:@"WiFi %@\n", isEnabled ? @"ON" : @"OFF"];
         }
         return @"Error: SBWiFiManager not found\n";
@@ -20621,7 +20689,7 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi-toggle"] || [cleanCmd isEqualToString:@"wi-toggle"] || [cleanCmd isEqualToString:@"wifi toggle"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL current = [manager wiFiEnabled];
+            BOOL current = rc_wifi_is_effectively_on(manager);
             if (current) {
                 // Turning OFF: same deferred-shutoff treatment as `wifi off`.
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -20630,7 +20698,8 @@ static NSString *handle_command(NSString *cmd) {
                     SRLog(@"WiFi toggled: %d -> %d", current, !current);
                 });
             } else {
-                [manager setWiFiEnabled:!current];
+                if (![manager wiFiEnabled]) [manager setWiFiEnabled:YES];
+                if (!rc_wifi_user_auto_join_enabled()) rc_wifi_enable_user_auto_join();
                 SRLog(@"WiFi toggled: %d -> %d", current, !current);
             }
             return [NSString stringWithFormat:@"WiFi Toggled: %@\n", !current ? @"ON" : @"OFF"];
