@@ -39,8 +39,6 @@
 @property (nonatomic, strong) RCIconMarquee *marquee;
 // Split View: the trigger shown in the pane, its tile ringed
 @property (nonatomic, assign) BOOL splitSelected;
-// Split View: the ring's colour (nil: system blue)
-@property (nonatomic, strong) UIColor *selectedAccentColor;
 @end
 
 // A row of icons that scrolls slowly and without end when it's wider than its place, its ends
@@ -392,20 +390,23 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 
 - (void)applyLook {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    self.contentView.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    // Split View: the trigger shown in the pane takes a monochrome highlight, a little lighter
+    // than the tile in dark mode and a little darker in light mode, with a subtle rim and a
+    // slightly raised shadow
+    UIColor *tileColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    UIColor *selectedColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
+    self.contentView.backgroundColor = (self.splitSelected ? selectedColor : tileColor);
     self.iconView.tintColor = self.dimmed ? [UIColor tertiaryLabelColor] : [UIColor labelColor];
     self.iconView.alpha = self.dimmed ? 0.6 : 1; // an app's own icon isn't tinted
     self.marquee.tintColor = self.iconView.tintColor;
     self.marquee.alpha = self.iconView.alpha;
     self.nameLabel.textColor = self.dimmed ? [UIColor secondaryLabelColor] : [UIColor labelColor];
     self.accessibilityValue = self.dimmedReason;
-    // Split View: a 2 pt accent ring and a slightly raised shadow on the trigger shown in the
-    // pane - not a full fill, so the tile's icon and steps stay readable
     CALayer *layer = self.contentView.layer;
     if (self.splitSelected) {
-        UIColor *accent = [self.selectedAccentColor ?: [UIColor systemBlueColor] resolvedColorWithTraitCollection:self.traitCollection];
+        UIColor *rim = [[cm tweakColorForKey:@"separators" defaultVal:0.30] resolvedColorWithTraitCollection:self.traitCollection];
         layer.borderWidth = 2.0;
-        layer.borderColor = accent.CGColor;
+        layer.borderColor = rim.CGColor;
         layer.shadowColor = [UIColor blackColor].CGColor;
         layer.shadowOpacity = 0.22;
         layer.shadowRadius = 6.0;
@@ -422,12 +423,6 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 - (void)setSplitSelected:(BOOL)splitSelected {
     if (splitSelected == _splitSelected) return;
     _splitSelected = splitSelected;
-    [self applyLook];
-}
-
-- (void)setSelectedAccentColor:(UIColor *)selectedAccentColor {
-    if (selectedAccentColor == _selectedAccentColor || [selectedAccentColor isEqual:_selectedAccentColor]) return;
-    _selectedAccentColor = selectedAccentColor;
     [self applyLook];
 }
 
@@ -590,12 +585,6 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     [self reload];
 }
 
-- (void)setSelectedAccentColor:(UIColor *)selectedAccentColor {
-    if (selectedAccentColor == _selectedAccentColor || [selectedAccentColor isEqual:_selectedAccentColor]) return;
-    _selectedAccentColor = selectedAccentColor;
-    [self reload];
-}
-
 - (void)setEditing:(BOOL)editing {
     _editing = editing;
     [self reload];
@@ -622,7 +611,6 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     cell.iconOnly = RCLayoutNamesHidden(RCLayoutTriggers);
     NSString *key = [self keyAtIndexPath:indexPath];
     cell.splitSelected = (self.selectedKey.length > 0 && [self.selectedKey isEqualToString:key]);
-    cell.selectedAccentColor = self.selectedAccentColor;
     id<RCTriggersGridSource> source = self.source;
     [cell setName:[source gridNameForTrigger:key] detail:[source gridDetailForTrigger:key] image:[source gridImageForTrigger:key]];
     if ([source respondsToSelector:@selector(gridStepImagesForTrigger:)]) {

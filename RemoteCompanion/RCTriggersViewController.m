@@ -674,7 +674,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 - (void)setupGrid {
     self.grid = [[RCTriggersGrid alloc] initWithSource:self];
     self.grid.selectedKey = self.highlightedTriggerKey;
-    self.grid.selectedAccentColor = self.splitHighlightTint;
     self.grid.splitMaxPerRow = self.splitPaneOpen ? 3 : 0;
     UICollectionView *collection = self.grid.collectionView;
     collection.frame = self.view.bounds;
@@ -2239,14 +2238,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     [self reloadTriggerRowForHighlight:key];
 }
 
-// Split View: the accent for the selected row/tile (Floating Sidebar blue, Dual Panels teal)
-- (void)setSplitHighlightTint:(UIColor *)splitHighlightTint {
-    if (splitHighlightTint == _splitHighlightTint || [splitHighlightTint isEqual:_splitHighlightTint]) return;
-    _splitHighlightTint = splitHighlightTint;
-    if (self.grid) self.grid.selectedAccentColor = splitHighlightTint;
-    if (self.isViewLoaded) [self reloadTriggerRowForHighlight:self.highlightedTriggerKey];
-}
-
 // The row a trigger has in the list as shown (nil when it is filtered out or not listed)
 - (NSIndexPath *)indexPathForTriggerKey:(NSString *)triggerKey {
     if (!triggerKey.length) return nil;
@@ -2657,16 +2648,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     // selection is cleared as before, so a second tap still reaches didSelectRowAtIndexPath:)
     BOOL highlighted = [self isHighlightedIndexPath:indexPath];
     if (highlighted) {
-        // Split View: the trigger shown in the pane takes the layout's accent (blue or teal)
-        UIColor *highlightFill = selectedFillColor;
-        UIColor *highlightBorder = borderColor;
-        if (self.splitHighlightTint) {
-            highlightFill = [self.splitHighlightTint colorWithAlphaComponent:0.22];
-            highlightBorder = [self.splitHighlightTint colorWithAlphaComponent:0.55];
-        }
         RCSectionCardView *highlightCard = [[RCSectionCardView alloc] initWithFrame:cell.bounds];
-        [highlightCard configureWithFillColor:highlightFill
-                                  borderColor:highlightBorder
+        [highlightCard configureWithFillColor:selectedFillColor
+                                  borderColor:borderColor
                                   borderWidth:lineWidth
                                  cornerRadius:cornerRadius
                                      position:position];

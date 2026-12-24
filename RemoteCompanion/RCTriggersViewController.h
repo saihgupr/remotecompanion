@@ -24,8 +24,6 @@
 @property (nonatomic, copy) NSString *highlightedTriggerKey;
 // Split View: the list sits beside the pane, so the Compact grid caps at three tiles per row
 @property (nonatomic, assign) BOOL splitPaneOpen;
-// Split View: the accent for the selected row/tile (nil: the app's own highlight colours)
-@property (nonatomic, strong) UIColor *splitHighlightTint;
 // What the New Trigger menu offers: {title, section, icon, and "key" for a built-in trigger or "kind"
 // (the prefix of its keys) for one that's created}, for Test Kit > Coverage
 + (NSArray<NSDictionary *> *)newTriggerCatalog;

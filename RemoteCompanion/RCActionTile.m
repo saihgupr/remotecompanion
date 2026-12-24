@@ -702,24 +702,6 @@ void RCLandscapeSplitSetEnabled(BOOL on) {
     [[NSNotificationCenter defaultCenter] postNotificationName:RCLandscapeSplitChangedNotification object:nil];
 }
 
-// Landscape Split View's look: Floating Sidebar (1) when the key has never been set
-NSString *const RCLandscapeSplitStyleChangedNotification = @"RCLandscapeSplitStyleChangedNotification";
-static NSString *const RCLandscapeSplitStyleKey = @"RCLandscapeSplitStyle";
-
-RCLandscapeSplitStyle RCLandscapeSplitStyleGet(void) {
-    NSInteger value = [[NSUserDefaults standardUserDefaults] integerForKey:RCLandscapeSplitStyleKey];
-    return value == RCLandscapeSplitStyleDualPanels ? RCLandscapeSplitStyleDualPanels : RCLandscapeSplitStyleFloatingSidebar;
-}
-
-void RCLandscapeSplitStyleSet(RCLandscapeSplitStyle style) {
-    [[NSUserDefaults standardUserDefaults] setInteger:style forKey:RCLandscapeSplitStyleKey];
-    [[NSNotificationCenter defaultCenter] postNotificationName:RCLandscapeSplitStyleChangedNotification object:nil];
-}
-
-NSString *RCLandscapeSplitStyleName(RCLandscapeSplitStyle style) {
-    return style == RCLandscapeSplitStyleDualPanels ? @"Dual Panels" : @"Floating Sidebar";
-}
-
 // A step up from the main background and a step under the row cards, so both read on it
 UIColor *RCLandscapeSplitPanelColor(void) {
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traitCollection) {

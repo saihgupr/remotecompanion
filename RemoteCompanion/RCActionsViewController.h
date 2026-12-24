@@ -9,8 +9,8 @@
 // open value editor is committed whenever the screen leaves (a pane teardown never sets
 // isMovingFromParentViewController)
 @property (nonatomic, assign) BOOL embeddedInSplit;
-// Split View: the pane sits on a floating card (Dual Panels), so its background and bar use
-// that surface colour; nil keeps the plain main background (Floating Sidebar)
+// Split View: the pane sits on a rounded card, so its background and bar use that surface
+// colour (nil keeps the plain main background)
 @property (nonatomic, strong) UIColor *splitSurfaceColor;
 // Split View: called after the trigger is deleted here, so the pane can close
 @property (nonatomic, copy) void (^onTriggerDeleted)(NSString *key);
