@@ -14074,6 +14074,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
             @[@"places", @"Location triggers: permission and places watched"],
             @[@"bluetooth [on|off|toggle|status]", @"Bluetooth"],
+            @[@"bluetooth list", @"List paired Bluetooth devices"],
             @[@"cellular [on|off|toggle|status]", @"Cellular Data"],
             @[@"location [on|off|toggle|status]", @"Location Services"],
             @[@"airplane [on|off|toggle|status]", @"Airplane Mode"],

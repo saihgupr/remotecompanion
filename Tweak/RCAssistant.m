@@ -400,7 +400,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
         @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
-        @"anc", @"haptics", @"focus", @"airplay",
+        @"anc", @"haptics", @"focus", @"airplay", @"ha", @"toast",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
         @"watch", @"tweaks ", @"nfc scanner", @"stop trigger ",
         @"zefy name ", @"zefy liked songs", @"zefy radio", @"zefy random",
@@ -509,6 +509,23 @@ static NSString *RCSplitCamelCase(NSString *s) {
             }
         }
         [out appendFormat:@"%C", c];
+    }
+    return out;
+}
+
+static NSString *RCLowercaseOutsideQuotes(NSString *s) {
+    NSMutableString *out = [NSMutableString stringWithCapacity:s.length];
+    BOOL inQuote = NO;
+    for (NSUInteger i = 0; i < s.length; i++) {
+        unichar c = [s characterAtIndex:i];
+        if (c == '"') {
+            inQuote = !inQuote;
+            [out appendFormat:@"%C", c];
+        } else if (inQuote) {
+            [out appendFormat:@"%C", c];
+        } else {
+            [out appendString:[[NSString stringWithCharacters:&c length:1] lowercaseString]];
+        }
     }
     return out;
 }
@@ -854,11 +871,12 @@ static NSString *RCAssistantNormalizeUtteranceMode(NSString *raw, BOOL keepDevic
     NSString *s = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!s.length) return @"";
 
-    s = [s lowercaseString];
     s = [s stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
     s = [s stringByReplacingOccurrencesOfString:@"‘" withString:@"'"];
     s = [s stringByReplacingOccurrencesOfString:@"“" withString:@"\""];
     s = [s stringByReplacingOccurrencesOfString:@"”" withString:@"\""];
+    // Lowercase words outside quoted text, so `toast "Hi"` keeps its message case.
+    s = RCLowercaseOutsideQuotes(s);
 
     // Expand common ASR contractions before punctuation cleanup.
     s = [s stringByReplacingOccurrencesOfString:@"what's" withString:@"what is"];
@@ -871,8 +889,9 @@ static NSString *RCAssistantNormalizeUtteranceMode(NSString *raw, BOOL keepDevic
     s = [s stringByReplacingOccurrencesOfString:@"wi-fi" withString:@"wifi"];
     s = [s stringByReplacingOccurrencesOfString:@"wi fi" withString:@"wifi"];
 
-    // Replace sentence-level punctuation with spaces while keeping % : . - / ;
-    s = RCStripPunctuationKeeping(s, @"%:.-/;");
+    // Replace sentence-level punctuation with spaces while keeping % : . - / ; _ "
+    // (underscores and quotes are part of Home Assistant entity IDs and toast text).
+    s = RCStripPunctuationKeeping(s, @"%:.-/;_\"");
     // Remove stray periods at the end of sentences without breaking numbers/domains.
     while ([s hasSuffix:@"."] || [s hasSuffix:@";"]) {
         s = RCTrimmed([s substringToIndex:s.length - 1]);
@@ -1868,6 +1887,38 @@ static RCAssistantStep * _Nullable RCTryAutoLock(NSString *clause, RCAssistantVe
     }
     if ([target isEqualToString:@"autolock"] || [target isEqualToString:@"auto lock"] || [target isEqualToString:@"display sleep"]) {
         return RCQueryStep(@"autolock_status", @"autolock status", @"Check Auto-Lock", 0.90);
+    }
+    return nil;
+}
+
+static RCAssistantStep * _Nullable RCTryDeviceLists(NSString *clause) {
+    static NSSet<NSString *> *bluetoothPhrases = nil;
+    static NSSet<NSString *> *airplayPhrases = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        bluetoothPhrases = [NSSet setWithObjects:
+            @"bluetooth list", @"bt list",
+            @"list bluetooth", @"list bluetooth devices", @"list bluetooth device",
+            @"list paired bluetooth", @"list paired bluetooth devices",
+            @"list my bluetooth devices", @"list my paired bluetooth devices",
+            @"show bluetooth", @"show bluetooth devices", @"show paired bluetooth devices",
+            @"show my bluetooth devices", @"paired bluetooth devices", @"bluetooth devices",
+            @"what bluetooth devices", @"what are my bluetooth devices",
+            @"what bluetooth devices are paired", nil];
+        airplayPhrases = [NSSet setWithObjects:
+            @"airplay list",
+            @"list airplay", @"list airplay devices", @"list airplay speakers",
+            @"list airplay receivers", @"list speakers", @"list my airplay devices",
+            @"list my speakers", @"show airplay", @"show airplay devices",
+            @"show airplay speakers", @"show speakers", @"airplay devices",
+            @"airplay speakers", @"available airplay devices", @"available speakers",
+            @"what airplay devices", @"what speakers", nil];
+    });
+    if ([bluetoothPhrases containsObject:clause]) {
+        return RCQueryStep(@"bluetooth_list", @"bluetooth list", @"List paired Bluetooth devices", 0.99);
+    }
+    if ([airplayPhrases containsObject:clause]) {
+        return RCQueryStep(@"airplay_list", @"airplay list", @"List AirPlay devices", 0.99);
     }
     return nil;
 }
@@ -4010,6 +4061,53 @@ static RCAssistantPlan * _Nullable RCTryAddOnAssistantPhrases(NSString *clause,
     return nil;
 }
 
+// Exact RC command passthrough for the few built-in commands the natural parser
+// does not otherwise cover. Home Assistant accepts a natural "ha turn off ..." and
+// is translated to its `ha turn_off ...` command.
+static RCAssistantPlan * _Nullable RCTryDirectCommand(NSString *clause) {
+    NSString *trimmed = RCTrimmed(clause);
+    NSString *lower = [trimmed lowercaseString];
+
+    if ([lower isEqualToString:@"toast"] || [lower hasPrefix:@"toast "]) {
+        RCAssistantStep *step = RCStep(@"toast", trimmed, @"Show notification banner", 0.99);
+        return RCPlanFromStep(step, trimmed, @"Showed notification banner");
+    }
+
+    if ([lower isEqualToString:@"ha"] || [lower hasPrefix:@"ha "]) {
+        NSString *command = trimmed;
+        NSString *summary = @"Run Home Assistant command";
+        NSString *spoken = @"Ran Home Assistant command";
+        struct {
+            NSString *natural;
+            NSString *raw;
+            NSString *summary;
+            NSString *spoken;
+        } forms[] = {
+            { @"ha turn off ", @"ha turn_off ", @"Turn off", @"Turned off" },
+            { @"ha turn on ",  @"ha turn_on ",  @"Turn on",  @"Turned on" },
+            { @"ha toggle ",   @"ha toggle ",   @"Toggle",   @"Toggled" },
+        };
+        for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); i++) {
+            if (![lower hasPrefix:forms[i].natural]) continue;
+            NSString *rest = RCTrimmed([trimmed substringFromIndex:forms[i].natural.length]);
+            if (rest.length > 0) {
+                command = [NSString stringWithFormat:@"%@%@", forms[i].raw, rest];
+                summary = [NSString stringWithFormat:@"%@ %@", forms[i].summary, rest];
+                spoken = [NSString stringWithFormat:@"%@ %@", forms[i].spoken, rest];
+            } else {
+                command = RCTrimmed(forms[i].raw);
+                summary = forms[i].summary;
+                spoken = forms[i].spoken;
+            }
+            break;
+        }
+        RCAssistantStep *step = RCStep(@"ha_command", command, summary, 0.99);
+        return RCPlanFromStep(step, trimmed, spoken);
+    }
+
+    return nil;
+}
+
 #pragma mark - Single-Clause Parser
 
 static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
@@ -4464,6 +4562,10 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
 // set up and the local parse fails too (instead of a bare "Could not understand").
 static RCAssistantPlan *RCParseClauseEntry(NSString *clause, RCAssistantMemoContext *memo, RCAssistantPolicy *policy) {
     NSString *clean = RCStripTrailingFillerMode(RCStripLeadingPrefixes(RCTrimmed(clause)), YES);
+    // Explicit raw commands (Home Assistant, toast) run on this phone and must not be
+    // mistaken for a Remote RC Client whose name appears inside an entity ID.
+    RCAssistantPlan *direct = RCTryDirectCommand(clean);
+    if (direct) return direct;
     NSString *unmatchedPhrase = nil;
     NSArray<NSString *> *clientNames = @[];
     RCAssistantPlan *remote = RCTryRemoteDevicePlan(clean, memo, policy, &unmatchedPhrase, &clientNames);
@@ -4493,6 +4595,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     // 1. Custom routines
     RCAssistantPlan *routinePlan = RCTryCustomRoutines(clause, ctx, policy, clause);
     if (routinePlan) return routinePlan;
+
+    // 1b. Exact built-in commands not covered by the natural parser (toast, Home Assistant)
+    RCAssistantPlan *directPlan = RCTryDirectCommand(clause);
+    if (directPlan) return directPlan;
 
     // 2. Unlock / Wake / Lock (MUST run before hard-block "unlock <PIN>" and generic "open <app>"!)
     NSSet<NSString *> *unlockPhrases = [NSSet setWithObjects:
@@ -4656,6 +4762,9 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
 
     RCAssistantStep *buttonStep = RCTryHardwareButton(clause);
     if (buttonStep) return RCPlanFromStep(buttonStep, clause, buttonStep.summary);
+
+    RCAssistantStep *listStep = RCTryDeviceLists(clause);
+    if (listStep) return RCPlanFromStep(listStep, clause, listStep.summary);
 
     RCAssistantStep *orientStep = RCTryOrientation(clause);
     if (orientStep) return RCPlanFromStep(orientStep, clause, orientStep.summary);

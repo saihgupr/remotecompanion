@@ -229,7 +229,7 @@
     scrollView.contentInset = inset;
     // Growing the inset doesn't move the scroll position, which would leave the list
     // "scrolled" 48pt into the new space, under the bar, until the first scroll
-    if (atTop) scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, -scrollView.adjustedContentInset.top);
+    if (atTop && self.headerInsetAbove <= 0) scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, -scrollView.adjustedContentInset.top);
     if (@available(iOS 13.0, *)) {
         UIEdgeInsets indicators = scrollView.verticalScrollIndicatorInsets;
         indicators.top += height;
@@ -239,13 +239,13 @@
 
 // Scroll position measured from the top of the content (0 = scrolled to the top)
 - (CGFloat)offsetInScrollView:(UIScrollView *)scrollView {
-    return scrollView.contentOffset.y + scrollView.adjustedContentInset.top;
+    return scrollView.contentOffset.y + scrollView.adjustedContentInset.top - self.headerInsetAbove;
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     CGFloat height = [self height];
     CGFloat offset = [self offsetInScrollView:scrollView];
-    CGFloat maxOffset = MAX(0, scrollView.contentSize.height + scrollView.adjustedContentInset.top + scrollView.adjustedContentInset.bottom - scrollView.bounds.size.height);
+    CGFloat maxOffset = MAX(0, scrollView.contentSize.height + scrollView.adjustedContentInset.top + scrollView.adjustedContentInset.bottom - self.headerInsetAbove - scrollView.bounds.size.height);
     CGFloat delta = offset - self.lastOffset;
     self.lastOffset = offset;
 
@@ -273,13 +273,23 @@
 
 - (void)positionInScrollView:(UIScrollView *)scrollView offset:(CGFloat)offset {
     CGFloat height = [self height];
-    CGFloat navBottom = scrollView.adjustedContentInset.top - height; // top of the visible area, below the nav bar
     CGRect frame = self.frame;
     frame.origin.x = 0;
     frame.size.width = scrollView.bounds.size.width;
-    // Sits just below the nav bar; while pulling down it moves with the content,
-    // leaving room above it for the refresh control
-    frame.origin.y = scrollView.contentOffset.y + navBottom + MAX(0, -offset) - (height - self.revealed);
+    if (self.headerInsetAbove > 0) {
+        if (offset <= 0) {
+            // Keep the bar glued directly below the inline title and search bar above it
+            frame.origin.y = -height;
+        } else {
+            CGFloat navBottom = scrollView.adjustedContentInset.top - self.headerInsetAbove - height;
+            frame.origin.y = scrollView.contentOffset.y + navBottom - (height - self.revealed);
+        }
+    } else {
+        CGFloat navBottom = scrollView.adjustedContentInset.top - height; // top of the visible area, below the nav bar
+        // Sits just below the nav bar; while pulling down it moves with the content,
+        // leaving room above it for the refresh control
+        frame.origin.y = scrollView.contentOffset.y + navBottom + MAX(0, -offset) - (height - self.revealed);
+    }
     self.frame = frame;
     self.alpha = height > 0 ? self.revealed / height : 0;
     self.userInteractionEnabled = height > 0 && self.revealed > height / 2.0;

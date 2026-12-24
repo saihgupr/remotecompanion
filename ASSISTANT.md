@@ -112,6 +112,7 @@ on `Ctrl+C` and on errors, and a one-line session summary is printed.
 | **Volume & Ringer** | `"set volume to 50"`, `"volume twenty five"`, `"louder"`, `"quieter"`, `"mute phone"`, `"silent mode"` | `volume ...`, `mute ...`, `ringer ...` |
 | **Brightness** | `"set brightness to half"`, `"dim screen"`, `"set brightness to 70%"` | `brightness ...` |
 | **Radios & Modes** | `"turn off wifi"`, `"enable bluetooth"`, `"disable mobile data"`, `"turn on gps"`, `"flight mode on"`, `"disable low power mode"`, `"enable quiet mode"`, `"turn on dark mode"`, `"turn on rotation lock"` | `wifi`, `bluetooth`, `cellular`, `location`, `airplane`, `low power mode`, `dnd`, `appearance`, `rotate` |
+| **Device lists** | `"bluetooth list"`, `"list paired bluetooth devices"`, `"airplay list"`, `"list airplay speakers"` | `bluetooth list`, `airplay list` |
 | **Headphones & Audio** | `"noise cancellation on"`, `"enable transparency mode"`, `"play on iphone"`, `"airplay to bedroom speaker"`, `"computer speaker"`, `"connect computer speaker"`, `"disconnect airplay"`, `"move headphones here"` *(AudioHandoff add-on)* | `anc ...`, `airplay connect ...`, `handoff connect` |
 | **Timers** | `"set a timer for five minutes"`, `"timer 20 minutes called pasta"`, `"set a timer for 1 hour and 30 minutes"`, `"pause timer"`, `"stop timer"`, `"how much time left on timer"` | `timer ...` |
 | **Auto-Lock** | `"set auto lock to 5 minutes"`, `"turn off auto lock"` | `autolock ...` |

@@ -3,17 +3,20 @@ import Foundation
 
 final class RCSettingsSheetController: NSWindowController {
     var onSaveBinary: ((String) -> RCSettingsSaveOutcome)?
+    var onSaveStartOnNewChat: ((Bool) -> Void)?
     var onRevealDataFolder: (() -> Void)?
     var onOpenLog: (() -> Void)?
     var onClearHistory: (() -> Bool)?
 
     private let rcBinField = NSTextField()
+    private let startOnNewChatSwitch = NSSwitch()
     private let statusLabel = NSTextField(wrappingLabelWithString: "Use rc, rc-ipad or any wrapper that runs RemoteCompanion Assistant.")
     private let historyLabel = NSTextField(labelWithString: "")
     private let clearButton = NSButton(title: "Clear History…", target: nil, action: nil)
     private let dataPathText: String
     private let logPathText: String
     private let isBusy: Bool
+    private let startOnNewChat: Bool
     private weak var hostWindow: NSWindow?
 
     init(
@@ -22,14 +25,16 @@ final class RCSettingsSheetController: NSWindowController {
         logPath: String,
         chatCount: Int,
         messageCount: Int,
-        isBusy: Bool
+        isBusy: Bool,
+        startOnNewChat: Bool
     ) {
         self.dataPathText = dataDirectory
         self.logPathText = logPath
         self.isBusy = isBusy
+        self.startOnNewChat = startOnNewChat
 
         let sheet = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 510, height: 342),
+            contentRect: NSRect(x: 0, y: 0, width: 510, height: 390),
             styleMask: [.titled, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -117,6 +122,24 @@ final class RCSettingsSheetController: NSWindowController {
             cmdInputWrap.heightAnchor.constraint(equalToConstant: 28),
         ])
 
+        let launchLabel = makeRowLabel("Launch")
+        let startOnNewChatLabel = NSTextField(labelWithString: "Start on a new chat")
+        startOnNewChatLabel.font = NSFont.systemFont(ofSize: 12)
+        startOnNewChatLabel.textColor = RCTheme.body
+        startOnNewChatLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        startOnNewChatSwitch.state = startOnNewChat ? .on : .off
+        startOnNewChatSwitch.target = self
+        startOnNewChatSwitch.action = #selector(handleStartOnNewChatChanged)
+        startOnNewChatSwitch.setAccessibilityLabel("Start on a new chat")
+        startOnNewChatSwitch.translatesAutoresizingMaskIntoConstraints = false
+
+        let launchRow = NSStackView(views: [startOnNewChatLabel, NSView(), startOnNewChatSwitch])
+        launchRow.orientation = .horizontal
+        launchRow.alignment = .centerY
+        launchRow.spacing = 8
+        launchRow.translatesAutoresizingMaskIntoConstraints = false
+
         let storageLabel = makeRowLabel("Storage")
         let storageValue = NSTextField(labelWithString: dataPathText)
         storageValue.font = RCTheme.monospacedFont(size: 10.5)
@@ -166,6 +189,7 @@ final class RCSettingsSheetController: NSWindowController {
 
         let grid = NSGridView(views: [
             [cmdLabel, cmdRow],
+            [launchLabel, launchRow],
             [storageLabel, storageValue],
             [logLabel, logRow],
             [historyTitleLabel, historyRow],
@@ -277,6 +301,11 @@ final class RCSettingsSheetController: NSWindowController {
         }
     }
 
+    @objc private func handleStartOnNewChatChanged() {
+        statusLabel.stringValue = "Click Save to apply the launch setting."
+        statusLabel.textColor = RCTheme.muted
+    }
+
     @objc private func handleReveal() {
         onRevealDataFolder?()
     }
@@ -319,6 +348,7 @@ final class RCSettingsSheetController: NSWindowController {
             statusLabel.stringValue = message
             statusLabel.textColor = RCTheme.muted
         case .saved:
+            onSaveStartOnNewChat?(startOnNewChatSwitch.state == .on)
             statusLabel.stringValue = "Saved"
             statusLabel.textColor = RCTheme.text
             closeSheet()
