@@ -686,6 +686,22 @@ void RCLayoutSetIndexBarStyle(NSInteger style) {
     RCLayoutPostChange(RCLayoutTriggers, RCLayoutOptionIndexBar);
 }
 
+// Landscape Split View: on when the key has never been set (the same default RCLayoutNamesHidden
+// has, so boolForKey:'s NO is not the one it starts with)
+NSString *const RCLandscapeSplitChangedNotification = @"RCLandscapeSplitChangedNotification";
+static NSString *const RCLandscapeSplitKey = @"RCLandscapeSplitEnabled";
+
+BOOL RCLandscapeSplitEnabled(void) {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:RCLandscapeSplitKey];
+    if (!value) return YES;
+    return [value boolValue];
+}
+
+void RCLandscapeSplitSetEnabled(BOOL on) {
+    [[NSUserDefaults standardUserDefaults] setBool:on forKey:RCLandscapeSplitKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:RCLandscapeSplitChangedNotification object:nil];
+}
+
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
     if ([screen isEqualToString:RCLayoutIcons]) {
         // Always a grid in one piece: no List, no headings

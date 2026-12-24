@@ -2,6 +2,7 @@
 #import "RCSymbolPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 #import <objc/message.h>
 
 NSString *const RCControlCenterButtonKeyPrefix = @"trigger_cc_button_";
@@ -212,11 +213,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
     } mutableCopy];
     if (trimmed.length) data[@"customName"] = trimmed;
     [config updateTrigger:key withData:data];
-    RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:vc];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 @end

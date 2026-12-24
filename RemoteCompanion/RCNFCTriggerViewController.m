@@ -2,6 +2,7 @@
 #import <CoreNFC/CoreNFC.h>
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 
 @interface RCNFCTriggerViewController () <NFCTagReaderSessionDelegate, NFCNDEFReaderSessionDelegate>
 @property (nonatomic, strong) UILabel *statusLabel;
@@ -217,11 +218,7 @@
     }
     
     dispatch_async(dispatch_get_main_queue(), ^{
-        RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-        NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-        [vcs removeLastObject];
-        [vcs addObject:vc];
-        [self.navigationController setViewControllers:vcs animated:YES];
+        [RCTriggersViewController replaceFlowScreen:self withTriggerKey:triggerKey];
     });
 }
 

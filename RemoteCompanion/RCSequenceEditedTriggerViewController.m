@@ -1,6 +1,7 @@
 #import "RCSequenceEditedTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 
 static NSString *const kSequenceEditedTriggerKey = @"trigger_sequence_edited";
 
@@ -118,11 +119,7 @@ static NSString *const kSequenceEditedTriggerKey = @"trigger_sequence_edited";
 
     if (!data[@"enabled"]) data[@"enabled"] = @NO;
     [config updateTrigger:kSequenceEditedTriggerKey withData:data];
-    RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:kSequenceEditedTriggerKey];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:vc];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:kSequenceEditedTriggerKey];
 }
 
 @end

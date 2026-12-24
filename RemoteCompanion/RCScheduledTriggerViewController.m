@@ -1,6 +1,7 @@
 #import "RCScheduledTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 
 @interface RCScheduledTriggerViewController ()
 @property (nonatomic, strong) UIDatePicker *timePicker;
@@ -216,11 +217,7 @@
         [config updateTrigger:triggerKey withData:triggerData];
         
         // Redirect to actions view
-        RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-        NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-        [vcs removeLastObject]; // Remove self
-        [vcs addObject:vc];
-        [self.navigationController setViewControllers:vcs animated:YES];
+        [RCTriggersViewController replaceFlowScreen:self withTriggerKey:triggerKey];
     }
 }
 

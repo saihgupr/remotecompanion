@@ -31,6 +31,7 @@ RemoteCompanion_FILES += RCTestKitViewController.m RCTestReportViewController.m 
 
 # Shared UI components
 RemoteCompanion_FILES += RCCategoryBar.m RCActionTile.m RCTriggersGrid.m RCTriggerIcons.m
+RemoteCompanion_FILES += RCTriggersSplitViewController.m
 RemoteCompanion_FILES += RCSectionIndexBar.m
 RemoteCompanion_FILES += RCToastPill.m
 RemoteCompanion_FILES += RCSectionCardView.m

@@ -96,6 +96,7 @@ static NSString *const RCRowUnlockOutOfPocket = @"unlockOutOfPocket";
 static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
+static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
 
 @implementation RCSettingsPageViewController
 
@@ -159,6 +160,8 @@ static NSString *const RCRowTestKit = @"testKit";
             rows = [NSMutableArray array];
             for (NSArray *option in RCLayoutOptionRows([self currentLayoutScreen])) [rows addObject:[@"layout:" stringByAppendingString:option[1]]];
             return @[
+                @{ @"title": @"Landscape", @"rows": @[RCRowLandscapeSplit],
+                   @"footer": @"In landscape, a trigger opens beside the list instead of over it. Tap the selected trigger again to close it." },
                 @{ @"title": @"Screen", @"rows": rows,
                    @"footer": @"Each screen is set up on its own. Compact shows a grid of tiles instead of a list; hiding the tile names makes the icons larger." },
                 @{ @"title": @"Names", @"rows": @[RCRowWrapLongNames] },
@@ -248,7 +251,7 @@ static NSString *const RCRowTestKit = @"testKit";
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
                               RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowSavedPasscode: @"Saved Passcode",
-                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit" };
+                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
     return titles[rowID] ?: rowID;
 }
 
@@ -371,7 +374,7 @@ static NSString *const RCRowTestKit = @"testKit";
 }
 
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    if (self.page == RCSettingsPageLayout && section == 0) return [self layoutScreenHeaderWithWidth:tableView.bounds.size.width];
+    if (self.page == RCSettingsPageLayout && section == [self layoutScreenSection]) return [self layoutScreenHeaderWithWidth:tableView.bounds.size.width];
     UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 40)];
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 15, tableView.bounds.size.width - 40, 20)];
     label.text = [[self sections][section][@"title"] uppercaseString];
@@ -382,11 +385,16 @@ static NSString *const RCRowTestKit = @"testKit";
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    if (self.page == RCSettingsPageLayout && section == 0) return 8.0f + [RCCategoryBar barHeight];
+    if (self.page == RCSettingsPageLayout && section == [self layoutScreenSection]) return 8.0f + [RCCategoryBar barHeight];
     return 40.0f;
 }
 
 #pragma mark - Layout: the screen being set up
+
+// The Landscape section sits above the screen's own settings
+- (NSInteger)layoutScreenSection {
+    return 1;
+}
 
 // The screens' keys, in the control's order
 static NSArray<NSString *> *RCLayoutScreenKeys(void) {
@@ -444,7 +452,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     if ([preview isKindOfClass:[RCLayoutPreview class]]) [preview showScreen:self.layoutScreen];
     // The rows swap in place: animated, the table slid them and resized their text
     [UIView performWithoutAnimation:^{
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:[self layoutScreenSection]] withRowAnimation:UITableViewRowAnimationNone];
         [self.tableView layoutIfNeeded];
     }];
 }
@@ -453,7 +461,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (void)layoutSettingChanged:(NSNotification *)note {
     if (self.page != RCSettingsPageLayout || ![note.object isEqual:[self currentLayoutScreen]]) return;
     if (![note.userInfo[RCLayoutOptionKey] isEqual:RCLayoutOptionCompact]) return;
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationFade];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:[self layoutScreenSection]] withRowAnimation:UITableViewRowAnimationFade];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -527,6 +535,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.allowDirectRootHelper action:@selector(directRootToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowDeveloperMode]) {
         toggle = [self switchOn:cm.developerMode action:@selector(developerModeToggleChanged:)];
+    } else if ([rowID isEqualToString:RCRowLandscapeSplit]) {
+        toggle = [self switchOn:RCLandscapeSplitEnabled() action:@selector(landscapeSplitToggleChanged:)];
     } else if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"]) {
         double (^get)(void) = [self timingRowForRowID:rowID][@"get"];
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%.2f s", get()];
@@ -745,6 +755,10 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (void)wrapLongNamesToggleChanged:(UISwitch *)sender {
     [[NSUserDefaults standardUserDefaults] setBool:sender.on forKey:@"RCWrapLongNamesEnabled"];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"RCWrapLongNamesSettingChanged" object:nil];
+}
+
+- (void)landscapeSplitToggleChanged:(UISwitch *)sender {
+    RCLandscapeSplitSetEnabled(sender.on);
 }
 
 - (void)freezeListsToggleChanged:(UISwitch *)sender {

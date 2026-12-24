@@ -1,6 +1,7 @@
 #import "RCLocationTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 #import <MapKit/MapKit.h>
 #import <CoreLocation/CoreLocation.h>
 
@@ -954,11 +955,7 @@ enum { kRCSearchRow = 0, kRCMapRow, kRCCurrentRow };
     }
 
     [config updateTrigger:key withData:@{ @"name": name, @"enabled": @YES, @"actions": @[], @"place": place }];
-    RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:vc];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 @end

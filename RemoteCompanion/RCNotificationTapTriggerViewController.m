@@ -1,6 +1,7 @@
 #import "RCNotificationTapTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 #import "RCTriggerIcons.h"
 
 @interface RCNotificationTapTriggerViewController ()
@@ -95,11 +96,7 @@
     data[@"enabled"] = @YES;
     [cm updateTrigger:key withData:data];
     // The trigger's actions take this screen's place, so Back goes to the Triggers list
-    RCActionsViewController *actions = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:actions];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 // Relinking: the chosen notification (or button) runs this trigger from now on. One that has a

@@ -2,6 +2,7 @@
 #import "RCFocusPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 
 static NSString *const kRCFocusOnKey = @"trigger_device_focus_on";
 static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
@@ -164,11 +165,7 @@ static NSString *const kRCFocusOffKey = @"trigger_device_focus_off";
     }
 
     [config updateTrigger:key withData:@{ @"name": name, @"enabled": @YES, @"actions": @[] }];
-    RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:vc];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 @end

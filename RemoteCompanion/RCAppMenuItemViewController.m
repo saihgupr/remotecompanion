@@ -3,6 +3,7 @@
 #import "RCSymbolPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 #import <objc/message.h>
 
 static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
@@ -170,11 +171,7 @@ static NSString *const kRCDefaultMenuIcon = @"bolt.fill";
 
     if (!self.triggerKey) {
         // Replace this screen with the action list, as the other new triggers do
-        RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:key];
-        NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-        [vcs removeLastObject];
-        [vcs addObject:actionsVC];
-        [self.navigationController setViewControllers:vcs animated:YES];
+        [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
         return;
     }
 

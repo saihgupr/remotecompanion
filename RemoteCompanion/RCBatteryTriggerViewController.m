@@ -1,6 +1,7 @@
 #import "RCBatteryTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 
 @interface RCBatteryTriggerViewController ()
 @property (nonatomic, copy) NSString *triggerKey;
@@ -222,11 +223,7 @@
     }
 
     [config updateTrigger:key withData:@{ @"name": name, @"enabled": @YES, @"actions": @[] }];
-    RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-    [vcs removeLastObject];
-    [vcs addObject:vc];
-    [self.navigationController setViewControllers:vcs animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 @end

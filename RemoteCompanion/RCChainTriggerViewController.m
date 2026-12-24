@@ -726,11 +726,7 @@ static const NSInteger kStepsSection = 0;
     [config updateTrigger:key withData:@{ @"name": [self defaultName], @"enabled": @YES, @"actions": @[], @"chain": chain }];
     [config setCustomName:self.name forTrigger:key];
     // On to its actions, in place of this screen
-    RCActionsViewController *actions = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    NSMutableArray *stack = [self.navigationController.viewControllers mutableCopy];
-    [stack removeLastObject];
-    [stack addObject:actions];
-    [self.navigationController setViewControllers:stack animated:YES];
+    [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 
 @end

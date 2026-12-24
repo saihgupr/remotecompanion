@@ -37,6 +37,8 @@
 @property (nonatomic, strong) NSLayoutConstraint *iconHeight;
 // A Chained Trigger's steps, scrolling across the tile in place of the icon
 @property (nonatomic, strong) RCIconMarquee *marquee;
+// Split View: the trigger shown in the pane, its tile ringed
+@property (nonatomic, assign) BOOL splitSelected;
 @end
 
 // A row of icons that scrolls slowly and without end when it's wider than its place, its ends
@@ -395,6 +397,29 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     self.marquee.alpha = self.iconView.alpha;
     self.nameLabel.textColor = self.dimmed ? [UIColor secondaryLabelColor] : [UIColor labelColor];
     self.accessibilityValue = self.dimmedReason;
+    // Split View: a 2 pt accent ring and a slightly raised shadow on the trigger shown in the
+    // pane - not a full fill, so the tile's icon and steps stay readable
+    CALayer *layer = self.contentView.layer;
+    if (self.splitSelected) {
+        layer.borderWidth = 2.0;
+        layer.borderColor = [UIColor systemBlueColor].CGColor;
+        layer.shadowColor = [UIColor blackColor].CGColor;
+        layer.shadowOpacity = 0.22;
+        layer.shadowRadius = 6.0;
+        layer.shadowOffset = CGSizeMake(0, 2);
+        self.accessibilityTraits |= UIAccessibilityTraitSelected;
+    } else {
+        layer.borderWidth = 0.0;
+        layer.borderColor = nil;
+        layer.shadowOpacity = 0.0;
+        self.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+    }
+}
+
+- (void)setSplitSelected:(BOOL)splitSelected {
+    if (splitSelected == _splitSelected) return;
+    _splitSelected = splitSelected;
+    [self applyLook];
 }
 
 - (void)showEditFavorite:(BOOL)favorite deletable:(BOOL)deletable onFavorite:(void (^)(void))onFavorite onDelete:(void (^)(void))onDelete {
@@ -470,6 +495,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     [self hideEdit];
     self.dimmedReason = nil;
     self.dimmed = NO;
+    self.splitSelected = NO;
 }
 
 @end
@@ -519,6 +545,42 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     [self.collectionView reloadData];
 }
 
+// The tiles per row it draws: Split View beside the pane caps them at three
+- (NSInteger)perRow {
+    NSInteger perRow = RCLayoutPerRow(RCLayoutTriggers);
+    if (self.splitMaxPerRow > 0) perRow = MIN(perRow, self.splitMaxPerRow);
+    return perRow;
+}
+
+// Only the two tiles that change are reloaded; a key that is filtered out has no tile
+- (NSIndexPath *)indexPathForKey:(NSString *)key {
+    if (!key.length) return nil;
+    NSInteger sections = [self.source gridSectionCount];
+    for (NSInteger s = 0; s < sections; s++) {
+        NSUInteger item = [[self.source gridKeysInSection:s] indexOfObject:key];
+        if (item != NSNotFound) return [NSIndexPath indexPathForItem:(NSInteger)item inSection:s];
+    }
+    return nil;
+}
+
+- (void)setSelectedKey:(NSString *)selectedKey {
+    NSString *key = [selectedKey copy];
+    if (key == _selectedKey || [key isEqualToString:_selectedKey]) return;
+    NSString *old = _selectedKey;
+    _selectedKey = key;
+    NSIndexPath *oldPath = [self indexPathForKey:old];
+    NSIndexPath *newPath = [self indexPathForKey:key];
+    if (oldPath) [self.collectionView reloadItemsAtIndexPaths:@[oldPath]];
+    if (newPath && ![newPath isEqual:oldPath]) [self.collectionView reloadItemsAtIndexPaths:@[newPath]];
+}
+
+- (void)setSplitMaxPerRow:(NSInteger)splitMaxPerRow {
+    if (splitMaxPerRow == _splitMaxPerRow) return;
+    _splitMaxPerRow = splitMaxPerRow;
+    [self.collectionView.collectionViewLayout invalidateLayout];
+    [self reload];
+}
+
 - (void)setEditing:(BOOL)editing {
     _editing = editing;
     [self reload];
@@ -541,9 +603,10 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
     RCTriggerCardCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"Trigger" forIndexPath:indexPath];
-    cell.perRow = RCLayoutPerRow(RCLayoutTriggers);
+    cell.perRow = [self perRow];
     cell.iconOnly = RCLayoutNamesHidden(RCLayoutTriggers);
     NSString *key = [self keyAtIndexPath:indexPath];
+    cell.splitSelected = (self.selectedKey.length > 0 && [self.selectedKey isEqualToString:key]);
     id<RCTriggersGridSource> source = self.source;
     [cell setName:[source gridNameForTrigger:key] detail:[source gridDetailForTrigger:key] image:[source gridImageForTrigger:key]];
     if ([source respondsToSelector:@selector(gridStepImagesForTrigger:)]) {
@@ -586,7 +649,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 // Wide cards (2 per row on a phone), tiles (3) or small tiles (4); more on a wider screen
 - (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
     CGFloat usable = MAX(0, RCGridWidth(collectionView) - 32);
-    NSInteger perRow = RCLayoutPerRow(RCLayoutTriggers);
+    NSInteger perRow = [self perRow];
     CGFloat minimum = perRow == 2 ? 170 : perRow == 3 ? 104 : 76;
     CGFloat height = perRow == 2 ? 64 : perRow == 3 ? 92 : 84;
     NSInteger columns = MAX(perRow, (NSInteger)floor((usable + 8) / (minimum + 8)));

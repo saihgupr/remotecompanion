@@ -1,6 +1,7 @@
 #import "RCNotificationTriggerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
+#import "RCTriggersViewController.h"
 #import "RCAppPickerViewController.h"
 
 @interface RCNotificationTriggerViewController () <UITextFieldDelegate>
@@ -273,11 +274,7 @@
         [config updateTrigger:triggerKey withData:triggerData];
         
         // Redirect to action picker
-        RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-        NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-        [vcs removeLastObject]; // Remove self
-        [vcs addObject:vc];
-        [self.navigationController setViewControllers:vcs animated:YES];
+        [RCTriggersViewController replaceFlowScreen:self withTriggerKey:triggerKey];
     }
 }
 

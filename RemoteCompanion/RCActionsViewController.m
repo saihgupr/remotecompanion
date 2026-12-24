@@ -841,7 +841,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @end
 
 @interface RCActionsViewController () <UIGestureRecognizerDelegate, UITextViewDelegate>
-@property (nonatomic, strong) NSString *triggerKey;
+@property (nonatomic, copy, readwrite) NSString *triggerKey;
 @property (nonatomic, strong) NSMutableArray *actions;
 // The title shown above the actions (a long one or a renamable trigger's inline editor)
 @property (nonatomic, assign) BOOL titleInHeader;
@@ -2042,7 +2042,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
-        _triggerKey = triggerKey;
+        _triggerKey = [triggerKey copy];
         _runningIndex = NSNotFound;
         _inlineEditorIndex = NSNotFound;
         _pendingInsertIndex = NSNotFound;
@@ -2172,6 +2172,29 @@ static void RCSetRunWatching(BOOL watching) {
     [self.navigationController pushViewController:vc animated:YES];
 }
 
+// Split View: the pane's chrome (inline title, no back chevron); back on the list's stack the
+// screen keeps its own
+- (void)setEmbeddedInSplit:(BOOL)embeddedInSplit {
+    if (embeddedInSplit == _embeddedInSplit) return;
+    _embeddedInSplit = embeddedInSplit;
+    if (!self.isViewLoaded) return;
+    if (embeddedInSplit) {
+        self.navigationItem.hidesBackButton = YES;
+        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    } else {
+        self.navigationItem.hidesBackButton = NO;
+        if (!self.titleInHeader) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    }
+    [self updateWrappedTitle];
+}
+
+// Split View: the pane is closing or replacing this screen, so an open value editor keeps
+// what it shows before the screen is torn down
+- (void)prepareToLeaveSplit {
+    [self commitInlineRowEditor];
+    [self.view endEditing:YES];
+}
+
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     // Going back to a large title, the bar takes its full height as soon as the swipe starts, and
@@ -2186,8 +2209,9 @@ static void RCSetRunWatching(BOOL watching) {
             bar.backgroundColor = barColor;
         }];
     }
-    // Leaving the screen with a value or title editor open keeps what it shows
-    if (self.isMovingFromParentViewController || self.isBeingDismissed) {
+    // Leaving the screen with a value or title editor open keeps what it shows (a pane torn
+    // down or replaced never sets isMovingFromParentViewController, so the pane commits too)
+    if (self.isMovingFromParentViewController || self.isBeingDismissed || self.embeddedInSplit) {
         [self commitInlineRowEditor];
         if (self.titleTextView.isFirstResponder) [self.titleTextView resignFirstResponder];
     }
@@ -2606,9 +2630,14 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
 
     
-    // Enable Large Titles
+    // Enable Large Titles (the pane's title is inline, not large, in a short landscape window)
     self.navigationController.navigationBar.prefersLargeTitles = YES;
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    if (self.embeddedInSplit) {
+        self.navigationItem.hidesBackButton = YES;
+        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    } else {
+        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    }
     
     // Listen for color tweak changes
     [[NSNotificationCenter defaultCenter] addObserver:self 
@@ -2672,7 +2701,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     if (width <= 0) width = [UIScreen mainScreen].bounds.size.width;
     CGFloat available = width - 40.0;
     UIFont *largeFont = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
-    BOOL fits = ceil([name sizeWithAttributes:@{ NSFontAttributeName: largeFont }].width) <= available;
+    // In the pane the title is inline: measure the name at the bar's size, so it wraps above
+    // the list only when the narrow pane really cannot fit it
+    UIFont *measureFont = self.embeddedInSplit ? [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold] : largeFont;
+    BOOL fits = ceil([name sizeWithAttributes:@{ NSFontAttributeName: measureFont }].width) <= available;
     BOOL canRename = [RCConfigManager canRenameTrigger:self.triggerKey];
     BOOL wrapTitle = !fits || self.titleInHeader || canRename;
     BOOL linkRow = [self.triggerKey hasPrefix:@"notiftap_"] || [self.triggerKey hasPrefix:@"notifbtn_"];
@@ -3161,6 +3193,8 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         // An open value editor saves first, so it can't put the trigger back as the screen closes
         [strongSelf commitInlineRowEditor];
         [[RCConfigManager sharedManager] removeTrigger:strongSelf.triggerKey];
+        // The pane closes alongside the delete; in a pushed screen the pop goes back to the list
+        if (strongSelf.onTriggerDeleted) strongSelf.onTriggerDeleted(strongSelf.triggerKey);
         [strongSelf.navigationController popViewControllerAnimated:YES];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];

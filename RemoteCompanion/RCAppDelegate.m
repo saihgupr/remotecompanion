@@ -3,6 +3,7 @@
 #import "RCWhatsNew.h"
 #import "RCServerClient.h"
 #import "RCTriggersViewController.h"
+#import "RCTriggersSplitViewController.h"
 #import "RCSettingsViewController.h"
 #import "RCIntegrationsViewController.h"
 #import "RCHASettingsViewController.h"
@@ -73,10 +74,13 @@
         RCTriggersViewController *triggersVC = [[RCTriggersViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
         RCLog(@"RCTriggersViewController created");
         
-        UINavigationController *nav = [[RCLargeTitleNavigationController alloc] initWithRootViewController:triggersVC];
-        RCLog(@"Nav created");
+        // The container owns the navigation: the list's navigation controller, and the pane
+        // that appears beside it in landscape
+        RCTriggersSplitViewController *root = [[RCTriggersSplitViewController alloc] initWithTriggersViewController:triggersVC];
+        RCLog(@"Split view created");
+        UINavigationController *nav = root.primaryNavigationController;
         
-        self.window.rootViewController = nav;
+        self.window.rootViewController = root;
         [self.window makeKeyAndVisible];
         RCLog(@"makeKeyAndVisible done");
         // What's New (or the welcome, on a first install), once the Triggers screen is up
@@ -205,10 +209,22 @@ performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
 }
 
 - (void)handleNavigationToDestination:(NSString *)destination queryParams:(NSDictionary *)queryParams {
-    UINavigationController *rootNav = (UINavigationController *)self.window.rootViewController;
-    if (![rootNav isKindOfClass:[UINavigationController class]]) return;
-    
-    RCTriggersViewController *triggersVC = (RCTriggersViewController *)rootNav.viewControllers.firstObject;
+    // The window's root is the split container; routes pop, present and push through the list's
+    // navigation controller (a plain nav root is still accepted)
+    UIViewController *root = self.window.rootViewController;
+    UINavigationController *rootNav = nil;
+    RCTriggersViewController *triggersVC = nil;
+    if ([root isKindOfClass:[RCTriggersSplitViewController class]]) {
+        RCTriggersSplitViewController *split = (RCTriggersSplitViewController *)root;
+        rootNav = split.primaryNavigationController;
+        triggersVC = split.triggersViewController;
+    } else if ([root isKindOfClass:[UINavigationController class]]) {
+        rootNav = (UINavigationController *)root;
+        if ([rootNav.viewControllers.firstObject isKindOfClass:[RCTriggersViewController class]]) {
+            triggersVC = (RCTriggersViewController *)rootNav.viewControllers.firstObject;
+        }
+    }
+    if (!rootNav || !triggersVC) return;
     
     // Dismiss any presented modal on root
     if (rootNav.presentedViewController) {

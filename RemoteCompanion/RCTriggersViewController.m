@@ -673,6 +673,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
 - (void)setupGrid {
     self.grid = [[RCTriggersGrid alloc] initWithSource:self];
+    self.grid.selectedKey = self.highlightedTriggerKey;
+    self.grid.splitMaxPerRow = self.splitPaneOpen ? 3 : 0;
     UICollectionView *collection = self.grid.collectionView;
     collection.frame = self.view.bounds;
     collection.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -2162,9 +2164,110 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 }
 
 - (void)openTriggerWithKey:(NSString *)triggerKey {
-    if (!triggerKey.length) return;
+    [self showTriggerKey:triggerKey];
+}
+
+// Opens a trigger's actions: in the pane when Split View takes it, else pushed as before
+- (BOOL)showTriggerKey:(NSString *)triggerKey {
+    if (!triggerKey.length) return NO;
+    if (self.splitTriggerHandler && self.splitTriggerHandler(triggerKey)) return YES;
     RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
     [self.navigationController pushViewController:actionsVC animated:YES];
+    return YES;
+}
+
+// YES when the container took the trigger into the pane (the screen was pushed over the list)
++ (BOOL)splitTookTriggerKey:(NSString *)triggerKey fromScreen:(UIViewController *)screen {
+    UINavigationController *nav = screen.navigationController;
+    if (!nav || !triggerKey.length) return NO;
+    UIViewController *root = nav.viewControllers.firstObject;
+    if (![root isKindOfClass:[RCTriggersViewController class]]) return NO;
+    RCTriggersViewController *triggers = (RCTriggersViewController *)root;
+    return triggers.splitTriggerHandler && triggers.splitTriggerHandler(triggerKey);
+}
+
+// A flow screen that replaces itself with the new trigger's actions screen
++ (void)replaceFlowScreen:(UIViewController *)screen withTriggerKey:(NSString *)triggerKey {
+    if (!triggerKey.length) return;
+    UINavigationController *nav = screen.navigationController;
+    if (!nav) return;
+    if ([self splitTookTriggerKey:triggerKey fromScreen:screen]) return;
+    NSMutableArray *vcs = [nav.viewControllers mutableCopy];
+    if (vcs.lastObject == screen) [vcs removeLastObject];
+    [vcs addObject:[[RCActionsViewController alloc] initWithTriggerKey:triggerKey]];
+    [nav setViewControllers:vcs animated:YES];
+}
+
+// A flow screen that opens the new trigger's actions on top of itself
++ (void)openFromFlowScreen:(UIViewController *)screen withTriggerKey:(NSString *)triggerKey {
+    if (!triggerKey.length) return;
+    UINavigationController *nav = screen.navigationController;
+    if (!nav) return;
+    if ([self splitTookTriggerKey:triggerKey fromScreen:screen]) return;
+    [nav pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:triggerKey] animated:YES];
+}
+
+// A picker's result (an app, a watch face): the trigger it made opens in place of the picker,
+// or in the pane when Split View takes it (the container pops back to the list)
+- (void)finishPickerWithTriggerKey:(NSString *)triggerKey {
+    if (!triggerKey.length) return;
+    if (self.splitTriggerHandler && self.splitTriggerHandler(triggerKey)) return;
+    UINavigationController *nav = self.navigationController;
+    NSMutableArray *vcs = [nav.viewControllers mutableCopy];
+    if (vcs.count > 1) [vcs removeLastObject]; // the picker
+    [vcs addObject:[[RCActionsViewController alloc] initWithTriggerKey:triggerKey]];
+    [nav setViewControllers:vcs animated:YES];
+}
+
+// Split View: the trigger shown in the pane (nil: none). List redraws just the two rows; the
+// Compact grid is told which tile to ring
+- (void)setHighlightedTriggerKey:(NSString *)highlightedTriggerKey {
+    NSString *key = [highlightedTriggerKey copy];
+    if (key == _highlightedTriggerKey || [key isEqualToString:_highlightedTriggerKey]) return;
+    NSString *old = _highlightedTriggerKey;
+    _highlightedTriggerKey = key;
+    if (self.grid) self.grid.selectedKey = key;
+    if (!self.isViewLoaded) return;
+    [self reloadTriggerRowForHighlight:old];
+    [self reloadTriggerRowForHighlight:key];
+}
+
+// The row a trigger has in the list as shown (nil when it is filtered out or not listed)
+- (NSIndexPath *)indexPathForTriggerKey:(NSString *)triggerKey {
+    if (!triggerKey.length) return nil;
+    NSInteger displaySections = [self displaySectionCount];
+    for (NSInteger s = 0; s < displaySections; s++) {
+        NSInteger real = [self realSectionForDisplaySection:s];
+        if (real < 0 || real >= (NSInteger)self.sections.count) continue;
+        NSArray<NSString *> *keys = self.sections[real];
+        NSUInteger row = [keys indexOfObject:triggerKey];
+        if (row == NSNotFound) continue;
+        if (s < (NSInteger)[self.tableView numberOfSections] && (NSInteger)row < [self.tableView numberOfRowsInSection:s]) {
+            return [NSIndexPath indexPathForRow:(NSInteger)row inSection:s];
+        }
+        return nil;
+    }
+    return nil;
+}
+
+- (void)reloadTriggerRowForHighlight:(NSString *)triggerKey {
+    NSIndexPath *path = [self indexPathForTriggerKey:triggerKey];
+    if (path) [self.tableView reloadRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationNone];
+}
+
+- (BOOL)isHighlightedIndexPath:(NSIndexPath *)indexPath {
+    if (!self.highlightedTriggerKey.length) return NO;
+    return [[self triggerKeyAtIndexPath:indexPath] isEqualToString:self.highlightedTriggerKey];
+}
+
+// Split View: beside the pane, Compact caps at three tiles per row whatever the 2-4 setting
+- (void)setSplitPaneOpen:(BOOL)splitPaneOpen {
+    if (splitPaneOpen == _splitPaneOpen) return;
+    _splitPaneOpen = splitPaneOpen;
+    if (!self.grid) return;
+    self.grid.splitMaxPerRow = splitPaneOpen ? 3 : 0;
+    [self.grid.collectionView.collectionViewLayout invalidateLayout];
+    [self.grid reload];
 }
 
 // The New Trigger menu's entries: {title, icon, section, handler, and "key" for a built-in trigger or
@@ -2188,11 +2291,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
                 NSString *triggerKey = [[RCConfigManager sharedManager] saveAppTriggerWithPrefix:@"app_launch_" names:names bundleIds:bundleIds replacing:nil];
 
                 // Push actionsVC, then let the app picker pop (leaving [TriggersVC, ActionsVC])
-                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-                [vcs removeLastObject]; // Remove the app picker
-                [vcs addObject:actionsVC];
-                [self.navigationController setViewControllers:vcs animated:YES];
+                [self finishPickerWithTriggerKey:triggerKey];
             };
             push(vc);
         } },
@@ -2206,11 +2305,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
                 NSString *triggerKey = [[RCConfigManager sharedManager] saveAppTriggerWithPrefix:@"app_exit_" names:names bundleIds:bundleIds replacing:nil];
 
                 // Push actionsVC, then let the app picker pop (leaving [TriggersVC, ActionsVC])
-                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-                [vcs removeLastObject]; // Remove the app picker
-                [vcs addObject:actionsVC];
-                [self.navigationController setViewControllers:vcs animated:YES];
+                [self finishPickerWithTriggerKey:triggerKey];
             };
             push(vc);
         } },
@@ -2224,11 +2319,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
                 NSString *triggerKey = [[RCConfigManager sharedManager] saveAppTriggerWithPrefix:@"app_hold_" names:names bundleIds:bundleIds replacing:nil];
 
                 // Push actionsVC, then let the app picker pop (leaving [TriggersVC, ActionsVC])
-                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-                [vcs removeLastObject]; // Remove the app picker
-                [vcs addObject:actionsVC];
-                [self.navigationController setViewControllers:vcs animated:YES];
+                [self finishPickerWithTriggerKey:triggerKey];
             };
             push(vc);
         } },
@@ -2265,11 +2356,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
                 if (![cm triggerDataForKey:triggerKey]) {
                     [cm updateTrigger:triggerKey withData:@{ @"name": triggerName, @"enabled": @YES, @"actions": @[] }];
                 }
-                RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-                NSMutableArray *vcs = [self.navigationController.viewControllers mutableCopy];
-                [vcs removeLastObject];
-                [vcs addObject:actionsVC];
-                [self.navigationController setViewControllers:vcs animated:YES];
+                [self finishPickerWithTriggerKey:triggerKey];
             };
             push(vc);
         } }];
@@ -2474,6 +2561,11 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     // Opens a trigger's action list in place of the New Trigger menu, in a single transition (letting
     // the menu be removed after the push left the bar buttons half-faded)
     void (^replaceMenuWith)(UIViewController *) = ^(UIViewController *vc) {
+        // An actions screen for a trigger just made: the pane shows it when Split View takes it
+        // (the container pops back to the list), else it opens in place of the menu
+        if ([vc isKindOfClass:[RCActionsViewController class]] &&
+            weakSelf.splitTriggerHandler &&
+            weakSelf.splitTriggerHandler(((RCActionsViewController *)vc).triggerKey)) return;
         UINavigationController *nav = weakSelf.navigationController;
         NSMutableArray *vcs = [nav.viewControllers mutableCopy];
         if ([vcs.lastObject isKindOfClass:[RCNewTriggerViewController class]]) [vcs removeLastObject];
@@ -2544,7 +2636,22 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
     cell.backgroundColor = [UIColor clearColor];
     cell.contentView.backgroundColor = [UIColor clearColor];
-    cell.backgroundView = normalCard;
+    // Split View: the trigger shown in the pane stays drawn as the selected row (the list's own
+    // selection is cleared as before, so a second tap still reaches didSelectRowAtIndexPath:)
+    BOOL highlighted = [self isHighlightedIndexPath:indexPath];
+    if (highlighted) {
+        RCSectionCardView *highlightCard = [[RCSectionCardView alloc] initWithFrame:cell.bounds];
+        [highlightCard configureWithFillColor:selectedFillColor
+                                  borderColor:borderColor
+                                  borderWidth:lineWidth
+                                 cornerRadius:cornerRadius
+                                     position:position];
+        cell.backgroundView = highlightCard;
+        cell.accessibilityTraits |= UIAccessibilityTraitSelected;
+    } else {
+        cell.backgroundView = normalCard;
+        cell.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+    }
     cell.selectedBackgroundView = selectedCard;
 }
 
@@ -2810,11 +2917,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    
-    NSString *triggerKey = [self triggerKeyAtIndexPath:indexPath];
-    
-    RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
-    [self.navigationController pushViewController:actionsVC animated:YES];
+    [self showTriggerKey:[self triggerKeyAtIndexPath:indexPath]];
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -3502,8 +3605,7 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 }
 
 - (void)gridOpenTrigger:(NSString *)key {
-    RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:key];
-    [self.navigationController pushViewController:actionsVC animated:YES];
+    [self showTriggerKey:key];
 }
 
 - (void)gridRunTrigger:(NSString *)key fromView:(UIView *)view {

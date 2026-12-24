@@ -119,6 +119,12 @@ void RCLayoutSetBarLines(NSString *screen, NSInteger lines);
 NSInteger RCLayoutIndexBarStyle(void);
 void RCLayoutSetIndexBarStyle(NSInteger style);
 
+// Landscape: a trigger opens beside the Triggers list instead of over it. On when unset.
+// Posts RCLandscapeSplitChangedNotification on change.
+extern NSString *const RCLandscapeSplitChangedNotification;
+BOOL RCLandscapeSplitEnabled(void);
+void RCLandscapeSplitSetEnabled(BOOL on);
+
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
 // Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen);

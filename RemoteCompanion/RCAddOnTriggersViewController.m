@@ -1,4 +1,5 @@
 #import "RCAddOnTriggersViewController.h"
+#import "RCTriggersViewController.h"
 #import "RCAddOnExpandCell.h"
 #import "RCActionsViewController.h"
 #import "RCConfigManager.h"
@@ -109,7 +110,7 @@
         [[RCConfigManager sharedManager] updateTrigger:key withData:@{ @"name": name, @"enabled": @YES, @"actions": @[] }];
     }
     self.expandedKey = nil;
-    [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:key] animated:YES];
+    [RCTriggersViewController openFromFlowScreen:self withTriggerKey:key];
 }
 
 @end
