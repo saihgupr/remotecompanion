@@ -1068,15 +1068,22 @@ static void RCExtractVerbAndTarget(NSString *clause, RCAssistantVerb *outVerb, N
             @(RCAssistantVerbOpen), @(RCAssistantVerbClose)
         ];
 
+        // Longest prefix wins, so "switch audio to X" is connect and "switch to X" is open,
+        // not toggle; the order above still settles prefixes of the same length.
+        NSString *bestPrefix = nil;
+        RCAssistantVerb bestVerb = RCAssistantVerbNone;
         for (NSNumber *vNum in order) {
             for (NSString *p in verbPrefixes[vNum]) {
-                if ([clause hasPrefix:p]) {
-                    verb = [vNum integerValue];
-                    target = RCTrimmed([clause substringFromIndex:p.length]);
-                    break;
+                if (![clause hasPrefix:p]) continue;
+                if (!bestPrefix || p.length > bestPrefix.length) {
+                    bestPrefix = p;
+                    bestVerb = [vNum integerValue];
                 }
             }
-            if (verb != RCAssistantVerbNone) break;
+        }
+        if (bestPrefix) {
+            verb = bestVerb;
+            target = RCTrimmed([clause substringFromIndex:bestPrefix.length]);
         }
     }
 
@@ -4185,6 +4192,45 @@ static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
     return plan;
 }
 
+#pragma mark - Audio Output
+
+// Where the sound comes out: "set playback to bedroom speaker", "switch audio to iphone",
+// "audio to bedroom speaker". The destination is an AirPlay receiver by name, or this
+// device's own speaker ("audio to ipad", "set playback to device"), which is what the
+// Audio to iPhone / Audio to iPad action runs.
+static RCAssistantPlan * _Nullable RCTryAudioOutput(NSString *clause,
+                                                    RCAssistantMemoContext *memo,
+                                                    RCAssistantPolicy *policy,
+                                                    NSString *deviceKind) {
+    static NSRegularExpression *re = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:
+              @"^(?:(?:set|switch|change|move|send|route|put|push)\\s+)?(?:the\\s+)?(?:audio|sound|playback|output)(?:\\s+(?:output|playback))?\\s+(?:to|on)\\s+(.+)$"
+              options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+    if (!m || m.numberOfRanges < 2 || [m rangeAtIndex:1].location == NSNotFound) return nil;
+    NSString *dest = RCStripLeadingArticle(RCTrimmed([clause substringWithRange:[m rangeAtIndex:1]]));
+    if (!dest.length) return nil;
+
+    NSString *kind = deviceKind.length ? deviceKind : @"iPhone";
+    NSString *lowerKind = [kind lowercaseString];
+    NSString *lower = [dest lowercaseString];
+    NSSet<NSString *> *ownSpeaker = [NSSet setWithObjects:
+        @"device", @"this device", @"device speaker", @"speaker", @"speakers",
+        @"built in", @"built-in", @"builtin", @"internal", @"internal speaker",
+        lowerKind, [@"this " stringByAppendingString:lowerKind],
+        [lowerKind stringByAppendingString:@" speaker"], nil];
+    if ([ownSpeaker containsObject:lower]) {
+        RCAssistantStep *step = RCStep(@"airplay_iphone", @"airplay iphone",
+                                       [NSString stringWithFormat:@"Play on %@ speaker", kind], 0.96);
+        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Switched audio to %@ speaker", kind]);
+    }
+    return RCTryNamedDeviceList(dest, [memo airplayDevices], policy.minDeviceScore,
+                                @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
+}
+
 #pragma mark - Remote RC Device Targeting
 
 static RCAssistantPlan *RCParseSingleClause(NSString *clause,
@@ -4505,9 +4551,15 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
                                                          RCAssistantMemoContext *memo,
                                                          RCAssistantPolicy *policy,
                                                          NSString * _Nullable * _Nullable outUnmatchedPhrase,
-                                                         NSArray<NSString *> * _Nullable * _Nullable outClientNames) {
+                                                         NSArray<NSString *> * _Nullable * _Nullable outClientNames,
+                                                         NSString * _Nullable * _Nullable outMatchedDevice,
+                                                         NSString * _Nullable * _Nullable outMatchedInner,
+                                                         RCAssistantPlan * _Nullable * _Nullable outInnerFailure) {
     if (outUnmatchedPhrase) *outUnmatchedPhrase = nil;
     if (outClientNames) *outClientNames = @[];
+    if (outMatchedDevice) *outMatchedDevice = nil;
+    if (outMatchedInner) *outMatchedInner = nil;
+    if (outInnerFailure) *outInnerFailure = nil;
     if (!RCRemoteClauseMayNameDevice(clause)) return nil;
 
     NSArray<NSDictionary<NSString *, id> *> *clients = [memo remoteClients];
@@ -4570,6 +4622,13 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
             innerPlan.normalizedText = clause;
             return innerPlan;
         }
+        // A set-up device was named and the rest did not parse: remember the first such
+        // split, so the caller can say that instead of blaming the device's setup.
+        if (outMatchedDevice && !*outMatchedDevice) {
+            *outMatchedDevice = RCRemoteClientName(client);
+            if (outMatchedInner) *outMatchedInner = innerClause;
+            if (outInnerFailure) *outInnerFailure = innerPlan;
+        }
         // no_match and friends: another candidate split may still fit, else local parsing.
     }
     return nil;
@@ -4586,10 +4645,25 @@ static RCAssistantPlan *RCParseClauseEntry(NSString *clause, RCAssistantMemoCont
     if (direct) return direct;
     NSString *unmatchedPhrase = nil;
     NSArray<NSString *> *clientNames = @[];
-    RCAssistantPlan *remote = RCTryRemoteDevicePlan(clean, memo, policy, &unmatchedPhrase, &clientNames);
+    NSString *matchedDevice = nil;
+    NSString *matchedInner = nil;
+    RCAssistantPlan *innerFailure = nil;
+    RCAssistantPlan *remote = RCTryRemoteDevicePlan(clean, memo, policy, &unmatchedPhrase, &clientNames,
+                                                    &matchedDevice, &matchedInner, &innerFailure);
     if (remote) return remote;
 
     RCAssistantPlan *local = RCParseSingleClause(RCStripTrailingFiller(clean), memo, policy);
+    if (!local.ok && [local.code isEqualToString:@"no_match"] && matchedDevice.length) {
+        // The device is set up; what it was asked to run is what did not parse.
+        if (innerFailure && ![innerFailure.code isEqualToString:@"no_match"] && innerFailure.error.length) {
+            innerFailure.normalizedText = clean;
+            return innerFailure;
+        }
+        NSString *inner = matchedInner.length ? matchedInner : clean;
+        NSString *msg = [NSString stringWithFormat:@"%@ is set up as a Remote RC Client, but \"%@\" is not a command I know.", matchedDevice, inner];
+        return RCPlanError(@"no_remote_match", YES, clean, msg,
+                           [NSString stringWithFormat:@"Sorry, I didn't understand \"%@\" on %@", inner, matchedDevice]);
+    }
     if (!local.ok && [local.code isEqualToString:@"no_match"] && unmatchedPhrase.length) {
         BOOL otherKind = NO;
         for (NSString *tok in RCTokenize(unmatchedPhrase)) {
@@ -4836,6 +4910,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         RCAssistantStep *step = RCStep(@"airplay_disconnect", @"airplay disconnect", @"Disconnect AirPlay", 0.98);
         return RCPlanFromStep(step, clause, @"Disconnected AirPlay");
     }
+
+    // 8b. Audio output destination ("set playback to bedroom speaker", "audio to ipad")
+    RCAssistantPlan *audioOutPlan = RCTryAudioOutput(clause, memo, policy, deviceName);
+    if (audioOutPlan) return audioOutPlan;
 
     // 9. Universal mode setter: "make/put/set/switch [the phone/screen] [in/into/to/on] <mode>"
     NSRegularExpression *modeRe = [NSRegularExpression regularExpressionWithPattern:

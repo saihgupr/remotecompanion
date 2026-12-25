@@ -291,6 +291,16 @@ int main(void) {
         assertStepCmd(@"computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_bare_computer_speaker");
         assertStepCmd(@"iphone computer speakers", ctx, pol, @"airplay connect Computer Speaker", @"airplay_iphone_computer_speakers");
         assertStepCmd(@"connect computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_connect_computer_speaker");
+        // Audio output destination, the phrasing the Audio Output action stands behind
+        assertStepCmd(@"set playback to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_playback_speaker");
+        assertStepCmd(@"set audio to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_audio_speaker");
+        assertStepCmd(@"set audio output to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_audio_output_speaker");
+        assertStepCmd(@"switch audio to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_switch_audio_speaker");
+        assertStepCmd(@"switch audio to iphone", ctx, pol, @"airplay iphone", @"audio_out_switch_audio_self");
+        assertStepCmd(@"audio to iphone", ctx, pol, @"airplay iphone", @"audio_out_audio_to_self");
+        assertStepCmd(@"set playback to device", ctx, pol, @"airplay iphone", @"audio_out_set_playback_device");
+        assertStepCmd(@"switch audio to airpods", ctx, pol, @"bluetooth connect AirPods Pro", @"audio_out_switch_audio_bluetooth");
+        assertStepCmd(@"switch to spotify", ctx, pol, @"open com.spotify.client", @"switch_to_app_opens");
         assertStepCmd(@"run trigger bedtime", ctx, pol, @"trigger bedtime_routine", @"trigger_explicit");
         assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"trigger_fallback");
         assertCode(@"run trigger deploy server", ctx, pol, @"blocked", @"trigger_hard_blocked");
@@ -875,6 +885,11 @@ int main(void) {
         assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"remote_nonreg_lock_self_iphone");
         assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"remote_nonreg_airplay_self");
         assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"remote_nonreg_lower_volume_self");
+        // The audio output destination runs on the device named
+        assertStepCmd(@"set playback to device on ipad", ctx, pol,
+                      [NSString stringWithFormat:@"rc-run-sync %@ airplay iphone", ipadId], @"remote_audio_out_own_speaker");
+        assertStepCmd(@"switch audio to bedroom speaker on ipad", ctx, pol,
+                      [NSString stringWithFormat:@"rc-run-sync %@ airplay connect Bedroom Speaker", ipadId], @"remote_audio_out_airplay");
 
         // Safety: inner command must pass the same allowlist. Unlocking the other
         // device is allowed: it keeps its unlock/token flags for the target to enforce.
@@ -899,6 +914,14 @@ int main(void) {
         RCAssistantContext *noClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         noClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
         assertCode(@"lower the volume of ipad", noClientsCtx, pol, @"no_remote_client", @"remote_no_client_setup");
+
+        // A device that is set up, asked for something the parser does not know, says
+        // which device and which part, instead of blaming the device's setup.
+        RCAssistantPlan *unknownOnIpad = RCAssistantParse(@"set playback to ipad", ctx, pol);
+        check(!unknownOnIpad.ok && [unknownOnIpad.code isEqualToString:@"no_remote_match"] &&
+              [unknownOnIpad.spokenReply containsString:@"iPad"],
+              @"remote_unparsed_command_names_device",
+              [NSString stringWithFormat:@"ok=%d code=%@ spoken=%@", unknownOnIpad.ok, unknownOnIpad.code, unknownOnIpad.spokenReply]);
 
         // Sole client with a non-device name: the plain word for the other kind maps to it
         RCAssistantContext *bedroomCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
