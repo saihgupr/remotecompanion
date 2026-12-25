@@ -657,6 +657,15 @@ int main(void) {
         assertStepCmd(@"previous track on youtube", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt");
         assertStepCmd(@"prev video on yt", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt_short");
         assertStepCmd(@"pause web audio", ctx, pol, @"mixer playback pause -- web", @"mixer_pb_pause_web");
+        // The Music app by name, where bare "music" stays the system transport
+        assertStepCmd(@"pause playback on music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_on_music");
+        assertStepCmd(@"pause audio in music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_audio_in_music");
+        assertStepCmd(@"pause the music app", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
+        assertStepCmd(@"pause playback on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_apple_music");
+        assertStepCmd(@"open apple music", ctx, pol, @"open com.apple.Music", @"apple_music_alias_opens_music");
+        assertStepCmd(@"resume music app", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_music_app");
+        assertStepCmd(@"next track on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
+        assertStepCmd(@"pause music", ctx, pol, @"pause", @"mixer_pb_pause_music_stays_system");
 
         RCAssistantPlan *missMixerPb = RCAssistantParse(@"pause youtube", noAddOnsCtx, pol);
         check(!missMixerPb.ok && missMixerPb.matched && [missMixerPb.code isEqualToString:@"addon_missing"],

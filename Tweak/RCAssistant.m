@@ -2320,7 +2320,8 @@ static NSDictionary<NSString *, NSString *> *RCCommonAppShortAliases(void) {
             @"texts": @"messages",
             @"imessage": @"messages",
             @"rc": @"remotecompanion",
-            @"podcast": @"podcasts"
+            @"podcast": @"podcasts",
+            @"apple music": @"music"
         };
     });
     return map;
@@ -3830,6 +3831,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     NSString *cmdWord = nil; // @"play", @"pause", @"toggle", @"next", @"previous"
     NSString *appQuery = nil;
     BOOL requireStrictAppScore = NO;
+    // The app was named outright ("pause playback on music", "pause the music app"), so a
+    // word like "music" is that app, not the system transport it stands for on its own.
+    BOOL namedApp = NO;
 
     NSString *(^firstMatch)(NSString *, NSString *) = ^NSString *(NSString *text, NSString *pattern) {
         NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
@@ -3843,6 +3847,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 1. Pause
     if ([clause hasPrefix:@"pause "]) {
         NSString *m = firstMatch(clause, @"^pause\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (!m) m = firstMatch(clause, @"^pause\\s+(.+?)\\s+(?:playback|video|audio|music)$");
         if (!m) m = [clause substringFromIndex:6];
         if (m.length) {
@@ -3854,6 +3859,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 2. Resume / Unpause
     if (!cmdWord && ([clause hasPrefix:@"resume "] || [clause hasPrefix:@"unpause "])) {
         NSString *m = firstMatch(clause, @"^(?:resume|unpause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (!m) m = firstMatch(clause, @"^(?:resume|unpause)\\s+(.+?)\\s+(?:playback|video|audio|music)$");
         if (!m) m = [clause hasPrefix:@"resume "] ? [clause substringFromIndex:7] : [clause substringFromIndex:8];
         if (m.length) {
@@ -3865,6 +3871,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 3. Toggle
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:toggle|play\\s+pause|play/pause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (!m) m = firstMatch(clause, @"^(?:play\\s+pause|play/pause)\\s+(.+?)(?:\\s+(?:playback|video|audio|music))?$");
         if (!m) m = firstMatch(clause, @"^toggle\\s+(.+?)\\s+(?:playback|music|audio|video)$");
         if (m.length) {
@@ -3876,6 +3883,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 4. Next / Skip
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:next|skip)\\s+(?:track|song|video|episode)$");
         // Bare trailing player, no preposition: "next track spotify", "next music"
         if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
@@ -3889,6 +3897,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 5. Previous
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (!m) m = firstMatch(clause, @"^go\\s+back\\s+(?:a\\s+(?:song|track)\\s+)?(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:previous|prev)\\s+(?:track|song|video|episode)$");
         // Bare trailing player, no preposition: "prev track youtube", "previous music"
@@ -3903,6 +3912,7 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 6. Play <app> (strict app match so "play jazz" falls through to default music player)
     if (!cmdWord && [clause hasPrefix:@"play "] && ![clause hasPrefix:@"play on "] && ![clause hasPrefix:@"play to "]) {
         NSString *m = firstMatch(clause, @"^play\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
         if (m.length) {
             cmdWord = @"play";
             appQuery = m;
@@ -3923,7 +3933,12 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord || !appQuery.length) return nil;
 
     appQuery = RCStripPossessiveS(RCStripLeadingArticle(appQuery));
-    if (RCIsSystemPlaybackTarget(appQuery)) {
+    // "the music app" names Music the app, not music the thing playing.
+    if ([appQuery hasSuffix:@" app"] && appQuery.length > 4) {
+        appQuery = RCTrimmed([appQuery substringToIndex:appQuery.length - 4]);
+        namedApp = YES;
+    }
+    if (RCIsSystemPlaybackTarget(appQuery) && !namedApp) {
         // Generic music word ("next music", "next track music"): plain
         // now-playing transport, same as bare "next track". Other system
         // targets (timer, watch face, liked songs...) still fall through
