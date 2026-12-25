@@ -646,7 +646,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     NSDictionary *routines = [RCConfigManager sharedManager].assistantRoutines;
     NSArray<NSString *> *phrases = [routines.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
     if (phrases.count == 0) {
-        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RemoteCompanion Assistant first." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RC Assistant first." preferredStyle:UIAlertControllerStyleAlert];
         [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:none animated:YES completion:nil];
         return;

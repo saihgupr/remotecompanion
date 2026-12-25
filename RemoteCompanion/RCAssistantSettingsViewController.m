@@ -39,7 +39,7 @@ static NSString *const RCAssistantRowRoutines = @"routines";
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"RemoteCompanion Assistant";
+    self.title = @"RC Assistant";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
