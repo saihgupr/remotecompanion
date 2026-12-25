@@ -218,7 +218,8 @@ int main(void) {
         assertStepCmd(@"how much time left on timer", ctx, pol, @"timer status", @"timer_status");
 
         // 7. Media & quick system actions
-        assertStepCmd(@"pause music", ctx, pol, @"pause", @"media_pause");
+        assertStepCmd(@"pause", ctx, pol, @"pause", @"media_pause");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"media_pause_music_app");
         assertStepCmd(@"next song", ctx, pol, @"next", @"media_next");
         assertStepCmd(@"what's playing", ctx, pol, @"player info", @"media_info");
         assertStepCmd(@"player info", ctx, pol, @"player info", @"media_info_literal");
@@ -479,7 +480,7 @@ int main(void) {
         assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"nonreg_airplay_speaker");
         assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"nonreg_airplay_iphone");
         assertStepCmd(@"play", ctx, pol, @"play", @"nonreg_play");
-        assertStepCmd(@"play music", ctx, pol, @"play", @"nonreg_play_music");
+        assertStepCmd(@"play music", ctx, pol, @"mixer playback play -- com.apple.Music", @"nonreg_play_music_app");
         assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"nonreg_vol_down");
         assertStepCmd(@"mute phone", ctx, pol, @"mute on", @"nonreg_mute_phone");
         assertStepCmd(@"set volume to 50%", ctx, pol, @"volume 50", @"nonreg_vol_50");
@@ -617,7 +618,7 @@ int main(void) {
         assertTwoStepCmds(@"play mile davis on music", spotifyCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_spotify_explicit_music");
         // Non-regressions with default set
         assertStepCmd(@"play", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play");
-        assertStepCmd(@"play music", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play_music");
+        assertStepCmd(@"play music", spotifyCtx, pol, @"mixer playback play -- com.apple.Music", @"default_spotify_nonreg_play_music_app");
         assertStepCmd(@"play pause", spotifyCtx, pol, @"toggle", @"default_spotify_nonreg_playpause");
         assertStepCmd(@"play haptic", spotifyCtx, pol, @"haptic", @"default_spotify_nonreg_haptic");
         assertStepCmd(@"play on iphone", spotifyCtx, pol, @"airplay iphone", @"default_spotify_nonreg_airplay_iphone");
@@ -635,7 +636,7 @@ int main(void) {
         assertTwoStepCmds(@"play genre jazz on music", ctx, pol, @"open com.apple.Music", @"music name genre -- jazz", @"music_play_genre");
         assertTwoStepCmds(@"play playlist worldwide jazz on music", ctx, pol, @"open com.apple.Music", @"music name playlist -- worldwide jazz", @"music_play_playlist");
         assertTwoStepCmds(@"play rock music on music", ctx, pol, @"open com.apple.Music", @"music name any -- rock", @"music_play_rock_music");
-        assertStepCmd(@"play music", musicCtx, pol, @"play", @"default_music_nonreg_play_music");
+        assertStepCmd(@"play music", musicCtx, pol, @"mixer playback play -- com.apple.Music", @"default_music_nonreg_play_music_app");
 
         // Per-app playback via Mixer
         assertStepCmd(@"pause youtube", ctx, pol, @"mixer playback pause -- com.google.ios.youtube", @"mixer_pb_pause_yt");
@@ -649,11 +650,11 @@ int main(void) {
         assertStepCmd(@"play pause youtube", ctx, pol, @"mixer playback toggle -- com.google.ios.youtube", @"mixer_pb_playpause_yt");
         assertStepCmd(@"next track on spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify");
         assertStepCmd(@"skip song in spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_skip_spotify");
-        assertStepCmd(@"next track music", ctx, pol, @"next", @"mixer_pb_next_music_generic");
-        assertStepCmd(@"next music", ctx, pol, @"next", @"mixer_pb_next_music_bare");
+        assertStepCmd(@"next track music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_track_music_app");
+        assertStepCmd(@"next music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_music_app");
         assertStepCmd(@"next track spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_track_spotify_bare");
         assertStepCmd(@"next spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify_bare");
-        assertStepCmd(@"previous music", ctx, pol, @"prev", @"mixer_pb_prev_music_generic");
+        assertStepCmd(@"previous music", ctx, pol, @"mixer playback previous -- com.apple.Music", @"mixer_pb_prev_music_app");
         assertStepCmd(@"previous track on youtube", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt");
         assertStepCmd(@"prev video on yt", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt_short");
         assertStepCmd(@"pause web audio", ctx, pol, @"mixer playback pause -- web", @"mixer_pb_pause_web");
@@ -663,9 +664,24 @@ int main(void) {
         assertStepCmd(@"pause the music app", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
         assertStepCmd(@"pause playback on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_apple_music");
         assertStepCmd(@"open apple music", ctx, pol, @"open com.apple.Music", @"apple_music_alias_opens_music");
+        assertStepCmd(@"pause on spotify", ctx, pol, @"mixer playback pause -- com.spotify.client", @"mixer_pb_pause_on_spotify");
+        assertStepCmd(@"pause on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_on_apple_music");
+        assertStepCmd(@"resume on music", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_on_music");
+        assertStepCmd(@"toggle spotify", ctx, pol, @"mixer playback toggle -- com.spotify.client", @"mixer_pb_toggle_spotify");
+        assertStepCmd(@"toggle on spotify", ctx, pol, @"mixer playback toggle -- com.spotify.client", @"mixer_pb_toggle_on_spotify");
+        assertStepCmd(@"toggle music", ctx, pol, @"mixer playback toggle -- com.apple.Music", @"mixer_pb_toggle_music_app");
+        assertStepCmd(@"play on spotify", ctx, pol, @"mixer playback play -- com.spotify.client", @"mixer_pb_play_on_spotify");
+        assertStepCmd(@"next on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
+        assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"mixer_pb_play_on_iphone_stays_airplay");
+        assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"mixer_pb_play_on_speaker_stays_airplay");
         assertStepCmd(@"resume music app", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_music_app");
         assertStepCmd(@"next track on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
-        assertStepCmd(@"pause music", ctx, pol, @"pause", @"mixer_pb_pause_music_stays_system");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
+
+        // Without Mixer the bare music words stay the plain transport
+        assertStepCmd(@"pause music", noAddOnsCtx, pol, @"pause", @"no_mixer_pause_music_system");
+        assertStepCmd(@"next music", noAddOnsCtx, pol, @"next", @"no_mixer_next_music_system");
+        assertStepCmd(@"play music", noAddOnsCtx, pol, @"play", @"no_mixer_play_music_system");
 
         RCAssistantPlan *missMixerPb = RCAssistantParse(@"pause youtube", noAddOnsCtx, pol);
         check(!missMixerPb.ok && missMixerPb.matched && [missMixerPb.code isEqualToString:@"addon_missing"],
@@ -673,7 +689,7 @@ int main(void) {
 
         // Non-regressions for system playback, timers, NFC, watch face, default music player
         assertStepCmd(@"pause", ctx, pol, @"pause", @"nonreg_pb_pause");
-        assertStepCmd(@"pause music", ctx, pol, @"pause", @"nonreg_pb_pause_music");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"nonreg_pb_pause_music_app");
         assertStepCmd(@"pause timer", ctx, pol, @"timer pause", @"nonreg_pb_pause_timer");
         assertStepCmd(@"resume timer", ctx, pol, @"timer resume", @"nonreg_pb_resume_timer");
         assertStepCmd(@"pause nfc scanner", ctx, pol, @"nfc scanner pause", @"nonreg_pb_pause_nfc");
@@ -848,7 +864,7 @@ int main(void) {
         assertStepCmd(@"set ipad volume to 50", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_ipad_volume_50");
         assertStepCmd(@"lock the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ lock", ipadId], @"remote_lock_ipad");
         assertStepCmd(@"wake ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock", ipadId], @"remote_wake_ipad");
-        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ pause", ipadId], @"remote_pause_music_on_ipad");
+        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ mixer playback pause -- com.apple.Music", ipadId], @"remote_pause_music_on_ipad");
         assertStepCmd(@"turn on flashlight on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ flashlight on", ipadId], @"remote_flashlight_on_ipad");
         assertStepCmd(@"lower the volume of desk", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", deskId], @"remote_custom_name_desk");
         assertStepCmd(@"transfer playback to ipad", ctx, pol, [NSString stringWithFormat:@"player transfer --to %@", ipadId], @"remote_transfer_to_ipad");
