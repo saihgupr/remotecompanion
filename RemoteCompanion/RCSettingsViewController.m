@@ -436,7 +436,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
                               RCMainRowTweaks: @"iOS Tweaks",
                               RCMainRowGestures: @"Gestures", RCMainRowWebUI: @"Web UI", RCMainRowAccess: @"Access",
                               RCMainRowOpenWebUI: @"Open in Safari", RCMainRowWebUIAddress: @"Address", RCMainRowIntegrations: @"Integrations", RCMainRowAddOns: @"Add-ons",
-                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowAssistant: @"RemoteCompanion Assistant", RCMainRowBackup: @"Backup",
+                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowAssistant: @"RC Assistant", RCMainRowBackup: @"Backup",
                               RCMainRowExport: @"Export Configuration", RCMainRowImport: @"Import Configuration",
                               RCMainRowExportSecrets: @"Include Passwords and Tokens" };
     return titles[rowID] ?: rowID;
@@ -615,7 +615,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : @"Off";
         [self setIcon:@"globe" color:[UIColor systemBlueColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowAssistant]) {
-        [self setIcon:@"sparkles" color:[UIColor systemPurpleColor] onCell:cell];
+        cell.imageView.image = RCAssistantSettingsIcon();
     } else if ([rowID isEqualToString:RCMainRowBackup]) {
         [self setIcon:([UIImage systemImageNamed:@"externaldrive.fill"] ? @"externaldrive.fill" : @"tray.full.fill") color:[UIColor systemTealColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowGestures]) {

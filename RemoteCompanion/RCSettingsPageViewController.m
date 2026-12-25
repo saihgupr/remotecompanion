@@ -54,6 +54,105 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
     UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:config] ?: [UIImage systemImageNamed:@"gearshape.fill" withConfiguration:config];
     return RCSettingsIconWithGlyph(glyph, color);
 }
+
+static void RCDrawLongShadowCircle(CGContextRef ctx, CGPoint center, CGFloat r, CGFloat dist,
+                                   CGFloat startAlpha, CGFloat midAlpha,
+                                   CGPoint gradStart, CGPoint gradEnd) {
+    CGFloat dx = r * cos(-M_PI_4);
+    CGFloat dy = r * sin(-M_PI_4);
+    CGPoint p1 = CGPointMake(center.x + dx, center.y + dy);
+    CGPoint p2 = CGPointMake(center.x - dx, center.y - dy);
+    CGPoint p3 = CGPointMake(p2.x + dist, p2.y + dist);
+    CGPoint p4 = CGPointMake(p1.x + dist, p1.y + dist);
+
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathMoveToPoint(path, NULL, p1.x, p1.y);
+    CGPathAddLineToPoint(path, NULL, p2.x, p2.y);
+    CGPathAddLineToPoint(path, NULL, p3.x, p3.y);
+    CGPathAddLineToPoint(path, NULL, p4.x, p4.y);
+    CGPathCloseSubpath(path);
+
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat comps[12] = {
+        0, 0, 0, startAlpha,
+        0, 0, 0, midAlpha,
+        0, 0, 0, 0
+    };
+    CGFloat locs[3] = { 0.0, 0.6, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
+
+    CGContextSaveGState(ctx);
+    CGContextAddPath(ctx, path);
+    CGContextClip(ctx);
+    CGContextDrawLinearGradient(ctx, grad, gradStart, gradEnd, 0);
+    CGContextRestoreGState(ctx);
+
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
+    CGPathRelease(path);
+}
+
+UIImage *RCAssistantSettingsIcon(void) {
+    const CGFloat side = 29.0;
+    const CGFloat s = side / 120.0;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+        CGContextRef ctx = rendererContext.CGContext;
+        CGRect bounds = CGRectMake(0, 0, side, side);
+        UIBezierPath *squircle = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:6.5];
+
+        [[UIColor colorWithRed:0x30 / 255.0 green:0x30 / 255.0 blue:0x31 / 255.0 alpha:1.0] setFill];
+        [squircle fill];
+
+        CGContextSaveGState(ctx);
+        [squircle addClip];
+        CGContextScaleCTM(ctx, s, s);
+
+        CGPoint c = CGPointMake(60.0, 60.0);
+
+        // Soft 45-degree shadow behind the outer arc ring
+        RCDrawLongShadowCircle(ctx, c, 43.2, 48.0, 0.30, 0.10, CGPointMake(34, 34), CGPointMake(112, 112));
+
+        // Outer track and bright split arc
+        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        outerTrack.lineWidth = 8.8;
+        [[UIColor colorWithRed:0x53 / 255.0 green:0x53 / 255.0 blue:0x57 / 255.0 alpha:1.0] setStroke];
+        [outerTrack stroke];
+
+        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:-M_PI_2 endAngle:136.0 * M_PI / 180.0 clockwise:YES];
+        outerArc.lineWidth = 8.8;
+        outerArc.lineCapStyle = kCGLineCapRound;
+        [[UIColor colorWithRed:0xFC / 255.0 green:0xFC / 255.0 blue:0xFE / 255.0 alpha:1.0] setStroke];
+        [outerArc stroke];
+
+        // Inner track and silver counter-arc
+        UIBezierPath *innerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        innerTrack.lineWidth = 8.4;
+        [[UIColor colorWithRed:0x47 / 255.0 green:0x47 / 255.0 blue:0x4B / 255.0 alpha:1.0] setStroke];
+        [innerTrack stroke];
+
+        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:86.0 * M_PI / 180.0 endAngle:268.0 * M_PI / 180.0 clockwise:YES];
+        innerArc.lineWidth = 8.4;
+        innerArc.lineCapStyle = kCGLineCapRound;
+        [[UIColor colorWithRed:0xA6 / 255.0 green:0xA7 / 255.0 blue:0xAC / 255.0 alpha:1.0] setStroke];
+        [innerArc stroke];
+
+        // Center disc shadow and core dot
+        RCDrawLongShadowCircle(ctx, c, 12.2, 34.0, 0.42, 0.18, CGPointMake(42, 42), CGPointMake(108, 108));
+        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:12.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        [[UIColor colorWithRed:0xE4 / 255.0 green:0xE5 / 255.0 blue:0xE7 / 255.0 alpha:1.0] setFill];
+        [dot fill];
+
+        CGContextRestoreGState(ctx);
+
+        // Subtle inner rim so the dark squircle separates cleanly on dark cards
+        UIBezierPath *rim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.25, 0.25) cornerRadius:6.25];
+        rim.lineWidth = 0.5;
+        [[UIColor colorWithWhite:1.0 alpha:0.12] setStroke];
+        [rim stroke];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
 #import <notify.h>
 
 // A table whose buttons feel a touch at once: a scroll view holds a touch back for a moment to see

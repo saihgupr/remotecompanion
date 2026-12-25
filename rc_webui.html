@@ -153,6 +153,7 @@
       line-height: 1;
     }
     .nav-btn i.f7-icons { font-size: 22px; }
+    .nav-btn svg { width: 22px; height: 22px; display: block; }
     .nav-btn.text-btn { font-size: 17px; }
     .nav-btn.active { color: var(--rc-blue); }
     #nav-assistant-btn.active { background: rgba(var(--rc-blue-rgb), 0.14); border-radius: 10px; }
@@ -418,6 +419,11 @@
     .icon-yellow { background: linear-gradient(180deg, #ffe000 0%, #ffcc00 100%); }
     .icon-teal   { background: linear-gradient(180deg, #59adc4 0%, #007aff 100%); }
     .icon-dark   { background: linear-gradient(180deg, #636366 0%, #3a3a3c 100%); }
+    .icon-rc-assistant {
+      background: #303031;
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    }
+    .icon-rc-assistant svg { width: 100%; height: 100%; display: block; }
 
     /* ── Connection banner ── */
     #conn-banner {
@@ -2181,11 +2187,15 @@
     .assistant-title-icon {
       width: 28px; height: 28px; border-radius: 8px;
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(var(--rc-blue-rgb), 0.14);
-      color: var(--rc-blue);
+      background: #303031;
+      border: 0.5px solid rgba(255, 255, 255, 0.14);
+      color: #fcfcfe;
+      overflow: hidden;
       flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
     }
     .assistant-title-icon i { font-size: 16px; }
+    .assistant-title-icon svg { width: 100%; height: 100%; display: block; }
     .assistant-title {
       font-size: 16px; font-weight: 600; color: var(--rc-label);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -2236,12 +2246,15 @@
     }
     .assistant-empty-badge {
       width: 48px; height: 48px; border-radius: 14px;
-      background: rgba(var(--rc-blue-rgb), 0.14);
-      border: 0.5px solid rgba(var(--rc-blue-rgb), 0.3);
-      color: var(--rc-blue);
+      background: #303031;
+      border: 0.5px solid rgba(255, 255, 255, 0.14);
+      color: #fcfcfe;
+      overflow: hidden;
       display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
     }
     .assistant-empty-badge i { font-size: 24px; }
+    .assistant-empty-badge svg { width: 100%; height: 100%; display: block; }
     .assistant-empty-title {
       font-size: 18px; font-weight: 600; color: var(--rc-label);
     }
@@ -2542,8 +2555,12 @@
     </div>
     <div class="rc-navbar-center" id="navbar-small-title">RemoteCompanion</div>
     <div class="rc-navbar-right">
-      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RemoteCompanion Assistant" aria-label="RemoteCompanion Assistant" aria-pressed="false">
-        <i class="f7-icons">sparkles</i>
+      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RC Assistant" aria-label="RC Assistant" aria-pressed="false">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <path d="M 56.43 19.16 A 41 41 0 1 1 32.57 90.47" fill="none" stroke="currentColor" stroke-width="9.2" stroke-linecap="round"/>
+          <path d="M 63.62 85.75 A 26 26 0 0 1 60.91 34.02" fill="none" stroke="currentColor" stroke-opacity="0.58" stroke-width="8.8" stroke-linecap="round"/>
+          <circle cx="60" cy="60" r="11.2" fill="currentColor"/>
+        </svg>
       </button>
       <button class="nav-btn" id="nav-logs-btn" onclick="toggleLogPanel()" title="Live System Logs">
         <i class="f7-icons">list_dash</i>
@@ -2795,8 +2812,30 @@
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
       <div class="action-list-row" onclick="openSettingsPage('assistant')">
-        <div class="action-row-icon icon-purple"><i class="f7-icons">sparkles</i></div>
-        <div class="action-row-text" style="flex:1">RemoteCompanion Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
+        <div class="action-row-icon icon-rc-assistant">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="rc-as-sr-set" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
+                <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
+                <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
+                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="rc-as-sh-set" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
+                <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
+                <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-set)"/>
+            <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
+            <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
+            <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
+            <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
+            <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-set)"/>
+            <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
+          </svg>
+        </div>
+        <div class="action-row-text" style="flex:1">RC Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
       <div class="action-list-row" onclick="openIntegrationsPanel()">
@@ -4387,11 +4426,33 @@
 
 <!-- ══ RC ASSISTANT DRAWER / PANEL ═════════════════════════════════════════ -->
 <div id="assistant-backdrop" onclick="closeAssistantPanel()" aria-hidden="true"></div>
-<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="RemoteCompanion Assistant" aria-modal="true">
+<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="RC Assistant" aria-modal="true">
   <div class="assistant-header">
     <div class="assistant-title-wrap">
-      <span class="assistant-title-icon"><i class="f7-icons" aria-hidden="true">sparkles</i></span>
-      <span class="assistant-title">RemoteCompanion Assistant</span>
+      <span class="assistant-title-icon" aria-hidden="true">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <linearGradient id="rc-as-sr-hdr" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
+              <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
+              <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
+              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="rc-as-sh-hdr" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
+              <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
+              <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-hdr)"/>
+          <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
+          <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
+          <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
+          <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
+          <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-hdr)"/>
+          <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
+        </svg>
+      </span>
+      <span class="assistant-title">RC Assistant</span>
     </div>
     <div class="assistant-header-actions">
       <button type="button" class="assistant-dryrun-pill" id="assistant-dryrun-btn" role="switch" aria-checked="false" onclick="toggleAssistantDryRun()" title="Preview parsed commands without executing">
@@ -12893,7 +12954,7 @@ function renderSettingsChips() {
 }
 
 // Settings > Layout, Buttons, Swipe Triggers, NFC, Web UI, Backup, Security or Diagnostics: one panel, showing that page's sections
-const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'RemoteCompanion Assistant', backup: 'Backup' };
+const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'RC Assistant', backup: 'Backup' };
 function openSettingsPage(page) {
   if (page === 'backup') updateExportSecretsFooter();
   document.getElementById('settings-page-title').textContent = SETTINGS_PAGE_TITLES[page] || 'Settings';
@@ -16230,6 +16291,32 @@ function scrollAssistantToBottom() {
   });
 }
 
+let rcAssistantIconSeq = 0;
+function createAssistantIconSVG() {
+  const id = ++rcAssistantIconSeq;
+  return `<svg viewBox="0 0 120 120" aria-hidden="true">` +
+    `<defs>` +
+    `<linearGradient id="rc-as-sr-${id}" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">` +
+    `<stop offset="0%" stop-color="#000" stop-opacity="0.30"/>` +
+    `<stop offset="65%" stop-color="#000" stop-opacity="0.10"/>` +
+    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
+    `</linearGradient>` +
+    `<linearGradient id="rc-as-sh-${id}" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">` +
+    `<stop offset="0%" stop-color="#000" stop-opacity="0.42"/>` +
+    `<stop offset="55%" stop-color="#000" stop-opacity="0.18"/>` +
+    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
+    `</linearGradient>` +
+    `</defs>` +
+    `<polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-${id})"/>` +
+    `<circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>` +
+    `<path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>` +
+    `<circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>` +
+    `<path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>` +
+    `<polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-${id})"/>` +
+    `<circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>` +
+    `</svg>`;
+}
+
 function renderAssistantEmptyState() {
   const box = document.getElementById('assistant-messages');
   if (!box) return;
@@ -16241,11 +16328,11 @@ function renderAssistantEmptyState() {
 
   const badge = document.createElement('div');
   badge.className = 'assistant-empty-badge';
-  badge.innerHTML = '<i class="f7-icons" aria-hidden="true">sparkles</i>';
+  badge.innerHTML = createAssistantIconSVG();
 
   const title = document.createElement('div');
   title.className = 'assistant-empty-title';
-  title.textContent = 'RemoteCompanion Assistant';
+  title.textContent = 'RC Assistant';
 
   const sub = document.createElement('div');
   sub.className = 'assistant-empty-sub';
