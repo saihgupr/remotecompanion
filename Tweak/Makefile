@@ -104,6 +104,7 @@ include $(THEOS_MAKE_PATH)/tweak.mk
 
 SUBPROJECTS += rc-root
 SUBPROJECTS += rc-client
+SUBPROJECTS += rc-screen
 SUBPROJECTS += rc-notify
 SUBPROJECTS += rc-ocr
 SUBPROJECTS += rc-dictate

@@ -43,7 +43,7 @@
 @property (nonatomic, strong, readonly) UICollectionView *collectionView;
 @property (nonatomic, weak) id<RCTriggersGridSource> source;
 @property (nonatomic, assign) BOOL editing;
-// Split View: the trigger shown in the pane (nil: none), its tile ringed
+// Split View: the trigger shown in the pane (nil: none), its tile highlighted
 @property (nonatomic, copy) NSString *selectedKey;
 // Split View: beside the pane, the most tiles per row it draws (0: whatever the setting says)
 @property (nonatomic, assign) NSInteger splitMaxPerRow;

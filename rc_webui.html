@@ -4132,6 +4132,17 @@
       </div>
     </div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Keeps AssistiveTouch on while hiding its floating button, so a connected accessory keeps working without the button on screen. Turn it off to show the button again.</div>
+    <div class="action-list-header" style="margin-top:28px"><i class="f7-icons settings-group-icon">square_grid_2x2</i>Multitasking</div>
+    <div class="action-list-card">
+      <div class="settings-row" data-requires="ipad">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">ellipsis_circle</i></div>
+        <span class="settings-label" style="flex:1">Hide Multitasking Button</span>
+        <div class="settings-btn">
+          <input type="checkbox" class="ios-toggle" id="setting-hide-multitasking-button" onchange="config.hideMultitaskingButton=this.checked;saveConfig()">
+        </div>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0" data-requires="ipad">Hides the ••• button at the top center of the screen in landscape, so it no longer sits over the split view. It comes back in portrait or when switched off.</div>
   </div>
 </div>
 
@@ -4554,7 +4565,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, hideMultitaskingButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -7362,6 +7373,10 @@ function renderActionList() {
     row.appendChild(delBtn);
 
     // Sliding inner content
+    const cmdStr = (typeof action === 'object' && action !== null && typeof action.command === 'string') ? action.command : action;
+    const isSuppressedToast = !isToastsEnabledForTrigger(currentKey)
+      && typeof cmdStr === 'string'
+      && (cmdStr === 'toast' || cmdStr.startsWith('toast '));
     const inner = document.createElement('div');
     inner.className = 'action-seq-inner';
     inner.style.paddingLeft = '16px';
@@ -7372,7 +7387,7 @@ function renderActionList() {
       <div class="action-row-icon ${cls}" style="width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0">
         <i class="f7-icons" style="font-size:13px">${icon}</i>
       </div>
-      <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}</div>
+      <div style="flex:1;min-width:0;font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${renderActionNameHtml(action, idx)}${isSuppressedToast ? `<div style="font-size:12px;color:var(--rc-label-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Notification Banners off</div>` : ''}</div>
       ${g_selectingActions ? `<i class="f7-icons selection-mark" style="color:${rowSelected ? 'var(--rc-blue)' : 'var(--rc-glyph)'}">${rowSelected ? 'checkmark_circle_fill' : 'circle'}</i>` : ''}
       <i class="f7-icons drag-handle" style="color: var(--rc-glyph);font-size:18px;flex-shrink:0;margin-left:8px;cursor:grab;">bars</i>
     `;
@@ -11788,6 +11803,7 @@ function toggleCurrentTriggerToasts() {
   }
   showToast(next ? '✓ Notification Banners Enabled' : '✓ Notification Banners Disabled');
   saveConfig();
+  renderActionList();
 }
 
 function clearCurrentActions() {
@@ -11915,6 +11931,7 @@ const SWIPE_SETTINGS = [
   { key: 'swipeBottomZoneHeight', title: 'Bottom Zone Height', def: 25, min: 10, max: 100 },
   { key: 'swipeBottomLeftZone', title: 'Bottom Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomRightZone', title: 'Bottom Right Zone', def: 33, unit: '%', min: 5, max: 60 },
+  { key: 'swipePadPortraitTop', title: 'iPad Portrait Top', def: 0, min: 0, max: 200, padOnly: true },
 ];
 // A number setting's row: name and value on top (the value can be tapped to type one, or to put the
 // default back), and a slider between − and + below. onCommit gets the value once a change is
@@ -12075,8 +12092,10 @@ function renderSwipeSettings() {
   if (!card || !config) return;
   card.innerHTML = '';
   SWIPE_SETTINGS.forEach(item => {
-    const raw = Number(config[item.key]);
-    const current = (raw >= 5 && raw <= 400) ? raw : item.def;
+    if (item.padOnly && !(serverCapabilities && serverCapabilities.pad)) return;
+    const stored = config[item.key];
+    const raw = Number(stored);
+    const current = (stored !== undefined && stored !== null && !isNaN(raw) && raw >= item.min && raw <= item.max) ? raw : item.def;
     card.appendChild(rcSliderRow({
       title: item.title, value: current, min: item.min, max: item.max, step: 1, def: item.def,
       format: v => item.unit === '%' ? `${v}%` : `${v} pt`,
@@ -14751,7 +14770,8 @@ function applyTweaksRequirements() {
   const panel = document.getElementById('tweaks-panel');
   if (!panel) return;
   panel.querySelectorAll('[data-requires]').forEach(el => {
-    el.style.display = (pad && el.getAttribute('data-requires') === 'iphone') ? 'none' : '';
+    const req = el.getAttribute('data-requires');
+    el.style.display = ((pad && req === 'iphone') || (!pad && req === 'ipad')) ? 'none' : '';
   });
   // A section left without rows goes with them: its header, card and footer
   panel.querySelectorAll('[data-tweaks-section]').forEach(el => {
@@ -14776,6 +14796,8 @@ function openTweaksPanel() {
   if (keepAudioEl) keepAudioEl.checked = !!config.keepAudioPlayingWhenLocked;
   const hideAssistiveTouchEl = document.getElementById('setting-hide-assistive-touch');
   if (hideAssistiveTouchEl) hideAssistiveTouchEl.checked = !!config.hideAssistiveTouchButton;
+  const hideMultitaskingEl = document.getElementById('setting-hide-multitasking-button');
+  if (hideMultitaskingEl) hideMultitaskingEl.checked = !!config.hideMultitaskingButton;
   document.getElementById('tweaks-panel').classList.add('active');
 }
 

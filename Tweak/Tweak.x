@@ -2205,6 +2205,8 @@ static volatile BOOL g_rcDisableUnlockedNotificationVibration = NO;
 static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
 static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
+static volatile BOOL g_rcHideMultitaskingButton = NO;
+static void rc_top_affordance_refresh(void);
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
 #define kRCDeviceWillLock "com.pizzaman.rc.device_will_lock" // posted just before the UI locks
@@ -2426,10 +2428,12 @@ static void rc_set_trigger_config(NSDictionary *config) {
         g_rcKeepAudioPlayingWhenLocked = keepAudioPlaying;
         hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
         g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
+        g_rcHideMultitaskingButton = [config isKindOfClass:[NSDictionary class]] && [config[@"hideMultitaskingButton"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
     rc_sync_hide_assistive_touch_state(hideAssistiveTouch);
+    rc_top_affordance_refresh();
     if (old) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             (void)old;
@@ -8340,6 +8344,68 @@ static void RCNoteIntentionalWifiOff(void) {
     g_rcIntentionalWifiOffUntil = [[NSDate date] timeIntervalSince1970] + 10.0;
 }
 
+typedef struct __WiFiManager *RCWiFiManagerRef;
+typedef RCWiFiManagerRef (*RCWiFiManagerClientCreateFn)(CFAllocatorRef, int32_t);
+typedef int (*RCWiFiManagerClientGetUserAutoJoinStateFn)(RCWiFiManagerRef);
+typedef void (*RCWiFiManagerClientEnableUserAutoJoinFn)(RCWiFiManagerRef);
+
+static void rc_load_mobile_wifi(RCWiFiManagerClientCreateFn *outCreate,
+                                RCWiFiManagerClientGetUserAutoJoinStateFn *outGet,
+                                RCWiFiManagerClientEnableUserAutoJoinFn *outEnable) {
+    static RCWiFiManagerClientCreateFn createFn = NULL;
+    static RCWiFiManagerClientGetUserAutoJoinStateFn getFn = NULL;
+    static RCWiFiManagerClientEnableUserAutoJoinFn enableFn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *handle = dlopen("/System/Library/PrivateFrameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+        if (!handle) return;
+        createFn = (RCWiFiManagerClientCreateFn)dlsym(handle, "WiFiManagerClientCreate");
+        getFn = (RCWiFiManagerClientGetUserAutoJoinStateFn)dlsym(handle, "WiFiManagerClientGetUserAutoJoinState");
+        enableFn = (RCWiFiManagerClientEnableUserAutoJoinFn)dlsym(handle, "WiFiManagerClientEnableUserAutoJoin");
+    });
+    if (outCreate) *outCreate = createFn;
+    if (outGet) *outGet = getFn;
+    if (outEnable) *outEnable = enableFn;
+}
+
+// Control Center's Wi-Fi toggle disconnects without powering off the radio: wiFiEnabled stays YES,
+// while user auto-join turns off ("Disconnected until tomorrow"). Fails open to YES if unavailable.
+static BOOL rc_wifi_user_auto_join_enabled(void) {
+    RCWiFiManagerClientCreateFn createFn = NULL;
+    RCWiFiManagerClientGetUserAutoJoinStateFn getFn = NULL;
+    rc_load_mobile_wifi(&createFn, &getFn, NULL);
+    if (!createFn || !getFn) return YES;
+    RCWiFiManagerRef client = createFn(kCFAllocatorDefault, 0);
+    if (!client) return YES;
+    int state = getFn(client);
+    CFRelease(client);
+    return state != 0;
+}
+
+static void rc_wifi_enable_user_auto_join(void) {
+    RCWiFiManagerClientCreateFn createFn = NULL;
+    RCWiFiManagerClientEnableUserAutoJoinFn enableFn = NULL;
+    rc_load_mobile_wifi(&createFn, NULL, &enableFn);
+    if (!createFn || !enableFn) return;
+    RCWiFiManagerRef client = createFn(kCFAllocatorDefault, 0);
+    if (!client) return;
+    enableFn(client);
+    CFRelease(client);
+}
+
+// YES only when Wi-Fi is powered on and not temporarily turned off from Control Center.
+static BOOL rc_wifi_is_effectively_on(SBWiFiManager *manager) {
+    if (!manager || ![manager wiFiEnabled]) return NO;
+    __block NSString *ssid = nil;
+    rc_dispatch_sync_main_safe(^{
+        if ([manager respondsToSelector:@selector(currentNetworkName)]) {
+            ssid = [manager currentNetworkName];
+        }
+    });
+    if (ssid.length > 0) return YES;
+    return rc_wifi_user_auto_join_enabled();
+}
+
 static void handle_wifi_transition() {
     SBWiFiManager *wifiManager = [objc_getClass("SBWiFiManager") sharedInstance];
     NSString *currentSSID = [wifiManager currentNetworkName];
@@ -14038,6 +14104,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"tweaks unlocked-vibration [on|off|toggle]", @"Stop notification vibration while unlocked"],
             @[@"tweaks keep-audio [on|off|toggle]", @"Keep audio playing when the phone is locked"],
             @[@"tweaks hide-assistive-touch [on|off|toggle]", @"Hide the AssistiveTouch button but keep AssistiveTouch on"],
+            @[@"tweaks hide-multitasking [on|off|toggle]", @"Hide the \u2022\u2022\u2022 multitasking button at the top in landscape on iPad"],
             @[@"tweaks all on|off", @"Set every Tweaks switch at once"],
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
@@ -15608,6 +15675,8 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
         @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
           @"config": @"hideAssistiveTouchButton", @"name": @"Hide AssistiveTouch Button"},
+        @{@"key": @"hide-multitasking", @"aliases": @[@"hide multitasking", @"multitasking button", @"hide multitasking button", @"three dots", @"hide three dots", @"top affordance"],
+          @"config": @"hideMultitaskingButton", @"name": @"Hide Multitasking Button", @"requires": @"ipad"},
     ];
 }
 
@@ -15668,6 +15737,7 @@ static NSString *rc_handle_tweaks_command(NSString *cmd) {
         for (NSDictionary *spec in rc_tweaks_specs()) {
             // A switch that would do nothing on this device is not listed
             if ([spec[@"requires"] isEqualToString:@"iphone"] && rc_is_pad()) continue;
+            if ([spec[@"requires"] isEqualToString:@"ipad"] && !rc_is_pad()) continue;
             BOOL on = [config[spec[@"config"]] boolValue];
             NSString *key = spec[@"key"];
             NSUInteger pad = key.length < 20 ? 20 - key.length : 1;
@@ -20578,12 +20648,18 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi-on"] || [cleanCmd isEqualToString:@"wi-on"] || [cleanCmd isEqualToString:@"wifi on"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL cur = [manager wiFiEnabled];
-            if (cur) {
+            BOOL radioOn = [manager wiFiEnabled];
+            BOOL effectivelyOn = rc_wifi_is_effectively_on(manager);
+            if (radioOn && effectivelyOn) {
                 return @"WiFi Already ON\n";
             }
-            [manager setWiFiEnabled:YES];
-            SRLog(@"WiFi enabled");
+            if (!radioOn) {
+                [manager setWiFiEnabled:YES];
+            }
+            if (!rc_wifi_user_auto_join_enabled()) {
+                rc_wifi_enable_user_auto_join();
+            }
+            SRLog(@"WiFi enabled%@", radioOn ? @" (re-enabled auto-join)" : @"");
             return @"WiFi Enabled\n";
         }
         return @"Error: SBWiFiManager not found\n";
@@ -20596,7 +20672,7 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi status"] || [cleanCmd isEqualToString:@"wi status"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL isEnabled = [manager wiFiEnabled];
+            BOOL isEnabled = rc_wifi_is_effectively_on(manager);
             return [NSString stringWithFormat:@"WiFi %@\n", isEnabled ? @"ON" : @"OFF"];
         }
         return @"Error: SBWiFiManager not found\n";
@@ -20621,7 +20697,7 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd isEqualToString:@"wifi-toggle"] || [cleanCmd isEqualToString:@"wi-toggle"] || [cleanCmd isEqualToString:@"wifi toggle"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
-            BOOL current = [manager wiFiEnabled];
+            BOOL current = rc_wifi_is_effectively_on(manager);
             if (current) {
                 // Turning OFF: same deferred-shutoff treatment as `wifi off`.
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -20630,7 +20706,8 @@ static NSString *handle_command(NSString *cmd) {
                     SRLog(@"WiFi toggled: %d -> %d", current, !current);
                 });
             } else {
-                [manager setWiFiEnabled:!current];
+                if (![manager wiFiEnabled]) [manager setWiFiEnabled:YES];
+                if (!rc_wifi_user_auto_join_enabled()) rc_wifi_enable_user_auto_join();
                 SRLog(@"WiFi toggled: %d -> %d", current, !current);
             }
             return [NSString stringWithFormat:@"WiFi Toggled: %@\n", !current ? @"ON" : @"OFF"];
@@ -27421,12 +27498,31 @@ static inline void RC_ScreenSL(CGFloat *outS, CGFloat *outL) {
 
 static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 
-// The status bar strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe
-// down) has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
-// Island have a taller status bar, where taps land 25-35 points down.
+// Settings > Swipe Triggers > iPad Portrait Top: extra points below the top edge where status bar
+// gestures and Top Swipe Down start on an iPad held upright. Its top edge is the short edge, so a
+// swipe that starts off the screen (on the bezel, the way Control Center is pulled down there)
+// lands further down than a phone's, and iOS reads it as a centre search. The top strip reaches
+// down that far to catch it. 0 (the default) leaves it as it is; phones and landscape don't use it.
+static CGFloat RC_PadPortraitTopInset(void) {
+    if (!rc_is_pad()) return 0;
+    id value = g_triggerConfig[@"swipePadPortraitTop"];
+    double points = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (points >= 0 && points <= 200) ? points : 0;
+}
+
+// The top strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe down)
+// has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
+// Island have a taller status bar, where taps land 25-35 points down. An iPad in portrait adds
+// its Top buffer (iPad Portrait Top) to this.
+static inline CGFloat RC_TopStripThreshold(UIInterfaceOrientation orientation) {
+    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
+    return threshold;
+}
+
 static inline BOOL RC_InTopRegion(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
-    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    CGFloat threshold = RC_TopStripThreshold(orientation);
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);  // home left: UI-top = device left
@@ -27471,6 +27567,7 @@ static inline BOOL RC_InBottomRegion(CGPoint loc, UIInterfaceOrientation orienta
 static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 75.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
@@ -27483,6 +27580,7 @@ static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orien
 static inline BOOL RC_InTopRegionMultiLoose(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 150.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
@@ -31272,6 +31370,105 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 %end
 %end
 
+// Settings > iOS Tweaks > Multitasking: hides the ••• multitasking button iPadOS 15 draws at
+// the top center of the screen (SpringBoard's "top affordance", SBTopAffordanceViewController)
+// while the iPad is in landscape, so it no longer sits over the split view. It comes back in
+// portrait or when the switch is off. The class is iPad-only; the hook is only installed where
+// it exists.
+static NSHashTable *rc_top_affordance_controllers(void) {
+    static NSHashTable *controllers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        controllers = [NSHashTable weakObjectsHashTable];
+    });
+    return controllers;
+}
+
+static BOOL rc_hide_multitasking_button_wanted(void) {
+    return g_rcHideMultitaskingButton && rc_is_pad() && rc_screen_is_landscape();
+}
+
+static void rc_top_affordance_apply(UIViewController *controller) {
+    if (!controller) return;
+    UIView *view = controller.view;
+    if (!view) return;
+    static char hiddenByTweakKey;
+    if (rc_hide_multitasking_button_wanted()) {
+        if (!objc_getAssociatedObject(controller, &hiddenByTweakKey)) {
+            SRLog(@"[TopAffordance] hiding %@", controller);
+        }
+        view.hidden = YES;
+        view.userInteractionEnabled = NO;
+        objc_setAssociatedObject(controller, &hiddenByTweakKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (objc_getAssociatedObject(controller, &hiddenByTweakKey)) {
+        SRLog(@"[TopAffordance] showing %@", controller);
+        view.hidden = NO;
+        view.userInteractionEnabled = YES;
+        objc_setAssociatedObject(controller, &hiddenByTweakKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static void rc_top_affordance_refresh(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray *controllers = [rc_top_affordance_controllers() allObjects];
+        for (UIViewController *controller in controllers) {
+            rc_top_affordance_apply(controller);
+        }
+    });
+}
+
+%group RCTopAffordance
+%hook SBTopAffordanceViewController
+
+- (void)viewDidLoad {
+    %orig;
+    [rc_top_affordance_controllers() addObject:self];
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)viewWillLayoutSubviews {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)setHidden:(BOOL)hidden {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)setHidden:(BOOL)hidden forReason:(id)reason animated:(BOOL)animated {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_updatePresence {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_updatePresence:(long)presence withAnimationSettings:(id)settings {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)_setTopAffordanceMode:(long)mode withSelectedButtonType:(long)selectedButtonType animated:(BOOL)animated {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)configureButtonsWithLayoutRole:(long)layoutRole spaceConfiguration:(long)spaceConfiguration floatingConfiguration:(long)floatingConfiguration interfaceOrientation:(long)interfaceOrientation duration:(double)duration {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+- (void)traitCollectionDidChange:(id)previousTraitCollection {
+    %orig;
+    rc_top_affordance_apply((UIViewController *)self);
+}
+
+%end
+%end
+
 %group RCWidgetURLHookSpringBoard
 %hook SpringBoard
 - (void)applicationOpenURL:(NSURL *)url
@@ -31454,7 +31651,13 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
         
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             SRLog(@"Delayed Initialization & Gesture Setup...");
-            
+
+            // iOS Tweaks > Multitasking: hides the ••• button iPadOS 15 draws at the top center
+            if (rc_is_pad() && objc_getClass("SBTopAffordanceViewController")) {
+                %init(RCTopAffordance);
+                SRLog(@"[TopAffordance] Hide Multitasking Button hook installed");
+            }
+
             load_trigger_config();
             Class uiCls = objc_getClass("SBUIController");
             Class lsmCls = objc_getClass("SBLockScreenManager");

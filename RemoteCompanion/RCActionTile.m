@@ -702,6 +702,20 @@ void RCLandscapeSplitSetEnabled(BOOL on) {
     [[NSNotificationCenter defaultCenter] postNotificationName:RCLandscapeSplitChangedNotification object:nil];
 }
 
+// A step up from the main background and a step under the row cards, so both read on it
+UIColor *RCLandscapeSplitPanelColor(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traitCollection) {
+        RCConfigManager *cm = [RCConfigManager sharedManager];
+        UIColor *main = [[cm tweakColorForKey:@"mainBackground" defaultVal:0.09] resolvedColorWithTraitCollection:traitCollection];
+        UIColor *block = [[cm tweakColorForKey:@"blockBackground" defaultVal:0.12] resolvedColorWithTraitCollection:traitCollection];
+        CGFloat mainWhite = 0, blockWhite = 0, alpha = 1;
+        if ([main getWhite:&mainWhite alpha:&alpha] && [block getWhite:&blockWhite alpha:&alpha]) {
+            return [UIColor colorWithWhite:mainWhite + (blockWhite - mainWhite) * 0.6 alpha:1.0];
+        }
+        return block;
+    }];
+}
+
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
     if ([screen isEqualToString:RCLayoutIcons]) {
         // Always a grid in one piece: no List, no headings

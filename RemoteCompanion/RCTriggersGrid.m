@@ -390,19 +390,23 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 
 - (void)applyLook {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    self.contentView.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    // Split View: the trigger shown in the pane takes a monochrome highlight, a little lighter
+    // than the tile in dark mode and a little darker in light mode, with a subtle rim and a
+    // slightly raised shadow
+    UIColor *tileColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    UIColor *selectedColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
+    self.contentView.backgroundColor = (self.splitSelected ? selectedColor : tileColor);
     self.iconView.tintColor = self.dimmed ? [UIColor tertiaryLabelColor] : [UIColor labelColor];
     self.iconView.alpha = self.dimmed ? 0.6 : 1; // an app's own icon isn't tinted
     self.marquee.tintColor = self.iconView.tintColor;
     self.marquee.alpha = self.iconView.alpha;
     self.nameLabel.textColor = self.dimmed ? [UIColor secondaryLabelColor] : [UIColor labelColor];
     self.accessibilityValue = self.dimmedReason;
-    // Split View: a 2 pt accent ring and a slightly raised shadow on the trigger shown in the
-    // pane - not a full fill, so the tile's icon and steps stay readable
     CALayer *layer = self.contentView.layer;
     if (self.splitSelected) {
+        UIColor *rim = [[cm tweakColorForKey:@"separators" defaultVal:0.30] resolvedColorWithTraitCollection:self.traitCollection];
         layer.borderWidth = 2.0;
-        layer.borderColor = [UIColor systemBlueColor].CGColor;
+        layer.borderColor = rim.CGColor;
         layer.shadowColor = [UIColor blackColor].CGColor;
         layer.shadowOpacity = 0.22;
         layer.shadowRadius = 6.0;

@@ -458,6 +458,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add hideMultitaskingButton (default to NO: the ••• button shows as usual)
+        if (_config[@"hideMultitaskingButton"] == nil) {
+            _config[@"hideMultitaskingButton"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -477,6 +483,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"keepAudioPlayingWhenLocked": @NO,
             @"hideAssistiveTouchButton": @NO,
             @"removeControlCenterTopGap": @NO,
+            @"hideMultitaskingButton": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -684,8 +691,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
     id value = _config[key];
-    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
-    return (number >= 5 && number <= 400) ? number : defaultValue;
+    if (![value isKindOfClass:[NSNumber class]]) return defaultValue;
+    double number = [value doubleValue];
+    return (number >= 0 && number <= 400) ? number : defaultValue;
 }
 
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
@@ -860,6 +868,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setRemoveControlCenterTopGap:(BOOL)removeControlCenterTopGap {
     _config[@"removeControlCenterTopGap"] = @(removeControlCenterTopGap);
+    [self saveConfig];
+}
+
+- (BOOL)hideMultitaskingButton {
+    return [_config[@"hideMultitaskingButton"] boolValue];
+}
+
+- (void)setHideMultitaskingButton:(BOOL)hideMultitaskingButton {
+    _config[@"hideMultitaskingButton"] = @(hideMultitaskingButton);
     [self saveConfig];
 }
 

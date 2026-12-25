@@ -125,6 +125,10 @@ extern NSString *const RCLandscapeSplitChangedNotification;
 BOOL RCLandscapeSplitEnabled(void);
 void RCLandscapeSplitSetEnabled(BOOL on);
 
+// Landscape Split View: both panes sit on a lighter surface than the main background
+// (a step up in dark mode, a step down in light mode), so the cards stand out.
+UIColor *RCLandscapeSplitPanelColor(void);
+
 // The options Settings > Layout shows for a screen, in order: @[title, option]. Per Row, Section
 // Headings and Tile Names only while it's in Compact (Icons: Per Row, Tile Names, Category Bar).
 NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen);

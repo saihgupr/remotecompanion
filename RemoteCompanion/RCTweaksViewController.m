@@ -51,8 +51,14 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
         @{ @"title": @"Control Center", @"symbol": @"switch.2",
            @"footer": @"Remove Top Gap lifts Control Center's modules into the empty band under its status bar, so less of the screen goes unused at the top. It applies the next time Control Center opens.",
            @"rows": @[
-               @{ @"id": @"removeControlCenterTopGap", @"title": @"Remove Top Gap", @"symbol": @"arrow.up.to.line", @"color": [UIColor systemIndigoColor],
+               @{ @"id": @"removeControlCenterTopGap", @"title": @"Remove Top Gap", @"symbol": @"arrow.up.to.line", @"color": [UIColor systemIndigoColor], @"requires": @"iphone",
                   @"get": ^BOOL{ return cm.removeControlCenterTopGap; }, @"set": ^(BOOL on) { cm.removeControlCenterTopGap = on; } },
+           ] },
+        @{ @"title": @"Multitasking", @"symbol": @"rectangle.split.2x1",
+           @"footer": @"Hide Multitasking Button hides the \u2022\u2022\u2022 button at the top center of the screen in landscape, so it no longer sits over the split view. It comes back in portrait or when switched off.",
+           @"rows": @[
+               @{ @"id": @"hideMultitaskingButton", @"title": @"Hide Multitasking Button", @"symbol": @"ellipsis.circle.fill", @"color": [UIColor systemPurpleColor], @"requires": @"ipad",
+                  @"get": ^BOOL{ return cm.hideMultitaskingButton; }, @"set": ^(BOOL on) { cm.hideMultitaskingButton = on; } },
            ] },
     ];
 
@@ -62,6 +68,7 @@ static NSArray<NSDictionary *> *RCTweaksSections(void) {
         NSMutableArray *rows = [NSMutableArray array];
         for (NSDictionary *row in section[@"rows"]) {
             if (onPad && [row[@"requires"] isEqualToString:@"iphone"]) continue;
+            if (!onPad && [row[@"requires"] isEqualToString:@"ipad"]) continue;
             [rows addObject:row];
         }
         if (rows.count == 0) continue; // every row in it needs an iPhone, so the section goes too
