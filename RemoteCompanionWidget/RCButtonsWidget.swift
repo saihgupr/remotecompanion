@@ -26,48 +26,91 @@ struct RCButtonsProvider: TimelineProvider {
 
 struct RCButtonTileContent: View {
     let button: RCWidgetButton
+    let tileStyle: String
     let compact: Bool
+    let tight: Bool
 
     var body: some View {
-        let tint = Color.rcTint(button.tint)
-        VStack(spacing: compact ? 4 : 6) {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Group {
+            if tileStyle == "badge" {
+                badgeBody
+            } else {
+                neutralBody
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            shape
+                .fill(Color.rcTileBackground())
+                .overlay(
+                    shape.strokeBorder(Color.rcTileBorder(), lineWidth: 0.75)
+                )
+        )
+        .contentShape(shape)
+    }
+
+    private var neutralBody: some View {
+        let iconSize: CGFloat = tight ? 17 : (compact ? 20 : 22)
+        let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
+        return VStack(spacing: tight ? 3 : (compact ? 4 : 5)) {
             Image(systemName: button.icon)
-                .font(.system(size: compact ? 18 : 20, weight: .semibold))
-                .foregroundColor(tint)
-                .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundColor(Color.rcGlyphTint(button.tint))
+                .frame(height: tight ? 20 : (compact ? 24 : 28))
             Text(button.label)
-                .font(.system(size: compact ? 11 : 11.5, weight: .medium))
+                .font(.system(size: labelSize, weight: .medium))
                 .foregroundColor(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 4)
-        .padding(.vertical, compact ? 4 : 6)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(tint.opacity(0.14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(tint.opacity(0.22), lineWidth: 0.75)
-                )
-        )
+        .padding(.vertical, tight ? 3 : 5)
+    }
+
+    private var badgeBody: some View {
+        let discSize: CGFloat = tight ? 22 : (compact ? 27 : 30)
+        let iconSize: CGFloat = tight ? 11.5 : (compact ? 13.5 : 15)
+        let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
+        let padV: CGFloat = tight ? 5 : (compact ? 6.5 : 8)
+        let padH: CGFloat = tight ? 6.5 : (compact ? 7 : 8)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Circle()
+                    .fill(Color.rcTint(button.tint))
+                    .frame(width: discSize, height: discSize)
+                Image(systemName: button.icon)
+                    .font(.system(size: iconSize, weight: .semibold))
+                    .foregroundColor(Color.rcBadgeGlyph(button.tint))
+            }
+            Spacer(minLength: 0)
+            Text(button.label)
+                .font(.system(size: labelSize, weight: .semibold))
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, padH)
+        .padding(.vertical, padV)
     }
 }
 
 struct RCButtonTileView: View {
     let slotNumber: Int
     let button: RCWidgetButton
+    let tileStyle: String
     let compact: Bool
+    let tight: Bool
     let usesLink: Bool
 
     var body: some View {
         if usesLink {
             Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-                RCButtonTileContent(button: button, compact: compact)
+                RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight)
             }
         } else {
-            RCButtonTileContent(button: button, compact: compact)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight)
         }
     }
 }
@@ -128,7 +171,7 @@ struct RCButtonsWidgetView: View {
     var body: some View {
         let buttons = Array(entry.slot.buttons.prefix(maxButtons))
         ZStack {
-            Color(UIColor.secondarySystemGroupedBackground)
+            Color.rcCanvasBackground()
             if buttons.isEmpty {
                 RCButtonsEmptyView(title: entry.slot.title)
             } else {
@@ -148,6 +191,7 @@ struct RCButtonsWidgetView: View {
                     }
 
                     let compact = (family == .systemSmall) || (family == .systemMedium && buttons.count > 4) || (family == .systemLarge && buttons.count > 12)
+                    let tight = (family == .systemMedium && buttons.count > 4 && showsHeader) || (family == .systemLarge && buttons.count > 12 && showsHeader)
                     let rows = Int(ceil(Double(buttons.count) / Double(columnsCount)))
                     VStack(spacing: 8) {
                         ForEach(0..<rows, id: \.self) { row in
@@ -155,7 +199,7 @@ struct RCButtonsWidgetView: View {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], compact: compact, usesLink: family != .systemSmall)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, usesLink: family != .systemSmall)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)

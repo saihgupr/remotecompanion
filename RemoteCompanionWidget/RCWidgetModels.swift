@@ -97,7 +97,32 @@ struct RCWidgetSlot: Codable, Identifiable {
     let id: String
     let title: String
     let showHeader: Bool
+    let tileStyle: String
     let buttons: [RCWidgetButton]
+
+    enum CodingKeys: String, CodingKey {
+        case slot, id, title, showHeader, tileStyle, buttons
+    }
+
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", buttons: [RCWidgetButton]) {
+        self.slot = slot
+        self.id = id
+        self.title = title
+        self.showHeader = showHeader
+        self.tileStyle = (tileStyle.lowercased() == "badge") ? "badge" : "neutral"
+        self.buttons = buttons
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        slot = try container.decode(Int.self, forKey: .slot)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        showHeader = try container.decode(Bool.self, forKey: .showHeader)
+        let rawStyle = (try container.decodeIfPresent(String.self, forKey: .tileStyle))?.lowercased() ?? "neutral"
+        tileStyle = (rawStyle == "badge") ? "badge" : "neutral"
+        buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
+    }
 }
 
 struct RCWidgetButton: Codable, Identifiable {
@@ -160,6 +185,58 @@ extension Color {
             return Color(red: 0.20, green: 0.68, blue: 0.90)
         case "gray": return Color(UIColor.systemGray)
         default: return Color(UIColor.systemBlue)
+        }
+    }
+
+    static func rcCanvasBackground() -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .light
+                ? UIColor(white: 0.94, alpha: 1.0)
+                : UIColor(white: 0.09, alpha: 1.0)
+        })
+    }
+
+    static func rcTileBackground() -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .light
+                ? UIColor(white: 1.00, alpha: 1.0)
+                : UIColor(white: 0.12, alpha: 1.0)
+        })
+    }
+
+    static func rcTileBorder() -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .light
+                ? UIColor(white: 0.0, alpha: 0.065)
+                : UIColor(white: 1.0, alpha: 0.085)
+        })
+    }
+
+    /// Slightly deepens yellow on Light mode so bare glyphs stay legible on white tiles.
+    static func rcGlyphTint(_ name: String) -> Color {
+        if name.lowercased() == "yellow" {
+            return Color(UIColor { traits in
+                traits.userInterfaceStyle == .light
+                    ? UIColor(red: 0.78, green: 0.59, blue: 0.0, alpha: 1.0)
+                    : UIColor.systemYellow
+            })
+        }
+        return rcTint(name)
+    }
+
+    /// High-contrast glyph ink inside a solid circular tint badge.
+    static func rcBadgeGlyph(_ name: String) -> Color {
+        switch name.lowercased() {
+        case "yellow":
+            return Color(red: 0.11, green: 0.11, blue: 0.12)
+        case "mint", "cyan":
+            return Color(UIColor { traits in
+                traits.userInterfaceStyle == .light
+                    ? UIColor.white
+                    : UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)
+            })
+        default:
+            return Color.white
         }
     }
 }
