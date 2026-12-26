@@ -2930,8 +2930,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         }
     }
 
-    // A name of the user's own: its default name leads the line under it
-    if ([config customNameForTrigger:triggerKey]) {
+    // A name of the user's own: its default name leads the line under it, except an NFC
+    // tag's hex id, which says nothing in the list
+    if ([config customNameForTrigger:triggerKey] && ![triggerKey hasPrefix:@"nfc_"]) {
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];
     }
 
@@ -3585,6 +3586,8 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (NSString *)gridDetailForTrigger:(NSString *)key {
     RCConfigManager *config = [RCConfigManager sharedManager];
+    // Not an NFC tag's hex id, which says nothing in the list
+    if ([key hasPrefix:@"nfc_"]) return nil;
     return [config customNameForTrigger:key] ? [config defaultNameForTrigger:key] : nil;
 }
 

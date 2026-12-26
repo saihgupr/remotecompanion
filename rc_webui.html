@@ -6799,7 +6799,7 @@ function renderTriggerRow(key, deletable) {
   let subtitle = actions.length > 0
     ? actions.map(a => nameForCmd(a)).join(' › ')
     : 'Not configured';
-  if (customNameForKey(key)) subtitle = `${defaultNameForKey(key)} · ${subtitle}`;
+  if (customNameForKey(key) && !key.startsWith('nfc_')) subtitle = `${defaultNameForKey(key)} · ${subtitle}`;
   const offIntegration = offIntegrationForTrigger(key);
   if (offIntegration) subtitle = `${offIntegration} off · ${subtitle}`;
 
