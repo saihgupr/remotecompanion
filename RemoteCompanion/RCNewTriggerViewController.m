@@ -542,7 +542,8 @@ static NSString *const kRCNewSectionTitle = @"New";
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSDictionary *item = [self displayedSections][indexPath.section][indexPath.row];
 
-    RCNewTriggerRowCell *cell = [[RCNewTriggerRowCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    NSString *subtitle = item[@"subtitle"]; // a second line under the name, in place of the detail at the right
+    RCNewTriggerRowCell *cell = [[RCNewTriggerRowCell alloc] initWithStyle:subtitle ? UITableViewCellStyleSubtitle : UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
     UIView *selBg = [[UIView alloc] init];
     selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
@@ -556,7 +557,7 @@ static NSString *const kRCNewSectionTitle = @"New";
                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
     cell.imageView.image = RCNewTriggerListIcon(drawn ?: symbol);
     cell.imageView.tintColor = [UIColor labelColor];
-    cell.detailTextLabel.text = item[@"detail"];
+    cell.detailTextLabel.text = subtitle ?: item[@"detail"];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if ([self isNewSection:indexPath.section]) {
@@ -621,7 +622,7 @@ static NSString *const kRCNewSectionTitle = @"New";
     cell.count = count;
     cell.checked = detail.length > 0 && count == 0;
     cell.plainChecked = YES;
-    cell.accessibilityValue = detail;
+    cell.accessibilityValue = detail ?: item[@"subtitle"];
     cell.showsNew = [self isNewSection:indexPath.section]; // touch and hold to dismiss
     return cell;
 }
