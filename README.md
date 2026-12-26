@@ -4,7 +4,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 > [!IMPORTANT]
 > **What's New in v5.0.0**
-> - **Rules for triggers, commands and log lines**: attach When, If and Then rules to any trigger (instead of or as well as its own actions), or trigger a rule from any command or live log line.
+> - **Rules**: add extra When, If, and Then automations in **Settings > Rules**. Watch any trigger to **Run Instead** (replace its actions) or **Run As Well** (run alongside them) when conditions match, or watch any command or live log line containing text you choose.
 > - **Rules from your editor**: the `rc-mcp` server adds `rc_rule` to list, read, write, enable and delete rules without opening the app.
 > - **RemoteCompanion Assistant (RC Assistant)**: control your device in plain English with `rc ask`, `rc chat`, `rc assistant` or `/api/assistant`, including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app audio (`Mixer`), routines and Settings pages in the app and Web UI.
 > - **App Menu Items**: add custom items with SF Symbol icons to any app icon's long-press menu without opening the app.

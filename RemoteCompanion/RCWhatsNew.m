@@ -16,9 +16,9 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
         @"5.0": @{
             @"features": @[
                 @{ @"symbols": @[@"wand.and.stars"], @"color": @"purple",
-                   @"title": @"Rules", @"text": @"Add conditions and actions to any trigger, instead of or as well as its own." },
+                   @"title": @"Rules", @"text": @"Replace or add to a trigger's actions whenever your conditions match." },
                 @{ @"symbols": @[@"terminal.fill", @"terminal"], @"color": @"blue",
-                   @"title": @"Command and Log Rules", @"text": @"Run a rule from any command or from a line in the live log." },
+                   @"title": @"Command and Log Rules", @"text": @"Also run a rule when a command or live log line contains text you choose." },
                 @{ @"symbols": @[@"waveform.circle.fill", @"waveform"], @"color": @"indigo",
                    @"title": @"RC Assistant", @"text": @"Control your device in plain English with rc ask, rc chat or the Web UI." },
                 @{ @"symbols": @[@"app.badge.fill", @"app.fill"], @"color": @"orange",
