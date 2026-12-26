@@ -342,7 +342,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
                     CGFloat discSize = tight ? 22.0 : (compact ? 27.0 : 30.0);
                     CGFloat iconPt = tight ? 11.5 : (compact ? 13.5 : 15.0);
                     CGFloat labelPt = tight ? 10.0 : (compact ? 10.5 : 11.5);
-                    CGFloat padV = tight ? 5.0 : (compact ? 6.5 : 8.0);
+                    CGFloat padV = tight ? 5.0 : (compact ? 4.5 : 8.0);
                     CGFloat padH = tight ? 6.5 : (compact ? 7.0 : 8.0);
 
                     UIView *disc = [[UIView alloc] init];
@@ -365,7 +365,8 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
                     lbl.textColor = [UIColor labelColor];
                     lbl.lineBreakMode = NSLineBreakByTruncatingTail;
                     lbl.adjustsFontSizeToFitWidth = YES;
-                    lbl.minimumScaleFactor = 0.8;
+                    lbl.minimumScaleFactor = 0.5;
+                    lbl.numberOfLines = (!tight && [lbl.text containsString:@" "]) ? 2 : 1; // as in the widget
 
                     [tile addSubview:disc];
                     [tile addSubview:lbl];
@@ -403,7 +404,8 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
                     lbl.textColor = [UIColor labelColor];
                     lbl.lineBreakMode = NSLineBreakByTruncatingTail;
                     lbl.adjustsFontSizeToFitWidth = YES;
-                    lbl.minimumScaleFactor = 0.8;
+                    lbl.minimumScaleFactor = 0.5;
+                    lbl.numberOfLines = (!tight && [lbl.text containsString:@" "]) ? 2 : 1; // as in the widget
                     lbl.textAlignment = NSTextAlignmentCenter;
 
                     [inner addArrangedSubview:iv];

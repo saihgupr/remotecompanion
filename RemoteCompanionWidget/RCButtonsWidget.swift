@@ -53,6 +53,12 @@ struct RCButtonTileContent: View {
         .contentShape(shape)
     }
 
+    // A name of several words takes two lines where there's room; one long word shrinks instead,
+    // so it isn't broken in the middle
+    private var labelLines: Int {
+        !tight && button.label.contains(" ") ? 2 : 1
+    }
+
     private var neutralBody: some View {
         let iconSize: CGFloat = tight ? 17 : (compact ? 20 : 22)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
@@ -64,18 +70,20 @@ struct RCButtonTileContent: View {
             Text(button.label)
                 .font(.system(size: labelSize, weight: .medium))
                 .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .lineLimit(labelLines)
+                .minimumScaleFactor(0.5)
+                .allowsTightening(true)
         }
         .padding(.horizontal, 4)
-        .padding(.vertical, tight ? 3 : 5)
+        .padding(.vertical, tight || compact ? 3 : 5)
     }
 
     private var badgeBody: some View {
         let discSize: CGFloat = tight ? 22 : (compact ? 27 : 30)
         let iconSize: CGFloat = tight ? 11.5 : (compact ? 13.5 : 15)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
-        let padV: CGFloat = tight ? 5 : (compact ? 6.5 : 8)
+        let padV: CGFloat = tight ? 5 : (compact ? 4.5 : 8)
         let padH: CGFloat = tight ? 6.5 : (compact ? 7 : 8)
         return VStack(alignment: .leading, spacing: 0) {
             ZStack {
@@ -90,8 +98,9 @@ struct RCButtonTileContent: View {
             Text(button.label)
                 .font(.system(size: labelSize, weight: .semibold))
                 .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(labelLines)
+                .minimumScaleFactor(0.5)
+                .allowsTightening(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(.horizontal, padH)
@@ -206,8 +215,7 @@ struct RCButtonsWidgetView: View {
 
     var body: some View {
         let buttons = Array(entry.slot.buttons.prefix(maxButtons))
-        ZStack {
-            Color.rcCanvasBackground()
+        Group {
             if buttons.isEmpty {
                 RCButtonsEmptyView(title: entry.slot.title)
             } else {
@@ -251,6 +259,8 @@ struct RCButtonsWidgetView: View {
                 .padding(family == .systemSmall ? 10 : 12)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .rcWidgetBackground(Color.rcCanvasBackground())
         .widgetURL(buttons.isEmpty
             ? RCWidgetURL.openSettings
             : ((family == .systemSmall && buttons.count == 1)
@@ -268,6 +278,7 @@ struct RCButtonsWidgetSlot1: Widget {
         .configurationDisplayName("RC Buttons")
         .description("Run triggers, routines, or custom actions with one tap.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .rcWithoutSystemMargins()
     }
 }
 
@@ -280,6 +291,7 @@ struct RCButtonsWidgetSlot2: Widget {
         .configurationDisplayName("RC Buttons 2")
         .description("Second customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .rcWithoutSystemMargins()
     }
 }
 
@@ -292,6 +304,7 @@ struct RCButtonsWidgetSlot3: Widget {
         .configurationDisplayName("RC Buttons 3")
         .description("Third customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .rcWithoutSystemMargins()
     }
 }
 
@@ -304,5 +317,6 @@ struct RCButtonsWidgetSlot4: Widget {
         .configurationDisplayName("RC Buttons 4")
         .description("Fourth customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .rcWithoutSystemMargins()
     }
 }

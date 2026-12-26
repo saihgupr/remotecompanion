@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 enum RCWidgetConstants {
     static let appGroupID = "group.com.saihgupr.remotecompanion"
@@ -247,5 +248,38 @@ extension Color {
         default:
             return Color.white
         }
+    }
+}
+
+// iOS 17 draws a widget's background itself and adds its own margins around the content. A widget
+// built with the iOS 17 SDK or later has to use both, or its content is squeezed and cut off.
+// Earlier releases (and earlier SDKs) keep the background behind the content.
+extension View {
+    @ViewBuilder
+    func rcWidgetBackground<Background: View>(_ background: Background) -> some View {
+        #if canImport(SwiftUI, _version: 5.0)
+        if #available(iOS 17.0, *) {
+            containerBackground(for: .widget) { background }
+        } else {
+            ZStack { background; self }
+        }
+        #else
+        ZStack { background; self }
+        #endif
+    }
+}
+
+extension WidgetConfiguration {
+    // The layouts have margins of their own, and small widget taps are matched to them
+    func rcWithoutSystemMargins() -> some WidgetConfiguration {
+        #if canImport(SwiftUI, _version: 5.0)
+        if #available(iOS 17.0, *) {
+            return contentMarginsDisabled()
+        } else {
+            return self
+        }
+        #else
+        return self
+        #endif
     }
 }
