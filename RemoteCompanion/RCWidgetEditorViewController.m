@@ -265,9 +265,9 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     grid.distribution = UIStackViewDistributionFillEqually;
     [outer addArrangedSubview:grid];
 
-    NSInteger rows = (shownCount + cols - 1) / cols;
-    BOOL compact = (sizeIdx == 0) || (sizeIdx == 1 && rows > 1);
-    BOOL tight = (sizeIdx == 1 && rows > 1 && showHeader);
+    NSInteger rows = (sizeIdx == 0) ? ((shownCount + cols - 1) / cols) : ((sizeIdx == 1) ? 2 : 4);
+    BOOL compact = (sizeIdx == 0) || (sizeIdx == 1);
+    BOOL tight = (sizeIdx == 1 && showHeader);
     BOOL wide = (sizeIdx == 1 || sizeIdx == 2);
     BOOL isBadge = [[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge];
     UIColor *resolvedTileBorder = [tileBorder resolvedColorWithTraitCollection:self.traitCollection];

@@ -226,9 +226,11 @@ struct RCButtonsWidgetView: View {
                         .padding(.horizontal, 2)
                     }
 
-                    let rows = Int(ceil(Double(buttons.count) / Double(columnsCount)))
-                    let compact = (family == .systemSmall) || (family == .systemMedium && rows > 1)
-                    let tight = (family == .systemMedium && rows > 1 && showsHeader)
+                    let rows = family == .systemSmall
+                        ? Int(ceil(Double(buttons.count) / Double(columnsCount)))
+                        : ((family == .systemLarge) ? 4 : 2)
+                    let compact = (family == .systemSmall) || (family == .systemMedium)
+                    let tight = (family == .systemMedium && showsHeader)
                     let wide = (family == .systemMedium || family == .systemLarge)
                     VStack(spacing: 8) {
                         ForEach(0..<rows, id: \.self) { row in
