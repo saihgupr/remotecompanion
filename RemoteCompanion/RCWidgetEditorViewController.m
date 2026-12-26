@@ -291,9 +291,9 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 
                 UIImage *sym = [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"];
                 if (wide) {
-                    CGFloat wellSize = tight ? 22.0 : (compact ? 26.0 : 30.0);
-                    CGFloat iconPt = tight ? 11.5 : (compact ? 13.0 : 15.0);
-                    CGFloat labelPt = tight ? 11.0 : (compact ? 12.5 : 14.0);
+                    CGFloat wellSize = tight ? 20.0 : (compact ? 24.0 : 30.0);
+                    CGFloat iconPt = tight ? 11.0 : (compact ? 12.5 : 15.0);
+                    CGFloat labelPt = tight ? 12.5 : (compact ? 13.5 : 14.0);
                     CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0);
                     CGFloat padH = tight ? 8.0 : (compact ? 10.0 : 12.0);
 

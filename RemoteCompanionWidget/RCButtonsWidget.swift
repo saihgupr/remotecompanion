@@ -99,9 +99,9 @@ struct RCButtonTileContent: View {
     }
 
     private var wideBody: some View {
-        let wellSize: CGFloat = tight ? 22 : (compact ? 26 : 30)
-        let iconSize: CGFloat = tight ? 11.5 : (compact ? 13 : 15)
-        let labelSize: CGFloat = tight ? 11 : (compact ? 12.5 : 14)
+        let wellSize: CGFloat = tight ? 20 : (compact ? 24 : 30)
+        let iconSize: CGFloat = tight ? 11 : (compact ? 12.5 : 15)
+        let labelSize: CGFloat = tight ? 12.5 : (compact ? 13.5 : 14)
         let padV: CGFloat = tight ? 5 : (compact ? 7 : 8)
         let padH: CGFloat = tight ? 8 : (compact ? 10 : 12)
         return VStack(alignment: .leading, spacing: 0) {
