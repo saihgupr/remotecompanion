@@ -25,11 +25,10 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
-  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
-  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
-  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
-  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
+  <img src="docs/images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" />
+  <img src="docs/images/5.0.0/02-rules-list.png" width="180" alt="Rules list" />
+  <img src="docs/images/5.0.0/03-rule-editor.png" width="180" alt="Rule editor" />
+  <img src="docs/images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant settings" />
 </p>
 
 ## Features
@@ -92,6 +91,10 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 ---
 
 ## RemoteCompanion Assistant
+
+<p align="center">
+  <img src="docs/images/5.0.0/rc-assistant-demo.gif" width="760" alt="RC Assistant controlling an iPhone from Mac (Mac app coming in 5.1)" />
+</p>
 
 Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 

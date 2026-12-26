@@ -23,36 +23,20 @@
           "itemSize": "{160, 346}",
           "screenshots": [
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/01_dashboard.png",
-              "accessibilityText": "Main Dashboard"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/01-whats-new.png",
+              "accessibilityText": "What's New in 5.0"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/02_add_trigger.png",
-              "accessibilityText": "New Trigger"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/02-rules-list.png",
+              "accessibilityText": "Rules"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/03_action_conditions.png",
-              "accessibilityText": "Action Conditions"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/03-rule-editor.png",
+              "accessibilityText": "Rule Editor"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/04_settings.png",
-              "accessibilityText": "Settings"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/05_home_assistant.png",
-              "accessibilityText": "Home Assistant Integration"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/06_advanced_settings.png",
-              "accessibilityText": "Advanced Settings"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/06_keyboard_maestro.png",
-              "accessibilityText": "Keyboard Maestro Integration"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.1.0/07_testkit.png",
-              "accessibilityText": "On-Device Test Kit"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/04-rc-assistant.png",
+              "accessibilityText": "RC Assistant Settings"
             }
           ]
         },
