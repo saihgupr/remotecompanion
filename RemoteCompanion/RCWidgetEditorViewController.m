@@ -163,11 +163,11 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 
     NSInteger sizeIdx = self.sizeControl.selectedSegmentIndex; // 0=Small, 1=Medium, 2=Large
     CGFloat width = (sizeIdx == 0) ? 155.0 : 326.0;
-    CGFloat height = (sizeIdx == 2) ? 260.0 : 155.0;
-    NSInteger cols = (sizeIdx == 0) ? 2 : 4;
+    CGFloat height = (sizeIdx == 2) ? 345.0 : 155.0;
+    NSInteger cols = 2;
     NSInteger maxBtns = (sizeIdx == 0) ? RCWidgetMaxButtonsSmall : ((sizeIdx == 1) ? RCWidgetMaxButtonsMedium : RCWidgetMaxButtonsLarge);
 
-    CGFloat headerHeight = (sizeIdx == 2) ? 328.0 : 224.0;
+    CGFloat headerHeight = (sizeIdx == 2) ? 413.0 : 224.0;
     UIView *hdr = self.tableView.tableHeaderView;
     if (hdr && fabs(hdr.frame.size.height - headerHeight) > 0.5) {
         hdr.frame = CGRectMake(0, 0, self.view.bounds.size.width ?: 390, headerHeight);
@@ -182,6 +182,11 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
             ? [UIColor colorWithWhite:0.0 alpha:0.065]
             : [UIColor colorWithWhite:1.0 alpha:0.085];
+    }];
+    UIColor *wellBG = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
+            ? [UIColor colorWithWhite:0.0 alpha:0.06]
+            : [UIColor colorWithWhite:1.0 alpha:0.09];
     }];
 
     UIView *card = [[UIView alloc] init];
@@ -261,10 +266,12 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     [outer addArrangedSubview:grid];
 
     NSInteger rows = (shownCount + cols - 1) / cols;
-    BOOL compact = (sizeIdx == 0) || (sizeIdx == 1 && shownCount > 4) || (sizeIdx == 2 && shownCount > 12);
-    BOOL tight = (sizeIdx == 1 && shownCount > 4 && showHeader) || (sizeIdx == 2 && shownCount > 12);
+    BOOL compact = (sizeIdx == 0) || (sizeIdx == 1 && rows > 1);
+    BOOL tight = (sizeIdx == 1 && rows > 1 && showHeader);
+    BOOL wide = (sizeIdx == 1 || sizeIdx == 2);
     BOOL isBadge = [[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge];
     UIColor *resolvedTileBorder = [tileBorder resolvedColorWithTraitCollection:self.traitCollection];
+    UIColor *resolvedWellBG = [wellBG resolvedColorWithTraitCollection:self.traitCollection];
 
     for (NSInteger r = 0; r < rows; r++) {
         UIStackView *rowStack = [[UIStackView alloc] init];
@@ -283,7 +290,55 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
                 tile.layer.borderWidth = 0.75;
 
                 UIImage *sym = [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"];
-                if (isBadge) {
+                if (wide) {
+                    CGFloat wellSize = tight ? 22.0 : (compact ? 26.0 : 30.0);
+                    CGFloat iconPt = tight ? 11.5 : (compact ? 13.0 : 15.0);
+                    CGFloat labelPt = tight ? 11.0 : (compact ? 12.5 : 14.0);
+                    CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0);
+                    CGFloat padH = tight ? 8.0 : (compact ? 10.0 : 12.0);
+
+                    UIView *well = [[UIView alloc] init];
+                    well.translatesAutoresizingMaskIntoConstraints = NO;
+                    if (isBadge) {
+                        well.backgroundColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
+                        well.layer.cornerRadius = wellSize * 0.5;
+                    } else {
+                        well.backgroundColor = resolvedWellBG;
+                        well.layer.cornerRadius = wellSize * 0.3;
+                        if (@available(iOS 13.0, *)) well.layer.cornerCurve = kCACornerCurveContinuous;
+                    }
+                    well.layer.masksToBounds = YES;
+
+                    UIImageView *iv = [[UIImageView alloc] initWithImage:sym];
+                    iv.translatesAutoresizingMaskIntoConstraints = NO;
+                    iv.tintColor = isBadge ? [RCWidgetStore badgeGlyphColorForTintName:btn[@"tint"]] : [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
+                    iv.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:iconPt weight:UIImageSymbolWeightSemibold];
+                    iv.contentMode = UIViewContentModeScaleAspectFit;
+                    [well addSubview:iv];
+
+                    UILabel *lbl = [[UILabel alloc] init];
+                    lbl.translatesAutoresizingMaskIntoConstraints = NO;
+                    lbl.text = btn[@"label"];
+                    lbl.font = [UIFont systemFontOfSize:labelPt weight:UIFontWeightSemibold];
+                    lbl.textColor = [UIColor labelColor];
+                    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
+                    lbl.adjustsFontSizeToFitWidth = YES;
+                    lbl.minimumScaleFactor = 0.8;
+
+                    [tile addSubview:well];
+                    [tile addSubview:lbl];
+                    [NSLayoutConstraint activateConstraints:@[
+                        [well.topAnchor constraintEqualToAnchor:tile.topAnchor constant:padV],
+                        [well.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
+                        [well.widthAnchor constraintEqualToConstant:wellSize],
+                        [well.heightAnchor constraintEqualToConstant:wellSize],
+                        [iv.centerXAnchor constraintEqualToAnchor:well.centerXAnchor],
+                        [iv.centerYAnchor constraintEqualToAnchor:well.centerYAnchor],
+                        [lbl.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
+                        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-padH],
+                        [lbl.bottomAnchor constraintEqualToAnchor:tile.bottomAnchor constant:-padV],
+                    ]];
+                } else if (isBadge) {
                     CGFloat discSize = tight ? 22.0 : (compact ? 27.0 : 30.0);
                     CGFloat iconPt = tight ? 11.5 : (compact ? 13.5 : 15.0);
                     CGFloat labelPt = tight ? 10.0 : (compact ? 10.5 : 11.5);
@@ -402,7 +457,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         return @"Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
     }
     if (section == RCWidgetEditorSectionButtons) {
-        return @"Small shows the first 4 buttons, Medium shows up to 8, and Large shows up to 16. Tap Edit to reorder or remove buttons.";
+        return @"Small and Medium show up to 4 buttons each, and Large shows up to 8. Tap Edit to reorder or remove buttons.";
     }
     return nil;
 }

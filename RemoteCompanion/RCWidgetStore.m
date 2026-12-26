@@ -16,8 +16,8 @@ NSString *const RCWidgetKindButtonsPrefix = @"com.saihgupr.remotecompanion.widge
 
 const NSInteger RCWidgetSlotCount = 4;
 const NSInteger RCWidgetMaxButtonsSmall = 4;
-const NSInteger RCWidgetMaxButtonsMedium = 8;
-const NSInteger RCWidgetMaxButtonsLarge = 16;
+const NSInteger RCWidgetMaxButtonsMedium = 4;
+const NSInteger RCWidgetMaxButtonsLarge = 8;
 
 NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
 NSString *const RCWidgetTargetTypeTrigger = @"trigger";

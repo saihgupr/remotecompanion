@@ -212,6 +212,15 @@ extension Color {
         })
     }
 
+    /// Soft rounded-square well behind glyphs in wide tiles.
+    static func rcWellBackground() -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .light
+                ? UIColor(white: 0.0, alpha: 0.06)
+                : UIColor(white: 1.0, alpha: 0.09)
+        })
+    }
+
     /// Slightly deepens yellow on Light mode so bare glyphs stay legible on white tiles.
     static func rcGlyphTint(_ name: String) -> Color {
         if name.lowercased() == "yellow" {

@@ -29,11 +29,14 @@ struct RCButtonTileContent: View {
     let tileStyle: String
     let compact: Bool
     let tight: Bool
+    let wide: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
         Group {
-            if tileStyle == "badge" {
+            if wide {
+                wideBody
+            } else if tileStyle == "badge" {
                 badgeBody
             } else {
                 neutralBody
@@ -94,6 +97,41 @@ struct RCButtonTileContent: View {
         .padding(.horizontal, padH)
         .padding(.vertical, padV)
     }
+
+    private var wideBody: some View {
+        let wellSize: CGFloat = tight ? 22 : (compact ? 26 : 30)
+        let iconSize: CGFloat = tight ? 11.5 : (compact ? 13 : 15)
+        let labelSize: CGFloat = tight ? 11 : (compact ? 12.5 : 14)
+        let padV: CGFloat = tight ? 5 : (compact ? 7 : 8)
+        let padH: CGFloat = tight ? 8 : (compact ? 10 : 12)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                if tileStyle == "badge" {
+                    Circle()
+                        .fill(Color.rcTint(button.tint))
+                    Image(systemName: button.icon)
+                        .font(.system(size: iconSize, weight: .semibold))
+                        .foregroundColor(Color.rcBadgeGlyph(button.tint))
+                } else {
+                    RoundedRectangle(cornerRadius: wellSize * 0.3, style: .continuous)
+                        .fill(Color.rcWellBackground())
+                    Image(systemName: button.icon)
+                        .font(.system(size: iconSize, weight: .semibold))
+                        .foregroundColor(Color.rcGlyphTint(button.tint))
+                }
+            }
+            .frame(width: wellSize, height: wellSize)
+            Spacer(minLength: 2)
+            Text(button.label)
+                .font(.system(size: labelSize, weight: .semibold))
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, padH)
+        .padding(.vertical, padV)
+    }
 }
 
 struct RCButtonTileView: View {
@@ -102,15 +140,16 @@ struct RCButtonTileView: View {
     let tileStyle: String
     let compact: Bool
     let tight: Bool
+    let wide: Bool
     let usesLink: Bool
 
     var body: some View {
         if usesLink {
             Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-                RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight)
+                RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
             }
         } else {
-            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
         }
     }
 }
@@ -150,17 +189,14 @@ struct RCButtonsWidgetView: View {
     private var maxButtons: Int {
         switch family {
         case .systemSmall: return 4
-        case .systemMedium: return 8
-        case .systemLarge: return 16
+        case .systemMedium: return 4
+        case .systemLarge: return 8
         default: return 8
         }
     }
 
     private var columnsCount: Int {
-        switch family {
-        case .systemSmall: return 2
-        default: return 4
-        }
+        return 2
     }
 
     private var showsHeader: Bool {
@@ -190,16 +226,17 @@ struct RCButtonsWidgetView: View {
                         .padding(.horizontal, 2)
                     }
 
-                    let compact = (family == .systemSmall) || (family == .systemMedium && buttons.count > 4) || (family == .systemLarge && buttons.count > 12)
-                    let tight = (family == .systemMedium && buttons.count > 4 && showsHeader) || (family == .systemLarge && buttons.count > 12 && showsHeader)
                     let rows = Int(ceil(Double(buttons.count) / Double(columnsCount)))
+                    let compact = (family == .systemSmall) || (family == .systemMedium && rows > 1)
+                    let tight = (family == .systemMedium && rows > 1 && showsHeader)
+                    let wide = (family == .systemMedium || family == .systemLarge)
                     VStack(spacing: 8) {
                         ForEach(0..<rows, id: \.self) { row in
                             HStack(spacing: 8) {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, usesLink: family != .systemSmall)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, usesLink: family != .systemSmall)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
