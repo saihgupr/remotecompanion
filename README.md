@@ -4,13 +4,13 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 > [!IMPORTANT]
 > **What's New in v5.0.0**
-> - **Rules for triggers**: attach When, If and Then rules to any trigger. A rule runs instead of the trigger's actions or as well as them, with its own conditions, sequence and switch.
-> - **Rules for commands and log lines**: a rule can watch any command, however it was run — from the CLI or Web UI, from a button or trigger, or from a test run — or a new line in the live log, matched on text without regard to case.
-> - **Three-, four- and five-finger gestures**: every multi-finger gesture now takes 2 to 5 fingers, each count with its own trigger and its own actions.
-> - **Playback between devices**: `rc player transfer` hands what's playing to another device and `rc player pull` brings it here, at the same position, for YouTube, Music and Spotify.
-> - **Audio to iPhone / iPad**: `rc airplay iphone` moves audio back to the device's own speaker from AirPlay, Bluetooth or CarPlay.
-> - **Rules from your editor**: the `rc-mcp` server reads and changes rules with `rc_rule`, so an agent can list, write, enable and delete them without opening the app.
-> - **Smaller polish**: the Power and Haptics switches are named for what the tweak does, and a favorited trigger stays in its own category too.
+> - **Rules for triggers, commands and log lines**: attach When, If and Then rules to any trigger (instead of or as well as its own actions), or trigger a rule from any command or live log line.
+> - **Rules from your editor**: the `rc-mcp` server adds `rc_rule` to list, read, write, enable and delete rules without opening the app.
+> - **RemoteCompanion Assistant (RC Assistant)**: control your device in plain English with `rc ask`, `rc chat`, `rc assistant` or `/api/assistant`, including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app audio (`Mixer`), routines and Settings pages in the app and Web UI.
+> - **App Menu Items**: add custom items with SF Symbol icons to any app icon's long-press menu without opening the app.
+> - **Wait and Wait Until improvements**: set delays in minutes and hours (`delay 5m`, `delay 2h`), keep the chosen unit on reopen, edit Wait Until time limits in place and choose Continue or Stop on timeout.
+> - **New Trigger index, iPad Portrait Top and NFC broadcast**: alphabetical New Trigger sections with the left-edge letter rail, an iPad portrait top-edge buffer in Swipe Triggers, and the `com.saihgupr.remotecompanion.nfc-tag` Darwin notification for other tweaks.
+> - **Fixes and polish**: YouTube links open in the YouTube app on iPhone, Control Center reopens during dismiss, swipe trigger overlays stay upright, add-on CLI replies wait 20 s and return resolved subtitles/errors, and Developer Mode is app-only.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
