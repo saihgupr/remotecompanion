@@ -49,7 +49,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                    @"title": @"More Tweaks and History", @"text": @"Hide AssistiveTouch, Control Center gap, rail styles and Version History." },
             ],
             @"triggers": @[@"Location"],
-            @"actions": @[@"player transfer", @"player pull", @"airplay iphone", @"brightness up", @"brightness down"],
+            @"actions": @[@"player transfer", @"player pull", @"airplay iphone", @"__AUTHENTICATE__", @"brightness up", @"brightness down"],
         },
         @"4.8": @{
             @"features": @[
