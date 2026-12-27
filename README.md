@@ -261,6 +261,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc safemode` - Enter Safe Mode (tweaks disabled).
 - `rc ldrestart` - Soft-reboot the device.
 - `rc userspace-reboot` - Restart userspace.
+- `rc reboot [ask|now]` / `rc shutdown [ask|now]` - Reboot the device or turn it off, which turns the jailbreak off. Asks on the device first unless you add `now`.
 - `rc webui [on|off|status]` - Enable, disable, or check the status of the Web UI server.
 - `rc webui access [any|networks|local]` - Limit where the Web UI can be reached from (default `any`).
 - `rc webui wifi` - Show the current Wi-Fi network name (used for Trusted Networks access).

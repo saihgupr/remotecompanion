@@ -5342,7 +5342,7 @@ const CMD_NAMES = {
   'spotlight':'Spotlight',
   'reachability':'Reachability',
   'open notification center':'Notification Center',
-  'ldrestart':'Soft Reboot','userspace-reboot':'Userspace Reboot','uicache':'Refresh Icon Cache',
+  'ldrestart':'Soft Reboot','userspace-reboot':'Userspace Reboot','reboot':'Reboot','reboot ask':'Reboot','reboot now':'Reboot Right Away','shutdown':'Shut Down','shutdown ask':'Shut Down','shutdown now':'Shut Down Right Away','uicache':'Refresh Icon Cache',
   'low power on':'Low Power On','low power off':'Low Power Off','low power toggle':'Low Power Toggle',
   'watch theater':'Watch Theater Mode Toggle','watch theater on':'Watch Theater Mode On','watch theater off':'Watch Theater Mode Off','watch theater toggle':'Watch Theater Mode Toggle',
   'watch silent':'Watch Silent Mode Toggle','watch silent on':'Watch Silent Mode On','watch silent off':'Watch Silent Mode Off','watch silent toggle':'Watch Silent Mode Toggle',
@@ -6069,6 +6069,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
+  if (/^(reboot|shutdown)( |$)/.test(lowCmd)) return { icon:'power', cls:'icon-red' };
   if (lowCmd === 'watch theater' || lowCmd.startsWith('watch theater ')) return { icon:'eye_slash_fill', cls:'icon-purple' };
   if (lowCmd === 'watch silent' || lowCmd.startsWith('watch silent ')) return { icon:'bell_slash_fill', cls:'icon-red' };
   if (lowCmd === 'watch wake' || lowCmd.startsWith('watch wake ')) return { icon:'hand_point_left', cls:'icon-blue' };
@@ -6208,6 +6209,8 @@ const ACTION_SECTIONS = [
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
     { name:'Safe Mode',         cmd:'safemode',      icon:'shield_slash_fill' },
     { name:'Soft Reboot',       cmd:'ldrestart',     icon:'arrow_clockwise' },
+    { name:'Reboot',            cmd:'reboot ask',    icon:'power', is_toggle:true, keywords:'reboot restart device phone' },
+    { name:'Shut Down',         cmd:'shutdown ask',  icon:'power', is_toggle:true, keywords:'power off turn off device phone' },
   ]},
   { title:'Integrations', actions:[
     { name:'Home Assistant: Control Entity…',  cmd:'__HA_PICKER__', icon:'house_fill', needs_input:true },
@@ -7745,6 +7748,8 @@ function parseToggleCmd(cmd) {
     { key:'airplane', name:'Airplane Mode', icon:'airplane', prefixes:['airplane '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'low_power', name:'Low Power Mode', icon:'battery_25', prefixes:['low power ','lpm ','low power mode '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'autolock', name:'Auto-Lock', icon:'timer', prefixes:['autolock ','auto-lock ','display sleep ','display-sleep ','display timeout ','display time off '], suffixes:['toggle','30s','1m','2m','3m','4m','5m','never'], displaySuffixes:['Toggle (Never / Previous)','30 Seconds','1 Minute','2 Minutes','3 Minutes','4 Minutes','5 Minutes','Never (Off)'], exactMatches: { 'autolock':'toggle','auto-lock':'toggle','display sleep':'toggle','display sleep off':'never','display time off':'never','autolock off':'never','auto-lock off':'never' } },
+    { key:'reboot', name:'Reboot', icon:'power', prefixes:['reboot '], suffixes:['ask','now'], displaySuffixes:['Ask First','Right Away'], exactMatches: { 'reboot':'ask' } },
+    { key:'shutdown', name:'Shut Down', icon:'power', prefixes:['shutdown '], suffixes:['ask','now'], displaySuffixes:['Ask First','Right Away'], exactMatches: { 'shutdown':'ask' } },
     { key:'dnd', name:'Do Not Disturb', icon:'moon_circle_fill', prefixes:['dnd '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'watch_theater', name:'Watch Theater Mode', icon:'eye_slash_fill', prefixes:['watch theater '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch theater':'toggle' } },
     { key:'watch_silent', name:'Watch Silent Mode', icon:'bell_slash_fill', prefixes:['watch silent '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch silent':'toggle' } },

@@ -252,7 +252,7 @@ static BOOL RCIsHardBlockedCommand(NSString *trimmed, NSString * _Nullable * _Nu
         @"lua", @"lua_eval", @"lua:",
         @"http-request", @"read file",
         @"respring", @"safemode", @"safe-mode", @"safe_mode",
-        @"ldrestart", @"userspace-reboot", @"uicache",
+        @"ldrestart", @"userspace-reboot", @"reboot", @"shutdown", @"uicache",
         @"backup config", @"restore backup", @"export config",
         @"unlock-passcode", @"webui", @"blacklist", @"addons",
         @"var", @"testkit", @"dev-annotate", @"rc-run",
