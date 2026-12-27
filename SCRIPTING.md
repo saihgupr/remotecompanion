@@ -194,6 +194,17 @@ Matching ignores case: the same text first, then a line starting with it, then o
 
 The **Text on Screen** condition (in If and Wait Until) is true while the text shows.
 
+### Reading the Screen (rc-screen)
+`rc-screen` (on the phone, over SSH) reads the screen as text from the accessibility tree — no screenshot — and can act on what it finds. It is what the MCP server's `screen` and `press` tools use.
+
+| Command | What it does |
+|---|---|
+| `rc-screen --outline` | The screen laid out for reading: app and page, alerts and keyboard, bars, sections, rows; each element has its `#N` (`--no-ocr` skips text recognition, `--json` for JSON, no flag for the flat list with positions) |
+| `rc-screen press "#7"` | Presses an element by its number or label, the way VoiceOver does (no touch) |
+| `rc-screen tap "Text"`, `type "Hello"`, `set "Wi-Fi" off`, `adjust "Volume" up` | Real touch, typing, switches and sliders by element |
+| `rc-screen wait "Done" 10` | Waits until the text shows and the screen settles |
+| `rc-screen notifications` | The notifications, a line each (opens Notification Center and closes it after) |
+
 ### Timing
 | Command | What it does |
 |---|---|

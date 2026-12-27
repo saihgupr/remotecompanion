@@ -218,7 +218,8 @@ int main(void) {
         assertStepCmd(@"how much time left on timer", ctx, pol, @"timer status", @"timer_status");
 
         // 7. Media & quick system actions
-        assertStepCmd(@"pause music", ctx, pol, @"pause", @"media_pause");
+        assertStepCmd(@"pause", ctx, pol, @"pause", @"media_pause");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"media_pause_music_app");
         assertStepCmd(@"next song", ctx, pol, @"next", @"media_next");
         assertStepCmd(@"what's playing", ctx, pol, @"player info", @"media_info");
         assertStepCmd(@"player info", ctx, pol, @"player info", @"media_info_literal");
@@ -291,6 +292,16 @@ int main(void) {
         assertStepCmd(@"computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_bare_computer_speaker");
         assertStepCmd(@"iphone computer speakers", ctx, pol, @"airplay connect Computer Speaker", @"airplay_iphone_computer_speakers");
         assertStepCmd(@"connect computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_connect_computer_speaker");
+        // Audio output destination, the phrasing the Audio Output action stands behind
+        assertStepCmd(@"set playback to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_playback_speaker");
+        assertStepCmd(@"set audio to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_audio_speaker");
+        assertStepCmd(@"set audio output to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_set_audio_output_speaker");
+        assertStepCmd(@"switch audio to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"audio_out_switch_audio_speaker");
+        assertStepCmd(@"switch audio to iphone", ctx, pol, @"airplay iphone", @"audio_out_switch_audio_self");
+        assertStepCmd(@"audio to iphone", ctx, pol, @"airplay iphone", @"audio_out_audio_to_self");
+        assertStepCmd(@"set playback to device", ctx, pol, @"airplay iphone", @"audio_out_set_playback_device");
+        assertStepCmd(@"switch audio to airpods", ctx, pol, @"bluetooth connect AirPods Pro", @"audio_out_switch_audio_bluetooth");
+        assertStepCmd(@"switch to spotify", ctx, pol, @"open com.spotify.client", @"switch_to_app_opens");
         assertStepCmd(@"run trigger bedtime", ctx, pol, @"trigger bedtime_routine", @"trigger_explicit");
         assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"trigger_fallback");
         assertCode(@"run trigger deploy server", ctx, pol, @"blocked", @"trigger_hard_blocked");
@@ -469,7 +480,7 @@ int main(void) {
         assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"nonreg_airplay_speaker");
         assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"nonreg_airplay_iphone");
         assertStepCmd(@"play", ctx, pol, @"play", @"nonreg_play");
-        assertStepCmd(@"play music", ctx, pol, @"play", @"nonreg_play_music");
+        assertStepCmd(@"play music", ctx, pol, @"mixer playback play -- com.apple.Music", @"nonreg_play_music_app");
         assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"nonreg_vol_down");
         assertStepCmd(@"mute phone", ctx, pol, @"mute on", @"nonreg_mute_phone");
         assertStepCmd(@"set volume to 50%", ctx, pol, @"volume 50", @"nonreg_vol_50");
@@ -607,7 +618,7 @@ int main(void) {
         assertTwoStepCmds(@"play mile davis on music", spotifyCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_spotify_explicit_music");
         // Non-regressions with default set
         assertStepCmd(@"play", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play");
-        assertStepCmd(@"play music", spotifyCtx, pol, @"play", @"default_spotify_nonreg_play_music");
+        assertStepCmd(@"play music", spotifyCtx, pol, @"mixer playback play -- com.apple.Music", @"default_spotify_nonreg_play_music_app");
         assertStepCmd(@"play pause", spotifyCtx, pol, @"toggle", @"default_spotify_nonreg_playpause");
         assertStepCmd(@"play haptic", spotifyCtx, pol, @"haptic", @"default_spotify_nonreg_haptic");
         assertStepCmd(@"play on iphone", spotifyCtx, pol, @"airplay iphone", @"default_spotify_nonreg_airplay_iphone");
@@ -619,7 +630,13 @@ int main(void) {
         assertTwoStepCmds(@"play jazz", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_jazz");
         assertTwoStepCmds(@"play mile davis", musicCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_music_mile_davis");
         assertTwoStepCmds(@"play album kind of blue", musicCtx, pol, @"open com.apple.Music", @"music name album -- kind of blue", @"default_music_album");
-        assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name any -- chill", @"default_music_playlist");
+        assertTwoStepCmds(@"play playlist chill", musicCtx, pol, @"open com.apple.Music", @"music name playlist -- chill", @"default_music_playlist");
+        assertTwoStepCmds(@"play genre jazz", musicCtx, pol, @"open com.apple.Music", @"music name genre -- jazz", @"default_music_genre");
+        assertTwoStepCmds(@"play some jazz music", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_some_jazz_music");
+        assertTwoStepCmds(@"play genre jazz on music", ctx, pol, @"open com.apple.Music", @"music name genre -- jazz", @"music_play_genre");
+        assertTwoStepCmds(@"play playlist worldwide jazz on music", ctx, pol, @"open com.apple.Music", @"music name playlist -- worldwide jazz", @"music_play_playlist");
+        assertTwoStepCmds(@"play rock music on music", ctx, pol, @"open com.apple.Music", @"music name any -- rock", @"music_play_rock_music");
+        assertStepCmd(@"play music", musicCtx, pol, @"mixer playback play -- com.apple.Music", @"default_music_nonreg_play_music_app");
 
         // Per-app playback via Mixer
         assertStepCmd(@"pause youtube", ctx, pol, @"mixer playback pause -- com.google.ios.youtube", @"mixer_pb_pause_yt");
@@ -633,14 +650,38 @@ int main(void) {
         assertStepCmd(@"play pause youtube", ctx, pol, @"mixer playback toggle -- com.google.ios.youtube", @"mixer_pb_playpause_yt");
         assertStepCmd(@"next track on spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify");
         assertStepCmd(@"skip song in spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_skip_spotify");
-        assertStepCmd(@"next track music", ctx, pol, @"next", @"mixer_pb_next_music_generic");
-        assertStepCmd(@"next music", ctx, pol, @"next", @"mixer_pb_next_music_bare");
+        assertStepCmd(@"next track music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_track_music_app");
+        assertStepCmd(@"next music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_music_app");
         assertStepCmd(@"next track spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_track_spotify_bare");
         assertStepCmd(@"next spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify_bare");
-        assertStepCmd(@"previous music", ctx, pol, @"prev", @"mixer_pb_prev_music_generic");
+        assertStepCmd(@"previous music", ctx, pol, @"mixer playback previous -- com.apple.Music", @"mixer_pb_prev_music_app");
         assertStepCmd(@"previous track on youtube", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt");
         assertStepCmd(@"prev video on yt", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt_short");
         assertStepCmd(@"pause web audio", ctx, pol, @"mixer playback pause -- web", @"mixer_pb_pause_web");
+        // The Music app by name, where bare "music" stays the system transport
+        assertStepCmd(@"pause playback on music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_on_music");
+        assertStepCmd(@"pause audio in music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_audio_in_music");
+        assertStepCmd(@"pause the music app", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
+        assertStepCmd(@"pause playback on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_apple_music");
+        assertStepCmd(@"open apple music", ctx, pol, @"open com.apple.Music", @"apple_music_alias_opens_music");
+        assertStepCmd(@"pause on spotify", ctx, pol, @"mixer playback pause -- com.spotify.client", @"mixer_pb_pause_on_spotify");
+        assertStepCmd(@"pause on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_on_apple_music");
+        assertStepCmd(@"resume on music", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_on_music");
+        assertStepCmd(@"toggle spotify", ctx, pol, @"mixer playback toggle -- com.spotify.client", @"mixer_pb_toggle_spotify");
+        assertStepCmd(@"toggle on spotify", ctx, pol, @"mixer playback toggle -- com.spotify.client", @"mixer_pb_toggle_on_spotify");
+        assertStepCmd(@"toggle music", ctx, pol, @"mixer playback toggle -- com.apple.Music", @"mixer_pb_toggle_music_app");
+        assertStepCmd(@"play on spotify", ctx, pol, @"mixer playback play -- com.spotify.client", @"mixer_pb_play_on_spotify");
+        assertStepCmd(@"next on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
+        assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"mixer_pb_play_on_iphone_stays_airplay");
+        assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"mixer_pb_play_on_speaker_stays_airplay");
+        assertStepCmd(@"resume music app", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_music_app");
+        assertStepCmd(@"next track on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
+
+        // Without Mixer the bare music words stay the plain transport
+        assertStepCmd(@"pause music", noAddOnsCtx, pol, @"pause", @"no_mixer_pause_music_system");
+        assertStepCmd(@"next music", noAddOnsCtx, pol, @"next", @"no_mixer_next_music_system");
+        assertStepCmd(@"play music", noAddOnsCtx, pol, @"play", @"no_mixer_play_music_system");
 
         RCAssistantPlan *missMixerPb = RCAssistantParse(@"pause youtube", noAddOnsCtx, pol);
         check(!missMixerPb.ok && missMixerPb.matched && [missMixerPb.code isEqualToString:@"addon_missing"],
@@ -648,7 +689,7 @@ int main(void) {
 
         // Non-regressions for system playback, timers, NFC, watch face, default music player
         assertStepCmd(@"pause", ctx, pol, @"pause", @"nonreg_pb_pause");
-        assertStepCmd(@"pause music", ctx, pol, @"pause", @"nonreg_pb_pause_music");
+        assertStepCmd(@"pause music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"nonreg_pb_pause_music_app");
         assertStepCmd(@"pause timer", ctx, pol, @"timer pause", @"nonreg_pb_pause_timer");
         assertStepCmd(@"resume timer", ctx, pol, @"timer resume", @"nonreg_pb_resume_timer");
         assertStepCmd(@"pause nfc scanner", ctx, pol, @"nfc scanner pause", @"nonreg_pb_pause_nfc");
@@ -823,7 +864,7 @@ int main(void) {
         assertStepCmd(@"set ipad volume to 50", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_ipad_volume_50");
         assertStepCmd(@"lock the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ lock", ipadId], @"remote_lock_ipad");
         assertStepCmd(@"wake ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock", ipadId], @"remote_wake_ipad");
-        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ pause", ipadId], @"remote_pause_music_on_ipad");
+        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ mixer playback pause -- com.apple.Music", ipadId], @"remote_pause_music_on_ipad");
         assertStepCmd(@"turn on flashlight on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ flashlight on", ipadId], @"remote_flashlight_on_ipad");
         assertStepCmd(@"lower the volume of desk", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", deskId], @"remote_custom_name_desk");
         assertStepCmd(@"transfer playback to ipad", ctx, pol, [NSString stringWithFormat:@"player transfer --to %@", ipadId], @"remote_transfer_to_ipad");
@@ -869,6 +910,11 @@ int main(void) {
         assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"remote_nonreg_lock_self_iphone");
         assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"remote_nonreg_airplay_self");
         assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"remote_nonreg_lower_volume_self");
+        // The audio output destination runs on the device named
+        assertStepCmd(@"set playback to device on ipad", ctx, pol,
+                      [NSString stringWithFormat:@"rc-run-sync %@ airplay iphone", ipadId], @"remote_audio_out_own_speaker");
+        assertStepCmd(@"switch audio to bedroom speaker on ipad", ctx, pol,
+                      [NSString stringWithFormat:@"rc-run-sync %@ airplay connect Bedroom Speaker", ipadId], @"remote_audio_out_airplay");
 
         // Safety: inner command must pass the same allowlist. Unlocking the other
         // device is allowed: it keeps its unlock/token flags for the target to enforce.
@@ -893,6 +939,14 @@ int main(void) {
         RCAssistantContext *noClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         noClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
         assertCode(@"lower the volume of ipad", noClientsCtx, pol, @"no_remote_client", @"remote_no_client_setup");
+
+        // A device that is set up, asked for something the parser does not know, says
+        // which device and which part, instead of blaming the device's setup.
+        RCAssistantPlan *unknownOnIpad = RCAssistantParse(@"set playback to ipad", ctx, pol);
+        check(!unknownOnIpad.ok && [unknownOnIpad.code isEqualToString:@"no_remote_match"] &&
+              [unknownOnIpad.spokenReply containsString:@"iPad"],
+              @"remote_unparsed_command_names_device",
+              [NSString stringWithFormat:@"ok=%d code=%@ spoken=%@", unknownOnIpad.ok, unknownOnIpad.code, unknownOnIpad.spokenReply]);
 
         // Sole client with a non-device name: the plain word for the other kind maps to it
         RCAssistantContext *bedroomCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);

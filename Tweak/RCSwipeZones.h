@@ -2,8 +2,9 @@
 
 // Swipe Triggers > Adjust on Screen: SpringBoard's overlay that draws every swipe trigger zone and
 // distance at its real size over whatever app is open, each with a handle to drag (and - and +
-// buttons for a point at a time). Changes apply at once and are saved. Hide tucks it into a small
-// button at the side, which brings it back.
+// buttons for a point at a time). On an iPad its Screen tab draws the top edge the tweak uses in
+// portrait, dragged and stepped the same way. Changes apply at once and are saved. Hide tucks it
+// into a small button at the side, which brings it back.
 //
 // The app opens it by posting kRCSwipeZonesShowNotification.
 #define kRCSwipeZonesShowNotification "com.pizzaman.rc.swipe_zones.show"

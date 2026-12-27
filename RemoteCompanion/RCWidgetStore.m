@@ -16,13 +16,16 @@ NSString *const RCWidgetKindButtonsPrefix = @"com.saihgupr.remotecompanion.widge
 
 const NSInteger RCWidgetSlotCount = 4;
 const NSInteger RCWidgetMaxButtonsSmall = 4;
-const NSInteger RCWidgetMaxButtonsMedium = 8;
-const NSInteger RCWidgetMaxButtonsLarge = 16;
+const NSInteger RCWidgetMaxButtonsMedium = 4;
+const NSInteger RCWidgetMaxButtonsLarge = 8;
 
 NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
 NSString *const RCWidgetTargetTypeTrigger = @"trigger";
 NSString *const RCWidgetTargetTypeRoutine = @"routine";
 NSString *const RCWidgetTargetTypeAssistant = @"assistant";
+
+NSString *const RCWidgetTileStyleNeutral = @"neutral";
+NSString *const RCWidgetTileStyleBadge = @"badge";
 
 static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGroup";
 
@@ -115,6 +118,55 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return [UIColor systemBlueColor];
 }
 
++ (NSArray<NSString *> *)availableTileStyles {
+    return @[RCWidgetTileStyleNeutral, RCWidgetTileStyleBadge];
+}
+
++ (NSString *)sanitizedTileStyle:(nullable id)raw {
+    if ([raw isKindOfClass:[NSString class]]) {
+        NSString *lower = [(NSString *)raw lowercaseString];
+        if ([lower isEqualToString:RCWidgetTileStyleBadge]) return RCWidgetTileStyleBadge;
+    }
+    return RCWidgetTileStyleNeutral;
+}
+
++ (NSString *)displayNameForTileStyle:(nullable NSString *)style {
+    NSString *key = [self sanitizedTileStyle:style];
+    return [key isEqualToString:RCWidgetTileStyleBadge] ? @"Badge Well" : @"Neutral Slate";
+}
+
++ (UIColor *)glyphColorForTintName:(nullable NSString *)tintName {
+    NSString *key = tintName.lowercaseString ?: @"blue";
+    if ([key isEqualToString:@"yellow"]) {
+        if (@available(iOS 13.0, *)) {
+            return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+                return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
+                    ? [UIColor colorWithRed:0.78 green:0.59 blue:0.0 alpha:1.0]
+                    : [UIColor systemYellowColor];
+            }];
+        }
+        return [UIColor colorWithRed:0.78 green:0.59 blue:0.0 alpha:1.0];
+    }
+    return [self uiColorForTintName:key];
+}
+
++ (UIColor *)badgeGlyphColorForTintName:(nullable NSString *)tintName {
+    NSString *key = tintName.lowercaseString ?: @"blue";
+    if ([key isEqualToString:@"yellow"]) {
+        return [UIColor colorWithRed:0.11 green:0.11 blue:0.12 alpha:1.0];
+    }
+    if ([key isEqualToString:@"mint"] || [key isEqualToString:@"cyan"]) {
+        if (@available(iOS 13.0, *)) {
+            return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+                return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
+                    ? [UIColor whiteColor]
+                    : [UIColor colorWithRed:0.11 green:0.11 blue:0.12 alpha:1.0];
+            }];
+        }
+    }
+    return [UIColor whiteColor];
+}
+
 + (NSString *)sanitizedTintName:(id)raw {
     if ([raw isKindOfClass:[NSString class]]) {
         NSString *lower = [(NSString *)raw lowercaseString];
@@ -149,6 +201,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"id": [NSString stringWithFormat:@"slot-%ld", (long)clamped],
         @"title": (clamped == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)clamped],
         @"showHeader": @YES,
+        @"tileStyle": RCWidgetTileStyleNeutral,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
 }
@@ -193,6 +246,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if ([src[@"showHeader"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"showHeader"] = @([src[@"showHeader"] boolValue]);
             }
+            entry[@"tileStyle"] = [self sanitizedTileStyle:src[@"tileStyle"]];
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
             for (id rawBtn in rawButtons) {
@@ -277,6 +331,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     if (builtIn.length) return builtIn;
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
         return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
+    }
+    if ([triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        return [NSString stringWithFormat:@"CC Button %@ (Hold)", [triggerKey substringFromIndex:23]];
     }
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"CC Button %@", [triggerKey substringFromIndex:18]];
@@ -363,6 +420,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"id": slotDict[@"id"] ?: [NSString stringWithFormat:@"slot-%ld", (long)slot],
             @"title": slotDict[@"title"] ?: @"",
             @"showHeader": @([slotDict[@"showHeader"] boolValue]),
+            @"tileStyle": [self sanitizedTileStyle:slotDict[@"tileStyle"]],
             @"buttons": buttonsSnapshot,
         }];
     }

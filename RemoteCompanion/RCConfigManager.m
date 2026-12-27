@@ -410,9 +410,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
-        // Auto-add holidayModeEnabled (default to NO: snowfall is off until enabled)
-        if (_config[@"holidayModeEnabled"] == nil) {
-            _config[@"holidayModeEnabled"] = @NO;
+        // Auto-add powerClicksWithScreenOff (default to NO: waking stays instant)
+        if (_config[@"powerClicksWithScreenOff"] == nil) {
+            _config[@"powerClicksWithScreenOff"] = @NO;
             [self saveConfig];
         }
 
@@ -458,6 +458,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add hideMultitaskingButton (default to NO: the ••• button shows as usual)
+        if (_config[@"hideMultitaskingButton"] == nil) {
+            _config[@"hideMultitaskingButton"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -468,7 +474,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"freezeListsDuringGestures": @YES,
             @"allowDirectRootHelper": @NO,
             @"onlyUnlockOutOfPocket": @NO,
-            @"holidayModeEnabled": @NO,
+            @"powerClicksWithScreenOff": @NO,
             @"developerMode": @NO,
             @"disableWakeOnPower": @NO,
             @"disablePowerConnectedHaptics": @NO,
@@ -477,6 +483,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"keepAudioPlayingWhenLocked": @NO,
             @"hideAssistiveTouchButton": @NO,
             @"removeControlCenterTopGap": @NO,
+            @"hideMultitaskingButton": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -646,16 +653,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
-// Missing means off: Holiday Mode snowfall is opt-in
-- (BOOL)holidayModeEnabled {
-    return [_config[@"holidayModeEnabled"] boolValue];
-}
-
-- (void)setHolidayModeEnabled:(BOOL)holidayModeEnabled {
-    _config[@"holidayModeEnabled"] = @(holidayModeEnabled);
-    [self saveConfig];
-}
-
 - (NSString *)logLevel {
     NSString *level = _config[@"logLevel"];
     return [@[@"off", @"minimal", @"full"] containsObject:level] ? level : @"minimal";
@@ -684,8 +681,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
     id value = _config[key];
-    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
-    return (number >= 5 && number <= 400) ? number : defaultValue;
+    if (![value isKindOfClass:[NSNumber class]]) return defaultValue;
+    double number = [value doubleValue];
+    return (number >= 0 && number <= 400) ? number : defaultValue;
 }
 
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
@@ -713,6 +711,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setPowerClickWindow:(double)powerClickWindow {
     _config[@"powerClickWindow"] = @(powerClickWindow);
+    [self saveConfig];
+}
+
+- (BOOL)powerClicksWithScreenOff {
+    return [_config[@"powerClicksWithScreenOff"] boolValue];
+}
+
+- (void)setPowerClicksWithScreenOff:(BOOL)powerClicksWithScreenOff {
+    _config[@"powerClicksWithScreenOff"] = @(powerClicksWithScreenOff);
     [self saveConfig];
 }
 
@@ -860,6 +867,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setRemoveControlCenterTopGap:(BOOL)removeControlCenterTopGap {
     _config[@"removeControlCenterTopGap"] = @(removeControlCenterTopGap);
+    [self saveConfig];
+}
+
+- (BOOL)hideMultitaskingButton {
+    return [_config[@"hideMultitaskingButton"] boolValue];
+}
+
+- (void)setHideMultitaskingButton:(BOOL)hideMultitaskingButton {
+    _config[@"hideMultitaskingButton"] = @(hideMultitaskingButton);
     [self saveConfig];
 }
 
@@ -1191,14 +1207,26 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)removeTrigger:(NSString *)triggerKey {
     NSMutableDictionary *triggers = _config[@"triggers"];
-    if (triggers[triggerKey]) {
-        [triggers removeObjectForKey:triggerKey];
+    NSMutableArray<NSString *> *keysToRemove = [NSMutableArray arrayWithObject:triggerKey ?: @""];
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"] && ![triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        NSString *holdKey = [@"trigger_cc_button_hold_" stringByAppendingString:[triggerKey substringFromIndex:18]];
+        if (triggers[holdKey]) [keysToRemove addObject:holdKey];
+    }
+    for (NSString *key in keysToRemove) {
+        if (triggers[key]) {
+            [triggers removeObjectForKey:key];
+        }
     }
     // A deleted favorite would stay in Favorites under its raw key
     NSArray *favorites = _config[@"favoriteTriggers"];
-    if ([favorites containsObject:triggerKey]) {
-        NSMutableArray *left = [favorites mutableCopy];
-        [left removeObject:triggerKey];
+    NSMutableArray *left = nil;
+    for (NSString *key in keysToRemove) {
+        if ([favorites containsObject:key]) {
+            if (!left) left = [favorites mutableCopy];
+            [left removeObject:key];
+        }
+    }
+    if (left) {
         _config[@"favoriteTriggers"] = left;
     }
     
@@ -1585,6 +1613,12 @@ static NSString *RCActionCommand(id item) {
         return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [triggerKey substringFromIndex:28]];
     }
 
+    if ([triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        NSString *buttonId = [triggerKey substringFromIndex:23];
+        NSString *parentKey = [@"trigger_cc_button_" stringByAppendingString:buttonId];
+        NSString *base = _config[@"triggers"][parentKey] ? [self displayNameForTrigger:parentKey] : [NSString stringWithFormat:@"Control Center Button %@", buttonId];
+        return [base stringByAppendingString:@" (Long Press)"];
+    }
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }

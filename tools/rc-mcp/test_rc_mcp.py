@@ -18,7 +18,7 @@ SERVER = os.path.join(HERE, "rc_mcp.py")
 TIMEOUT = 20
 
 NEW_TOOLS = ["rc_help", "rc_state", "rc_trigger", "rc_rule", "rc_config", "rc_sequence", "rc_deeplink",
-             "rc_dev", "rc_testkit", "rc_addon"]
+             "rc_dev", "rc_testkit", "rc_addon", "screen", "press"]
 
 
 class Server:
@@ -81,12 +81,13 @@ def main():
         instructions = info.get("instructions") or ""
         assert "rc_command" in instructions, "the instructions should say to use rc_command"
         assert "rc_help" in instructions, "the instructions should say to call rc_help when unsure"
+        assert "screen" in instructions, "the instructions should say to see the screen with screen first"
         checks += 1
 
         # 2. tools/list has the new tools, with the schemas they need
         tools = (server.send("tools/list", {}).get("result") or {}).get("tools") or []
         by_name = {tool["name"]: tool for tool in tools}
-        assert len(tools) == 22, "tools/list should have 22 tools (got %d)" % len(tools)
+        assert len(tools) == 24, "tools/list should have 24 tools (got %d)" % len(tools)
         missing = [name for name in NEW_TOOLS if name not in by_name]
         assert not missing, "tools/list is missing %s" % ", ".join(missing)
         for name in NEW_TOOLS:
@@ -95,6 +96,11 @@ def main():
         assert "phone" not in by_name["rc_sequence"]["inputSchema"]["properties"], "rc_sequence shouldn't take a phone"
         assert by_name["rc_command"]["inputSchema"]["required"] == ["command"], "rc_command should require command"
         assert "enum" in by_name["rc_trigger"]["inputSchema"]["properties"]["action"], "rc_trigger action needs an enum"
+        screen = by_name["screen"]["inputSchema"]["properties"]
+        assert sorted(screen["format"].get("enum") or []) == ["json", "list", "outline"], \
+            "screen format enum is %s" % screen["format"].get("enum")
+        assert "ocr" in screen, "screen should take ocr"
+        assert by_name["press"]["inputSchema"]["required"] == ["target"], "press should require target"
         assert "save" in by_name["rc_rule"]["inputSchema"]["properties"]["action"]["enum"], \
             "rc_rule action should include save"
         assert "set" in by_name["rc_config"]["inputSchema"]["properties"]["action"]["enum"], \
@@ -147,6 +153,8 @@ def main():
                              "rule": {"actions": ["play"], "enabled": True}},
                  "ruleWhen is missing"),
                 ("rc_rule", {"action": "enable", "id": "rule_x"}, "enabled: true or false"),
+                ("screen", {"format": "bogus"}, "format must be outline, list or json"),
+                ("press", {}, "Give the element to press"),
                 ("rc_config", {"action": "set", "value": "x"}, "set needs key")):
             text, failed = server.tool(name, arguments)
             assert failed, "%s%s should fail offline:\n%s" % (name, arguments, text)
@@ -249,6 +257,45 @@ def main():
             rc_mcp.ssh = fake_ssh(0, "WiFi ON", "")
             assert rc_mcp.t_rc_command({"command": "wifi status"}) == "WiFi ON", \
                 "a successful command should return its reply"
+        finally:
+            rc_mcp.ssh = real_ssh
+            if saved_phones is None:
+                os.environ.pop("RC_PHONES", None)
+            else:
+                os.environ["RC_PHONES"] = saved_phones
+        checks += 1
+
+        # 10b. screen and press call rc-screen directly (fast snapshot, no screenshot), offline
+        saved_phones = os.environ.get("RC_PHONES")
+        os.environ["RC_PHONES"] = "test=127.0.0.1"
+        real_ssh = rc_mcp.ssh
+        commands = []
+
+        def fake_screen_ssh(code, out, err):
+            def run(phone, command, timeout=60):
+                commands.append(command)
+                return (code, out, err)
+            return run
+
+        try:
+            rc_mcp.ssh = fake_screen_ssh(0, "RC › Settings   [com.apple.Preferences]", "")
+            text = rc_mcp.t_screen({})
+            assert text.startswith("RC › Settings"), "screen should return rc-screen's outline: %s" % text
+            assert commands[-1] == "rc-screen --outline --no-ocr", commands[-1]
+            rc_mcp.t_screen({"format": "list", "ocr": True})
+            assert commands[-1] == "rc-screen", "list with ocr should call rc-screen bare: %s" % commands[-1]
+            rc_mcp.t_screen({"format": "json"})
+            assert commands[-1] == "rc-screen --json --no-ocr", commands[-1]
+            rc_mcp.ssh = fake_screen_ssh(0, 'Pressed 1. button "Back"', "")
+            assert rc_mcp.t_press({"target": "#1"}).startswith("Pressed"), "press should return its reply"
+            assert commands[-1] == "rc-screen press '#1'", commands[-1]
+            rc_mcp.ssh = fake_screen_ssh(127, "zsh: command not found: rc-screen", "")
+            try:
+                rc_mcp.t_screen({})
+            except rc_mcp.ToolError as e:
+                assert "rc-screen isn't installed" in str(e), str(e)
+            else:
+                raise AssertionError("a phone without rc-screen should say so")
         finally:
             rc_mcp.ssh = real_ssh
             if saved_phones is None:

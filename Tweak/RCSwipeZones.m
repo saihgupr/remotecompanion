@@ -10,10 +10,59 @@
 #import <notify.h>
 #import <objc/message.h>
 
+void SRLogMin(NSString *format, ...);
+
 typedef NS_ENUM(NSInteger, RCZonesMode) {
     RCZonesModeZones,
     RCZonesModeDistances,
+    RCZonesModeScreen, // iPad only: where the top edge is taken to be in portrait
 };
+
+// The interface orientation the user sees: SpringBoard's active orientation follows a landscape
+// app even when SpringBoard's own overlay window scene stays portrait, which is how the overlay
+// would otherwise come out sideways on an iPad in landscape.
+static UIInterfaceOrientation RCZonesActiveOrientation(void) {
+    UIApplication *app = [UIApplication sharedApplication];
+    SEL activeSel = NSSelectorFromString(@"activeInterfaceOrientation");
+    if ([app respondsToSelector:activeSel]) {
+        UIInterfaceOrientation o = ((UIInterfaceOrientation (*)(id, SEL))objc_msgSend)(app, activeSel);
+        if (o != UIInterfaceOrientationUnknown) return o;
+    }
+    for (UIScene *scene in app.connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]]) {
+            UIInterfaceOrientation o = ((UIWindowScene *)scene).interfaceOrientation;
+            if (o != UIInterfaceOrientationUnknown) return o;
+        }
+    }
+    return UIInterfaceOrientationPortrait;
+}
+
+static BOOL RCZonesIsPad(void) {
+    return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
+}
+
+// An iPad held upright: its top edge is the short edge, where a swipe down from the top right
+// starts lower than on a phone. The top strip adds the same buffer the triggers do in portrait
+// (Tweak.x RC_PadPortraitTopInset). In landscape the triggers leave it out, as the overlay does.
+static BOOL RCZonesPadPortrait(void) {
+    return RCZonesIsPad() && UIInterfaceOrientationIsPortrait(RCZonesActiveOrientation());
+}
+
+static BOOL RCZonesPadLandscape(void) {
+    return RCZonesIsPad() && UIInterfaceOrientationIsLandscape(RCZonesActiveOrientation());
+}
+
+// The screen's short and long sides in points, whichever way it is turned
+static void RCZonesScreenSL(CGFloat *outS, CGFloat *outL) {
+    CGRect fixed = [UIScreen mainScreen].fixedCoordinateSpace.bounds;
+    CGFloat w = fixed.size.width, h = fixed.size.height;
+    if (w <= 0 || h <= 0) {
+        CGSize bounds = [UIScreen mainScreen].bounds.size;
+        w = bounds.width; h = bounds.height;
+    }
+    if (outS) *outS = MIN(w, h);
+    if (outL) *outL = MAX(w, h);
+}
 
 // One setting with a handle: its config key, name, default and range, and which view it's in
 @interface RCZoneSetting : NSObject
@@ -45,6 +94,7 @@ static NSArray<RCZoneSetting *> *RCZoneSettings(void) {
             RCZoneMake(@"swipeBottomZoneHeight", @"Bottom Zone Height", 25, 10, 100, NO, RCZonesModeZones),
             RCZoneMake(@"swipeBottomLeftZone", @"Bottom Left Zone", 33, 5, 60, YES, RCZonesModeZones),
             RCZoneMake(@"swipeBottomRightZone", @"Bottom Right Zone", 33, 5, 60, YES, RCZonesModeZones),
+            RCZoneMake(@"swipePadPortraitTop", @"iPad Portrait Top", 0, 0, 200, NO, RCZonesModeScreen),
             RCZoneMake(@"swipeStatusBarDistance", @"Status Bar Swipe", 50, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeTopDownDistance", @"Top Swipe Down", 45, 10, 250, NO, RCZonesModeDistances),
             RCZoneMake(@"swipeEdgeDistance", @"Edge Swipe", 30, 10, 250, NO, RCZonesModeDistances),
@@ -66,6 +116,7 @@ static NSString *RCZoneValueText(RCZoneSetting *s, double value) {
 
 @interface RCZonesController : NSObject
 @property (nonatomic, strong) UIWindow *window;
+@property (nonatomic, strong) UIView *contentView; // turned upright in the orientation on screen
 @property (nonatomic, strong) RCZonesCanvas *canvas;
 @property (nonatomic, strong) UIVisualEffectView *panel;
 @property (nonatomic, strong) UIButton *tab; // the side button while hidden
@@ -87,6 +138,10 @@ static NSString *RCZoneValueText(RCZoneSetting *s, double value) {
 @property (nonatomic, strong) NSTimer *repeatTimer;
 @property (nonatomic, strong) NSTimer *saveTimer;
 - (double)value:(NSString *)key;
+- (CGFloat)topStrip;
+- (CGFloat)edgeStrip;
+- (void)layoutContent;
+- (void)updateModes;
 - (BOOL)isLocked:(NSString *)key;
 - (CGPoint)handlePointForKey:(NSString *)key;
 - (CGPoint)anchorPointForKey:(NSString *)key;
@@ -109,6 +164,17 @@ BOOL RCSwipeZonesIsDragging(void) { return g_zones.dragging; }
 @end
 @implementation RCZonesWindow
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+@end
+
+// Holds the canvas, panel and side button in the interface's own orientation; its own empty parts
+// let touches through to the app beneath, like the window
+@interface RCZonesContentView : UIView
+@end
+@implementation RCZonesContentView
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     return hit == self ? nil : hit;
@@ -239,9 +305,10 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     RCZonesController *o = self.owner;
     CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
     BOOL zones = o.mode == RCZonesModeZones;
-    CGFloat fade = zones ? 1.0 : 0.4;
+    BOOL screen = o.mode == RCZonesModeScreen;
+    CGFloat fade = screen ? 0.0 : (zones ? 1.0 : 0.4);
 
-    CGFloat top = [o value:@"swipeStatusBarHeight"], bottom = [o value:@"swipeBottomZoneHeight"], edge = [o value:@"swipeEdgeStrip"];
+    CGFloat top = [o topStrip], bottom = [o value:@"swipeBottomZoneHeight"], edge = [o edgeStrip];
     CGFloat sbLeft = W * [o value:@"swipeStatusBarLeftZone"] / 100.0, sbRight = W * (1 - [o value:@"swipeStatusBarRightZone"] / 100.0);
     CGFloat bLeft = W * [o value:@"swipeBottomLeftZone"] / 100.0, bRight = W * (1 - [o value:@"swipeBottomRightZone"] / 100.0);
 
@@ -271,13 +338,22 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         RCFill(CGRectMake(bottomXs[i] - 1, H - bottom, 2, bottom), line);
     }
 
+    if (screen) {
+        // Where the top edge is taken to be on an iPad in portrait: status bar height plus the
+        // iPad Portrait Top buffer, the strip where status bar and Top Swipe Down gestures start.
+        CGFloat lineY = MIN(top, H - 1);
+        RCFill(CGRectMake(0, 0, W, lineY), [[UIColor systemBlueColor] colorWithAlphaComponent:0.35]);
+        RCFill(CGRectMake(0, lineY - 1, W, 2), [UIColor colorWithWhite:1 alpha:0.9]);
+        RCText(@"top edge", CGPointMake(42, MIN(MAX(lineY - 10, 10), H - 12)), 10, [UIColor whiteColor]);
+    }
+
     for (RCZoneSetting *s in RCZoneSettings()) {
         if (s.mode != o.mode) continue;
         CGPoint knob = [o handlePointForKey:s.key];
         BOOL active = o.dragging && [o.selectedKey isEqualToString:s.key];
         BOOL selected = [o.selectedKey isEqualToString:s.key];
         UIColor *tint = [UIColor systemOrangeColor];
-        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key hasPrefix:@"swipeTop"]) tint = [UIColor systemBlueColor];
+        if ([s.key hasPrefix:@"swipeStatusBar"] || [s.key hasPrefix:@"swipeTop"] || [s.key hasPrefix:@"swipePad"]) tint = [UIColor systemBlueColor];
         if ([s.key hasPrefix:@"swipeBottom"]) tint = [UIColor systemGreenColor];
         NSString *value = RCZoneValueText(s, [o value:s.key]);
 
@@ -325,16 +401,31 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     if ((self = [super init])) {
         self.values = [NSMutableDictionary dictionary];
         self.tick = [[UISelectionFeedbackGenerator alloc] init];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(orientationChanged:)
+                                                     name:UIDeviceOrientationDidChangeNotification object:nil];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(orientationChanged:)
+                                                     name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
+#pragma clang diagnostic pop
     }
     return self;
+}
+
+- (void)orientationChanged:(NSNotification *)note {
+    if (!self.window) return;
+    [self layoutContent];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.window) [self layoutContent];
+    });
 }
 
 - (void)loadValues {
     NSDictionary *config = RCSwipeZonesConfig();
     for (RCZoneSetting *s in RCZoneSettings()) {
         id raw = config[s.key];
-        double v = [raw isKindOfClass:[NSNumber class]] ? [raw doubleValue] : 0;
-        if (!(v >= 5 && v <= 400)) v = s.defaultValue;
+        double v = [raw isKindOfClass:[NSNumber class]] ? [raw doubleValue] : s.defaultValue;
+        if (!(v >= -400 && v <= 400)) v = s.defaultValue;
         self.values[s.key] = @(MIN(MAX(v, s.minValue), s.maxValue));
     }
     self.openingValues = [self.values copy];
@@ -353,6 +444,103 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 
 - (double)value:(NSString *)key { return self.values[key].doubleValue; }
 
+// The top strip where status bar and Top Swipe Down gestures start, with the iPad Portrait Top
+// buffer added on an iPad in portrait, matching Tweak.x
+- (CGFloat)topStrip {
+    CGFloat top = [self value:@"swipeStatusBarHeight"];
+    if (RCZonesPadPortrait()) top += [self value:@"swipePadPortraitTop"];
+    return MAX(1, top);
+}
+
+// The side edge strip: an iPad in landscape widens it slightly, like Tweak.x RC_EdgeStripBonus
+- (CGFloat)edgeStrip {
+    CGFloat edge = [self value:@"swipeEdgeStrip"];
+    if (RCZonesPadLandscape()) edge += 5;
+    return MAX(1, edge);
+}
+
+// Points the overlay the way the interface on screen is turned. SpringBoard's own window scene
+// can stay portrait while a landscape app is in front, which would leave the overlay sideways;
+// the content is turned back upright inside the window, and sized to the interface's own bounds.
+- (void)layoutContent {
+    if (!self.window || !self.contentView) return;
+    CGRect win = self.window.bounds;
+    if (CGRectIsEmpty(win)) return;
+    UIWindowScene *scene = self.window.windowScene;
+    UIInterfaceOrientation sceneOrient = scene ? scene.interfaceOrientation : UIInterfaceOrientationPortrait;
+    UIInterfaceOrientation active = RCZonesActiveOrientation();
+    BOOL winLandscape = win.size.width > win.size.height;
+    BOOL activeLandscape = UIInterfaceOrientationIsLandscape(active);
+    CGFloat S = 0, L = 0;
+    RCZonesScreenSL(&S, &L);
+    CGFloat w = activeLandscape ? L : S, h = activeLandscape ? S : L;
+    if (w <= 0 || h <= 0) { w = win.size.width; h = win.size.height; }
+    CGPoint center = CGPointMake(CGRectGetMidX(win), CGRectGetMidY(win));
+    double deg = 0;
+    if (winLandscape != activeLandscape) {
+        CGFloat angle;
+        if (!winLandscape) {
+            angle = (active == UIInterfaceOrientationLandscapeLeft) ? -M_PI_2 : M_PI_2;
+        } else {
+            angle = (sceneOrient == UIInterfaceOrientationLandscapeLeft) ? M_PI_2 : -M_PI_2;
+        }
+        deg = angle * 180.0 / M_PI;
+        self.contentView.transform = CGAffineTransformMakeRotation(angle);
+        self.contentView.bounds = CGRectMake(0, 0, w, h);
+        self.contentView.center = center;
+    } else if (!winLandscape) {
+        // SpringBoard's portrait window is upright for Portrait, and turned over only when the
+        // interface is upside down; the scene's own interfaceOrientation can read another way.
+        if (active == UIInterfaceOrientationPortraitUpsideDown) {
+            deg = 180;
+            self.contentView.transform = CGAffineTransformMakeRotation(M_PI);
+            self.contentView.bounds = CGRectMake(0, 0, w, h);
+            self.contentView.center = center;
+        } else {
+            self.contentView.transform = CGAffineTransformIdentity;
+            self.contentView.frame = win;
+        }
+    } else if (sceneOrient != UIInterfaceOrientationUnknown && sceneOrient != active) {
+        deg = 180;
+        self.contentView.transform = CGAffineTransformMakeRotation(M_PI);
+        self.contentView.bounds = CGRectMake(0, 0, w, h);
+        self.contentView.center = center;
+    } else {
+        self.contentView.transform = CGAffineTransformIdentity;
+        self.contentView.frame = win;
+    }
+    SRLogMin(@"[RCZones] win %.0fx%.0f scene=%ld active=%ld device=%ld rot=%.0f", win.size.width, win.size.height,
+             (long)sceneOrient, (long)active, (long)[UIDevice currentDevice].orientation, deg);
+    CGRect ui = self.contentView.bounds;
+    self.canvas.frame = ui;
+    if (self.panel) {
+        CGRect panel = self.panel.frame;
+        panel.origin.x = MIN(MAX(panel.origin.x, 4), ui.size.width - panel.size.width - 4);
+        panel.origin.y = MIN(MAX(panel.origin.y, 50), ui.size.height - panel.size.height - 40);
+        self.panel.frame = panel;
+    }
+    if (self.tab) {
+        self.tab.frame = CGRectMake(ui.size.width - 50, ui.size.height * 0.42, 44, 44);
+    }
+    [self updateModes];
+    [self.canvas setNeedsDisplay];
+}
+
+// The Screen tab is only for an iPad in portrait, where the buffer does something
+- (void)updateModes {
+    if (!self.modeControl) return;
+    NSArray *modes = RCZonesPadPortrait() ? @[@"Zones", @"Distances", @"Screen"] : @[@"Zones", @"Distances"];
+    if ((NSUInteger)self.modeControl.numberOfSegments == modes.count) return;
+    NSInteger selected = MIN(MAX(0, self.modeControl.selectedSegmentIndex), (NSInteger)modes.count - 1);
+    [self.modeControl removeAllSegments];
+    for (NSUInteger i = 0; i < modes.count; i++) [self.modeControl insertSegmentWithTitle:modes[i] atIndex:i animated:NO];
+    self.modeControl.selectedSegmentIndex = selected;
+    if ((NSInteger)self.mode != selected) {
+        self.mode = (RCZonesMode)selected;
+        [self updateDetail];
+    }
+}
+
 // Locked in Settings (its slider's lock): shown, but left as it is
 - (BOOL)isLocked:(NSString *)key {
     id list = RCSwipeZonesConfig()[@"lockedSettings"];
@@ -364,26 +552,36 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 - (void)build {
     UIWindowScene *scene = RCZonesWindowScene();
     RCZonesWindow *window = scene ? [[RCZonesWindow alloc] initWithWindowScene:scene] : [[RCZonesWindow alloc] init];
-    window.frame = [UIScreen mainScreen].fixedCoordinateSpace.bounds; // drawn upright
+    CGRect bounds = scene ? scene.coordinateSpace.bounds : CGRectZero;
+    if (CGRectIsEmpty(bounds)) bounds = [UIScreen mainScreen].bounds;
+    window.frame = bounds;
+    window.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     window.windowLevel = UIWindowLevelAlert + 2580; // above apps and the Dynamic Island, under the gesture recorder
     window.backgroundColor = [UIColor clearColor];
     window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window = window;
-    CGRect bounds = window.bounds;
 
-    self.canvas = [[RCZonesCanvas alloc] initWithFrame:bounds];
+    self.contentView = [[RCZonesContentView alloc] initWithFrame:window.bounds];
+    self.contentView.backgroundColor = [UIColor clearColor];
+    [window addSubview:self.contentView];
+
+    self.canvas = [[RCZonesCanvas alloc] initWithFrame:self.contentView.bounds];
     self.canvas.owner = self;
     self.canvas.backgroundColor = [UIColor clearColor];
     self.canvas.contentMode = UIViewContentModeRedraw;
-    [window addSubview:self.canvas];
+    [self.contentView addSubview:self.canvas];
+
+    // Turn the content upright in the interface's own orientation and size the canvas to it
+    [self layoutContent];
+    CGRect ui = self.contentView.bounds;
 
     // The panel: what's selected with - and +, Zones or Distances, and the buttons. Dragged by its
     // empty parts, so it can be moved off whatever it covers.
-    CGFloat panelWidth = MIN(bounds.size.width - 150, 260);
+    CGFloat panelWidth = MIN(ui.size.width - 150, 260);
     self.panel = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
     self.panel.layer.cornerRadius = 18;
     self.panel.clipsToBounds = YES;
-    [window addSubview:self.panel];
+    [self.contentView addSubview:self.panel];
 
     UILabel *title = [[UILabel alloc] init];
     title.text = @"Swipe Triggers";
@@ -391,7 +589,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     title.textColor = [UIColor whiteColor];
     title.textAlignment = NSTextAlignmentCenter;
 
-    self.modeControl = [[UISegmentedControl alloc] initWithItems:@[@"Zones", @"Distances"]];
+    NSArray *modes = RCZonesPadPortrait() ? @[@"Zones", @"Distances", @"Screen"] : @[@"Zones", @"Distances"];
+    self.modeControl = [[UISegmentedControl alloc] initWithItems:modes];
     self.modeControl.selectedSegmentIndex = 0;
     [self.modeControl addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
 
@@ -431,19 +630,19 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     [self updateDetail];
     CGSize size = [self.panel systemLayoutSizeFittingSize:CGSizeMake(panelWidth, UILayoutFittingCompressedSize.height)
                             withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    self.panel.frame = CGRectMake((bounds.size.width - panelWidth) / 2, bounds.size.height * 0.55 - size.height / 2, panelWidth, size.height);
+    self.panel.frame = CGRectMake((ui.size.width - panelWidth) / 2, ui.size.height * 0.55 - size.height / 2, panelWidth, size.height);
     [self.panel addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panelPanned:)]];
 
     // While hidden: a small button at the right side brings it back
     self.tab = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.tab.frame = CGRectMake(bounds.size.width - 50, bounds.size.height * 0.42, 44, 44);
+    self.tab.frame = CGRectMake(ui.size.width - 50, ui.size.height * 0.42, 44, 44);
     self.tab.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.85];
     self.tab.layer.cornerRadius = 22;
     self.tab.tintColor = [UIColor systemYellowColor];
     [self.tab setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
     [self.tab addTarget:self action:@selector(showTapped) forControlEvents:UIControlEventTouchUpInside];
     self.tab.hidden = YES;
-    [window addSubview:self.tab];
+    [self.contentView addSubview:self.tab];
 }
 
 - (UIButton *)button:(NSString *)title action:(SEL)action bold:(BOOL)bold {
@@ -475,6 +674,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         [self loadValues];
         [self build];
     }
+    [self layoutContent];
     self.expanded = YES;
     self.window.hidden = NO;
     self.canvas.hidden = NO;
@@ -497,8 +697,10 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     self.dragging = NO;
     [self saveNow];
     [self.repeatTimer invalidate];
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     self.window.hidden = YES;
     self.window = nil;
+    self.contentView = nil;
     g_zones = nil;
 }
 
@@ -507,7 +709,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // A distance's arrow: where the swipe starts and which way it goes
 - (void)arrowForKey:(NSString *)key from:(CGPoint *)from direction:(CGPoint *)dir {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"], edge = [self value:@"swipeEdgeStrip"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"], edge = [self edgeStrip];
     *from = CGPointZero; *dir = CGPointMake(1, 0);
     if ([key isEqualToString:@"swipeStatusBarDistance"]) { *from = CGPointMake(W * 0.12, top + 48); *dir = CGPointMake(1, 0); }
     else if ([key isEqualToString:@"swipeTopDownDistance"]) { *from = CGPointMake(W * 0.84, top / 2); *dir = CGPointMake(0, 1); }
@@ -523,11 +725,12 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // -anchorPointForKey:), so no handle sits where iOS's edge gestures start
 - (CGPoint)handlePointForKey:(NSString *)key {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"];
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return CGPointMake(W / 2, top);
     if ([key isEqualToString:@"swipeStatusBarHeight"]) return CGPointMake(W * [self value:@"swipeStatusBarLeftZone"] / 200.0, top + 44);
     if ([key isEqualToString:@"swipeStatusBarLeftZone"]) return CGPointMake(W * [self value:key] / 100.0, top + 24);
     if ([key isEqualToString:@"swipeStatusBarRightZone"]) return CGPointMake(W * (1 - [self value:key] / 100.0), top + 24);
-    if ([key isEqualToString:@"swipeEdgeStrip"]) return CGPointMake([self value:key] + 36, H * 0.3);
+    if ([key isEqualToString:@"swipeEdgeStrip"]) return CGPointMake([self edgeStrip] + 36, H * 0.3);
     if ([key isEqualToString:@"swipeBottomZoneHeight"]) return CGPointMake(W / 2, H - bottom - 44);
     if ([key isEqualToString:@"swipeBottomLeftZone"]) return CGPointMake(W * [self value:key] / 100.0, H - bottom - 24);
     if ([key isEqualToString:@"swipeBottomRightZone"]) return CGPointMake(W * (1 - [self value:key] / 100.0), H - bottom - 24);
@@ -540,17 +743,19 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 // The point on the line a zone handle moves, for its stem
 - (CGPoint)anchorPointForKey:(NSString *)key {
     CGFloat H = self.canvas.bounds.size.height;
-    CGFloat top = [self value:@"swipeStatusBarHeight"], bottom = [self value:@"swipeBottomZoneHeight"];
+    CGFloat top = [self topStrip], bottom = [self value:@"swipeBottomZoneHeight"];
     CGPoint knob = [self handlePointForKey:key];
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return knob;
     if ([self settingForKey:key].mode != RCZonesModeZones) return knob;
     if ([key hasPrefix:@"swipeStatusBar"]) return CGPointMake(knob.x, top);
-    if ([key isEqualToString:@"swipeEdgeStrip"]) return CGPointMake([self value:key], knob.y);
+    if ([key isEqualToString:@"swipeEdgeStrip"]) return CGPointMake([self edgeStrip], knob.y);
     return CGPointMake(knob.x, H - bottom);
 }
 
 // The value a handle at p stands for, along its own axis
 - (double)valueForKey:(NSString *)key atPoint:(CGPoint)p {
     CGFloat W = self.canvas.bounds.size.width, H = self.canvas.bounds.size.height;
+    if ([key isEqualToString:@"swipePadPortraitTop"]) return p.y - [self value:@"swipeStatusBarHeight"];
     if ([key isEqualToString:@"swipeStatusBarHeight"]) return p.y;
     if ([key isEqualToString:@"swipeStatusBarLeftZone"] || [key isEqualToString:@"swipeBottomLeftZone"]) return p.x / W * 100;
     if ([key isEqualToString:@"swipeStatusBarRightZone"] || [key isEqualToString:@"swipeBottomRightZone"]) return (W - p.x) / W * 100;
@@ -692,6 +897,8 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
         self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@ (Default %@)", s.title, RCZoneValueText(s, [self value:s.key]), RCZoneValueText(s, s.defaultValue)];
     } else if (self.mode == RCZonesModeZones) {
         self.detailLabel.text = @"Drag a handle, or tap one and use - and +.";
+    } else if (self.mode == RCZonesModeScreen) {
+        self.detailLabel.text = @"Drag the top edge, or tap its handle and use - and +.";
     } else {
         self.detailLabel.text = @"Drag an arrow's end, or tap one and use - and +.";
     }
@@ -700,19 +907,20 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 #pragma mark Buttons
 
 - (void)modeChanged:(UISegmentedControl *)control {
-    self.mode = control.selectedSegmentIndex == 1 ? RCZonesModeDistances : RCZonesModeZones;
+    self.mode = (RCZonesMode)MAX(0, control.selectedSegmentIndex);
     [self updateDetail];
     [self.canvas setNeedsDisplay];
 }
 
 - (void)panelPanned:(UIPanGestureRecognizer *)pan {
-    CGPoint t = [pan translationInView:self.window];
+    UIView *container = self.contentView ?: self.window;
+    CGPoint t = [pan translationInView:container];
     CGRect frame = CGRectOffset(self.panel.frame, t.x, t.y);
-    CGRect bounds = self.window.bounds;
+    CGRect bounds = container.bounds;
     frame.origin.x = MIN(MAX(frame.origin.x, 4), bounds.size.width - frame.size.width - 4);
     frame.origin.y = MIN(MAX(frame.origin.y, 50), bounds.size.height - frame.size.height - 40);
     self.panel.frame = frame;
-    [pan setTranslation:CGPointZero inView:self.window];
+    [pan setTranslation:CGPointZero inView:container];
 }
 
 // Revert and Reset leave locked values as they are
