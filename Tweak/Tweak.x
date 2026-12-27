@@ -22041,17 +22041,7 @@ static NSString *handle_command(NSString *cmd) {
         });
         return [NSString stringWithFormat:@"Executing trigger: %@\n", key];
     }
-    // Add-ons (RCAddOns.m), after every built-in command so those always come first.
-    // The Web UI's /api/command runs handle_command on the main thread and ignores the reply:
-    // run add-on commands in the background so an exec step that waits on SpringBoard (like
-    // mixerctl) can't deadlock or stall the main queue.
-    if ([NSThread isMainThread]) {
-        NSString *cmdCopy = [cleanCmd copy];
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            RCAddOnsHandleCommand(cmdCopy);
-        });
-        return @"";
-    }
+    // Add-ons (RCAddOns.m), after every built-in command so those always come first
     return RCAddOnsHandleCommand(cleanCmd);
 }
 
@@ -23503,10 +23493,13 @@ static void start_web_server() {
                                             NSData *errData = [errJson dataUsingEncoding:NSUTF8StringEncoding];
                                             responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)errData.length, errJson];
                                         } else {
-                                            // Action commands use async to avoid SpringBoard deadlocks
-                                            dispatch_async(dispatch_get_main_queue(), ^{
-                                                rc_note_command_ran(command);
-                                                handle_command(command);
+                                            // Run off the main queue so add-on exec steps that wait on SpringBoard (like mixerctl) cannot deadlock.
+                                            NSString *commandCopy = [command copy];
+                                            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                                                dispatch_async(dispatch_get_main_queue(), ^{
+                                                    rc_note_command_ran(commandCopy);
+                                                });
+                                                handle_command(commandCopy);
                                             });
                                             NSString *safeCommand = command;
                                             if ([command hasPrefix:@"unlock "]) {
