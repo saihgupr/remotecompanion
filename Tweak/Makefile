@@ -45,6 +45,7 @@ RemoteCommand_FILES += RCAssistantOverlay.m
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
 RemoteCommand_FILES += ../RemoteCompanion/RCTriggerCatalog.m
 RemoteCommand_FILES += ../RemoteCompanion/RCWidgetStore.m
+RemoteCommand_FILES += ../RemoteCompanion/RCHapticPattern.m
 # Shared with the app: reading notify commands the way the Notification editor writes them
 RemoteCommand_FILES += ../RemoteCompanion/RCNotifyCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCClearNotificationsCommand.m

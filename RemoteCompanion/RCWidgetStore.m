@@ -1,5 +1,8 @@
 #import "RCWidgetStore.h"
+#import "RCHapticPattern.h"
 #import "RCTriggerCatalog.h"
+#import <sys/sysctl.h>
+#import <signal.h>
 #import <dlfcn.h>
 #import <notify.h>
 #import <objc/message.h>
@@ -18,6 +21,7 @@ const NSInteger RCWidgetSlotCount = 4;
 const NSInteger RCWidgetMaxButtonsSmall = 4;
 const NSInteger RCWidgetMaxButtonsMedium = 4;
 const NSInteger RCWidgetMaxButtonsLarge = 8;
+const NSInteger RCWidgetColumns = 2;
 
 NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
 NSString *const RCWidgetTargetTypeTrigger = @"trigger";
@@ -65,6 +69,11 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         }
         return nil;
     }
+}
+
++ (NSInteger)rowsForButtonCount:(NSInteger)count size:(NSInteger)size {
+    if (size == 0) return MAX(1, (count + RCWidgetColumns - 1) / RCWidgetColumns);
+    return size == 1 ? 2 : 4;
 }
 
 + (nullable NSString *)snapshotFilePath {
@@ -202,6 +211,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"title": (clamped == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)clamped],
         @"showHeader": @YES,
         @"tileStyle": RCWidgetTileStyleNeutral,
+        @"tapEffect": @YES,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
 }
@@ -247,6 +257,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 entry[@"showHeader"] = @([src[@"showHeader"] boolValue]);
             }
             entry[@"tileStyle"] = [self sanitizedTileStyle:src[@"tileStyle"]];
+            if ([src[@"tapEffect"] respondsToSelector:@selector(boolValue)]) {
+                entry[@"tapEffect"] = @([src[@"tapEffect"] boolValue]);
+            }
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
             for (id rawBtn in rawButtons) {
@@ -270,14 +283,17 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *icon = [self trimmedString:rawBtn[@"icon"] maxLength:80];
                 if (!icon.length) icon = [self defaultIconForTargetType:targetType targetRef:targetRef];
                 NSString *tint = [self sanitizedTintName:rawBtn[@"tint"]];
-                [buttons addObject:[@{
+                NSMutableDictionary *button = [@{
                     @"id": btnId,
                     @"label": label.length ? label : @"Action",
                     @"icon": icon,
                     @"tint": tint,
                     @"targetType": targetType,
                     @"targetRef": targetRef,
-                } mutableCopy]];
+                } mutableCopy];
+                NSString *haptic = [RCHapticPattern normalized:rawBtn[@"haptic"]];
+                if (haptic) button[@"haptic"] = haptic;
+                [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
         }
@@ -445,12 +461,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     NSData *newData = [NSJSONSerialization dataWithJSONObject:payload options:opts error:&err];
     if (!newData || err) return NO;
 
-    if (!force) {
-        NSData *existing = [NSData dataWithContentsOfFile:path];
-        if (existing && [existing isEqualToData:newData]) {
-            return NO;
-        }
-    }
+    NSData *existing = [NSData dataWithContentsOfFile:path];
+    if (!force && existing && [existing isEqualToData:newData]) return NO;
+    id previous = existing ? [NSJSONSerialization JSONObjectWithData:existing options:0 error:nil] : nil;
+    NSArray *previousTitles = [previous isKindOfClass:[NSDictionary class]] ? [previous valueForKeyPath:@"slots.title"] : nil;
 
     NSString *dir = [path stringByDeletingLastPathComponent];
     [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -458,9 +472,58 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     BOOL wrote = [newData writeToFile:path atomically:YES];
     if (wrote) {
         chmod(path.fileSystemRepresentation, 0644);
-        [self requestTimelineReload];
+        if ([previousTitles isEqual:[payload valueForKeyPath:@"slots.title"]]) {
+            [self requestTimelineReload];
+        } else {
+            // Asked too soon, iOS turns to the process that just ended and keeps the old names
+            [self endWidgetProcess];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                [self requestNameReload];
+                [self requestTimelineReload];
+            });
+        }
     }
     return wrote;
+}
+
+// The widget reads its names once, when its process starts. iOS starts it again when it next needs it.
++ (void)endWidgetProcess {
+    int mib[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
+    size_t length = 0;
+    if (sysctl(mib, 3, NULL, &length, NULL, 0) != 0) return;
+    length += 32 * sizeof(struct kinfo_proc); // some may start in between
+    NSMutableData *data = [NSMutableData dataWithLength:length];
+    if (sysctl(mib, 3, data.mutableBytes, &length, NULL, 0) != 0) return;
+    struct kinfo_proc *processes = data.mutableBytes;
+    for (size_t i = 0; i < length / sizeof(struct kinfo_proc); i++) {
+        // Names are cut to MAXCOMLEN characters, which still tells it from the app's
+        if (strncmp(processes[i].kp_proc.p_comm, "RemoteCompanionWidget", MAXCOMLEN) == 0) kill(processes[i].kp_proc.p_pid, SIGKILL);
+    }
+}
+
+// iOS keeps the names on the Add Widget screen, so it has to be asked to read them again
++ (void)requestNameReload {
+    dlopen("/System/Library/PrivateFrameworks/ChronoServices.framework/ChronoServices", RTLD_LAZY);
+    NSString *app = [RCWidgetExtensionBundleID stringByDeletingPathExtension];
+    void (^done)(id) = ^(__unused id result) {};
+    @try {
+        // iOS 17 and later
+        Class connectionClass = NSClassFromString(@"CHSChronoServicesConnection");
+        SEL reload = NSSelectorFromString(@"reloadDescriptorsForContainerBundleIdentifier:completion:");
+        SEL shared = NSSelectorFromString(@"sharedInstance");
+        if ([connectionClass instancesRespondToSelector:reload] && [connectionClass respondsToSelector:shared]) {
+            id connection = ((id (*)(id, SEL))objc_msgSend)(connectionClass, shared);
+            ((void (*)(id, SEL, id, id))objc_msgSend)(connection, reload, app, done);
+            return;
+        }
+        // iOS 16
+        static id provider;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ provider = [[NSClassFromString(@"CHSWidgetDescriptorProvider") alloc] init]; });
+        reload = NSSelectorFromString(@"reloadDescriptorsForContainerIdentifier:completion:");
+        if ([provider respondsToSelector:reload]) ((void (*)(id, SEL, id, id))objc_msgSend)(provider, reload, app, done);
+    } @catch (__unused NSException *e) {
+    }
 }
 
 + (void)requestTimelineReload {

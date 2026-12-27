@@ -448,6 +448,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__HTTP_REQUEST__": @[@"http-request "],
             @"__CLEAR_NOTIFICATIONS__": @[@"notify clear ", @"notify clear", @"clear notification ", @"clear notification", @"clear notifications ", @"clear notifications", @"clear-notification ", @"clear-notification", @"clear-notifications ", @"clear-notifications"],
             @"__TIMER__": @[@"timer ", @"timer"],
+            @"haptic": @[@"haptic", @"haptic "],
             @"__CUSTOM__": @[@"exec ", @"root ", @"sudo "]
         };
     });

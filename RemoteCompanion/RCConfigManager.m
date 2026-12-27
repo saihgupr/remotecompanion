@@ -6,6 +6,7 @@
 #import "RCDevAnnotateAction.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
+#import "RCHapticPattern.h"
 #import "RCTimerCommand.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
@@ -1773,6 +1774,20 @@ static NSString *RCActionCommand(id item) {
     [self saveConfig];
 }
 
+- (NSString *)hapticPatternForTrigger:(NSString *)triggerKey {
+    if (![self isHapticsEnabledForTrigger:triggerKey]) return @"none";
+    return [RCHapticPattern normalized:[self triggerDataForKey:triggerKey][@"hapticPattern"]] ?: @"medium";
+}
+
+- (void)setHapticPattern:(NSString *)pattern forTrigger:(NSString *)triggerKey {
+    if (!triggerKey.length) return;
+    BOOL on = ![pattern isEqualToString:@"none"];
+    NSMutableDictionary *data = [self triggerDict:triggerKey];
+    if (!on || [pattern isEqualToString:@"medium"]) [data removeObjectForKey:@"hapticPattern"];
+    else data[@"hapticPattern"] = pattern;
+    [self setHapticsEnabled:on forTrigger:triggerKey];
+}
+
 - (BOOL)isToastsEnabledForTrigger:(NSString *)triggerKey {
     if (!triggerKey.length) return YES;
     NSDictionary *data = [self triggerDataForKey:triggerKey];
@@ -2609,6 +2624,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [clearCmd singleLineSummaryWithResolver:^NSString *(NSString *bundleId) {
                 return [self nameForBundleId:bundleId];
             }];
+        } else if ([RCHapticPattern isHapticCommand:originalCmd]) {
+            result = [@"Haptic Feedback " stringByAppendingString:[RCHapticPattern displayName:[RCHapticPattern patternForCommand:originalCmd]]];
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
             result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
         } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
@@ -3053,6 +3070,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
+    if ([RCHapticPattern isHapticCommand:cmd]) return @"hand.tap.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness down"]) return ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill");
     if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"] || [cmd hasPrefix:@"brightness "]) return @"sun.max.fill";

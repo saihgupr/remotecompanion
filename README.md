@@ -181,7 +181,9 @@ On macOS 14+, [`tools/mac-rc-assistant/`](tools/mac-rc-assistant/README.md) prov
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.
 - `rc airplane [on|off|toggle]` - Control Airplane Mode.
-- `rc haptic` / `rc screenshot` - Haptic feedback / Screenshot.
+- `rc haptic [light|medium|heavy|double|triple|success|warning|error|long]` - Play a haptic pattern.
+- `rc haptic pattern <steps>` - Play your own pattern: `light`, `tap`, `heavy` or `hold:<ms>`, with pauses in milliseconds between them (e.g. `rc haptic pattern tap 120 tap 300 hold:400`).
+- `rc screenshot` - Screenshot.
 - `rc screenrecord [toggle|start|stop|status]` - Native SpringBoard screen recording control.
 - `rc snapper [open|freeze|instant|close]` - Direct Snapper 2 / Snapper 3 overlay trigger.
 - `rc control-center` - Opens the system Control Center.
@@ -641,7 +643,7 @@ RemoteCompanion introduces a powerful Lua bridge that allows you to execute arbi
 | :--- | :--- |
 | `log(msg)` | Writes to the system log (syslog). |
 | `delay(seconds)` | Pauses execution for `seconds`. |
-| `haptic()` | Triggers a standard haptic feedback. |
+| `haptic([pattern])` | Plays a haptic pattern: `haptic()`, `haptic("double")` or `haptic("pattern tap 120 tap")`. |
 | `openURL(url)` | Opens a URL scheme (e.g. `prefs:root=General`). |
 | `dlopen(path)` | Loads a dynamic library. Returns `true` on success. |
 | `objc_call(target, selector, args...)` | Calls an Objective-C method. `target` can be a class name string or an instance. |

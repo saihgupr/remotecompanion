@@ -13,6 +13,8 @@
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCClearNotificationsEditorViewController.h"
+#import "RCHapticPattern.h"
+#import "RCHapticPatternViewController.h"
 #import "RCTimerCommand.h"
 #import "RCTimerEditorViewController.h"
 #import "RCConfigManager.h"
@@ -963,6 +965,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 // Title and message of a Notification action
 - (void)showNotificationEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;// Apps and text filters of a Clear Notifications action
 - (void)showClearNotificationsEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
+- (void)showHapticEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
 // Duration, mode, and optional label of a Timer action
 - (void)showTimerEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
 // The one toast editor. New toasts and edits both come through here,
@@ -1580,6 +1583,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
             }
         }
         paramText = firstArg;
+    } else if ([RCHapticPattern isHapticCommand:cmd]) {
+        baseText = @"Haptic Feedback ";
+        paramText = [RCHapticPattern displayName:[RCHapticPattern patternForCommand:cmd]];
     } else if ([RCClearNotificationsCommand isClearCommand:cmd]) {
         RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:cmd];
         baseText = @"Clear Notifications ";
@@ -1676,13 +1682,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     self.moreButton.menu = [self moreMenu];
 }
 
-- (BOOL)isHapticsEnabledForTrigger {
-    return [[RCConfigManager sharedManager] isHapticsEnabledForTrigger:_triggerKey];
-}
-
-- (void)setHapticsEnabledForTrigger:(BOOL)enabled {
-    [[RCConfigManager sharedManager] setHapticsEnabled:enabled forTrigger:_triggerKey];
-    self.moreButton.menu = [self moreMenu];
+- (void)showHapticPatterns {
+    RCHapticPatternViewController *picker = [[RCHapticPatternViewController alloc] initWithPattern:[[RCConfigManager sharedManager] hapticPatternForTrigger:self.triggerKey] allowsNone:YES];
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *pattern) {
+        [[RCConfigManager sharedManager] setHapticPattern:pattern forTrigger:weakSelf.triggerKey];
+        weakSelf.moreButton.menu = [weakSelf moreMenu];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 - (BOOL)isToastsEnabledForTrigger {
@@ -1824,12 +1831,16 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
     if (!isRule) {
-        BOOL hapticsOn = [self isHapticsEnabledForTrigger];
+        NSString *pattern = [[RCConfigManager sharedManager] hapticPatternForTrigger:self.triggerKey];
         UIImage *hapticImg = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] ?: [UIImage systemImageNamed:@"waveform"];
-        UIAction *hapticAction = [UIAction actionWithTitle:@"Haptic Feedback" image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
-            [weakSelf setHapticsEnabledForTrigger:!hapticsOn];
+        NSString *patternName = [RCHapticPattern displayName:pattern];
+        UIAction *hapticAction = [UIAction actionWithTitle:[@"Haptic Feedback: " stringByAppendingString:patternName] image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
+            [weakSelf showHapticPatterns];
         }];
-        hapticAction.state = hapticsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        if (@available(iOS 15.0, *)) {
+            hapticAction.title = @"Haptic Feedback";
+            hapticAction.subtitle = patternName;
+        }
         [menuActions addObject:hapticAction];
     }
 
@@ -3556,6 +3567,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             __weak typeof(self) weakSelf = self;
             dispatch_async(dispatch_get_main_queue(), ^{
                 [weakSelf showNotificationEditorWithCommand:nil onSave:^(NSString *cmd) {
+                    [weakSelf storeCommand:cmd atIndex:NSNotFound];
+                }];
+            });
+        } else if ([action isEqualToString:@"haptic"]) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf showHapticEditorWithCommand:nil onSave:^(NSString *cmd) {
                     [weakSelf storeCommand:cmd atIndex:NSNotFound];
                 }];
             });
@@ -6295,6 +6313,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else if ([currentAction isEqualToString:@"lock-toggle"] || [currentAction isEqualToString:@"lock toggle"] || [currentAction hasPrefix:@"lock-toggle "] || [currentAction hasPrefix:@"lock toggle "]) {
         [self promptEditLockToggleActionAtIndex:indexPath.row];
         return;
+    } else if ([RCHapticPattern isHapticCommand:currentAction]) {
+        __weak typeof(self) weakSelf = self;
+        NSInteger index = indexPath.row;
+        [self showHapticEditorWithCommand:currentAction onSave:^(NSString *cmd) {
+            [weakSelf storeCommand:cmd atIndex:index];
+        }];
     } else if ([RCClearNotificationsCommand isClearCommand:currentAction]) {
         __weak typeof(self) weakSelf = self;
         NSInteger index = indexPath.row;
@@ -6538,6 +6562,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     editor.onSave = onSave;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
     [self presentViewController:nav animated:YES completion:nil];
+}
+
+// Pattern of a Haptic Feedback action (a card)
+- (void)showHapticEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave {
+    RCHapticPatternViewController *editor = [[RCHapticPatternViewController alloc] initWithPattern:[RCHapticPattern patternForCommand:command] allowsNone:NO];
+    editor.savesWithButton = YES;
+    editor.onPick = ^(NSString *pattern) {
+        if (onSave) onSave([RCHapticPattern commandForPattern:pattern]);
+    };
+    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:editor] animated:YES completion:nil];
 }
 
 // Apps and text filters of a Clear Notifications action (a card)
@@ -7185,6 +7219,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 BOOL silent = NO;
                 [RCConfigManager shortcutNameForAction:action silent:&silent input:NULL];
                 if (silent) subtitle = @"Silent";
+            } else if ([RCHapticPattern isHapticCommand:action]) {
+                subtitle = [RCHapticPattern detailText:[RCHapticPattern patternForCommand:action]];
             } else if ([RCClearNotificationsCommand isClearCommand:action]) {
                 subtitle = [[RCClearNotificationsCommand commandWithString:action] actionDetailText];
             } else if ([RCTimerCommand isTimerCommand:action]) {

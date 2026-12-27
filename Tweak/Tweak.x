@@ -40,6 +40,7 @@
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
+#import "RCHapticPattern.h"
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
@@ -67,6 +68,9 @@
 
 void RCTriggerHapticFor(NSString *triggerKey);
 static void trigger_haptic();
+static BOOL RC_IsHapticsEnabledForTrigger(NSString *triggerKey);
+static void RC_PlayHapticPattern(NSString *pattern);
+static void RC_NoteTriggerHaptic(NSString *triggerKey);
 static void toggle_system_vibration(BOOL silentMode, BOOL enable);
 static BOOL get_system_vibration(BOOL silentMode);
 static void toggle_location_services(BOOL state);
@@ -11624,9 +11628,15 @@ static int lua_delay(lua_State *L) {
     return 0;
 }
 
-// Lua binding: haptic()
+// Lua binding: haptic([pattern]), such as haptic("double") or haptic("pattern tap 120 tap")
 static int lua_haptic(lua_State *L) {
-    trigger_haptic();
+    const char *text = luaL_optstring(L, 1, NULL);
+    NSString *pattern = nil;
+    if (text) {
+        pattern = [RCHapticPattern normalized:[NSString stringWithUTF8String:text]];
+        if (!pattern) return luaL_error(L, "unknown haptic pattern");
+    }
+    RC_PlayHapticPattern(pattern);
     return 0;
 }
 
@@ -14105,7 +14115,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"dnd [on|off|toggle|status]", @"Do Not Disturb"],
             @[@"assistive touch [on|off|toggle|status]", @"AssistiveTouch on-screen button"],
             @[@"low power mode [on|off|toggle|status]", @"Low Power Mode"],
-            @[@"haptic", @"Play a haptic tap"],
+            @[@"haptic [pattern]", @"Play a haptic pattern (light, heavy, double, triple, success, warning, error, long, or your own)"],
             @[@"screenshot", @"Take a screenshot"],
             @[@"proximity [on|off]", @"Read or force the proximity sensor"],
             @[@"nfc scanner [pause|resume|toggle]", @"Pause or resume NFC scanning"],
@@ -20934,15 +20944,13 @@ static NSString *handle_command(NSString *cmd) {
             result = state < 0 ? @"Ringer: UNKNOWN\n" : state ? @"Ringer: SILENT\n" : @"Ringer: RING\n";
         });
         return result;
-    } else if ([cleanCmd isEqualToString:@"haptic"]) {
-        // Haptic feedback using UIImpactFeedbackGenerator
-        dispatch_async(dispatch_get_main_queue(), ^{
-            // Respect global setting for this manual command too? 
-            // The user might want this to FORCE a haptic, but let's respect the setting for consistency unless it's a "test".
-            // Actually, "haptic" command is often used for testing. Let's make it respect the setting via trigger_haptic()
-            trigger_haptic();
-        });
-        NSLog(@"[RemoteCommand] Haptic triggered");
+    } else if ([cleanCmd isEqualToString:@"haptic"] || [cleanCmd hasPrefix:@"haptic "]) {
+        NSString *pattern = [RCHapticPattern patternForCommand:cleanCmd];
+        if (!pattern) {
+            return [NSString stringWithFormat:@"Usage: haptic [%@]\n       haptic pattern <steps>: light, tap, heavy, hold:<ms>, with pauses in ms between them\n",
+                    [[RCHapticPattern names] componentsJoinedByString:@"|"]];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ RC_PlayHapticPattern(pattern); });
         return @"Haptic triggered\n";
     } else if ([cleanCmd isEqualToString:@"battery"] || [cleanCmd isEqualToString:@"battery status"]) {
         // "Battery: 85% (Charging)": the level, and whether it's charging
@@ -23286,7 +23294,7 @@ static void start_web_server() {
                                     @{@"command": @"low power on/off", @"desc": @"Toggles: Low Power Mode"},
                                     @{@"command": @"mute", @"desc": @"Toggles: System mute/silent mode"},
                                     @{@"command": @"rotate lock/unlock", @"desc": @"Toggles: Orientation lock state"},
-                                    @{@"command": @"haptic", @"desc": @"System: Play a subtle haptic feedback vibe"},
+                                    @{@"command": @"haptic [light|heavy|double|triple|success|warning|error|long|pattern <steps>]", @"desc": @"System: Play a haptic pattern"},
                                     @{@"command": @"tweaks [name] [on|off|toggle]", @"desc": @"Tweaks: iOS behavior switches (wake on power, charging haptics, unlocked vibration)"},
 
                                     // Automations & Discovery
@@ -24394,36 +24402,49 @@ static BOOL RC_IsHapticsEnabledForTrigger(NSString *triggerKey) {
     return RC_DefaultHapticsForTrigger(triggerKey);
 }
 
-// Helper to trigger haptic feedback
-void RCTriggerHapticFor(NSString *triggerKey) {
-    if (RC_IsForegroundAppExcluded()) return;
-    if (triggerKey.length > 0 && !RC_IsHapticsEnabledForTrigger(triggerKey)) {
+static BOOL RC_HapticsAllowed(void) {
+    if (RC_IsForegroundAppExcluded()) return NO;
+    if (!g_triggerConfig) load_trigger_config();
+    id enabled = g_triggerConfig[@"hapticsEnabled"];
+    return ![enabled respondsToSelector:@selector(boolValue)] || [enabled boolValue];
+}
+
+// The pattern set for a trigger, or nil for the usual tap
+static NSString *RC_HapticPatternForTrigger(NSString *triggerKey) {
+    id triggers = g_triggerConfig[@"triggers"];
+    id trigger = triggerKey.length && [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
+    return [trigger isKindOfClass:[NSDictionary class]] ? [RCHapticPattern normalized:trigger[@"hapticPattern"]] : nil;
+}
+
+// A pattern, unless haptics are off in Settings or for the app in front
+static void RC_PlayHapticPattern(NSString *pattern) {
+    if (!RC_HapticsAllowed()) return;
+    if (!pattern || [pattern isEqualToString:@"medium"]) {
+        AudioServicesPlaySystemSound(1520);
         return;
     }
-    if (!triggerKey.length) {
-        if (!g_triggerConfig) load_trigger_config();
-        if (g_triggerConfig) {
-            id globalHaptics = g_triggerConfig[@"hapticsEnabled"];
-            if (globalHaptics && [globalHaptics respondsToSelector:@selector(boolValue)] && ![globalHaptics boolValue]) {
-                return;
-            }
-        }
-    }
+    if ([NSThread isMainThread]) [RCHapticPattern play:pattern];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [RCHapticPattern play:pattern]; });
+}
 
+static CFAbsoluteTime g_lastHapticTime = 0;
+static NSString *g_lastHapticKey = nil;
+
+// Counts the trigger's haptic as played, so firing it right after stays silent
+static void RC_NoteTriggerHaptic(NSString *triggerKey) {
+    g_lastHapticTime = CFAbsoluteTimeGetCurrent();
+    g_lastHapticKey = [triggerKey copy];
+}
+
+// Helper to trigger haptic feedback
+void RCTriggerHapticFor(NSString *triggerKey) {
+    if (!RC_HapticsAllowed()) return;
     if (triggerKey.length > 0) {
-        static CFAbsoluteTime s_lastHapticTime = 0;
-        static NSString *s_lastHapticKey = nil;
-        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        if (s_lastHapticKey && [s_lastHapticKey isEqualToString:triggerKey]) {
-            if (now - s_lastHapticTime < 0.35) {
-                return;
-            }
-        }
-        s_lastHapticTime = now;
-        s_lastHapticKey = [triggerKey copy];
+        if (!RC_IsHapticsEnabledForTrigger(triggerKey)) return;
+        if ([g_lastHapticKey isEqualToString:triggerKey] && CFAbsoluteTimeGetCurrent() - g_lastHapticTime < 0.35) return;
+        RC_NoteTriggerHaptic(triggerKey);
     }
-
-    AudioServicesPlaySystemSound(1520);
+    RC_PlayHapticPattern(RC_HapticPatternForTrigger(triggerKey));
 }
 
 static void trigger_haptic(void) {
@@ -30982,7 +31003,7 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     if ([path isEqualToString:@"/ping"]) {
         SRLogMin(@"[RCWidget] Ping URL intercepted");
         dispatch_async(dispatch_get_main_queue(), ^{
-            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+            RC_PlayHapticPattern(@"light");
             rc_show_hud_toast_ex(@"RC Widget", @"Connected", @"checkmark.circle.fill", 1.8, YES);
         });
         return YES;
@@ -31011,15 +31032,23 @@ static BOOL rc_handle_widget_url(NSURL *url) {
         NSString *targetRef = btn[@"targetRef"] ?: @"";
         SRLogMin(@"[RCWidget] Button tap slot=%ld id=%@ type=%@ ref=%@", (long)slot, btnId, targetType, targetRef);
 
+        // The button's own haptic replaces the trigger's. Without one, the trigger's plays, or a light tap.
+        NSString *haptic = btn[@"haptic"];
+        BOOL runsTrigger = [targetType isEqualToString:RCWidgetTargetTypeTrigger] || [targetType isEqualToString:RCWidgetTargetTypeWidgetButton];
+        BOOL triggerPlays = !haptic && runsTrigger && RC_IsHapticsEnabledForTrigger(targetRef);
+        if (!haptic && !triggerPlays && ![targetType isEqualToString:RCWidgetTargetTypeAssistant]) haptic = @"light";
+        if (haptic) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (runsTrigger) RC_NoteTriggerHaptic(targetRef);
+                RC_PlayHapticPattern(haptic);
+            });
+        }
+
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
             RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
             RCAssistantOverlayShow(mode, nil);
             return YES;
         }
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-        });
 
         if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
             NSString *phrase = rc_find_saved_routine_phrase(targetRef);
@@ -31288,6 +31317,81 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
     return nil;
 }
 
+// Where a button is drawn in its widget, from the same layout as RCButtonsWidgetView
+static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRect card) {
+    CGFloat width = card.size.width, height = card.size.height;
+    if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
+    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
+    NSInteger most = size == 0 ? RCWidgetMaxButtonsSmall : (size == 1 ? RCWidgetMaxButtonsMedium : RCWidgetMaxButtonsLarge);
+    NSArray *buttons = slotDict[@"buttons"];
+    NSInteger count = MIN((NSInteger)buttons.count, most);
+    NSInteger index = 0;
+    while (index < count && ![buttons[(NSUInteger)index][@"id"] isEqualToString:btnId]) index++;
+    if (index >= count) return CGRectNull;
+
+    CGFloat margin = size == 0 ? 10 : 12, gap = 8, top = margin;
+    if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
+        top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
+    }
+    NSInteger columns = RCWidgetColumns, rows = [RCWidgetStore rowsForButtonCount:count size:size];
+    CGFloat tileWidth = (width - 2 * margin - (columns - 1) * gap) / columns;
+    CGFloat tileHeight = (height - top - margin - (rows - 1) * gap) / rows;
+    if (tileWidth <= 0 || tileHeight <= 0) return CGRectNull;
+    return CGRectMake(card.origin.x + margin + (index % columns) * (tileWidth + gap),
+                      card.origin.y + top + (index / columns) * (tileHeight + gap), tileWidth, tileHeight);
+}
+
+// The tapped button shrinks and dims for a moment. Widgets can't show a touch themselves here, so a
+// picture of the button does it on top, over the widget's background.
+static void rc_widget_show_tap(UIView *cardView, NSURL *url) {
+    if (!cardView.window || ![url.host.lowercaseString isEqualToString:@"widget"] || ![url.path.lowercaseString isEqualToString:@"/run"]) return;
+    NSInteger slot = 0;
+    NSString *btnId = nil;
+    for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems) {
+        if ([item.name isEqualToString:@"slot"]) slot = item.value.integerValue;
+        else if ([item.name isEqualToString:@"btn"]) btnId = item.value;
+    }
+    load_trigger_config();
+    NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
+    if (!btnId.length || ![slotDict[@"tapEffect"] boolValue]) return;
+    CGRect tile = rc_widget_tile_rect(slotDict, btnId, cardView.bounds);
+    if (CGRectIsNull(tile)) return;
+
+    UIView *effect = [[UIView alloc] initWithFrame:tile];
+    effect.userInteractionEnabled = NO;
+    UIView *face = [[UIView alloc] initWithFrame:effect.bounds];
+    face.layer.cornerRadius = rc_widget_is_small_card_size(cardView.bounds.size) ? 14 : 16;
+    face.layer.cornerCurve = kCACornerCurveContinuous;
+    face.layer.masksToBounds = YES;
+    // iOS 18 can tint a widget and drop its background, so there the button only dims
+    BOOL shrinks = !UIAccessibilityIsReduceMotionEnabled();
+    if (@available(iOS 18.0, *)) shrinks = NO;
+    UIView *picture = shrinks ? [cardView resizableSnapshotViewFromRect:tile afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero] : nil;
+    if (picture) {
+        // As Color.rcCanvasBackground
+        effect.backgroundColor = [UIColor colorWithWhite:cardView.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? 0.94 : 0.09 alpha:1];
+        picture.frame = face.bounds;
+        [face addSubview:picture];
+    }
+    UIView *shade = [[UIView alloc] initWithFrame:face.bounds];
+    shade.backgroundColor = [UIColor blackColor];
+    shade.alpha = 0;
+    [face addSubview:shade];
+    [effect addSubview:face];
+    [cardView addSubview:effect];
+    [UIView animateWithDuration:0.09 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        if (picture) face.transform = CGAffineTransformMakeScale(0.93, 0.93);
+        shade.alpha = 0.25;
+    } completion:^(__unused BOOL pressed) {
+        [UIView animateWithDuration:0.22 delay:0.04 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+            face.transform = CGAffineTransformIdentity;
+            shade.alpha = 0;
+        } completion:^(__unused BOOL released) {
+            [effect removeFromSuperview];
+        }];
+    }];
+}
+
 static char kRCWidgetSmallTapInstalledKey;
 static char kRCWidgetSmallTapObserverKey;
 
@@ -31356,6 +31460,7 @@ static char kRCWidgetSmallTapObserverKey;
     if (url) {
         SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) size=(%.1f,%.1f) -> %@",
                  kind, pt.x, pt.y, cardView.bounds.size.width, cardView.bounds.size.height, url.absoluteString);
+        rc_widget_show_tap(cardView, url);
         rc_handle_widget_url(url);
     } else {
         SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) empty tile ignored", kind, pt.x, pt.y);
@@ -31456,6 +31561,7 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
     }
     NSURL *url = rc_extract_open_url_from_actions(actions);
     if (url && rc_handle_widget_url(url)) {
+        rc_widget_show_tap(rc_widget_card_view_for_icon_view(iconView), url);
         SRLogMin(@"[RCWidget] Handled via %@: %@", source, url.absoluteString);
         return YES;
     }
@@ -31523,12 +31629,14 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
                     SRLogMin(@"[RCWidget] Left launch request to small tap");
                     return;
                 }
+                rc_widget_show_tap(hostView, url);
                 rc_handle_widget_url(url);
                 SRLogMin(@"[RCWidget] Handled via delayed launch request: %@", [(NSURL *)url absoluteString]);
             });
             return;
         }
         if (rc_handle_widget_url(url)) {
+            rc_widget_show_tap(hostView, url);
             SRLogMin(@"[RCWidget] Handled via launch request: %@", [(NSURL *)url absoluteString]);
             return;
         }

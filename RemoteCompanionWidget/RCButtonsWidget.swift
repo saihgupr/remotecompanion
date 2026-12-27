@@ -85,7 +85,7 @@ struct RCButtonTileContent: View {
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
         let padV: CGFloat = tight ? 5 : (compact ? 4.5 : 8)
         let padH: CGFloat = tight ? 6.5 : (compact ? 7 : 8)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(spacing: tight || compact ? 3 : 5) {
             ZStack {
                 Circle()
                     .fill(Color.rcTint(button.tint))
@@ -94,15 +94,14 @@ struct RCButtonTileContent: View {
                     .font(.system(size: iconSize, weight: .semibold))
                     .foregroundColor(Color.rcBadgeGlyph(button.tint))
             }
-            Spacer(minLength: 0)
             Text(button.label)
                 .font(.system(size: labelSize, weight: .semibold))
                 .foregroundColor(.primary)
+                .multilineTextAlignment(.center)
                 .lineLimit(labelLines)
                 .minimumScaleFactor(0.5)
                 .allowsTightening(true)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(.horizontal, padH)
         .padding(.vertical, padV)
     }
@@ -275,7 +274,7 @@ struct RCButtonsWidgetSlot1: Widget {
         StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 1)) { entry in
             RCButtonsWidgetView(entry: entry)
         }
-        .configurationDisplayName("RC Buttons")
+        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 1))
         .description("Run triggers, routines, or custom actions with one tap.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .rcWithoutSystemMargins()
@@ -288,7 +287,7 @@ struct RCButtonsWidgetSlot2: Widget {
         StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 2)) { entry in
             RCButtonsWidgetView(entry: entry)
         }
-        .configurationDisplayName("RC Buttons 2")
+        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 2))
         .description("Second customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .rcWithoutSystemMargins()
@@ -301,7 +300,7 @@ struct RCButtonsWidgetSlot3: Widget {
         StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 3)) { entry in
             RCButtonsWidgetView(entry: entry)
         }
-        .configurationDisplayName("RC Buttons 3")
+        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 3))
         .description("Third customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .rcWithoutSystemMargins()
@@ -314,7 +313,7 @@ struct RCButtonsWidgetSlot4: Widget {
         StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 4)) { entry in
             RCButtonsWidgetView(entry: entry)
         }
-        .configurationDisplayName("RC Buttons 4")
+        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 4))
         .description("Fourth customizable RemoteCompanion button grid.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .rcWithoutSystemMargins()

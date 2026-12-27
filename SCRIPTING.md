@@ -86,7 +86,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `camera shutter` | Press Camera shutter button to take photo or toggle recording |
 | `camera snap` | Take a photo in Camera app |
 | `camera record` | Toggle video recording in Camera app |
-| `haptic` | Trigger haptic feedback |
+| `haptic [pattern]` | Play a haptic pattern (`light`, `heavy`, `double`, `triple`, `success`, `warning`, `error`, `long`, or `pattern tap 120 tap`) |
 | `siri` | Activate Siri |
 | `accessibility shortcut` | Run the Accessibility Shortcut |
 | `assistive touch [on|off|toggle|status]` | AssistiveTouch on-screen button |

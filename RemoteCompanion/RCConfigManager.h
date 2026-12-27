@@ -186,6 +186,9 @@
 + (BOOL)defaultHapticsForTrigger:(NSString *)triggerKey;
 - (BOOL)isHapticsEnabledForTrigger:(NSString *)triggerKey;
 - (void)setHapticsEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
+// The trigger's haptic pattern (see RCHapticPattern), "none" when its haptics are off
+- (NSString *)hapticPatternForTrigger:(NSString *)triggerKey;
+- (void)setHapticPattern:(NSString *)pattern forTrigger:(NSString *)triggerKey;
 - (BOOL)isToastsEnabledForTrigger:(NSString *)triggerKey;
 - (void)setToastsEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
 

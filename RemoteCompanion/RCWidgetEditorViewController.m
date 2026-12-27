@@ -1,4 +1,5 @@
 #import "RCWidgetEditorViewController.h"
+#import "RCHapticPatternViewController.h"
 #import "RCWidgetButtonTriggerViewController.h"
 #import "RCWidgetStore.h"
 #import "RCConfigManager.h"
@@ -368,18 +369,24 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
                     lbl.minimumScaleFactor = 0.5;
                     lbl.numberOfLines = (!tight && [lbl.text containsString:@" "]) ? 2 : 1; // as in the widget
 
-                    [tile addSubview:disc];
-                    [tile addSubview:lbl];
+                    lbl.textAlignment = NSTextAlignmentCenter;
+
+                    UIStackView *inner = [[UIStackView alloc] initWithArrangedSubviews:@[disc, lbl]];
+                    inner.axis = UILayoutConstraintAxisVertical;
+                    inner.alignment = UIStackViewAlignmentCenter;
+                    inner.spacing = compact ? 3.0 : 5.0; // tight is always compact
+                    inner.translatesAutoresizingMaskIntoConstraints = NO;
+                    [tile addSubview:inner];
                     [NSLayoutConstraint activateConstraints:@[
-                        [disc.topAnchor constraintEqualToAnchor:tile.topAnchor constant:padV],
-                        [disc.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
                         [disc.widthAnchor constraintEqualToConstant:discSize],
                         [disc.heightAnchor constraintEqualToConstant:discSize],
                         [iv.centerXAnchor constraintEqualToAnchor:disc.centerXAnchor],
                         [iv.centerYAnchor constraintEqualToAnchor:disc.centerYAnchor],
-                        [lbl.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
-                        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-padH],
-                        [lbl.bottomAnchor constraintEqualToAnchor:tile.bottomAnchor constant:-padV],
+                        [inner.centerXAnchor constraintEqualToAnchor:tile.centerXAnchor],
+                        [inner.centerYAnchor constraintEqualToAnchor:tile.centerYAnchor],
+                        [inner.leadingAnchor constraintGreaterThanOrEqualToAnchor:tile.leadingAnchor constant:padH],
+                        [inner.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-padH],
+                        [inner.topAnchor constraintGreaterThanOrEqualToAnchor:tile.topAnchor constant:padV],
                     ]];
                 } else {
                     CGFloat iconPt = tight ? 17.0 : (compact ? 20.0 : 22.0);
@@ -446,7 +453,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == RCWidgetEditorSectionDetails) return 3;
+    if (section == RCWidgetEditorSectionDetails) return 4;
     return (NSInteger)self.buttons.count + 1;
 }
 
@@ -456,7 +463,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == RCWidgetEditorSectionDetails) {
-        return @"Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
+        return @"The header shows on medium and large widgets. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
     }
     if (section == RCWidgetEditorSectionButtons) {
         return @"Small and Medium show up to 4 buttons each, and Large shows up to 8. Tap Edit to reorder or remove buttons.";
@@ -500,6 +507,18 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
             UISwitch *toggle = [[UISwitch alloc] init];
             toggle.on = [self.slotDict[@"showHeader"] boolValue];
             [toggle addTarget:self action:@selector(showHeaderChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = toggle;
+            return cell;
+        }
+        if (indexPath.row == 3) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+            [self applyCardStyleToCell:cell];
+            cell.textLabel.text = @"Tap Effect";
+            cell.textLabel.textColor = [UIColor labelColor];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            UISwitch *toggle = [[UISwitch alloc] init];
+            toggle.on = [self.slotDict[@"tapEffect"] boolValue];
+            [toggle addTarget:self action:@selector(tapEffectChanged:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
             return cell;
         }
@@ -591,6 +610,21 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 - (void)showHeaderChanged:(UISwitch *)sender {
     self.slotDict[@"showHeader"] = @(sender.on);
     [self persistSlotState];
+}
+
+- (void)tapEffectChanged:(UISwitch *)sender {
+    self.slotDict[@"tapEffect"] = @(sender.on);
+    [self persistSlotState];
+}
+
+// The pattern a tap on the button plays: its own, or else its trigger's, or a light tap
+- (NSString *)hapticPatternForButton:(NSDictionary *)btn {
+    if (btn[@"haptic"]) return btn[@"haptic"];
+    NSString *type = btn[@"targetType"];
+    if ([type isEqualToString:RCWidgetTargetTypeAssistant]) return @"none";
+    if ([type isEqualToString:RCWidgetTargetTypeRoutine]) return @"light";
+    NSString *pattern = [[RCConfigManager sharedManager] hapticPatternForTrigger:btn[@"targetRef"]];
+    return [pattern isEqualToString:@"none"] ? @"light" : pattern;
 }
 
 - (void)tileStyleChanged:(UISegmentedControl *)sender {
@@ -772,6 +806,18 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         [colors addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
         [weakSelf configurePopover:colors forIndexPath:indexPath];
         [weakSelf presentViewController:colors animated:YES completion:nil];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Haptic Feedback" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        RCHapticPatternViewController *picker = [[RCHapticPatternViewController alloc] initWithPattern:[weakSelf hapticPatternForButton:btn] allowsNone:YES];
+        picker.onPick = ^(NSString *pattern) {
+            // Several can be picked in turn, and saving one can reload the buttons
+            for (NSMutableDictionary *current in weakSelf.buttons) {
+                if ([current[@"id"] isEqualToString:btn[@"id"]]) current[@"haptic"] = pattern;
+            }
+            [weakSelf persistSlotState];
+        };
+        [weakSelf.navigationController pushViewController:picker animated:YES];
     }]];
 
     if (([type isEqualToString:RCWidgetTargetTypeWidgetButton] || [type isEqualToString:RCWidgetTargetTypeTrigger]) && ref.length) {
