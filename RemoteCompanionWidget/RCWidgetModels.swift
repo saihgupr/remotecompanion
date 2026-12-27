@@ -124,14 +124,15 @@ struct RCWidgetSlot: Codable, Identifiable {
     let tileStyle: String
     let tapEffect: Bool
     let iconLeft: Bool
+    let showNames: Bool
     let added: Bool
     let buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
-        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, added, buttons
+        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, added: Bool = false, buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
@@ -139,6 +140,7 @@ struct RCWidgetSlot: Codable, Identifiable {
         self.tileStyle = RCWidgetSlot.knownStyle(tileStyle)
         self.tapEffect = tapEffect
         self.iconLeft = iconLeft
+        self.showNames = showNames
         self.added = added
         self.buttons = buttons
     }
@@ -163,6 +165,7 @@ struct RCWidgetSlot: Codable, Identifiable {
         tileStyle = RCWidgetSlot.knownStyle(try container.decodeIfPresent(String.self, forKey: .tileStyle) ?? "neutral")
         tapEffect = try container.decodeIfPresent(Bool.self, forKey: .tapEffect) ?? true
         iconLeft = try container.decodeIfPresent(Bool.self, forKey: .iconLeft) ?? false
+        showNames = try container.decodeIfPresent(Bool.self, forKey: .showNames) ?? true
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)

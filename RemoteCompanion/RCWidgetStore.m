@@ -228,6 +228,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"tileStyle": RCWidgetTileStyleNeutral,
         @"tapEffect": @YES,
         @"iconLeft": @NO,
+        @"showNames": @YES,
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -278,6 +279,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             }
             if ([src[@"iconLeft"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"iconLeft"] = @([src[@"iconLeft"] boolValue]);
+            }
+            if ([src[@"showNames"] respondsToSelector:@selector(boolValue)]) {
+                entry[@"showNames"] = @([src[@"showNames"] boolValue]);
             }
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
@@ -482,6 +486,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"tileStyle": [self sanitizedTileStyle:slotDict[@"tileStyle"]],
             @"tapEffect": @([slotDict[@"tapEffect"] boolValue]),
             @"iconLeft": @([slotDict[@"iconLeft"] boolValue]),
+            @"showNames": @([slotDict[@"showNames"] boolValue]),
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];

@@ -21,6 +21,7 @@ static NSString *const RowTitle = @"title";
 static NSString *const RowHeader = @"header";
 static NSString *const RowStyle = @"style";
 static NSString *const RowIconPosition = @"iconPosition";
+static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowName = @"name";
 static NSString *const RowIcon = @"icon";
@@ -325,7 +326,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 
 - (NSArray<NSArray<NSString *> *> *)rows {
     NSDictionary *btn = [self selectedButton];
-    if (!btn) return @[@[RowTitle, RowHeader, RowStyle, RowIconPosition, RowTapEffect], @[RowRemoveWidget]];
+    if (!btn) {
+        // Without names there's nothing to put the icon above or beside
+        NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
+        return @[look, @[RowRemoveWidget]];
+    }
     return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions], @[RowRemove]];
 }
 
@@ -484,6 +489,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (row == RowTitle) return [self fieldCellWithText:@"Title" value:[self.slotDict[@"title"] description] placeholder:[RCWidgetStore defaultTitleForSlot:self.slotNumber]];
     if (row == RowName) return [self fieldCellWithText:@"Name" value:btn[@"label"] placeholder:btn[@"label"]];
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
+    if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
@@ -595,6 +601,15 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if ([type isEqualToString:RCWidgetTargetTypeRoutine]) return @"light";
     NSString *pattern = [[RCConfigManager sharedManager] hapticPatternForTrigger:btn[@"targetRef"]];
     return [pattern isEqualToString:@"none"] ? @"light" : pattern;
+}
+
+- (void)showNamesChanged:(UISwitch *)sender {
+    if ([self.slotDict[@"showNames"] boolValue] == sender.on) return;
+    NSArray *place = @[[NSIndexPath indexPathForRow:4 inSection:0]]; // Icon Position
+    self.slotDict[@"showNames"] = @(sender.on);
+    if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    [self persistSlotState];
 }
 
 - (void)iconPositionChanged:(UISegmentedControl *)sender {
