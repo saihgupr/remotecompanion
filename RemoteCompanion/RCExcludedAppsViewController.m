@@ -393,9 +393,8 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
     cell.textLabel.textColor = [UIColor labelColor];
     cell.textLabel.numberOfLines = wrapLongNames ? 0 : 1;
     // The trigger's icon, as on the Triggers screen
-    UIImage *addOnImage = [RCAddOnCatalog isAddOnTriggerKey:key] ? [RCAddOnCatalog imageForTriggerKey:key] : nil;
-    cell.imageView.image = addOnImage ?: [RCTriggersViewController iconImageForTrigger:key size:22];
-    cell.imageView.tintColor = addOnImage ? nil : [UIColor systemGrayColor];
+    cell.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
+    cell.imageView.tintColor = [UIColor systemGrayColor];
 
     NSMutableArray<NSString *> *labels = [NSMutableArray array];
     for (id action in [cm actionsForTrigger:key]) {

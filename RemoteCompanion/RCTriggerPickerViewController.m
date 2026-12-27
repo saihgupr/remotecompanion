@@ -164,7 +164,8 @@
     NSString *key = self.sections[indexPath.section][indexPath.row];
     cell.textLabel.text = [self displayNameForKey:key];
     cell.textLabel.textColor = [UIColor labelColor];
-    cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
+    // The icon it has on the Triggers screen
+    cell.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
     cell.imageView.tintColor = [UIColor systemGrayColor];
 
     if (RCRuleIsEventKey(key)) {

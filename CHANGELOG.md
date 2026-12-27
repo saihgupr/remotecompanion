@@ -44,6 +44,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
+- **Trigger icons in lists**: the lists for picking a trigger (Stop Trigger, a rule's When and a widget button's Existing Trigger), the Running screen, chained trigger steps and the Layout previews now show the same icons as the Triggers screen, add-on icons included.
 - **Small button widgets on iOS 14 to 16**: one tap could run its button twice.
 - **Widgets on the Add Widget screen**: each button widget shows its own title and buttons there instead of a sample, and tapping one no longer runs a button.
 - **Widgets update when their settings change**: changes made in Settings > Widgets were saved but not drawn, because the app lacked the permission iOS needs to redraw widgets.
