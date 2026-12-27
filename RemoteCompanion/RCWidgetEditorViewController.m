@@ -6,6 +6,8 @@
 #import "RCWidgetStore.h"
 #import "RCConfigManager.h"
 #import "RCSymbolPickerViewController.h"
+#import "RCTriggerPickerViewController.h"
+#import "RCTriggersViewController.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 
@@ -633,12 +635,13 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 + (void)confirmRemovingSlot:(NSInteger)slot from:(UIViewController *)presenter completion:(void (^)(BOOL))completion {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remove Widget?" message:@"Its buttons are removed too. Their triggers stay." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remove Widget?" message:@"It's also removed from the Home Screen. Its buttons are removed too. Their triggers stay." preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *a) { completion(NO); }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
         NSMutableDictionary *widgets = [RCWidgetStore normalizedWidgetsConfig:[RCConfigManager sharedManager].widgetsConfig];
         [RCWidgetStore removeSlot:slot fromWidgets:widgets];
         [RCConfigManager sharedManager].widgetsConfig = widgets;
+        [RCWidgetStore removePlacedWidgetsForSlot:slot];
         completion(YES);
     }]];
     [presenter presentViewController:alert animated:YES completion:nil];
@@ -680,7 +683,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         [weakSelf.navigationController pushViewController:vc animated:YES];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Existing Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickExistingTriggerFrom:source];
+        [weakSelf pickExistingTrigger];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf pickRoutineFrom:source];
@@ -711,36 +714,30 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     [self selectButton:btn[@"id"]];
 }
 
-- (void)pickExistingTriggerFrom:(id)source {
+- (void)pickExistingTrigger {
+    RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"Existing Trigger" excludingTrigger:nil];
+    picker.excludedPrefixes = @[@"rule_", @"watch_"]; // a widget button can't run these
+    __weak typeof(self) weakSelf = self;
+    __weak RCTriggerPickerViewController *weakPicker = picker;
+    picker.onSelected = ^(NSString *key) {
+        // Closed by the screen that opened it, as for Stop Trigger: while searching, the picker itself
+        // is presenting the search field
+        UIViewController *opener = weakPicker.navigationController.presentingViewController;
+        [opener dismissViewControllerAnimated:YES completion:^{ [weakSelf appendButtonForTrigger:key]; }];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)appendButtonForTrigger:(NSString *)key {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    NSMutableArray<NSString *> *keys = [NSMutableArray array];
-    for (NSString *k in [cm allConfiguredTriggerKeys]) {
-        if ([k hasPrefix:@"rule_"] || [k hasPrefix:@"watch_"]) continue;
-        [keys addObject:k];
-    }
-    [keys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [[cm displayNameForTrigger:a] localizedCaseInsensitiveCompare:[cm displayNameForTrigger:b]];
-    }];
-    if (keys.count == 0) {
-        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Triggers" message:@"Create a trigger first, or pick New Widget Button." preferredStyle:UIAlertControllerStyleAlert];
-        [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:none animated:YES completion:nil];
-        return;
-    }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Choose Trigger" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *key in keys) {
-        NSString *name = [cm displayNameForTrigger:key];
-        NSDictionary *data = [cm triggerDataForKey:key];
-        NSString *icon = ([data[@"icon"] isKindOfClass:[NSString class]] && [data[@"icon"] length]) ? data[@"icon"] : @"bolt.fill";
-        NSString *tint = ([data[@"tint"] isKindOfClass:[NSString class]] && [data[@"tint"] length]) ? data[@"tint"] : @"blue";
-        NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
-        [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [self appendButtonWithLabel:name icon:icon tint:tint targetType:type targetRef:key];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet from:source];
-    [self presentViewController:sheet animated:YES completion:nil];
+    NSDictionary *data = [cm triggerDataForKey:key];
+    NSString *icon = [data[@"icon"] isKindOfClass:[NSString class]] ? data[@"icon"] : nil;
+    NSString *tint = [data[@"tint"] isKindOfClass:[NSString class]] ? data[@"tint"] : nil;
+    // The icon it has in the list, unless it has one of its own
+    if (!icon.length) icon = [RCTriggersViewController iconNameForTrigger:key];
+    NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
+    [self appendButtonWithLabel:[cm displayNameForTrigger:key] icon:icon tint:tint targetType:type targetRef:key];
 }
 
 - (void)pickRoutineFrom:(id)source {

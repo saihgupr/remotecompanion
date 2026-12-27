@@ -7,6 +7,8 @@ extern NSString *const RCWidgetAppGroupID;
 extern NSString *const RCWidgetExtensionBundleID;
 extern NSString *const RCWidgetSnapshotFileName;
 extern NSString *const RCWidgetReloadDarwinNotification;
+// Its state is the slot of a button widget that was just removed
+extern NSString *const RCWidgetRemovedDarwinNotification;
 extern NSString *const RCWidgetButtonKeyPrefix;
 
 extern NSString *const RCWidgetKindAssistant;
@@ -44,6 +46,8 @@ extern NSString *const RCWidgetTileStyleBadge;
 
 /// Returns all known WidgetKit kind identifiers (assistant + button slots).
 + (NSArray<NSString *> *)allWidgetKinds;
+// Asks SpringBoard to take a removed button widget off the Home Screen
++ (void)removePlacedWidgetsForSlot:(NSInteger)slot;
 
 /// Supported button tint names shared 1:1 with RemoteCompanionWidget.
 + (NSArray<NSString *> *)availableTintNames;

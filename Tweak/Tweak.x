@@ -29403,6 +29403,7 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
 // the app. They are handed to SpringBoard as the app's own dynamic Quick Actions, so the menu draws
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
+static NSString *const kRCWidgetSettingsTypePrefix = @"rc.widgetsettings.";
 
 // The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
 // and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
@@ -29472,6 +29473,19 @@ static BOOL RC_AppMenuRun(id item) {
         lastAssistantFired = now;
         SRLogMin(@"[AppMenu] RC Assistant");
         RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
+        return YES;
+    }
+
+    // Widget Settings in the long-press menu of an RC widget (see RC_WidgetSettingsItem)
+    if ([type hasPrefix:kRCWidgetSettingsTypePrefix]) {
+        static NSTimeInterval lastSettingsOpened = 0;
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (now - lastSettingsOpened < 1.0) return YES;
+        lastSettingsOpened = now;
+        NSString *slot = [type substringFromIndex:kRCWidgetSettingsTypePrefix.length];
+        SRLogMin(@"[RCWidget] Opening settings of widget %@", slot);
+        NSURL *url = [NSURL URLWithString:[@"remotecompanion://widgets?slot=" stringByAppendingString:slot]];
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
         return YES;
     }
 
@@ -31634,6 +31648,129 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 %end
 %end
 
+// Takes a button widget that was removed in the app off the Home Screen, Today View and stacks: there
+// it could only say that it's not set up.
+static void rc_widget_remove_placed(NSInteger slot) {
+    if (slot < 1 || slot > RCWidgetSlotCount) return;
+    load_trigger_config();
+    if ([[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig][@"added"] boolValue]) return;
+    NSString *kind = [RCWidgetStore widgetKindForSlot:slot];
+    Class controllerClass = objc_getClass("SBIconController");
+    Class widgetIconClass = objc_getClass("SBWidgetIcon");
+    SEL sharedSel = sel_registerName("sharedInstance"), managerSel = sel_registerName("iconManager");
+    SEL modelSel = sel_registerName("iconModel"), iconsSel = sel_registerName("widgetIcons"), widgetsSel = sel_registerName("widgets");
+    SEL removeIconSel = sel_registerName("uninstallIcon:animate:completion:"), removeWidgetSel = sel_registerName("removeWidget:fromStack:");
+    if (!widgetIconClass || ![controllerClass respondsToSelector:sharedSel]) return;
+    id controller = ((id (*)(id, SEL))objc_msgSend)(controllerClass, sharedSel);
+    id manager = [controller respondsToSelector:managerSel] ? ((id (*)(id, SEL))objc_msgSend)(controller, managerSel) : nil;
+    id model = [manager respondsToSelector:modelSel] ? ((id (*)(id, SEL))objc_msgSend)(manager, modelSel) : nil;
+    if (![model respondsToSelector:iconsSel] || ![manager respondsToSelector:removeIconSel] || ![manager respondsToSelector:removeWidgetSel]) {
+        SRLogMin(@"[RCWidget] Can't remove placed widgets on this iOS version");
+        return;
+    }
+    id found = ((id (*)(id, SEL))objc_msgSend)(model, iconsSel);
+    NSArray *icons = [found isKindOfClass:[NSSet class]] ? [found allObjects] : ([found isKindOfClass:[NSArray class]] ? [found copy] : @[]);
+    for (id icon in icons) {
+        // Only widget icons: for an app's icon the same call uninstalls the app
+        if (![icon isKindOfClass:widgetIconClass] || ![icon respondsToSelector:widgetsSel]) continue;
+        id list = ((id (*)(id, SEL))objc_msgSend)(icon, widgetsSel);
+        NSArray *widgets = [list isKindOfClass:[NSArray class]] ? [list copy] : ([list isKindOfClass:[NSSet class]] ? [list allObjects] : @[]);
+        NSMutableArray *ours = [NSMutableArray array];
+        for (id widget in widgets) {
+            if ([rc_widget_kind_from_obj(widget, 0) isEqualToString:kind]) [ours addObject:widget];
+        }
+        if (!ours.count) continue;
+        SRLogMin(@"[RCWidget] Removing placed widget %ld (%lu of %lu in its place)", (long)slot, (unsigned long)ours.count, (unsigned long)widgets.count);
+        @try {
+            if (ours.count == widgets.count) {
+                ((void (*)(id, SEL, id, BOOL, id))objc_msgSend)(manager, removeIconSel, icon, YES, nil);
+            } else {
+                for (id widget in ours) ((void (*)(id, SEL, id, id))objc_msgSend)(manager, removeWidgetSel, widget, icon);
+            }
+        } @catch (NSException *exception) {
+            SRLogMin(@"[RCWidget] Could not remove placed widget: %@", exception.reason);
+        }
+    }
+}
+
+// iOS can go on suggesting a button widget at the top of Add Widget after it was removed in the app.
+// Tapping that suggestion does nothing, as the widget is no longer in iOS's list, so it opens RC's
+// widgets instead. The suggestions themselves must stay as they are: iOS lays small ones out in pairs
+// and crashes when one is missing.
+static id rc_widget_sheet_collection_for_stale_suggestion(id sheet, NSIndexPath *indexPath) {
+    SEL viewSel = sel_registerName("collectionView"), wrapperSel = sel_registerName("widgetWrapperViewController");
+    SEL itemSel = sel_registerName("galleryItem"), listSel = sel_registerName("applicationWidgetCollections");
+    if (![sheet respondsToSelector:viewSel] || ![sheet respondsToSelector:listSel]) return nil;
+    UICollectionView *view = ((id (*)(id, SEL))objc_msgSend)(sheet, viewSel);
+    if (![view isKindOfClass:[UICollectionView class]]) return nil;
+    id cell = [view cellForItemAtIndexPath:indexPath];
+    id wrapper = [cell respondsToSelector:wrapperSel] ? ((id (*)(id, SEL))objc_msgSend)(cell, wrapperSel) : nil;
+    id item = [wrapper respondsToSelector:itemSel] ? ((id (*)(id, SEL))objc_msgSend)(wrapper, itemSel) : nil;
+    NSString *kind = rc_widget_kind_from_obj(item, 0);
+    if (!kind) return nil;
+    NSArray *collections = ((id (*)(id, SEL))objc_msgSend)(sheet, listSel);
+    if (![collections isKindOfClass:[NSArray class]]) return nil;
+    id ours = nil;
+    for (id collection in collections) {
+        NSArray *descriptors = nil;
+        for (NSString *name in @[@"widgetDescriptors", @"avocadoDescriptors"]) {
+            SEL sel = NSSelectorFromString(name);
+            if (!descriptors && [collection respondsToSelector:sel]) descriptors = ((id (*)(id, SEL))objc_msgSend)(collection, sel);
+        }
+        if (![descriptors isKindOfClass:[NSArray class]]) continue;
+        for (id descriptor in descriptors) {
+            NSString *listed = rc_widget_kind_from_obj(descriptor, 0);
+            if ([listed isEqualToString:kind]) return nil; // still listed: iOS opens it
+            if (listed) ours = collection;
+        }
+    }
+    if (ours) SRLogMin(@"[RCWidget] Opening RC's widgets for a removed suggestion (kind=%@)", kind);
+    return ours;
+}
+
+%group RCWidgetSuggestions
+%hook SBHAddWidgetSheetViewController
+- (void)_presentDetailSheetForGalleryCellAtIndexPath:(NSIndexPath *)indexPath {
+    id collection = rc_widget_sheet_collection_for_stale_suggestion(self, indexPath);
+    if (!collection) {
+        %orig;
+        return;
+    }
+    ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"), collection);
+}
+%end
+%end
+
+// Widget Settings in an RC widget's long-press menu: opens that button widget's editor, or
+// Settings > Widgets for the RC Assistant widget (slot 0)
+static id RC_WidgetSettingsItem(UIView *iconView) {
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (!kind || rc_widget_view_is_preview(iconView)) return nil;
+    NSInteger slot = [kind hasPrefix:RCWidgetKindButtonsPrefix] ? [kind substringFromIndex:RCWidgetKindButtonsPrefix.length].integerValue : 0;
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    if (!item) return nil;
+    @try {
+        [item setValue:[NSString stringWithFormat:@"%@%ld", kRCWidgetSettingsTypePrefix, (long)slot] forKey:@"type"];
+        [item setValue:@"Widget Settings" forKey:@"localizedTitle"];
+        id icon = RC_AppMenuIcon(@"slider.horizontal.3");
+        if (icon) [item setValue:icon forKey:@"icon"];
+    } @catch (NSException *exception) {
+        SRLogMin(@"[RCWidget] Could not build the settings item: %@", exception.reason);
+        return nil;
+    }
+    return item;
+}
+
+%group RCWidgetSettingsMenu
+%hook SBIconView
+- (NSArray *)effectiveApplicationShortcutItems {
+    NSArray *items = %orig;
+    id ours = RC_WidgetSettingsItem((UIView *)self);
+    return ours ? [(items ?: @[]) arrayByAddingObject:ours] : items;
+}
+%end
+%end
+
 // A touched small widget is dimmed by iOS as a whole, with its icons and names. Where the tap effect
 // shows the press, the widget keeps its brightness.
 %group RCWidgetPressBrightness
@@ -31862,6 +31999,19 @@ static void rc_top_affordance_refresh(void) {
         if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveBrightness"))) {
             %init(RCWidgetPressBrightness);
         }
+        if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveApplicationShortcutItems"))) {
+            %init(RCWidgetSettingsMenu);
+        }
+        Class addSheetClass = objc_getClass("SBHAddWidgetSheetViewController");
+        if (addSheetClass && class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetForGalleryCellAtIndexPath:")) &&
+            class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"))) {
+            %init(RCWidgetSuggestions);
+        }
+        static int widgetRemovedToken = NOTIFY_TOKEN_INVALID;
+        notify_register_dispatch(RCWidgetRemovedDarwinNotification.UTF8String, &widgetRemovedToken, dispatch_get_main_queue(), ^(int token) {
+            uint64_t slot = 0;
+            if (notify_get_state(token, &slot) == NOTIFY_STATUS_OK) rc_widget_remove_placed((NSInteger)slot);
+        });
         Class sbClass = objc_getClass("SpringBoard");
         if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {
             %init(RCWidgetURLHookSpringBoard);

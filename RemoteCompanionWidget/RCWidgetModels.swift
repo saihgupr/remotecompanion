@@ -78,19 +78,19 @@ struct RCWidgetsSnapshot: Codable {
     }
 
     // Sizes a button widget comes in. None until it's added in Settings > Widgets, which keeps it off
-    // the Add Widget screen.
+    // the Add Widget screen. While none are added, the first one shows there, empty, to say where.
     static func families(slot number: Int) -> [WidgetFamily] {
-        if !isAdded(slot: number) { return [] }
+        if !isShown(slot: number) { return [] }
         return [.systemSmall, .systemMedium, .systemLarge]
     }
 
     // Unknown counts as added: a widget on the Home Screen must not go away because the file can't be read
-    private static func isAdded(slot number: Int) -> Bool {
+    private static func isShown(slot number: Int) -> Bool {
         guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID) else { return true }
         let fileURL = containerURL.appendingPathComponent(RCWidgetConstants.snapshotFileName)
-        guard let data = try? Data(contentsOf: fileURL) else { return FileManager.default.fileExists(atPath: fileURL.path) }
+        guard let data = try? Data(contentsOf: fileURL) else { return number == 1 || FileManager.default.fileExists(atPath: fileURL.path) }
         guard let decoded = try? JSONDecoder().decode(RCWidgetsSnapshot.self, from: data) else { return true }
-        return decoded.slot(number: number).added
+        return decoded.slot(number: number).added || (number == 1 && !decoded.slots.contains { $0.added })
     }
 
     static func load() -> RCWidgetsSnapshot {

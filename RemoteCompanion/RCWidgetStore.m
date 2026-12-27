@@ -14,6 +14,7 @@ NSString *const RCWidgetAppGroupID = @"group.com.saihgupr.remotecompanion";
 NSString *const RCWidgetExtensionBundleID = @"com.saihgupr.remotecompanion.widget";
 NSString *const RCWidgetSnapshotFileName = @"rc_widgets.json";
 NSString *const RCWidgetReloadDarwinNotification = @"com.saihgupr.remotecompanion.widgets.reload";
+NSString *const RCWidgetRemovedDarwinNotification = @"com.saihgupr.remotecompanion.widgets.removed";
 NSString *const RCWidgetButtonKeyPrefix = @"trigger_widget_button_";
 
 NSString *const RCWidgetKindAssistant = @"com.saihgupr.remotecompanion.widget.assistant";
@@ -600,7 +601,17 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     });
 }
 
-// The assistant and the button widgets that are added
++ (void)removePlacedWidgetsForSlot:(NSInteger)slot {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ notify_register_check(RCWidgetRemovedDarwinNotification.UTF8String, &token); });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    notify_set_state(token, (uint64_t)slot);
+    notify_post(RCWidgetRemovedDarwinNotification.UTF8String);
+}
+
+// The assistant and the button widgets that are added, or the empty first one (see
+// RCWidgetsSnapshot.isShown in the widget)
 + (NSArray<NSString *> *)shownWidgetKinds {
     NSData *data = [NSData dataWithContentsOfFile:[self snapshotFilePath] ?: @""];
     NSDictionary *snapshot = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -609,6 +620,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     for (NSDictionary *slot in snapshot[@"slots"]) {
         if ([slot[@"added"] boolValue]) [kinds addObject:[self widgetKindForSlot:[slot[@"slot"] integerValue]]];
     }
+    if (kinds.count == 1) [kinds addObject:[self widgetKindForSlot:1]];
     return kinds;
 }
 
