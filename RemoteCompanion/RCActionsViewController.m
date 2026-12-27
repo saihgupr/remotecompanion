@@ -890,6 +890,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 // The action picker while it's open for an action that leads to another screen; closed once
 // that action is added
 @property (nonatomic, weak) UINavigationController *addingNav;
+@property (nonatomic, assign) BOOL openedPicker; // see picksSingleAction
 // Opened to show one action (a Notification Tap trigger's notification): scrolled to and briefly
 // highlighted once the screen is up
 @property (nonatomic, strong) NSNumber *revealActionIndex;
@@ -2131,6 +2132,10 @@ static void RCSetRunWatching(BOOL watching) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (self.picksSingleAction && !self.openedPicker) {
+        self.openedPicker = YES;
+        [self addAction];
+    }
     NSNumber *reveal = self.revealActionIndex;
     self.revealActionIndex = nil;
     NSInteger row = reveal.integerValue;
@@ -3309,7 +3314,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     __weak typeof(self) weakSelf = self;
+    picker.singleAction = self.picksSingleAction;
     BOOL (^staysOpen)(NSString *) = ^BOOL(NSString *action) {
+        if (weakSelf.picksSingleAction && [weakSelf valueItemForPickedAction:action]) return YES;
         // Placeholders this screen answers with a screen of its own (Exit Repeat and inline-edited
         // actions add straight into the sequence instead)
         return [action hasPrefix:@"__"] && [action hasSuffix:@"__"]
@@ -3319,6 +3326,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     picker.staysOpenFor = staysOpen;
     picker.onActionSelected = ^(NSString *action) {
         if (!staysOpen(action)) weakSelf.addingNav = nil; // the picker closes itself
+        if (weakSelf.picksSingleAction && [weakSelf valueItemForPickedAction:action]) {
+            [weakSelf askForValueOfPickedAction:action];
+            return;
+        }
         NSString *inlineDefault = [weakSelf inlineDefaultCommandForPlaceholder:action];
         if (inlineDefault) {
             [weakSelf appendInlineActionWithCommand:inlineDefault];
@@ -4921,6 +4932,53 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 // Newly added inline-editable items enter the sequence already expanded instead of popping up a
 // modal sheet first
+- (BOOL)isPicking {
+    return !self.openedPicker || self.presentedViewController != nil;
+}
+
+// What a picked action would have you set in its row: a level, or a switch's state
+- (RCInlineRowItem *)valueItemForPickedAction:(NSString *)action {
+    if (![action isKindOfClass:[NSString class]]) return nil;
+    NSString *command = [self inlineDefaultCommandForPlaceholder:action] ?: action;
+    RCInlineRowItem *item = [self inlineNumberItemForCommand:command] ?: [self inlineChoiceItemForCommand:command];
+    return item.kind == RCInlineRowKindChoice && item.options.count < 2 ? nil : item;
+}
+
+- (void)askForValueOfPickedAction:(NSString *)action {
+    RCInlineRowItem *item = [self valueItemForPickedAction:action];
+    __weak typeof(self) weakSelf = self;
+    void (^add)(NSString *) = ^(NSString *command) {
+        if (!command.length) return;
+        [weakSelf.actions addObject:command];
+        [weakSelf saveActions]; // closes the list
+    };
+    BOOL choice = item.kind == RCInlineRowKindChoice, pad = self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:item.name message:choice ? nil : item.caption
+                                                            preferredStyle:choice && !pad ? UIAlertControllerStyleActionSheet : UIAlertControllerStyleAlert];
+    if (choice) {
+        for (NSUInteger i = 0; i < item.options.count; i++) {
+            [alert addAction:[UIAlertAction actionWithTitle:item.options[i] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                item.choiceIndex = (NSInteger)i;
+                add(item.commandBuilder(item));
+            }]];
+        }
+    } else {
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.keyboardType = UIKeyboardTypeNumberPad;
+            field.text = [NSString stringWithFormat:@"%g", item.numberValue];
+            field.clearButtonMode = UITextFieldViewModeAlways;
+        }];
+        __weak UIAlertController *weakAlert = alert;
+        [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            NSString *text = weakAlert.textFields.firstObject.text;
+            double number = text.length ? text.doubleValue : item.numberValue;
+            add([NSString stringWithFormat:@"%@%g", item.prefix, MAX(item.minimumValue, MIN(item.maximumValue, number))]);
+        }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)appendInlineActionWithCommand:(NSString *)command {
     if (!command.length) return;
     NSInteger index = (NSInteger)self.actions.count;

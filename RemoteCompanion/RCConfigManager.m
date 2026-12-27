@@ -1206,6 +1206,21 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (BOOL)isWidgetAction:(NSString *)triggerKey {
+    NSDictionary *trigger = _config[@"triggers"][triggerKey ?: @""];
+    return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"widgetAction"] respondsToSelector:@selector(boolValue)] && [trigger[@"widgetAction"] boolValue];
+}
+
+- (void)removeUnusedWidgetActions {
+    NSMutableSet *used = [NSMutableSet set];
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:_config[@"widgets"]][@"slots"]) {
+        for (NSDictionary *button in slot[@"buttons"]) [used addObject:button[@"targetRef"]];
+    }
+    for (NSString *key in [_config[@"triggers"] allKeys]) {
+        if ([self isWidgetAction:key] && ![used containsObject:key]) [self removeTrigger:key];
+    }
+}
+
 - (void)removeTrigger:(NSString *)triggerKey {
     NSMutableDictionary *triggers = _config[@"triggers"];
     NSMutableArray<NSString *> *keysToRemove = [NSMutableArray arrayWithObject:triggerKey ?: @""];
@@ -1412,7 +1427,7 @@ static NSString *RCActionCommand(id item) {
 - (NSArray<NSString *> *)allConfiguredTriggerKeys {
     NSMutableArray *keys = [NSMutableArray array];
     for (NSString *key in [_config[@"triggers"] allKeys]) {
-        if (!RCTriggerIsRuleKey(key)) [keys addObject:key];
+        if (!RCTriggerIsRuleKey(key) && ![self isWidgetAction:key]) [keys addObject:key];
     }
     return keys;
 }

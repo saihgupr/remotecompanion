@@ -42,6 +42,11 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
     return [self initWithTriggerKey:nil];
 }
 
++ (NSString *)nextTriggerKey {
+    RCWidgetButtonTriggerViewController *vc = [[self alloc] initWithTriggerKey:nil];
+    return [vc keyForNumber:[vc nextButtonNumber]];
+}
+
 - (NSString *)keyForNumber:(NSInteger)number {
     return [NSString stringWithFormat:@"%@%ld", RCWidgetButtonKeyPrefix, (long)number];
 }

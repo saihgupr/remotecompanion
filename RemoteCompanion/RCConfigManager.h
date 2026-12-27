@@ -183,6 +183,10 @@
 - (NSDictionary *)triggerDataForKey:(NSString *)triggerKey;
 - (void)updateTrigger:(NSString *)triggerKey withData:(NSDictionary *)data;
 - (void)removeTrigger:(NSString *)triggerKey;
+// A widget button's own action is kept as a trigger with a widgetAction mark. It's part of the button:
+// no list of triggers has it, and it goes when the button does.
+- (BOOL)isWidgetAction:(NSString *)triggerKey;
+- (void)removeUnusedWidgetActions;
 + (BOOL)defaultHapticsForTrigger:(NSString *)triggerKey;
 - (BOOL)isHapticsEnabledForTrigger:(NSString *)triggerKey;
 - (void)setHapticsEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;

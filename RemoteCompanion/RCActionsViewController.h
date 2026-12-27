@@ -5,6 +5,12 @@
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey;
 // Split View: the trigger this screen edits (it moves with a multi-finger count)
 @property (nonatomic, readonly, copy) NSString *triggerKey;
+
+// For a widget button's own action: only the list of actions is used, opened as soon as the screen
+// (kept out of sight) is up. One that takes a value or a choice asks for it over the list.
+@property (nonatomic, assign) BOOL picksSingleAction;
+// The list, or something over it, is still to open or open
+@property (nonatomic, readonly) BOOL isPicking;
 // Split View: shown in the pane beside the list - no back chevron, an inline title, and an
 // open value editor is committed whenever the screen leaves (a pane teardown never sets
 // isMovingFromParentViewController)

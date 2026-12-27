@@ -6625,6 +6625,7 @@ function triggerIsAdded(key) {
   // Rules live in the same plist as private entries; they're not triggers on any screen
   if (key.startsWith('rule_')) return false;
   const t = config.triggers[key];
+  if (t && t.widgetAction) return false; // a widget button's own action
   return !!t && ((t.actions || []).length > 0 || t.enabled === true || t.added === true);
 }
 
@@ -15293,7 +15294,7 @@ function ruleTriggerPickerGroups() {
   Object.keys(config.triggers || {}).forEach(key => {
     if (isRuleKey(key) || builtIn.has(key)) return;
     const t = config.triggers[key];
-    if (!t || typeof t !== 'object') return;
+    if (!t || typeof t !== 'object' || t.widgetAction) return;
     const title = createdTriggerSectionTitle(key);
     if (title === 'Apple Watch' && hideWatch) return;
     if (title === 'Home Button' && hideHome) return;
