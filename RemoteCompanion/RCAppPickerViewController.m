@@ -317,3 +317,21 @@
 }
 
 @end
+
+NSString *RCAppNamesForBundleIds(NSArray<NSString *> *bundleIds) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    Class proxyClass = NSClassFromString(@"LSApplicationProxy");
+    for (NSString *bundleId in bundleIds) {
+        NSString *name = bundleId;
+        if (proxyClass) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+            id proxy = [proxyClass performSelector:@selector(applicationProxyForIdentifier:) withObject:bundleId];
+            NSString *localized = [proxy performSelector:@selector(localizedName)];
+#pragma clang diagnostic pop
+            if (localized.length) name = localized;
+        }
+        [names addObject:name];
+    }
+    return [names componentsJoinedByString:@", "];
+}

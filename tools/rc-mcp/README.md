@@ -50,6 +50,7 @@ For a client with a JSON config:
 | `rc_state` | wifi, bluetooth, cellular, airplane, location, battery, low power, appearance, DND, focus and more, in one read-only call |
 | `rc_command` | Any RemoteCompanion command |
 | `rc_trigger` | `list`, `get`, `run`, `stop`, `save`, `delete`, `enable` |
+| `rc_rule` | `list`, `get`, `save`, `delete`, `enable`: the When/If/Then rules that watch a trigger, a CLI command or a log line |
 | `rc_config` | `get`, `backup`, `restore`, `set` |
 | `rc_sequence` | `validate`: check a trigger's actions before saving them |
 | `rc_deeplink` | Open a RemoteCompanion screen with `remotecompanion://` |

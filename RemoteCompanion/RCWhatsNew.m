@@ -13,6 +13,22 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"5.0": @{
+            @"features": @[
+                @{ @"symbols": @[@"wand.and.stars"], @"color": @"purple",
+                   @"title": @"Rules", @"text": @"Replace or add to a trigger's actions whenever your conditions match." },
+                @{ @"symbols": @[@"terminal.fill", @"terminal"], @"color": @"blue",
+                   @"title": @"Command and Log Rules", @"text": @"Also run a rule when a command or live log line contains text you choose." },
+                @{ @"symbols": @[@"waveform.circle.fill", @"waveform"], @"color": @"indigo",
+                   @"title": @"RC Assistant", @"text": @"Control your device in plain English with rc ask, rc chat or the Web UI." },
+                @{ @"symbols": @[@"app.badge.fill", @"app.fill"], @"color": @"orange",
+                   @"title": @"App Menu Items", @"text": @"Add custom actions with icons to any app's long-press menu." },
+                @{ @"symbols": @[@"timer"], @"color": @"teal",
+                   @"title": @"Wait in Minutes and Hours", @"text": @"Set delays in minutes or hours, and stop a Wait Until when time runs out." },
+                @{ @"symbols": @[@"ipad", @"rectangle.portrait"], @"color": @"green",
+                   @"title": @"iPad Portrait Top", @"text": @"Shift status bar gestures down in portrait on iPad." },
+            ],
+        },
         @"4.9": @{
             @"features": @[
                 @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
@@ -86,6 +102,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
 static NSArray<NSDictionary *> *RCVersionHistory(void) {
     NSDictionary *releases = RCWhatsNewReleases();
     return @[
+        @{ @"version": @"5.0", @"features": releases[@"5.0"][@"features"] },
         @{ @"version": @"4.9", @"features": releases[@"4.9"][@"features"] },
         @{ @"version": @"4.8", @"features": releases[@"4.8"][@"features"] },
         @{ @"version": @"4.7", @"date": @"December 2026", @"features": @[

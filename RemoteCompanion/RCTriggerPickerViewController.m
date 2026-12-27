@@ -59,11 +59,18 @@
 
 // The Triggers screen's section for a trigger
 - (NSString *)sectionForTrigger:(NSString *)key {
+    if (RCRuleIsEventKey(key)) return @"Events";
     return RCTriggerSectionForKey(key);
 }
 
 - (NSArray<NSString *> *)sectionOrder {
-    return [RCTriggerSectionTitles() arrayByAddingObject:@"Other"];
+    NSArray *order = [RCTriggerSectionTitles() arrayByAddingObject:@"Other"];
+    if (self.listsEventSources) return [@[@"Events"] arrayByAddingObjectsFromArray:order];
+    return order;
+}
+
+- (NSString *)displayNameForKey:(NSString *)key {
+    return RCRuleEventTitleForKey(key) ?: [[RCConfigManager sharedManager] displayNameForTrigger:key];
 }
 
 - (NSArray *)actionsForTrigger:(NSString *)key {
@@ -75,11 +82,18 @@
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *search = [self.searchController.searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     NSMutableDictionary<NSString *, NSMutableArray *> *bySection = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    if (self.listsEventSources) [keys addObjectsFromArray:RCRuleEventKeys()];
+    if (self.listsEveryTrigger) [keys addObjectsFromArray:RCTriggerBuiltInKeys()];
     for (NSString *key in [config allConfiguredTriggerKeys]) {
+        if (![keys containsObject:key]) [keys addObject:key];
+    }
+    for (NSString *key in keys) {
         if ([key isEqualToString:self.excludedKey]) continue;
-        // Only triggers with actions can be stopped, plus the one the action names now
-        if ([self actionsForTrigger:key].count == 0 && ![key isEqualToString:self.currentKey]) continue;
-        NSString *name = [config displayNameForTrigger:key];
+        // Only triggers with actions can be stopped, plus the one the action names now.
+        // A rule can watch a trigger before it has actions, so its list keeps those.
+        if (!self.listsEveryTrigger && [self actionsForTrigger:key].count == 0 && ![key isEqualToString:self.currentKey]) continue;
+        NSString *name = [self displayNameForKey:key];
         if (search.length && [name rangeOfString:search options:NSCaseInsensitiveSearch].location == NSNotFound) continue;
         NSString *section = [self sectionForTrigger:key];
         if (!bySection[section]) bySection[section] = [NSMutableArray array];
@@ -90,7 +104,7 @@
         NSMutableArray *keys = bySection[title];
         if (!keys.count) continue;
         [keys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-            return [[config displayNameForTrigger:a] localizedCaseInsensitiveCompare:[config displayNameForTrigger:b]];
+            return [[self displayNameForKey:a] localizedCaseInsensitiveCompare:[self displayNameForKey:b]];
         }];
         [titles addObject:title];
         [sections addObject:keys];
@@ -140,25 +154,30 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
-        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : @"No other triggers have actions";
+        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : (self.listsEveryTrigger ? @"No triggers available" : @"No other triggers have actions");
         return cell;
     }
 
     NSString *key = self.sections[indexPath.section][indexPath.row];
-    cell.textLabel.text = [cm displayNameForTrigger:key];
+    cell.textLabel.text = [self displayNameForKey:key];
     cell.textLabel.textColor = [UIColor labelColor];
     cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
     cell.imageView.tintColor = [UIColor systemGrayColor];
 
-    // Its actions, as on the Triggers screen
-    NSArray *actions = [self actionsForTrigger:key];
-    NSMutableArray *names = [NSMutableArray array];
-    for (id action in actions) {
-        NSString *name = [cm nameForCommand:action truncate:YES];
-        if (name.length) [names addObject:name];
+    if (RCRuleIsEventKey(key)) {
+        cell.detailTextLabel.text = RCRuleEventDetailForKey(key);
+        cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    } else {
+        // Its actions, as on the Triggers screen
+        NSArray *actions = [self actionsForTrigger:key];
+        NSMutableArray *names = [NSMutableArray array];
+        for (id action in actions) {
+            NSString *name = [cm nameForCommand:action truncate:YES];
+            if (name.length) [names addObject:name];
+        }
+        cell.detailTextLabel.text = names.count ? [names componentsJoinedByString:@" > "] : @"No actions";
+        cell.detailTextLabel.textColor = names.count ? [UIColor secondaryLabelColor] : [UIColor tertiaryLabelColor];
     }
-    cell.detailTextLabel.text = names.count ? [names componentsJoinedByString:@" > "] : @"No actions";
-    cell.detailTextLabel.textColor = names.count ? [UIColor secondaryLabelColor] : [UIColor tertiaryLabelColor];
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13];
 
     cell.accessoryType = [key isEqualToString:self.currentKey] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;

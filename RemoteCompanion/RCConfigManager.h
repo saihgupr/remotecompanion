@@ -15,6 +15,12 @@
 @property (nonatomic, copy) NSArray<NSString *> *webUINetworks;
 // Optional API token for Web UI / remote HTTP access to privileged actions (root, sudo, exec)
 @property (nonatomic, copy) NSString *webUIApiToken;
+// RC Assistant default player for bare "play <name>" (auto, spotify, music)
+@property (nonatomic, copy) NSString *assistantDefaultMusicPlayer;
+// Allow RC Assistant commands to unlock the device using the saved passcode
+@property (nonatomic, assign) BOOL assistantAllowUnlock;
+// RC Assistant custom phrase -> command routines
+@property (nonatomic, copy, readonly) NSDictionary<NSString *, NSString *> *assistantRoutines;
 // Hold lists (and row swipe actions) still while a status bar, bottom bar,
 // or edge swipe gesture is being executed. Off by default.
 @property (nonatomic, assign) BOOL freezeListsDuringGestures;
@@ -133,6 +139,16 @@
 + (instancetype)sharedManager;
 
 - (NSArray<NSString *> *)allTriggerKeys;
+// Settings > Rules. Each rule is a private trigger entry (key starts with "rule_") that keeps its
+// watched trigger and conditions beside its actions, so the normal action editor edits it.
+// ruleKeys is in the order the Rules screen shows; these keys never appear in trigger lists.
+- (NSArray<NSString *> *)ruleKeys;
+- (NSDictionary *)ruleDataForKey:(NSString *)ruleKey;
+- (NSString *)createRuleForTrigger:(NSString *)triggerKey;
+- (void)deleteRuleForKey:(NSString *)ruleKey;
+- (NSString *)defaultRuleNameForKey:(NSString *)ruleKey;
+// The "When" part of a rule: a trigger name, or "Command contains player next" for an event rule
+- (NSString *)whenDescriptionForRule:(NSDictionary *)rule;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
 // Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,
 // exclusions and run history, and pointing the steps of any Chained Trigger at the new key.
@@ -173,6 +189,11 @@
 // of the trigger it replaces (oldKey), or of one that already exists for the first app, are kept.
 // Two or more apps are stored in the trigger's "apps" list.
 - (NSString *)saveAppTriggerWithPrefix:(NSString *)prefix names:(NSArray<NSString *> *)names bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey;
+
+// Saves one item of an app icon's long-press menu ("app_menu_") and returns its key. The name is
+// the label the menu shows, the icon an SF Symbol. A new item's key is the first app's, with _2,
+// _3... after it for the next items of the same app; an item keeps its key when its apps change.
+- (NSString *)saveAppMenuTriggerWithName:(NSString *)name icon:(NSString *)icon bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey;
 - (void)renameTrigger:(NSString *)triggerKey toName:(NSString *)newName;
 - (NSArray<NSString *> *)nfcTriggerKeys;
 
@@ -221,6 +242,19 @@
 // Command Helpers
 // A Brightness Up/Down command's optional step, trimmed; NO for any other command
 + (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step;
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m". unitSeconds comes back as the last unit written (0 when none was), so a plain number
+// can keep the unit its editor shows.
++ (BOOL)secondsFromDurationText:(NSString *)text seconds:(double *)seconds unitSeconds:(double *)unitSeconds;
+// "30 s", "5 min", "1 h 30 min": a number of seconds the way a row shows it
++ (NSString *)durationTextForSeconds:(double)seconds;
+// A Delay action's value, formatted: "5 min", or the value as typed when it is a variable
++ (NSString *)durationTextForCommandValue:(NSString *)value;
+// The biggest whole unit a number of seconds fits (3600, 60 or 1), and its name ("h", "min", "s")
++ (double)naturalDurationUnitForSeconds:(double)seconds;
++ (NSString *)durationUnitNameForSeconds:(double)unitSeconds;
+// A time the way a sequence keeps it when a unit was chosen: "5m", "2h", or "300s"
++ (NSString *)durationCommandValueForSeconds:(double)seconds unitSeconds:(double)unitSeconds;
 - (NSString *)nameForCommand:(id)cmd truncate:(BOOL)shouldTruncate;
 - (NSString *)nameForBundleId:(NSString *)bundleId;
 - (NSString *)iconForCommand:(id)cmd;

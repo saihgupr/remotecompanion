@@ -4,9 +4,11 @@
 #import "RCUITweaker.h"
 #import "RCIntegrationsViewController.h"
 #import "RCSettingsPageViewController.h"
+#import "RCRulesViewController.h"
 #import "RCTestKitViewController.h"
 #import "RCRunningViewController.h"
 #import "RCWebUIAccessViewController.h"
+#import "RCAssistantSettingsViewController.h"
 #import "RCVariablesViewController.h"
 #import "RCVariableIcon.h"
 #import "RCTweaksViewController.h"
@@ -345,6 +347,7 @@ NSString *const RCSettingsSubpageBackup = @"backup";
 static NSString *const RCMainRowEnableAll = @"enableAll";
 static NSString *const RCMainRowHoliday = @"holidayMode";
 static NSString *const RCMainRowExcludedApps = @"excludedApps";
+static NSString *const RCMainRowRules = @"rules";
 static NSString *const RCMainRowTweaks = @"tweaks";
 static NSString *const RCMainRowGestures = @"gestures";
 static NSString *const RCMainRowWebUI = @"webUI";
@@ -355,6 +358,7 @@ static NSString *const RCMainRowIntegrations = @"integrations";
 static NSString *const RCMainRowAddOns = @"addOns";
 static NSString *const RCMainRowVariables = @"variables";
 static NSString *const RCMainRowWebUIPage = @"webUIPage";
+static NSString *const RCMainRowAssistant = @"assistant";
 static NSString *const RCMainRowBackup = @"backup";
 static NSString *const RCMainRowExport = @"export";
 static NSString *const RCMainRowImport = @"import";
@@ -398,12 +402,15 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
                         ? @"The file holds the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, and passcodes typed into Unlock actions, so keep it private."
                         : @"Left out of the file: the passwords and tokens saved for integrations, servers and devices, the Web UI's API token, passcodes typed into Unlock actions, and saved variables. Importing it here keeps the ones this device has; on another device, enter them again. Text inside actions, such as a command or a web request, stays as written." } ];
     }
-    NSMutableArray *connections = [NSMutableArray arrayWithObjects:RCMainRowWebUIPage, RCMainRowIntegrations, nil];
+    NSMutableArray *connections = [NSMutableArray arrayWithObjects:RCMainRowWebUIPage, RCMainRowAssistant, RCMainRowIntegrations, nil];
     if ([RCAddOnCatalog catalogAvailable]) [connections addObject:RCMainRowAddOns]; // once the tweak has written its catalog
     return @[
         @{ @"title": @"", @"rows": @[RCMainRowHoliday, RCMainRowEnableAll] },
         @{ @"title": @"Triggers", @"symbol": @"bolt.fill",
            @"rows": @[RCPageRow(RCSettingsPageButtons), RCPageRow(RCSettingsPageSwipeTriggers), RCPageRow(RCSettingsPageNFC), RCMainRowExcludedApps] },
+        @{ @"title": @"Rules", @"symbol": @"wand.and.stars",
+           @"rows": @[RCMainRowRules],
+           @"footer": @"Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them." },
         @{ @"title": @"Appearance", @"symbol": @"paintbrush.fill", @"rows": @[RCPageRow(RCSettingsPageLayout), RCPageRow(RCSettingsPageBanners)] },
         // Web UI, and what connects RemoteCompanion to other services and tweaks
         @{ @"title": @"Connections", @"symbol": @"network", @"rows": connections },
@@ -425,11 +432,11 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 - (NSString *)titleForRowID:(NSString *)rowID {
     if ([rowID hasPrefix:@"page:"]) return [RCSettingsPageViewController titleForPage:[[rowID substringFromIndex:5] integerValue]];
-    NSDictionary *titles = @{ RCMainRowHoliday: @"Holiday Mode", RCMainRowEnableAll: @"Enable All Triggers", RCMainRowExcludedApps: @"Excluded Apps",
+    NSDictionary *titles = @{ RCMainRowHoliday: @"Holiday Mode", RCMainRowEnableAll: @"Enable All Triggers", RCMainRowExcludedApps: @"Excluded Apps", RCMainRowRules: @"Rules",
                               RCMainRowTweaks: @"iOS Tweaks",
                               RCMainRowGestures: @"Gestures", RCMainRowWebUI: @"Web UI", RCMainRowAccess: @"Access",
                               RCMainRowOpenWebUI: @"Open in Safari", RCMainRowWebUIAddress: @"Address", RCMainRowIntegrations: @"Integrations", RCMainRowAddOns: @"Add-ons",
-                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowBackup: @"Backup",
+                              RCMainRowVariables: @"Variables", RCMainRowWebUIPage: @"Web UI", RCMainRowAssistant: @"RC Assistant", RCMainRowBackup: @"Backup",
                               RCMainRowExport: @"Export Configuration", RCMainRowImport: @"Import Configuration",
                               RCMainRowExportSecrets: @"Include Passwords and Tokens" };
     return titles[rowID] ?: rowID;
@@ -462,6 +469,9 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     }
     for (NSDictionary *entry in [RCTweaksViewController searchEntries]) {
         [index addObject:@{ @"title": entry[@"title"], @"where": [self titleForRowID:RCMainRowTweaks], @"rowID": entry[@"rowID"], @"tweaks": @YES }];
+    }
+    for (NSDictionary *entry in [RCAssistantSettingsViewController searchEntries]) {
+        [index addObject:@{ @"title": entry[@"title"], @"where": [self titleForRowID:RCMainRowAssistant], @"rowID": entry[@"rowID"], @"assistant": @YES }];
     }
     return index;
 }
@@ -593,13 +603,19 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     } else if ([rowID isEqualToString:RCMainRowExcludedApps]) {
         NSUInteger excludedCount = 0;
         for (NSString *key in [cm allConfiguredTriggerKeys]) excludedCount += [cm excludedAppsForTrigger:key].count;
-        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:@"%lu", (unsigned long)excludedCount] : @"None";
+        cell.detailTextLabel.text = excludedCount ? [NSString stringWithFormat:@"%lu", (unsigned long)excludedCount] : nil;
         [self setIcon:@"nosign" color:[UIColor systemRedColor] onCell:cell];
+    } else if ([rowID isEqualToString:RCMainRowRules]) {
+        NSUInteger count = [cm ruleKeys].count;
+        cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu", (unsigned long)count] : @"None";
+        [self setIcon:@"wand.and.stars" color:[UIColor systemPurpleColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowTweaks]) {
         [self setIcon:@"slider.horizontal.3" color:[UIColor systemGrayColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowWebUIPage]) {
         cell.detailTextLabel.text = cm.webUIEnabled ? @"On" : @"Off";
         [self setIcon:@"globe" color:[UIColor systemBlueColor] onCell:cell];
+    } else if ([rowID isEqualToString:RCMainRowAssistant]) {
+        cell.imageView.image = RCAssistantSettingsIcon();
     } else if ([rowID isEqualToString:RCMainRowBackup]) {
         [self setIcon:([UIImage systemImageNamed:@"externaldrive.fill"] ? @"externaldrive.fill" : @"tray.full.fill") color:[UIColor systemTealColor] onCell:cell];
     } else if ([rowID isEqualToString:RCMainRowGestures]) {
@@ -676,6 +692,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     UIViewController *next = nil;
     if ([rowID hasPrefix:@"page:"]) next = [RCSettingsPageViewController viewControllerForPage:[[rowID substringFromIndex:5] integerValue] highlightRowID:nil];
     else if ([rowID isEqualToString:RCMainRowExcludedApps]) next = [[RCExcludedAppsViewController alloc] init];
+    else if ([rowID isEqualToString:RCMainRowRules]) next = [[RCRulesViewController alloc] init];
     else if ([rowID isEqualToString:RCMainRowTweaks]) next = [[RCTweaksViewController alloc] init];
     else if ([rowID isEqualToString:RCMainRowGestures]) next = [[RCGesturesViewController alloc] init];
     else if ([rowID isEqualToString:RCMainRowAccess]) next = [[RCWebUIAccessViewController alloc] init];
@@ -683,6 +700,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
     else if ([rowID isEqualToString:RCMainRowAddOns]) next = [[RCAddOnsViewController alloc] initShowing:RCAddOnsListAll];
     else if ([rowID isEqualToString:RCMainRowVariables]) next = [[RCVariablesViewController alloc] init];
     else if ([rowID isEqualToString:RCMainRowWebUIPage]) next = [RCSettingsViewController subpage:RCSettingsSubpageWebUI];
+    else if ([rowID isEqualToString:RCMainRowAssistant]) next = [[RCAssistantSettingsViewController alloc] init];
     else if ([rowID isEqualToString:RCMainRowBackup]) next = [RCSettingsViewController subpage:RCSettingsSubpageBackup];
     else if ([rowID isEqualToString:RCMainRowOpenWebUI]) [self openWebUI];
     else if ([rowID isEqualToString:RCMainRowWebUIAddress]) [self copyWebUIAddress];
@@ -703,6 +721,12 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         RCTweaksViewController *tweaks = [[RCTweaksViewController alloc] init];
         tweaks.highlightRowID = result[@"rowID"];
         [self.navigationController pushViewController:tweaks animated:YES];
+        return;
+    }
+    if (result[@"assistant"]) {
+        RCAssistantSettingsViewController *assistant = [[RCAssistantSettingsViewController alloc] init];
+        assistant.highlightRowID = result[@"rowID"];
+        [self.navigationController pushViewController:assistant animated:YES];
         return;
     }
     if (result[@"page"]) {

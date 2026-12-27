@@ -279,7 +279,7 @@
   {"command": "clear run history <id>", "args": "trigger key", "description": "Forget one trigger's recorded runs", "category": "Triggers & Config", "example": "clear run history power_long_press", "status": "run history"},
   {"command": "delete run history <id>", "args": "trigger key", "description": "Delete a trigger's run history entries", "category": "Triggers & Config", "example": "delete run history power_long_press", "status": "run history"},
   {"command": "stop run <runId>", "args": "run id", "description": "Stop a run by its id", "category": "Triggers & Config", "example": "stop run 3", "status": "running"},
-  {"command": "delay <seconds>", "args": "seconds", "description": "Wait before the next action in a sequence", "category": "Triggers & Config", "example": "delay 2", "status": ""},
+  {"command": "delay <time>", "args": "time", "description": "Wait before the next action in a sequence (30 or 30s, 5m, 2h)", "category": "Triggers & Config", "example": "delay 5m", "status": ""},
   {"command": "backup config", "args": "", "description": "Save settings, integrations and triggers as one backup JSON", "category": "Triggers & Config", "example": "backup config", "status": ""},
   {"command": "restore backup", "args": "", "description": "Apply the backup left at /var/mobile/Documents/rc_restore.json", "category": "Triggers & Config", "example": "restore backup", "status": ""},
 

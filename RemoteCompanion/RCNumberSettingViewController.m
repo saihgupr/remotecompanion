@@ -10,6 +10,8 @@
 @property (nonatomic, strong) UIButton *variableButton;
 @property (nonatomic, strong) UILabel *readout;
 @property (nonatomic, strong) UILabel *unit;
+@property (nonatomic, strong) UISegmentedControl *unitControl;
+@property (nonatomic, assign) double unitSeconds;   // what the readout and step buttons count in
 @property (nonatomic, strong) UIButton *minusButton;
 @property (nonatomic, strong) UIButton *plusButton;
 @property (nonatomic, strong) UISegmentedControl *choiceControl;
@@ -30,6 +32,7 @@
         _minimum = 0;
         _maximum = 1000000;
         _allowsRound = YES;
+        _unitSeconds = 1;
         NSMutableOrderedSet *run = [NSMutableOrderedSet orderedSet], *saved = [NSMutableOrderedSet orderedSet];
         for (id item in otherActions) {
             if (![item isKindOfClass:[NSDictionary class]] || ![[item[@"type"] description] isEqualToString:@"set_variable"]) continue;
@@ -43,6 +46,49 @@
         _savedNames = [self mergedSaved:@[]];
     }
     return self;
+}
+
+// A duration takes the unit its value already reads best in, so 300 seconds opens as 5 min
+- (void)setDurationStyle:(BOOL)durationStyle {
+    _durationStyle = durationStyle;
+    if (!durationStyle) return;
+    double seconds = 0, unit = 0;
+    if (![RCConfigManager secondsFromDurationText:self.initialValue seconds:&seconds unitSeconds:&unit]) return;
+    double scale = unit > 0 ? unit : [RCConfigManager naturalDurationUnitForSeconds:seconds];
+    self.unitSeconds = scale;
+    self.initialValue = [self textForSeconds:seconds unitSeconds:scale];
+}
+
+- (NSString *)textForSeconds:(double)seconds unitSeconds:(double)unitSeconds {
+    return [NSString stringWithFormat:@"%.6g", seconds / MAX(unitSeconds, 1.0)];
+}
+
+- (double)unitSecondsForIndex:(NSInteger)index {
+    if (index == 2) return 3600;
+    if (index == 1) return 60;
+    return 1;
+}
+
+- (NSInteger)indexForUnitSeconds:(double)unitSeconds {
+    if (unitSeconds >= 3600) return 2;
+    if (unitSeconds >= 60) return 1;
+    return 0;
+}
+
+- (void)unitChanged {
+    double scale = [self unitSecondsForIndex:self.unitControl.selectedSegmentIndex];
+    double seconds = 0, unit = 0;
+    if ([RCConfigManager secondsFromDurationText:self.field.text seconds:&seconds unitSeconds:&unit]) {
+        if (unit <= 0) seconds *= self.unitSeconds;
+        // A bigger unit starts from a whole one: 1 second becomes 0 min, then + makes it 1 min
+        if (seconds > 0 && seconds / scale < 1) seconds = 0;
+        self.unitSeconds = scale;
+        self.unitExplicit = YES;
+        self.field.text = [self textForSeconds:seconds unitSeconds:scale];
+    } else {
+        self.unitSeconds = scale;
+    }
+    [self updateState];
 }
 
 - (NSArray<NSString *> *)mergedSaved:(NSArray<NSString *> *)phoneNames {
@@ -106,6 +152,13 @@
         self.plusButton = [self stepButtonNamed:@"plus" label:@"Increase by one second"];
         [self.minusButton addTarget:self action:@selector(stepDown) forControlEvents:UIControlEventTouchUpInside];
         [self.plusButton addTarget:self action:@selector(stepUp) forControlEvents:UIControlEventTouchUpInside];
+        if (self.durationStyle) {
+            self.unitControl = [[UISegmentedControl alloc] initWithItems:@[@"s", @"min", @"h"]];
+            self.unitControl.selectedSegmentIndex = [self indexForUnitSeconds:self.unitSeconds];
+            self.unitControl.translatesAutoresizingMaskIntoConstraints = NO;
+            self.unitControl.accessibilityLabel = @"Duration unit";
+            [self.unitControl addTarget:self action:@selector(unitChanged) forControlEvents:UIControlEventValueChanged];
+        }
     } else {
         insert.frame = CGRectMake(0, 0, 36, 36);
         self.field.rightView = insert;
@@ -170,6 +223,24 @@
         if (problem) *problem = @"Variable names use letters, digits and _ only.";
         return nil;
     }
+    if (self.durationStyle) {
+        double seconds = 0, unit = 0;
+        if (![RCConfigManager secondsFromDurationText:text seconds:&seconds unitSeconds:&unit]) {
+            if (problem) *problem = @"Enter a time such as 30, 5m or 2h.";
+            return nil;
+        }
+        if (unit <= 0) seconds *= self.unitSeconds;
+        if (seconds < self.minimum || seconds > self.maximum) {
+            if (problem) *problem = [NSString stringWithFormat:@"Enter a time from %@ to %@, or choose a variable with +.",
+                                     [RCConfigManager durationTextForSeconds:self.minimum],
+                                     [RCConfigManager durationTextForSeconds:self.maximum]];
+            return nil;
+        }
+        if (self.unitExplicit || unit > 0) {
+            return [RCConfigManager durationCommandValueForSeconds:seconds unitSeconds:(unit > 0 ? unit : self.unitSeconds)];
+        }
+        return @(seconds);
+    }
     NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
     double number = 0;
     BOOL ok = [scanner scanDouble:&number] && scanner.isAtEnd;
@@ -204,6 +275,27 @@
 - (void)updateReadout {
     if (!self.stepperStyle) return;
     NSString *text = [self.field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (self.durationStyle) {
+        double seconds = 0, unit = 0;
+        BOOL numeric = [RCConfigManager secondsFromDurationText:text seconds:&seconds unitSeconds:&unit];
+        if (numeric && unit <= 0) seconds *= self.unitSeconds;
+        self.unit.text = [RCConfigManager durationUnitNameForSeconds:self.unitSeconds];
+        if (numeric) {
+            self.readout.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle1] scaledFontForFont:[UIFont monospacedSystemFontOfSize:34 weight:UIFontWeightSemibold]];
+            self.readout.text = [self formatted:seconds / MAX(self.unitSeconds, 1.0)];
+        } else {
+            self.readout.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle3] scaledFontForFont:[UIFont monospacedSystemFontOfSize:20 weight:UIFontWeightSemibold]];
+            self.readout.text = text;
+        }
+        self.unit.hidden = !numeric;
+        self.minusButton.enabled = numeric && seconds > self.minimum;
+        self.plusButton.enabled = numeric && seconds < self.maximum;
+        self.minusButton.alpha = self.minusButton.enabled ? 1.0 : 0.35;
+        self.plusButton.alpha = self.plusButton.enabled ? 1.0 : 0.35;
+        self.minusButton.accessibilityLabel = [NSString stringWithFormat:@"Decrease by one %@", self.unit.text];
+        self.plusButton.accessibilityLabel = [NSString stringWithFormat:@"Increase by one %@", self.unit.text];
+        return;
+    }
     NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
     double number = 0;
     BOOL numeric = [scanner scanDouble:&number] && scanner.isAtEnd;
@@ -249,6 +341,15 @@
 
 - (void)stepBy:(double)delta {
     NSString *text = [self.field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (self.durationStyle) {
+        double seconds = 0, unit = 0;
+        if (![RCConfigManager secondsFromDurationText:text seconds:&seconds unitSeconds:&unit]) return;
+        if (unit <= 0) seconds *= self.unitSeconds;
+        seconds = MAX(self.minimum, MIN(self.maximum, seconds + delta * self.unitSeconds));
+        self.field.text = [self textForSeconds:seconds unitSeconds:self.unitSeconds];
+        [self updateState];
+        return;
+    }
     NSScanner *scanner = [NSScanner scannerWithString:[text stringByReplacingOccurrencesOfString:@"," withString:@"."]];
     double number = 0;
     if (![scanner scanDouble:&number] || !scanner.isAtEnd) return;
@@ -285,7 +386,7 @@
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return self.stepperStyle && [self isFieldSection:section] ? 2 : 1;
+    return self.stepperStyle && [self isFieldSection:section] ? (self.durationStyle ? 3 : 2) : 1;
 }
 
 - (BOOL)isFieldSection:(NSInteger)section {
@@ -320,6 +421,7 @@
         return cell;
     }
     if (self.stepperStyle && indexPath.row == 0) return [self stepperHeroCell];
+    if (self.stepperStyle && self.durationStyle && indexPath.row == 1) return [self unitCell];
     if (self.stepperStyle) return [self stepperExactCell];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
     [self.field removeFromSuperview];
@@ -397,7 +499,24 @@
     return cell;
 }
 
-// Stepper style, row 1: the Exact row, where the number field lives
+// Stepper style, a duration's row: what the step buttons and a typed number count in
+- (UITableViewCell *)unitCell {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.backgroundColor = [UIColor clearColor];
+    [self.unitControl removeFromSuperview];
+    [cell.contentView addSubview:self.unitControl];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.unitControl.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+        [self.unitControl.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
+        [self.unitControl.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:4],
+        [self.unitControl.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-4],
+        [self.unitControl.heightAnchor constraintEqualToConstant:32],
+    ]];
+    return cell;
+}
+
+// Stepper style, row 2: the Exact row, where the number field lives
 - (UITableViewCell *)stepperExactCell {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];

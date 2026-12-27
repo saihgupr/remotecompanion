@@ -271,6 +271,12 @@ static NSString *RCFitOneLine(NSString *text, UIFont *font, CGFloat width) {
     }
     addSection(appHoldKeys, @"App Long Press Triggers");
 
+    NSMutableArray *appMenuKeys = [NSMutableArray array];
+    for (NSString *key in configuredKeys) {
+        if ([key hasPrefix:@"app_menu_"]) [appMenuKeys addObject:key];
+    }
+    addSection(appMenuKeys, @"App Menu Item Triggers");
+
     NSMutableArray<NSString *> *schedKeys = [NSMutableArray array];
     for (NSString *key in configuredKeys) {
         if ([key hasPrefix:@"sched_"]) [schedKeys addObject:key];

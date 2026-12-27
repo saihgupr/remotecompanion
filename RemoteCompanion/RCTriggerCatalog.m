@@ -238,6 +238,7 @@ static NSArray<NSArray<NSString *> *> *RCPrefixSections(void) {
             @[@"App Launch Triggers", @"app_launch_"],
             @[@"App Exit Triggers", @"app_exit_"],
             @[@"App Long Press Triggers", @"app_hold_"],
+            @[@"App Menu Item Triggers", @"app_menu_"],
             @[@"Location Triggers", @"loc_arrive_", @"loc_leave_"],
             @[@"Scheduled Triggers", @"sched_"],
             @[@"MQTT Subscription Triggers", @"mqtt_sub_", @"mqtt_"],
@@ -258,7 +259,7 @@ NSArray<NSString *> *RCTriggerSectionTitles(void) {
                                   @"Physical Orientation", @"Device State", @"Motion Gestures", @"Control Center Buttons",
                                   @"NFC Tags", @"WiFi Network Triggers", @"Bluetooth Device Triggers", @"Audio Output Triggers",
                                   @"Notifications", @"Notification Triggers", @"App Launch Triggers", @"App Exit Triggers",
-                                  @"App Long Press Triggers", @"Location Triggers", @"Scheduled Triggers",
+                                  @"App Long Press Triggers", @"App Menu Item Triggers", @"Location Triggers", @"Scheduled Triggers",
                                   @"MQTT Subscription Triggers", @"Chained Triggers", @"Add-on Triggers", @"Configuration"]) {
             [list addObject:title];
         }
@@ -381,4 +382,45 @@ BOOL RCTriggerCanRename(NSString *key) {
         if ([key hasPrefix:prefix]) return YES;
     }
     return NO;
+}
+
+NSString *const RCRuleKeyPrefix = @"rule_";
+NSString *const RCRuleWhenKey = @"ruleWhen";
+NSString *const RCRuleConditionsKey = @"ruleConditions";
+NSString *const RCRuleModeKey = @"ruleMode";
+NSString *const RCRuleModeInstead = @"instead";
+NSString *const RCRuleModeAdd = @"add";
+NSString *const RCRuleEventMatchKey = @"ruleEventMatch";
+
+NSString *const RCRuleEventCLICommandKey = @"event_cli_command";
+NSString *const RCRuleEventLogEntryKey = @"event_log_entry";
+
+NSArray<NSString *> *RCRuleEventKeys(void) {
+    return @[RCRuleEventCLICommandKey, RCRuleEventLogEntryKey];
+}
+
+BOOL RCRuleIsEventKey(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && ([key isEqualToString:RCRuleEventCLICommandKey] || [key isEqualToString:RCRuleEventLogEntryKey]);
+}
+
+NSString *RCRuleEventTitleForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Entry";
+    return nil;
+}
+
+NSString *RCRuleEventMatchLabelForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Command Contains";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Log Text Contains";
+    return @"Match";
+}
+
+NSString *RCRuleEventDetailForKey(NSString *key) {
+    if ([key isEqualToString:RCRuleEventCLICommandKey]) return @"Any command, however it was run";
+    if ([key isEqualToString:RCRuleEventLogEntryKey]) return @"Any new line in the live log";
+    return nil;
+}
+
+BOOL RCTriggerIsRuleKey(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && [key hasPrefix:RCRuleKeyPrefix];
 }

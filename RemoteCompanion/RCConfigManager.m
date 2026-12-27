@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <math.h>
 
 static NSDictionary *RCNativeQuickShortcutRequest(NSString *command) {
     if (![command hasPrefix:@"quickactions run "] || command.length > 32785) return nil;
@@ -579,6 +580,40 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (NSString *)assistantDefaultMusicPlayer {
+    NSString *raw = _config[@"assistantDefaultMusicPlayer"];
+    if (![raw isKindOfClass:[NSString class]]) return @"auto";
+    NSString *low = [[raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) return low;
+    return @"auto";
+}
+
+- (void)setAssistantDefaultMusicPlayer:(NSString *)player {
+    NSString *low = [player isKindOfClass:[NSString class]]
+        ? [[player stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString]
+        : @"auto";
+    if ([low isEqualToString:@"spotify"] || [low isEqualToString:@"music"]) {
+        _config[@"assistantDefaultMusicPlayer"] = low;
+    } else {
+        [_config removeObjectForKey:@"assistantDefaultMusicPlayer"];
+    }
+    [self saveConfig];
+}
+
+- (BOOL)assistantAllowUnlock {
+    return [_config[@"assistantAllowUnlock"] boolValue];
+}
+
+- (void)setAssistantAllowUnlock:(BOOL)assistantAllowUnlock {
+    _config[@"assistantAllowUnlock"] = @(assistantAllowUnlock);
+    [self saveConfig];
+}
+
+- (NSDictionary<NSString *, NSString *> *)assistantRoutines {
+    NSDictionary *routines = _config[@"assistantRoutines"];
+    return [routines isKindOfClass:[NSDictionary class]] ? [routines copy] : @{};
+}
+
 - (NSString *)generateRandomApiToken {
     uint8_t randomBytes[16];
     arc4random_buf(randomBytes, sizeof(randomBytes));
@@ -639,8 +674,9 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
     id value = _config[key];
-    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
-    return (number >= 5 && number <= 400) ? number : defaultValue;
+    if (![value isKindOfClass:[NSNumber class]]) return defaultValue;
+    double number = [value doubleValue];
+    return (number >= 0 && number <= 400) ? number : defaultValue;
 }
 
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
@@ -1336,11 +1372,97 @@ static NSString *RCActionCommand(id item) {
 }
 
 - (NSArray<NSString *> *)allConfiguredTriggerKeys {
-    return [_config[@"triggers"] allKeys];
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSString *key in [_config[@"triggers"] allKeys]) {
+        if (!RCTriggerIsRuleKey(key)) [keys addObject:key];
+    }
+    return keys;
+}
+
+#pragma mark - Rules
+
+- (NSArray<NSString *> *)ruleKeys {
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    NSDictionary *triggers = _config[@"triggers"];
+    for (NSString *key in triggers) {
+        if (RCTriggerIsRuleKey(key) && [triggers[key] isKindOfClass:[NSDictionary class]]) [keys addObject:key];
+    }
+    [keys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        NSInteger orderA = [_config[@"triggers"][a][@"ruleOrder"] integerValue];
+        NSInteger orderB = [_config[@"triggers"][b][@"ruleOrder"] integerValue];
+        if (orderA != orderB) return orderA < orderB ? NSOrderedAscending : NSOrderedDescending;
+        return [[self displayNameForTrigger:a] localizedCaseInsensitiveCompare:[self displayNameForTrigger:b]];
+    }];
+    return keys;
+}
+
+- (NSDictionary *)ruleDataForKey:(NSString *)ruleKey {
+    id rule = RCTriggerIsRuleKey(ruleKey) ? _config[@"triggers"][ruleKey] : nil;
+    return [rule isKindOfClass:[NSDictionary class]] ? rule : nil;
+}
+
+- (NSString *)createRuleForTrigger:(NSString *)triggerKey {
+    NSMutableDictionary *triggers = [NSMutableDictionary dictionaryWithDictionary:[_config[@"triggers"] isKindOfClass:[NSDictionary class]] ? _config[@"triggers"] : @{}];
+    _config[@"triggers"] = triggers;
+    NSInteger order = 0;
+    for (NSString *key in triggers) {
+        if (RCTriggerIsRuleKey(key)) order = MAX(order, [triggers[key][@"ruleOrder"] integerValue] + 1);
+    }
+    NSString *key = [RCRuleKeyPrefix stringByAppendingString:[NSUUID UUID].UUIDString];
+    triggers[key] = [@{
+        @"enabled": @YES,
+        @"actions": @[],
+        @"added": @YES,
+        RCRuleWhenKey: triggerKey ?: @"",
+        RCRuleModeKey: RCRuleModeInstead,
+        RCRuleConditionsKey: @[],
+        @"ruleOrder": @(order),
+    } mutableCopy];
+    [self saveConfig];
+    return key;
+}
+
+- (void)deleteRuleForKey:(NSString *)ruleKey {
+    if (!RCTriggerIsRuleKey(ruleKey)) return;
+    NSMutableDictionary *triggers = [NSMutableDictionary dictionaryWithDictionary:[_config[@"triggers"] isKindOfClass:[NSDictionary class]] ? _config[@"triggers"] : @{}];
+    [triggers removeObjectForKey:ruleKey];
+    _config[@"triggers"] = triggers;
+    NSArray *favorites = _config[@"favoriteTriggers"];
+    if ([favorites containsObject:ruleKey]) {
+        _config[@"favoriteTriggers"] = [favorites filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"self != %@", ruleKey]];
+    }
+    [self saveConfig];
+}
+
+- (NSString *)defaultRuleNameForKey:(NSString *)ruleKey {
+    NSDictionary *rule = [self ruleDataForKey:ruleKey];
+    NSString *when = [self whenDescriptionForRule:rule];
+    if (!when.length) return @"Rule";
+    return [NSString stringWithFormat:@"When %@", when];
+}
+
+// The "When" part of a rule: a trigger's name, or an event's name and match text
+- (NSString *)whenDescriptionForRule:(NSDictionary *)rule {
+    if (![rule isKindOfClass:[NSDictionary class]]) return @"";
+    NSString *when = [rule[RCRuleWhenKey] description];
+    if (!when.length) return @"";
+    if (RCRuleIsEventKey(when)) {
+        NSString *title = RCRuleEventTitleForKey(when);
+        NSString *match = [rule[RCRuleEventMatchKey] description];
+        if (match.length) return [NSString stringWithFormat:@"%@ contains %@", title, match];
+        return title;
+    }
+    return [self displayNameForTrigger:when];
 }
 
 // A trigger's name: the user's own, else its default
 - (NSString *)displayNameForTrigger:(NSString *)triggerKey {
+    if (RCTriggerIsRuleKey(triggerKey)) {
+        NSDictionary *rule = [self ruleDataForKey:triggerKey];
+        NSString *name = [rule[@"name"] description];
+        if (name.length) return name;
+        return [self defaultRuleNameForKey:triggerKey];
+    }
     return [self customNameForTrigger:triggerKey] ?: [self defaultNameForTrigger:triggerKey];
 }
 
@@ -1465,7 +1587,7 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"loc_arrive_"] || [triggerKey hasPrefix:@"loc_leave_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: ([triggerKey hasPrefix:@"loc_arrive_"] ? @"Arrive at a Place" : @"Leave a Place");
     }
-    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
+    if ([triggerKey hasPrefix:@"wifi_"] || [triggerKey hasPrefix:@"bt_"] || [triggerKey hasPrefix:@"app_launch_"] || [triggerKey hasPrefix:@"app_exit_"] || [triggerKey hasPrefix:@"app_hold_"] || [triggerKey hasPrefix:@"app_menu_"] || [triggerKey hasPrefix:@"output_"] || [triggerKey hasPrefix:@"notif_"] || [triggerKey hasPrefix:@"notify_"] || [triggerKey hasPrefix:@"sched_"] || [triggerKey hasPrefix:@"mqtt_"] || [triggerKey hasPrefix:@"mqtt_sub_"]) {
         return _config[@"triggers"][triggerKey][@"name"] ?: triggerKey;
     }
     
@@ -1666,8 +1788,11 @@ static NSString *RCActionCommand(id item) {
     NSMutableDictionary *trigger = [self triggerDict:triggerKey];
     trigger[@"actions"] = [actions mutableCopy];
     
-    // Auto-enable trigger if it has actions, auto-disable if empty
-    trigger[@"enabled"] = @(actions.count > 0);
+    // Auto-enable trigger if it has actions, auto-disable if empty. A rule's switch is its own:
+    // clearing a rule's actions must not turn the rule off.
+    if (!RCTriggerIsRuleKey(triggerKey)) {
+        trigger[@"enabled"] = @(actions.count > 0);
+    }
     
     [self saveConfig];
 }
@@ -1937,6 +2062,94 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     return [NSString stringWithFormat:@"%@ %@ %@", name, words[comparison] ?: @"is", value];
 }
 
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m" or "1h 30 min". NO when the text isn't one.
++ (BOOL)secondsFromDurationText:(NSString *)text seconds:(double *)seconds unitSeconds:(double *)unitSeconds {
+    NSString *value = [[(text ?: @"") stringByReplacingOccurrencesOfString:@"," withString:@"."] lowercaseString];
+    value = [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!value.length) return NO;
+    double total = 0;
+    double lastUnit = 0;
+    BOOL any = NO;
+    NSUInteger i = 0;
+    while (i < value.length) {
+        unichar c = [value characterAtIndex:i];
+        if (c == ' ' || c == '\t') { i++; continue; }
+        if (!((c >= '0' && c <= '9') || c == '.')) return NO;
+        NSUInteger start = i;
+        NSInteger dots = 0;
+        while (i < value.length) {
+            unichar d = [value characterAtIndex:i];
+            if (d >= '0' && d <= '9') { i++; continue; }
+            if (d == '.') { dots++; i++; continue; }
+            break;
+        }
+        if (dots > 1) return NO;
+        double number = [[value substringWithRange:NSMakeRange(start, i - start)] doubleValue];
+        while (i < value.length && ([value characterAtIndex:i] == ' ' || [value characterAtIndex:i] == '\t')) i++;
+        NSUInteger unitStart = i;
+        while (i < value.length) {
+            unichar u = [value characterAtIndex:i];
+            if (u < 'a' || u > 'z') break;
+            i++;
+        }
+        NSString *unit = [value substringWithRange:NSMakeRange(unitStart, i - unitStart)];
+        double scale = 1;
+        if (unit.length) {
+            unichar first = [unit characterAtIndex:0];
+            if (first == 'h') scale = 3600;
+            else if (first == 'm') scale = 60;
+            else if (first != 's') return NO;
+            lastUnit = scale;
+        }
+        total += number * scale;
+        any = YES;
+    }
+    if (!any) return NO;
+    if (seconds) *seconds = total;
+    if (unitSeconds) *unitSeconds = lastUnit;
+    return YES;
+}
+
++ (NSString *)durationTextForSeconds:(double)seconds {
+    if (seconds <= 0) return @"0 s";
+    double rest = seconds, hours = 0, minutes = 0;
+    if (rest >= 3600) { hours = floor(rest / 3600); rest -= hours * 3600; }
+    if (rest >= 60) { minutes = floor(rest / 60); rest -= minutes * 60; }
+    NSMutableArray *parts = [NSMutableArray array];
+    if (hours > 0) [parts addObject:[NSString stringWithFormat:@"%g h", hours]];
+    if (minutes > 0) [parts addObject:[NSString stringWithFormat:@"%g min", minutes]];
+    if (rest > 0.000001 || !parts.count) [parts addObject:[NSString stringWithFormat:@"%g s", rest]];
+    return [parts componentsJoinedByString:@" "];
+}
+
++ (NSString *)durationTextForCommandValue:(NSString *)value {
+    double seconds = 0;
+    if (![self secondsFromDurationText:value seconds:&seconds unitSeconds:NULL]) return value ?: @"";
+    return [self durationTextForSeconds:seconds];
+}
+
++ (double)naturalDurationUnitForSeconds:(double)seconds {
+    if (seconds >= 3600 && fabs(fmod(seconds, 3600)) < 0.000001) return 3600;
+    if (seconds >= 60 && fabs(fmod(seconds, 60)) < 0.000001) return 60;
+    return 1;
+}
+
++ (NSString *)durationUnitNameForSeconds:(double)unitSeconds {
+    if (unitSeconds >= 3600) return @"h";
+    if (unitSeconds >= 60) return @"min";
+    return @"s";
+}
+
++ (NSString *)durationCommandValueForSeconds:(double)seconds unitSeconds:(double)unitSeconds {
+    if (unitSeconds < 60) return [NSString stringWithFormat:@"%.10gs", seconds];
+    double value = seconds / unitSeconds;
+    NSString *text = [NSString stringWithFormat:@"%.6f", value];
+    while ([text hasSuffix:@"0"]) text = [text substringToIndex:text.length - 1];
+    if ([text hasSuffix:@"."]) text = [text substringToIndex:text.length - 1];
+    return [text stringByAppendingString:unitSeconds >= 3600 ? @"h" : @"m"];
+}
+
 + (BOOL)brightnessStepForCommand:(NSString *)command up:(BOOL *)up step:(NSString **)step {
     if (![command isKindOfClass:[NSString class]]) return NO;
     NSString *lower = [command lowercaseString];
@@ -2024,9 +2237,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSInteger limit = [dict[@"timeout"] integerValue] > 0 ? [dict[@"timeout"] integerValue] : 60;
             NSString *limitText = limit % 60 == 0 && limit >= 60 ? [NSString stringWithFormat:@"%ld min", (long)(limit / 60)] : [NSString stringWithFormat:@"%ld s", (long)limit];
             if ([dict[@"timeout"] isKindOfClass:[NSString class]] && [dict[@"timeout"] rangeOfString:@"{"].location != NSNotFound) limitText = [dict[@"timeout"] stringByAppendingString:@" s"];
-            if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Wait Until Time is Between %@ (up to %@)", expectedTitle, limitText];
-            if (variableCondition) return [NSString stringWithFormat:@"Wait Until %@ (up to %@)", RCVariableConditionText(dict), limitText];
-            return [NSString stringWithFormat:@"Wait Until %@ is %@ (up to %@)", conditionTitle, expectedTitle, limitText];
+            NSString *thenStop = [[[dict[@"timeoutAction"] description] lowercaseString] isEqualToString:@"stop"] ? @", then stop" : @"";
+            if ([dict[@"conditionKey"] isEqualToString:@"time_between"]) return [NSString stringWithFormat:@"Wait Until Time is Between %@ (up to %@%@)", expectedTitle, limitText, thenStop];
+            if (variableCondition) return [NSString stringWithFormat:@"Wait Until %@ (up to %@%@)", RCVariableConditionText(dict), limitText, thenStop];
+            return [NSString stringWithFormat:@"Wait Until %@ is %@ (up to %@%@)", conditionTitle, expectedTitle, limitText, thenStop];
         } else if ([type isEqualToString:@"end"] || [type isEqualToString:@"end_if"]) {
             return @"End If";
         }
@@ -2249,16 +2463,16 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"vibration ring-off": @"Ring Vibrate Off",
         @"vibration ring-toggle": @"Ring Vibrate Toggle",
         @"vibration ring-status": @"Ring Vibrate Status",
-        @"queuealbum": @"Queue Current Album",
-        @"queue album": @"Queue Current Album",
-        @"queueartist": @"Queue Artist",
-        @"queue artist": @"Queue Artist",
-        @"player queue album": @"Queue Album (Playing App)",
-        @"player queue artist": @"Queue Artist (Playing App)",
-        @"player like": @"Like Song (Playing App)",
-        @"player love": @"Like Song (Playing App)",
-        @"player transfer": @"Transfer Playback (Playing App)",
-        @"player pull": @"Pull Playback (Playing App)",
+        @"queuealbum": @"Queue Album AudioStream",
+        @"queue album": @"Queue Album AudioStream",
+        @"queueartist": @"Queue Artist AudioStream",
+        @"queue artist": @"Queue Artist AudioStream",
+        @"player queue album": @"Queue Album",
+        @"player queue artist": @"Queue Artist",
+        @"player like": @"Like Song",
+        @"player love": @"Like Song",
+        @"player transfer": @"Transfer Playback",
+        @"player pull": @"Pull Playback",
         @"shuffleall": @"Shuffle All Songs",
         @"shuffle all songs": @"Shuffle All Songs",
         @"suffle all songs": @"Shuffle All Songs",
@@ -2383,7 +2597,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"exec "]) {
             result = [cmd substringFromIndex:5];
         } else if ([cmd hasPrefix:@"delay "]) {
-            result = [NSString stringWithFormat:@"Delay %@s", [cmd substringFromIndex:6]];
+            result = [NSString stringWithFormat:@"Delay %@", [RCConfigManager durationTextForCommandValue:[cmd substringFromIndex:6]]];
         } else if ([cmd hasPrefix:@"unlock "]) {
             result = [RCConfigManager commandUnlocksWithPasscode:cmd] ? @"Unlock Device (Saved Passcode)" : @"Unlock Device (Ask for Passcode)";
         } else if ([cmd hasPrefix:@"lock-toggle "] || [cmd hasPrefix:@"lock toggle "]) {
@@ -3620,6 +3834,40 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         }
     }
     return newKey;
+}
+
+// One item of an app icon's long-press menu. Its key stays what it was when the item was made, so
+// changing the apps never moves the actions, the favourite or the place in the list.
+- (NSString *)saveAppMenuTriggerWithName:(NSString *)name icon:(NSString *)icon bundleIds:(NSArray<NSString *> *)bundleIds replacing:(NSString *)oldKey {
+    if (bundleIds.count == 0) return oldKey;
+    NSString *key = oldKey;
+    if (!key.length) {
+        NSString *base = [@"app_menu_" stringByAppendingString:bundleIds.firstObject];
+        key = base;
+        if ([self triggerDataForKey:key]) {
+            // The first item of an app has the bare key, so the next one takes the next free number
+            NSInteger highest = 1;
+            NSString *numbered = [base stringByAppendingString:@"_"];
+            for (NSString *other in [self allConfiguredTriggerKeys]) {
+                if (![other hasPrefix:numbered]) continue;
+                NSInteger n = [[other substringFromIndex:numbered.length] integerValue];
+                if (n > highest) highest = n;
+            }
+            key = [NSString stringWithFormat:@"%@_%ld", base, (long)(highest + 1)];
+        }
+    }
+    NSDictionary *previous = [self triggerDataForKey:key];
+    NSMutableDictionary *data = [previous isKindOfClass:[NSDictionary class]] ? [previous mutableCopy] : [NSMutableDictionary dictionary];
+    NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    data[@"name"] = trimmed.length ? trimmed : @"Menu Item";
+    data[@"icon"] = icon.length ? icon : @"bolt.fill";
+    data[@"apps"] = bundleIds;
+    data[@"enabled"] = previous[@"enabled"] ?: @YES;
+    data[@"actions"] = previous[@"actions"] ?: @[];
+    // The menu shows this name, so it is not a custom name on top of one
+    [data removeObjectForKey:@"customName"];
+    [self updateTrigger:key withData:data];
+    return key;
 }
 
 @end

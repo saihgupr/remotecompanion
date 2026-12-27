@@ -606,7 +606,7 @@ static NSString *RCLayoutKey(NSString *screen, NSString *option) {
     if ([option isEqualToString:RCLayoutOptionPerRow]) return triggers ? @"RCTriggerColumns" : [@"RCPerRow." stringByAppendingString:screen];
     if ([option isEqualToString:RCLayoutOptionSections]) return triggers ? @"RCCompactLayout.triggerSectionsHidden" : [@"RCSectionsHidden." stringByAppendingString:screen];
     if ([option isEqualToString:RCLayoutOptionNames]) return triggers ? @"RCCompactLayout.triggerTitlesHidden" : [@"RCNamesHidden." stringByAppendingString:screen];
-    if ([option isEqualToString:RCLayoutOptionIndexBar]) return RCIndexRailStyleKey; // Triggers only
+    if ([option isEqualToString:RCLayoutOptionIndexBar]) return RCIndexRailStyleKey; // one style for Triggers and New Trigger
     return triggers ? @"RCCategoryBarLines" : [@"RCCategoryBarLines." stringByAppendingString:screen];
 }
 
@@ -698,8 +698,9 @@ NSArray<NSArray<NSString *> *> *RCLayoutOptionRows(NSString *screen) {
         [rows addObject:@[@"Tile Names", RCLayoutOptionNames]];
     }
     [rows addObject:@[@"Category Bar", RCLayoutOptionBarLines]];
-    // The rail down the side of the list, which only Triggers has
-    if (RCLayoutIsTriggers(screen)) [rows addObject:@[@"Index Bar", RCLayoutOptionIndexBar]];
+    // The rail down the side of the list, which Triggers and New Trigger share
+    // (one style kept, so picking it on either screen sets both)
+    if (RCLayoutIsTriggers(screen) || [screen isEqualToString:RCLayoutNewTrigger]) [rows addObject:@[@"Index Bar", RCLayoutOptionIndexBar]];
     return rows;
 }
 

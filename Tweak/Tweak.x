@@ -52,6 +52,7 @@
 #import "RCLocationTriggers.h"
 #import "RCMultiFingerGestures.h"
 #import "RCTriggerCatalog.h"
+#import "RCAssistant.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -787,11 +788,26 @@ static int rc_log_level_from_config(NSDictionary *config) {
     return 1;
 }
 
+// Rules can watch new live-log lines (Settings > Rules); fired after the line is written. Defined
+// with the rest of the rule engine below.
+static void rc_fire_event_rules(NSString *eventKey, NSString *text);
+
+// A command that ran — from outside, or as an action in a sequence — is offered to the rules
+// watching commands. Defined with handle_command below.
+static void rc_note_command_ran(NSString *command);
+
 // Lines are written in order on a background queue, so a caller (often SpringBoard's main
 // thread) never waits on the disk
 static void rc_log_write(NSString *message) {
     // Log to console (stderr) for syslog capture if available
     NSLog(@"[RemoteCommand] %@", message);
+
+    // A rule's own run, or the condition checks that decide whether it runs, can write log lines;
+    // those never fire a Log Entry rule, so a rule can't match its own output.
+    NSDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *runKey = thread[@"rcRunKey"];
+    BOOL firesEvent = !([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]);
+    if ([thread[@"rcEventRuleEvaluating"] boolValue]) firesEvent = NO;
 
     static dispatch_queue_t queue;
     static dispatch_once_t once;
@@ -807,6 +823,7 @@ static void rc_log_write(NSString *message) {
         off_t size = lseek(fd, 0, SEEK_END);
         if (size > RC_LOG_MAX_BYTES) rc_log_trim(fd, size);
         close(fd);
+        if (firesEvent) rc_fire_event_rules(RCRuleEventLogEntryKey, message);
     });
 }
 
@@ -2300,11 +2317,34 @@ static NSSet<NSString *> *rc_chain_steps_in_config(NSDictionary *config) {
 // Worked out once per config (rc_set_trigger_config), as the touch handlers ask on every touch
 static NSSet<NSString *> *g_chainStepKeys = nil;
 
+// The triggers an enabled rule watches (and has actions for): these arm even when their own entry
+// has no actions or is switched off, because the rule runs its own sequence.
+static NSSet<NSString *> *g_ruleTargetKeys = nil;
+
+static NSSet<NSString *> *rc_rule_targets_in_config(NSDictionary *config) {
+    NSMutableSet *targets = [NSMutableSet set];
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    for (NSString *key in triggers) {
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"rule_"]) continue;
+        NSDictionary *rule = triggers[key];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        NSString *when = rule[@"ruleWhen"];
+        if (![when isKindOfClass:[NSString class]] || !when.length) continue;
+        // An event rule watches a command or log line, not a trigger: it arms nothing
+        if (RCRuleIsEventKey(when)) continue;
+        [targets addObject:when];
+    }
+    return targets;
+}
+
 // A trigger is on: switched on in its own settings, or a step of a chain (which needs no entry of
 // its own: a step that isn't in the Triggers list is still caught)
 static BOOL rc_trigger_on(NSString *key) {
     if (!key) return NO;
     if ([g_chainStepKeys containsObject:key]) return YES;
+    if ([g_ruleTargetKeys containsObject:key]) return YES;
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
     id trigger = [triggers isKindOfClass:[NSDictionary class]] ? triggers[key] : nil;
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
@@ -2339,7 +2379,7 @@ static void rc_build_multi_finger_config(NSDictionary *config, RCMFConfig *out) 
                 for (NSInteger kind = 0; kind < RCMultiFingerKindCount; kind++) {
                     NSString *key = RCMultiFingerKey(kind, fingers);
                     if (!key) continue;
-                    BOOL on = [chainSteps containsObject:key];
+                    BOOL on = [chainSteps containsObject:key] || [g_ruleTargetKeys containsObject:key];
                     if (!on) {
                         NSDictionary *trigger = triggers[key];
                         NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
@@ -2432,6 +2472,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         old = g_triggerConfig;
         g_triggerConfig = config;
         g_chainStepKeys = rc_chain_steps_in_config(config);
+        g_ruleTargetKeys = rc_rule_targets_in_config(config);
         RCMFConfig multiFinger;
         rc_build_multi_finger_config(config, &multiFinger);
         os_unfair_lock_lock(&g_multiFingerConfigLock);
@@ -2566,6 +2607,18 @@ static id rc_control_center_presenter(void) {
     id controller = rc_shared_instance("SBControlCenterController");
     if (rc_can_present_control_center(controller)) return controller;
     return coordinator ?: controller;
+}
+
+// Control Center on screen and staying there. While it animates closed (most of a second)
+// isVisible still answers YES; isDismissedOrDismissing says it is on its way out, so a trigger in
+// that moment opens it again instead of closing it a second time. Main thread.
+static BOOL rc_control_center_showing(id object) {
+    if (![object respondsToSelector:@selector(isVisible)] || !((BOOL (*)(id, SEL))objc_msgSend)(object, @selector(isVisible))) return NO;
+    SEL leaving = NSSelectorFromString(@"isDismissedOrDismissing");
+    for (id controlCenter in @[object, rc_shared_instance("SBControlCenterController") ?: [NSNull null]]) {
+        if ([controlCenter respondsToSelector:leaving] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, leaving)) return NO;
+    }
+    return YES;
 }
 
 static void load_blacklist() {
@@ -2712,6 +2765,10 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"app_launch_"]) return [NSString stringWithFormat:@"App Launched: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"app_exit_"]) return [NSString stringWithFormat:@"App Exited: %@", [key substringFromIndex:9]];
     if ([key hasPrefix:@"app_hold_"]) return [NSString stringWithFormat:@"App Icon Held: %@", [key substringFromIndex:9]];
+    if ([key hasPrefix:@"app_menu_"]) {
+        NSString *label = g_triggerConfig[@"triggers"][key][@"name"];
+        return [label isKindOfClass:[NSString class]] && label.length ? label : @"App Menu Item";
+    }
     if ([key hasPrefix:@"output_set_"]) return [NSString stringWithFormat:@"Audio Output Set: %@", [key substringFromIndex:11]];
     if ([key hasPrefix:@"output_unset_"]) return [NSString stringWithFormat:@"Audio Output Unset: %@", [key substringFromIndex:13]];
     if ([key hasPrefix:@"notif_"] || [key hasPrefix:@"notify_"]) return @"Notification Trigger";
@@ -5032,7 +5089,7 @@ static BOOL rc_device_locked(SBLockScreenManager *lsm);
 // Control Center showing, over the home screen, an app or the lock screen. Main thread.
 static BOOL rc_control_center_open(void) {
     for (id controlCenter in @[rc_shared_instance("SBControlCenterController") ?: [NSNull null], rc_control_center_presenter() ?: [NSNull null]]) {
-        if ([controlCenter respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, @selector(isVisible))) return YES;
+        if (rc_control_center_showing(controlCenter)) return YES;
     }
     return NO;
 }
@@ -5871,6 +5928,7 @@ static BOOL rc_action_shows_own_banner(NSString *cmd) {
     NSSet *exact = [NSSet setWithArray:@[@"queuealbum", @"queue album", @"queueartist", @"queue artist", @"shuffleall", @"shuffle all songs",
                                          @"suffle all songs", @"deletesong", @"delete song", @"delete current song",
                                          @"player queue album", @"player queue artist", @"player like", @"player love",
+                                         @"player unlike", @"player dislike", @"player unlove",
                                          @"player transfer", @"player pull"]];
     return [exact containsObject:cmd];
 }
@@ -6386,7 +6444,8 @@ static NSString *rc_extract_token_from_headers(NSString *requestHeaders) {
 static NSArray *rc_protected_config_keys(void) {
     return @[@"webUIApiToken", @"webUIAccess", @"webUINetworks", @"webUIEnabled",
              @"allowDirectRootHelper", @"rootEnabled", @"haToken", @"mqttPassword",
-             @"kmPassword", @"sshHosts", @"rcClients"];
+             @"kmPassword", @"sshHosts", @"rcClients",
+             @"assistantAllowUnlock", @"assistantRoutines"];
 }
 
 static BOOL rc_config_changes_protected_settings(NSDictionary *incoming, NSDictionary *current) {
@@ -6715,6 +6774,50 @@ BOOL RCRunStopped(void) {
     return rc_run_stopped();
 }
 
+// A time typed with a unit: "30" or "30s" seconds, "5m" minutes, "2h" hours, and sums like
+// "1h30m". Returns -1 when the text isn't one.
+static double rc_duration_seconds(NSString *text) {
+    NSString *value = [[(text ?: @"") stringByReplacingOccurrencesOfString:@"," withString:@"."] lowercaseString];
+    value = [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!value.length) return -1;
+    double total = 0;
+    BOOL any = NO;
+    NSUInteger i = 0;
+    while (i < value.length) {
+        unichar c = [value characterAtIndex:i];
+        if (c == ' ' || c == '\t') { i++; continue; }
+        if (!((c >= '0' && c <= '9') || c == '.')) return -1;
+        NSUInteger start = i;
+        NSInteger dots = 0;
+        while (i < value.length) {
+            unichar d = [value characterAtIndex:i];
+            if (d >= '0' && d <= '9') { i++; continue; }
+            if (d == '.') { dots++; i++; continue; }
+            break;
+        }
+        if (dots > 1) return -1;
+        double number = [[value substringWithRange:NSMakeRange(start, i - start)] doubleValue];
+        while (i < value.length && ([value characterAtIndex:i] == ' ' || [value characterAtIndex:i] == '\t')) i++;
+        NSUInteger unitStart = i;
+        while (i < value.length) {
+            unichar u = [value characterAtIndex:i];
+            if (u < 'a' || u > 'z') break;
+            i++;
+        }
+        NSString *unit = [value substringWithRange:NSMakeRange(unitStart, i - unitStart)];
+        double scale = 1;
+        if (unit.length) {
+            unichar first = [unit characterAtIndex:0];
+            if (first == 'h') scale = 3600;
+            else if (first == 'm') scale = 60;
+            else if (first != 's') return -1;
+        }
+        total += number * scale;
+        any = YES;
+    }
+    return any ? total : -1;
+}
+
 static BOOL RC_IsToastsEnabledForTrigger(NSString *triggerKey) {
     if (!triggerKey.length) return YES;
     NSString *cleanKey = triggerKey;
@@ -6870,6 +6973,10 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             NSString *action = rc_fill_action((NSString *)actionItem);
             SRLogMin(@"[%@] -> %@", triggerKey, action);
             RCTKEvent(@"action", @{ @"trigger": triggerKey ?: @"", @"command": action });
+            // A command run as an action counts for Command rules just like one sent from outside,
+            // so a rule on "next" fires however next was run; the guards in rc_note_command_ran
+            // keep a rule's own actions and its condition checks from setting rules off.
+            rc_note_command_ran(action);
             handle_command(action);
             if (toastsEnabled) {
                 rc_maybe_show_action_banner(action);
@@ -7072,7 +7179,7 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             idx = end;
         } else if ([type isEqualToString:@"wait_until"]) {
             // Wait Until: until the condition (as for If) is true, checked twice a second, for at most
-            // its time limit; then the actions go on either way
+            // its time limit. Then the actions go on, unless timeoutAction is stop, which ends the run
             double limit = 0;
             if (!rc_number_from_setting(dictAction[@"timeout"], &limit) || limit <= 0) limit = 60; // can be a variable
             limit = MIN(limit, 24 * 3600);
@@ -7103,6 +7210,12 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             rc_run_trace(idx, @"seconds", @(round((CFAbsoluteTimeGetCurrent() - started) * 10) / 10));
             SRLogMin(@"[%@] Wait Until %@ -> %@ after %.1f s", triggerKey, rc_condition_log_text(dictAction),
                      met ? @"TRUE" : @"time limit", CFAbsoluteTimeGetCurrent() - started);
+            // Stop on time limit: the rest of the sequence does not run (old saves have no
+            // timeoutAction and carry on, as before)
+            if (!met && [[rc_fill_placeholders([dictAction[@"timeoutAction"] description]) lowercaseString] isEqualToString:@"stop"]) {
+                SRLogMin(@"[%@] Wait Until time limit, stop set - the rest of its actions were skipped", triggerKey);
+                break;
+            }
         } else if ([type isEqualToString:@"authenticate"]) {
             if (!rc_run_authenticate(dictAction, idx)) break;
         } else if ([type isEqualToString:@"set_variable"]) {
@@ -7459,6 +7572,213 @@ static BOOL rc_chain_advance(NSString *key) {
     return swallow;
 }
 
+// A rule's conditions are the same If conditions the action editor uses; all of them must be true.
+static BOOL rc_rule_conditions_match(NSDictionary *rule) {
+    NSArray *conditions = rule[@"ruleConditions"];
+    if (![conditions isKindOfClass:[NSArray class]] || conditions.count == 0) return YES;
+    for (id item in conditions) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSMutableDictionary *condition = [item mutableCopy];
+        condition[@"type"] = @"if";
+        if (!rc_evaluate_if_condition(condition)) return NO;
+    }
+    return YES;
+}
+
+// Rules already running: one run per rule at a time, so a rule's actions can't set themselves off
+// in a loop.
+static NSMutableSet<NSString *> *g_ruleRunsInFlight = nil;
+
+// Rules whose conditions are being checked right now. A condition can run a command, which can
+// fire an event; the rule is busy until it either runs or doesn't, so it can't match that event.
+static NSMutableSet<NSString *> *g_ruleRunsEvaluating = nil;
+
+static BOOL rc_rule_busy(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        return [g_ruleRunsInFlight containsObject:ruleKey] || [g_ruleRunsEvaluating containsObject:ruleKey];
+    }
+}
+
+// Claims a rule for its condition check, or returns NO when it is already running or being checked
+static BOOL rc_rule_claim(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        if (!g_ruleRunsEvaluating) g_ruleRunsEvaluating = [NSMutableSet set];
+        if ([g_ruleRunsInFlight containsObject:ruleKey] || [g_ruleRunsEvaluating containsObject:ruleKey]) return NO;
+        [g_ruleRunsEvaluating addObject:ruleKey];
+        return YES;
+    }
+}
+
+static void rc_rule_release(NSString *ruleKey) {
+    @synchronized (rc_run_lock()) {
+        [g_ruleRunsEvaluating removeObject:ruleKey];
+    }
+}
+
+static BOOL rc_key_is_rule(NSString *key) {
+    return [key isKindOfClass:[NSString class]] && [key hasPrefix:@"rule_"];
+}
+
+static void rc_sort_rule_runs(NSMutableArray *rules);
+
+// Enabled rules watching a trigger, in ruleOrder then name order. A rule with no actions can't run
+// and takes no part; one already in flight is skipped.
+static NSArray<NSDictionary *> *rc_rules_for_trigger(NSString *triggerKey) {
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]]) return @[];
+    NSMutableArray *rules = [NSMutableArray array];
+    for (NSString *ruleKey in triggers) {
+        if (!rc_key_is_rule(ruleKey)) continue;
+        NSDictionary *rule = triggers[ruleKey];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        if (![rule[@"ruleWhen"] isEqual:triggerKey]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        if (rc_rule_busy(ruleKey)) continue;
+        [rules addObject:@{ @"key": ruleKey, @"actions": actions, @"rule": rule }];
+    }
+    rc_sort_rule_runs(rules);
+    return rules;
+}
+
+static void rc_sort_rule_runs(NSMutableArray *rules) {
+    [rules sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSInteger orderA = [a[@"rule"][@"ruleOrder"] integerValue];
+        NSInteger orderB = [b[@"rule"][@"ruleOrder"] integerValue];
+        if (orderA != orderB) return orderA < orderB ? NSOrderedAscending : NSOrderedDescending;
+        NSString *nameA = [a[@"rule"][@"name"] description] ?: @"";
+        NSString *nameB = [b[@"rule"][@"name"] description] ?: @"";
+        NSComparisonResult byName = [nameA localizedCaseInsensitiveCompare:nameB];
+        if (byName != NSOrderedSame) return byName;
+        return [a[@"key"] compare:b[@"key"]];
+    }];
+}
+
+// Rules can watch two events as well as triggers: a command that arrived from outside (the CLI's
+// socket or the Web UI), and a new line in the live log. The rule's Match text is compared to the
+// command or line without regard to case; no text matches every one.
+static NSArray<NSDictionary *> *rc_rules_for_event(NSString *eventKey, NSString *text) {
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]]) return @[];
+    NSMutableArray *rules = [NSMutableArray array];
+    for (NSString *ruleKey in triggers) {
+        if (!rc_key_is_rule(ruleKey)) continue;
+        NSDictionary *rule = triggers[ruleKey];
+        if (![rule isKindOfClass:[NSDictionary class]] || ![rule[@"enabled"] boolValue]) continue;
+        if (![rule[@"ruleWhen"] isEqual:eventKey]) continue;
+        NSArray *actions = rule[@"actions"];
+        if (![actions isKindOfClass:[NSArray class]] || actions.count == 0) continue;
+        NSString *match = [rule[RCRuleEventMatchKey] description];
+        if (match.length && [text rangeOfString:match options:NSCaseInsensitiveSearch].location == NSNotFound) continue;
+        if (rc_rule_busy(ruleKey)) continue;
+        [rules addObject:@{ @"key": ruleKey, @"actions": actions, @"rule": rule }];
+    }
+    rc_sort_rule_runs(rules);
+    return rules;
+}
+
+// Runs one sequence (a trigger's own, or one rule's) as its own run: its own history entry, its own
+// highlighted line in the editor, its own switch. Master, pause and excluded apps are checked by
+// the caller.
+static void rc_start_sequence(NSString *key, NSArray *actions) {
+    if (!key.length || actions.count == 0) return;
+    BOOL isRule = rc_key_is_rule(key);
+    if (isRule) {
+        @synchronized (rc_run_lock()) {
+            if (!g_ruleRunsInFlight) g_ruleRunsInFlight = [NSMutableSet set];
+            if ([g_ruleRunsInFlight containsObject:key]) return;
+            [g_ruleRunsInFlight addObject:key];
+        }
+    }
+    NSDictionary *entry = g_triggerConfig[@"triggers"][key];
+    NSString *mode = [entry isKindOfClass:[NSDictionary class]] && [entry[@"mode"] isKindOfClass:[NSString class]] ? entry[@"mode"] : @"parallel";
+    NSNumber *generation;
+    @synchronized (rc_run_lock()) {
+        NSUInteger running = g_runCount[key].unsignedIntegerValue;
+        if (running && [mode isEqualToString:@"single"]) {
+            SRLogMin(@"[%@] Still running - this firing is skipped", key);
+            if (isRule) [g_ruleRunsInFlight removeObject:key];
+            return;
+        }
+        if (running && [mode isEqualToString:@"restart"]) {
+            rc_stop_trigger_runs(key);
+            SRLogMin(@"[%@] Restarting: the run that was going stops", key);
+        }
+        generation = g_runGeneration[key] ?: @0;
+        g_runGeneration[key] = generation;
+        g_runCount[key] = @(running + 1);
+    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+        dispatch_semaphore_t wait = dispatch_semaphore_create(0);
+        @synchronized (rc_run_lock()) {
+            if (!g_runWaits[key]) g_runWaits[key] = [NSHashTable weakObjectsHashTable];
+            [g_runWaits[key] addObject:wait];
+        }
+        NSString *runID = [NSUUID UUID].UUIDString;
+        NSMutableDictionary *info = [@{ @"id": runID, @"key": key, @"started": @([[NSDate date] timeIntervalSince1970]), @"actions": [actions copy] } mutableCopy];
+        @synchronized (rc_run_lock()) { g_runInfo[runID] = info; }
+        rc_run_register_id(runID, wait);
+        notify_post(kRCRunsChangedNotification);
+        thread[@"rcRunKey"] = key;
+        thread[@"rcRunGeneration"] = generation;
+        thread[@"rcRunWait"] = wait;
+        if (!RC_IsToastsEnabledForTrigger(key)) {
+            thread[@"rcRunToastsDisabled"] = @YES;
+        }
+        thread[@"rcRunInfo"] = info;
+        rc_execute_action_sequence(actions, key, NO);
+        rc_run_history_add(info, rc_run_stopped());
+        rc_run_forget_id(runID);
+        [thread removeObjectsForKeys:@[@"rcRunKey", @"rcRunGeneration", @"rcRunWait", @"rcRunToastsDisabled", @"rcRunInfo"]];
+        @synchronized (rc_run_lock()) {
+            [g_runInfo removeObjectForKey:runID];
+            [g_runWaits[key] removeObject:wait];
+            NSUInteger left = g_runCount[key].unsignedIntegerValue;
+            g_runCount[key] = @(left ? left - 1 : 0);
+            if (isRule) [g_ruleRunsInFlight removeObject:key];
+        }
+        notify_post(kRCRunsChangedNotification);
+    });
+}
+
+// Event rules run one event at a time: the config is read on the main thread, then conditions and
+// runs go through a serial queue, so two events can't claim the same rule at once.
+static dispatch_queue_t rc_rule_event_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("com.rc.ruleevents", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
+
+// Fires the rules watching a CLI command or a live-log line. Called from any queue; Master and the
+// global Excluded Apps list apply, haptics don't, and each rule ignores Instead/As well because
+// there is no trigger sequence to replace.
+static void rc_fire_event_rules(NSString *eventKey, NSString *text) {
+    if (!eventKey.length || ![text isKindOfClass:[NSString class]] || !text.length) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!g_triggerConfig) load_trigger_config();
+        if (![g_triggerConfig[@"masterEnabled"] boolValue]) return;
+        if (RC_IsForegroundAppExcluded()) return;
+        NSArray<NSDictionary *> *rules = rc_rules_for_event(eventKey, text);
+        if (rules.count == 0) return;
+        dispatch_async(rc_rule_event_queue(), ^{
+            NSMutableArray *claimed = [NSMutableArray array], *matching = [NSMutableArray array];
+            NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+            thread[@"rcEventRuleEvaluating"] = @YES;
+            for (NSDictionary *ruleRun in rules) {
+                if (!rc_rule_claim(ruleRun[@"key"])) continue;
+                [claimed addObject:ruleRun];
+                if (rc_rule_conditions_match(ruleRun[@"rule"])) [matching addObject:ruleRun];
+            }
+            [thread removeObjectForKey:@"rcEventRuleEvaluating"];
+            for (NSDictionary *ruleRun in claimed) rc_rule_release(ruleRun[@"key"]);
+            // Each event rule runs as its own sequence: its own history, its own highlighted line
+            for (NSDictionary *ruleRun in matching) rc_start_sequence(ruleRun[@"key"], ruleRun[@"actions"]);
+        });
+    });
+}
+
 void RCExecuteTrigger(NSString *triggerKey) {
     RCTKEvent(@"trigger", @{ @"key": triggerKey ?: @"" });
     if (RCTKCaptureTrigger(triggerKey)) return;
@@ -7504,6 +7824,58 @@ void RCExecuteTrigger(NSString *triggerKey) {
         if (held) return;
     }
     
+    // Rules: checked off the main thread, then each matching rule runs as its own sequence. They run
+    // even when the trigger has no actions of its own, or its own switch is off.
+    NSArray<NSDictionary *> *rules = rc_rules_for_trigger(triggerKey);
+    if (rules.count > 0) {
+        if (RC_IsTriggerExcludedForForegroundApp(triggerKey)) {
+            SRLog(@"Trigger '%@' SUPPRESSED for its excluded foreground app", triggerKey);
+            return;
+        }
+        id ruleTrigger = ((NSDictionary *)triggers)[triggerKey];
+        BOOL triggerEnabled = [ruleTrigger isKindOfClass:[NSDictionary class]] && [ruleTrigger[@"enabled"] boolValue];
+        NSArray *ruleTriggerActions = [ruleTrigger isKindOfClass:[NSDictionary class]] && [ruleTrigger[@"actions"] isKindOfClass:[NSArray class]] ? ruleTrigger[@"actions"] : @[];
+        BOOL triggerWillRun = triggerEnabled && ruleTriggerActions.count > 0;
+        if (triggerWillRun) {
+            SRLogMin(@"TRIGGER FIRED: '%@' -> Executing %lu actions (with rules)", triggerKey, (unsigned long)ruleTriggerActions.count);
+            RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"actions": @(ruleTriggerActions.count), @"rules": @(rules.count) });
+            RCTriggerHapticFor(triggerKey);
+        } else {
+            SRLogMin(@"TRIGGER FIRED: '%@' -> %lu rule(s)", triggerKey, (unsigned long)rules.count);
+            RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"rules": @(rules.count) });
+        }
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            NSMutableArray *claimed = [NSMutableArray array];
+            NSMutableArray *matching = [NSMutableArray array];
+            BOOL instead = NO;
+            NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+            thread[@"rcEventRuleEvaluating"] = @YES;
+            for (NSDictionary *ruleRun in rules) {
+                if (!rc_rule_claim(ruleRun[@"key"])) continue;
+                [claimed addObject:ruleRun];
+                if (!rc_rule_conditions_match(ruleRun[@"rule"])) continue;
+                [matching addObject:ruleRun];
+                // New rules start as Instead; only an explicit "add" leaves the trigger's actions on
+                NSString *ruleMode = [ruleRun[@"rule"][@"ruleMode"] description];
+                if (![ruleMode isEqualToString:@"add"]) instead = YES;
+            }
+            [thread removeObjectForKey:@"rcEventRuleEvaluating"];
+            for (NSDictionary *ruleRun in claimed) rc_rule_release(ruleRun[@"key"]);
+            if (matching.count == 0) {
+                SRLogMin(@"[Rules] No rule matched '%@'", triggerKey);
+            } else {
+                SRLogMin(@"[Rules] %lu matched '%@'%@", (unsigned long)matching.count, triggerKey, instead ? @" (Instead)" : @"");
+            }
+            // One haptic per firing, as before; a rule never adds a second one
+            if (!triggerWillRun && matching.count > 0) {
+                dispatch_async(dispatch_get_main_queue(), ^{ RCTriggerHapticFor(triggerKey); });
+            }
+            if (triggerWillRun && !instead) rc_start_sequence(triggerKey, ruleTriggerActions);
+            for (NSDictionary *ruleRun in matching) rc_start_sequence(ruleRun[@"key"], ruleRun[@"actions"]);
+        });
+        return;
+    }
+
     id trigger = ((NSDictionary *)triggers)[triggerKey];
     if (!trigger || ![trigger isKindOfClass:[NSDictionary class]]) {
         SRLog(@"TRIGGER NOT FOUND or INVALID: '%@'", triggerKey);
@@ -7530,56 +7902,7 @@ void RCExecuteTrigger(NSString *triggerKey) {
     RCTKEvent(@"trigger.fired", @{ @"key": triggerKey, @"actions": @(actions.count) });
     RCTriggerHapticFor(triggerKey);
     
-    // Execute on background queue to allow for delays and blocking operations
-    // Fired again while a run is going: "parallel" (the default) runs alongside, "restart" stops the
-    // run that's going and starts over, "single" skips this firing
-    NSString *mode = [trigger[@"mode"] isKindOfClass:[NSString class]] ? trigger[@"mode"] : @"parallel";
-    NSNumber *generation;
-    @synchronized (rc_run_lock()) {
-        NSUInteger running = g_runCount[triggerKey].unsignedIntegerValue;
-        if (running && [mode isEqualToString:@"single"]) {
-            SRLogMin(@"[%@] Still running - this firing is skipped", triggerKey);
-            return;
-        }
-        if (running && [mode isEqualToString:@"restart"]) {
-            rc_stop_trigger_runs(triggerKey);
-            SRLogMin(@"[%@] Restarting: the run that was going stops", triggerKey);
-        }
-        generation = g_runGeneration[triggerKey] ?: @0;
-        g_runGeneration[triggerKey] = generation;
-        g_runCount[triggerKey] = @(running + 1);
-    }
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
-        dispatch_semaphore_t wait = dispatch_semaphore_create(0);
-        @synchronized (rc_run_lock()) {
-            if (!g_runWaits[triggerKey]) g_runWaits[triggerKey] = [NSHashTable weakObjectsHashTable];
-            [g_runWaits[triggerKey] addObject:wait];
-        }
-        NSString *runID = [NSUUID UUID].UUIDString;
-        NSMutableDictionary *info = [@{ @"id": runID, @"key": triggerKey, @"started": @([[NSDate date] timeIntervalSince1970]), @"actions": [actions copy] } mutableCopy];
-        @synchronized (rc_run_lock()) { g_runInfo[runID] = info; }
-        rc_run_register_id(runID, wait);
-        notify_post(kRCRunsChangedNotification);
-        thread[@"rcRunKey"] = triggerKey;
-        thread[@"rcRunGeneration"] = generation;
-        thread[@"rcRunWait"] = wait;
-        if (!RC_IsToastsEnabledForTrigger(triggerKey)) {
-            thread[@"rcRunToastsDisabled"] = @YES;
-        }
-        thread[@"rcRunInfo"] = info;
-        rc_execute_action_sequence(actions, triggerKey, NO);
-        rc_run_history_add(info, rc_run_stopped());
-        rc_run_forget_id(runID);
-        [thread removeObjectsForKeys:@[@"rcRunKey", @"rcRunGeneration", @"rcRunWait", @"rcRunToastsDisabled", @"rcRunInfo"]];
-        @synchronized (rc_run_lock()) {
-            [g_runInfo removeObjectForKey:runID];
-            [g_runWaits[triggerKey] removeObject:wait];
-            NSUInteger left = g_runCount[triggerKey].unsignedIntegerValue;
-            g_runCount[triggerKey] = @(left ? left - 1 : 0);
-        }
-        notify_post(kRCRunsChangedNotification);
-    });
+    rc_start_sequence(triggerKey, actions);
 }
 
 // ============ SCHEDULING SYSTEM ============
@@ -7618,7 +7941,7 @@ static void check_scheduled_triggers() {
     for (NSString *key in triggers) {
         if ([key hasPrefix:@"sched_"]) {
             NSDictionary *trigger = triggers[key];
-            if (![trigger[@"enabled"] boolValue]) continue;
+            if (![trigger isKindOfClass:[NSDictionary class]] || !rc_trigger_on(key)) continue;
             
             NSDictionary *sched = trigger[@"schedule"];
             if (!sched) continue;
@@ -7649,7 +7972,7 @@ static void start_schedule_timer() {
     for (NSString *key in triggers) {
         if ([key hasPrefix:@"sched_"]) {
             NSDictionary *trigger = triggers[key];
-            if ([trigger[@"enabled"] boolValue]) {
+            if ([trigger isKindOfClass:[NSDictionary class]] && rc_trigger_on(key)) {
                 hasSchedules = YES;
                 break;
             }
@@ -13740,6 +14063,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"player queue album [--player <addon>]", @"Queue the playing app's album (music, zefy or audiostream)"],
             @[@"player queue artist [--player <addon>]", @"Queue the playing app's artist (music, zefy or audiostream)"],
             @[@"player like|love [--player <addon>]", @"Like or love the playing song (music or zefy)"],
+            @[@"player unlike|dislike [--player <addon>]", @"Unlike the playing song (music or zefy)"],
             @[@"player info [--raw]", @"What is playing, as JSON (--raw: every key MediaRemote reports)"],
             @[@"player handoff [--to <client>]", @"Check both devices before a transfer or pull (--raw: JSON)"],
             @[@"player transfer [--to <client>]", @"Hand off what is playing to another device"],
@@ -13836,7 +14160,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"shortcut \"Name\" [-i] [-p \"Input\"]", @"Run a Shortcut (-i is silent)"],
             @[@"trigger <ID>", @"Fire a RemoteCompanion trigger"],
             @[@"stop trigger <key>", @"Stop a running trigger sequence"],
-            @[@"delay <seconds>", @"Wait before the next action"],
+            @[@"delay <seconds|5m|2h>", @"Wait before the next action"],
             @[@"gesture <verb> ...", @"record, play, list, trim, rename, export"],
             @[@"tap <x> <y>", @"Tap a screen point"],
             @[@"hold <x> <y> [ms]", @"Hold a screen point"],
@@ -13870,6 +14194,16 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"exec <command>", @"Run a shell command"],
             @[@"root <command>", @"Run a shell command as root"],
             @[@"testkit ...", @"Automated UI test runs"],
+        ]},
+        @{@"title": @"Assistant", @"rows": @[
+            @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
+            @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
+            @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and routine count"],
+            @[@"assistant music-player [spotify|music|auto]", @"Show or set the default music player for 'play <name>'"],
+            @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
+            @[@"assistant routine list", @"List custom assistant routines"],
+            @[@"assistant routine set \"phrase\" \"cmd\"", @"Bind a phrase to a safe command or ; chain (phone only)"],
+            @[@"assistant routine remove \"phrase\"", @"Remove a custom assistant routine (phone only)"],
         ]},
     ];
 }
@@ -15342,32 +15676,32 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
 }
 
 // Each add-on's command for the heart, where it has one. AudioStream keeps no liked state.
-static NSString *rc_player_like_addon_command(NSString *addOnId) {
+static NSString *rc_player_like_addon_command(NSString *addOnId, BOOL unlike) {
     if ([addOnId isEqualToString:@"music"]) return @"music love";
-    if ([addOnId isEqualToString:@"zefy"]) return @"zefy like";
+    if ([addOnId isEqualToString:@"zefy"]) return unlike ? @"zefy like unlike" : @"zefy like";
     return nil;
 }
 
-// Likes or loves the now-playing song through the app's own add-on. MusicRemote toggles
-// the Music loved flag, Zefy toggles the Spotify heart.
-static NSString *rc_player_like_run(NSString *addOnId) {
+// Likes, loves, or unlikes the now-playing song through the app's own add-on. MusicRemote toggles
+// the Music loved flag, Zefy sets or toggles the Spotify heart.
+static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     if (!addOnId) {
         NSString *error = nil;
         addOnId = rc_player_playing_addon(&error);
         if (!addOnId) return error;
     }
     NSString *shown = rc_player_name_for(addOnId);
-    NSString *mapped = rc_player_like_addon_command(addOnId);
+    NSString *mapped = rc_player_like_addon_command(addOnId, unlike);
     if (!mapped) {
-        return [NSString stringWithFormat:@"Error: %@ has no like command (music and zefy only)\n", shown];
+        return [NSString stringWithFormat:@"Error: %@ has no %@ command (music and zefy only)\n", shown, unlike ? @"unlike" : @"like"];
     }
     NSString *reply = RCAddOnsHandleCommand(mapped);
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
-    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(@"player like")) {
-        rc_show_hud_toast(@"Liked", shown, @"heart.fill");
+    if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(unlike ? @"player unlike" : @"player like")) {
+        rc_show_hud_toast(unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
     }
     return reply;
 }
@@ -16571,20 +16905,21 @@ static NSString *rc_player_handoff_run(NSString *requested, BOOL raw) {
 // Other "player ..." shapes get the usage line rather than falling through to add-ons, so
 // a typo doesn't run something unrelated.
 static NSString *rc_handle_player_command(NSString *cmd) {
-    static NSString *const usage = @"Usage: player queue album|artist | player like|love [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
+    static NSString *const usage = @"Usage: player queue album|artist | player like|love|unlike|dislike [--player music|zefy|audiostream] | player info [--raw] | player handoff [--to <client>] [--raw] | player transfer [--to <client>] | player pull [--from <client>] | player seek <position> [--bundle <id>] [--wait <seconds>]\n";
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [cmd.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
         if (word.length > 0) [words addObject:word];
     }
     if (words.count < 2 || ![words[0] isEqualToString:@"player"]) return usage;
     BOOL like = [words[1] isEqualToString:@"like"] || [words[1] isEqualToString:@"love"];
+    BOOL unlike = [words[1] isEqualToString:@"unlike"] || [words[1] isEqualToString:@"dislike"] || [words[1] isEqualToString:@"unlove"];
     BOOL queue = [words[1] isEqualToString:@"queue"];
     BOOL info = [words[1] isEqualToString:@"info"];
     BOOL handoff = [words[1] isEqualToString:@"handoff"];
     BOOL transfer = [words[1] isEqualToString:@"transfer"];
     BOOL pull = [words[1] isEqualToString:@"pull"];
     BOOL seek = [words[1] isEqualToString:@"seek"];
-    if (!like && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
+    if (!like && !unlike && !queue && !info && !handoff && !transfer && !pull && !seek) return usage;
 
     if (seek) {
         double position = -1;
@@ -16698,17 +17033,591 @@ static NSString *rc_handle_player_command(NSString *cmd) {
     // can't hold or deadlock SpringBoard's main queue.
     if ([NSThread isMainThread]) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            if (like) rc_player_like_run(addOnId);
+            if (like || unlike) rc_player_like_run(addOnId, unlike);
             else rc_player_queue_run(addOnId, album);
         });
-        if (like) {
-            return [NSString stringWithFormat:@"Liking on %@\n",
+        if (like || unlike) {
+            return [NSString stringWithFormat:@"%@ on %@\n",
+                    unlike ? @"Unliking" : @"Liking",
                     addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
         }
         return [NSString stringWithFormat:@"Queueing %@ on %@\n", album ? @"album" : @"artist",
                 addOnId ? rc_player_name_for(addOnId) : @"the playing app"];
     }
-    return like ? rc_player_like_run(addOnId) : rc_player_queue_run(addOnId, album);
+    return (like || unlike) ? rc_player_like_run(addOnId, unlike) : rc_player_queue_run(addOnId, album);
+}
+
+// The text Command rules match on. Commands carrying a secret are matched on their redacted form
+// (as the log writes them), never on the secret itself.
+static NSString *rc_rule_event_text(NSString *command) {
+    if ([command hasPrefix:@"unlock "]) return @"unlock ****";
+    if ([command hasPrefix:@"unlock-passcode"]) return @"unlock-passcode ****";
+    if ([command hasPrefix:@"lock-toggle "]) return @"lock-toggle ****";
+    if ([command hasPrefix:@"lock toggle "]) return @"lock toggle ****";
+    if ([command hasPrefix:@"testkit passcode/set"]) return @"testkit passcode/set (redacted)";
+    return command;
+}
+
+// A command ran: sent from outside (the CLI's socket, the Web UI) or run as an action in a
+// sequence (a button press, a chain step, a test run). Command rules fire either way, so one
+// rule on a command works however the command was run. Two runs never count: a rule's own actions
+// (its run key starts rule_), and the commands a rule's condition checks run while it is being
+// checked — the same guards the log lines carry, so a rule can't set itself or another rule off.
+static void rc_note_command_ran(NSString *command) {
+    if (![command isKindOfClass:[NSString class]]) return;
+    NSString *trimmed = [command stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!trimmed.length) return;
+    NSDictionary *thread = [NSThread currentThread].threadDictionary;
+    NSString *runKey = thread[@"rcRunKey"];
+    if ([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]) return;
+    if ([thread[@"rcEventRuleEvaluating"] boolValue]) return;
+    rc_fire_event_rules(RCRuleEventCLICommandKey, rc_rule_event_text(trimmed));
+}
+
+#pragma mark - RC Assistant
+
+static NSArray<NSString *> *rc_paired_bluetooth_names(void) {
+    NSMutableArray<NSString *> *btNames = [NSMutableArray array];
+    NSMutableSet<NSString *> *btSeen = [NSMutableSet set];
+    void *btHandle = dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
+    if (btHandle) {
+        Class BluetoothManagerClass = objc_getClass("BluetoothManager");
+        if (BluetoothManagerClass) {
+            BluetoothManager *btManager = [BluetoothManagerClass sharedInstance];
+            NSArray *devices = [btManager pairedDevices];
+            for (id device in devices) {
+                if ([device respondsToSelector:@selector(name)]) {
+                    NSString *name = [device name];
+                    if (name && name.length > 0 && ![btSeen containsObject:name.lowercaseString]) {
+                        [btNames addObject:name];
+                        [btSeen addObject:name.lowercaseString];
+                    }
+                }
+            }
+        }
+    }
+    // bluetoothd also has low-energy bonds the classic list leaves out.
+    for (NSString *name in rc_mbt_all_device_names()) {
+        if (!name.length || [btSeen containsObject:name.lowercaseString]) continue;
+        [btNames addObject:name];
+        [btSeen addObject:name.lowercaseString];
+    }
+    return [btNames copy];
+}
+
+static BOOL rc_assistant_is_hidden_service_without_icons(id proxy) {
+    NSArray *tags = nil;
+    @try {
+        tags = [proxy valueForKey:@"appTags"];
+    } @catch (NSException *e) {
+        tags = nil;
+    }
+    BOOL hidden = NO;
+    if ([tags isKindOfClass:[NSArray class]]) {
+        for (id tag in tags) {
+            if ([tag isKindOfClass:[NSString class]] &&
+                [(NSString *)tag caseInsensitiveCompare:@"hidden"] == NSOrderedSame) {
+                hidden = YES;
+                break;
+            }
+        }
+    }
+    if (!hidden) return NO;
+    if (![proxy respondsToSelector:@selector(bundleURL)]) return NO;
+    NSURL *bundleURL = [proxy performSelector:@selector(bundleURL)];
+    if (![bundleURL isKindOfClass:[NSURL class]]) return NO;
+    NSURL *infoURL = [bundleURL URLByAppendingPathComponent:@"Info.plist"];
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfURL:infoURL];
+    if (![info isKindOfClass:[NSDictionary class]]) return NO;
+    if ([info[@"CFBundleIconName"] isKindOfClass:[NSString class]] && [info[@"CFBundleIconName"] length] > 0) return NO;
+    if ([info[@"CFBundleIconFiles"] isKindOfClass:[NSArray class]] && [info[@"CFBundleIconFiles"] count] > 0) return NO;
+    if ([info[@"CFBundleIcons"] isKindOfClass:[NSDictionary class]] && [info[@"CFBundleIcons"] count] > 0) return NO;
+    return YES;
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *rc_assistant_installed_apps(BOOL forceRefresh, CFAbsoluteTime *outCacheAge) {
+    static NSArray<NSDictionary<NSString *, id> *> *s_cachedApps = nil;
+    static CFAbsoluteTime s_lastFetchAt = 0;
+    static NSObject *s_cacheLock = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ s_cacheLock = [NSObject new]; });
+
+    @synchronized (s_cacheLock) {
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        CFAbsoluteTime age = (s_lastFetchAt > 0) ? (now - s_lastFetchAt) : 1e9;
+        if (outCacheAge) *outCacheAge = age;
+        if (!forceRefresh && s_cachedApps && age < 60.0) {
+            return s_cachedApps;
+        }
+
+        void *lsHandle = dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_NOW);
+        if (!lsHandle) {
+            lsHandle = dlopen("/System/Library/PrivateFrameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_NOW);
+        }
+
+        NSMutableArray<NSDictionary<NSString *, id> *> *results = [NSMutableArray array];
+        Class LSApplicationWorkspaceClass = objc_getClass("LSApplicationWorkspace");
+        if (LSApplicationWorkspaceClass) {
+            NSArray *apps = [[LSApplicationWorkspaceClass defaultWorkspace] allInstalledApplications];
+            for (LSApplicationProxy *proxy in apps) {
+                NSString *name = [proxy respondsToSelector:@selector(localizedName)] ? [proxy localizedName] : nil;
+                NSString *bid = [proxy respondsToSelector:@selector(applicationIdentifier)] ? [proxy applicationIdentifier] : nil;
+                if (!name.length || !bid.length) continue;
+                if (rc_assistant_is_hidden_service_without_icons(proxy)) continue;
+                [results addObject:@{@"name": name, @"bundleId": bid}];
+            }
+        }
+
+        // Also include Home Screen Safari Web Clips (PWAs) from /var/mobile/Library/WebClips.
+        NSString *webClipsDir = @"/var/mobile/Library/WebClips";
+        NSArray<NSString *> *clipFolders = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:webClipsDir error:nil];
+        for (NSString *entry in clipFolders) {
+            if (![entry hasSuffix:@".webclip"]) continue;
+            NSString *plistPath = [[webClipsDir stringByAppendingPathComponent:entry] stringByAppendingPathComponent:@"Info.plist"];
+            NSDictionary *clipInfo = [NSDictionary dictionaryWithContentsOfFile:plistPath];
+            if (![clipInfo isKindOfClass:[NSDictionary class]]) continue;
+            NSString *title = [clipInfo[@"Title"] isKindOfClass:[NSString class]] ? clipInfo[@"Title"] : nil;
+            NSString *urlStr = [clipInfo[@"URL"] isKindOfClass:[NSString class]] ? clipInfo[@"URL"] : nil;
+            if (!title.length || !urlStr.length) continue;
+            NSString *lowUrl = [urlStr lowercaseString];
+            if (![lowUrl hasPrefix:@"http://"] && ![lowUrl hasPrefix:@"https://"]) continue;
+            [results addObject:@{
+                @"name": title,
+                @"bundleId": @"",
+                @"url": urlStr,
+                @"isWebClip": @YES
+            }];
+        }
+
+        [results sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];
+        }];
+        s_cachedApps = [results copy];
+        s_lastFetchAt = now;
+        if (outCacheAge) *outCacheAge = 0;
+        return s_cachedApps;
+    }
+}
+
+static BOOL rc_assistant_trigger_action_blocked(id value, int depth) {
+    if (depth >= RC_TRIGGER_CHAIN_LIMIT) return YES;
+    if ([value isKindOfClass:[NSArray class]]) {
+        for (id item in (NSArray *)value) {
+            if (rc_assistant_trigger_action_blocked(item, depth)) return YES;
+        }
+        return NO;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *dict = (NSDictionary *)value;
+        NSString *type = [dict[@"type"] isKindOfClass:[NSString class]] ? [dict[@"type"] lowercaseString] : @"";
+        if ([type isEqualToString:@"lua"]) return YES;
+        if (dict[@"then"] && rc_assistant_trigger_action_blocked(dict[@"then"], depth)) return YES;
+        if (dict[@"else"] && rc_assistant_trigger_action_blocked(dict[@"else"], depth)) return YES;
+        if (dict[@"actions"] && rc_assistant_trigger_action_blocked(dict[@"actions"], depth)) return YES;
+        return NO;
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        NSString *trimmed = [(NSString *)value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *lower = [trimmed lowercaseString];
+        if (!trimmed.length) return NO;
+        if ([lower isEqualToString:@"delay"] || [lower hasPrefix:@"delay "] ||
+            [lower isEqualToString:@"wait"] || [lower hasPrefix:@"wait "] ||
+            [lower hasPrefix:@"ha "] || [lower hasPrefix:@"km "] || [lower hasPrefix:@"mqtt "] ||
+            [lower hasPrefix:@"notify "] || [lower hasPrefix:@"toast "]) {
+            return NO;
+        }
+        if ([lower hasPrefix:@"trigger "] || [lower hasPrefix:@"trigger:"]) {
+            NSString *subKey = [[trimmed substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            NSDictionary *triggers = [g_triggerConfig[@"triggers"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"] : nil;
+            NSDictionary *sub = [triggers[subKey] isKindOfClass:[NSDictionary class]] ? triggers[subKey] : nil;
+            return sub ? rc_assistant_trigger_action_blocked(sub[@"actions"], depth + 1) : NO;
+        }
+        // Any command allowed by RCAssistantValidateCommand is allowed inside a trigger too.
+        if (RCAssistantValidateCommand(trimmed, NULL, NULL, NULL)) return NO;
+        // Anything else (exec, root, sudo, lua, respring, safemode, unlock <pin>, screen, gesture, etc.) is blocked.
+        return YES;
+    }
+    return NO;
+}
+
+static RCAssistantContext *rc_build_assistant_context(BOOL forceAppRefresh, CFAbsoluteTime *outAppCacheAge) {
+    load_trigger_config();
+    RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
+    NSDictionary *routines = g_triggerConfig[@"assistantRoutines"];
+    if ([routines isKindOfClass:[NSDictionary class]]) {
+        ctx.routines = routines;
+    }
+    NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]]
+        ? g_triggerConfig[@"assistantDefaultMusicPlayer"]
+        : nil;
+    ctx.defaultMusicPlayer = defaultPlayer;
+    ctx.hasSavedPasscode = (rc_saved_unlock_passcode() != nil);
+    NSString *model = [[UIDevice currentDevice] model] ?: @"iPhone";
+    ctx.deviceKind = [model rangeOfString:@"iPad" options:NSCaseInsensitiveSearch].location != NSNotFound ? @"iPad" : @"iPhone";
+
+    __block BOOL didForce = forceAppRefresh;
+    ctx.appsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        return rc_assistant_installed_apps(didForce, outAppCacheAge);
+    };
+    ctx.triggersProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        load_trigger_config();
+        id triggers = g_triggerConfig[@"triggers"];
+        if (![triggers isKindOfClass:[NSDictionary class]]) return @[];
+        NSMutableArray<NSDictionary<NSString *, id> *> *list = [NSMutableArray array];
+        for (NSString *key in (NSDictionary *)triggers) {
+            if (![key isKindOfClass:[NSString class]]) continue;
+            if ([key hasPrefix:@"watch_"] || [key hasPrefix:@"rule_"]) continue;
+            NSDictionary *trig = ((NSDictionary *)triggers)[key];
+            if (![trig isKindOfClass:[NSDictionary class]]) continue;
+            NSString *title = get_human_name_for_trigger(key, trig);
+            BOOL hasPriv = rc_value_has_privileged_command(trig[@"actions"]);
+            BOOL hasBlocked = rc_assistant_trigger_action_blocked(trig[@"actions"], 0);
+            [list addObject:@{
+                @"id": key,
+                @"name": title ?: key,
+                @"hasPrivileged": @(hasPriv),
+                @"hasHardBlocked": @(hasBlocked)
+            }];
+        }
+        return list;
+    };
+    ctx.bluetoothProvider = ^NSArray<NSString *> * {
+        return rc_paired_bluetooth_names();
+    };
+    ctx.airplayProvider = ^NSArray<NSString *> * {
+        return RCFetchAirPlayDeviceNames() ?: @[];
+    };
+    ctx.focusProvider = ^NSArray<NSString *> * {
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        for (NSDictionary *mode in rc_focus_modes(nil)) {
+            NSString *n = mode[@"name"];
+            if ([n isKindOfClass:[NSString class]] && n.length > 0) [names addObject:n];
+        }
+        return names;
+    };
+    ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
+        return RCAddOnsHasAction(addOnId, command);
+    };
+    return ctx;
+}
+
+static NSDictionary<NSString *, id> *rc_execute_assistant_request(NSString *utterance,
+                                                                  BOOL dryRun,
+                                                                  NSString *source,
+                                                                  BOOL isLocal,
+                                                                  BOOL isTokenValid,
+                                                                  NSInteger *outHttpStatus) {
+    CFAbsoluteTime startAt = CFAbsoluteTimeGetCurrent();
+    load_trigger_config();
+
+    RCAssistantPolicy *policy = [RCAssistantPolicy defaultPolicy];
+    policy.allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
+    policy.source = source.length ? source : @"cli";
+
+    CFAbsoluteTime appCacheAge = 0;
+    RCAssistantContext *ctx = rc_build_assistant_context(NO, &appCacheAge);
+    RCAssistantPlan *plan = RCAssistantParse(utterance ?: @"", ctx, policy);
+
+    // If an app lookup missed and our cached app list is >5s old, refresh once in case an app was just installed.
+    if (!plan.matched && [plan.code isEqualToString:@"no_match"] && appCacheAge > 5.0) {
+        NSString *norm = plan.normalizedText ?: @"";
+        if ([norm hasPrefix:@"open "] || [norm hasPrefix:@"launch "] || [norm hasPrefix:@"close "] || [norm hasPrefix:@"kill "] ||
+            [norm hasPrefix:@"mute "] || [norm hasPrefix:@"unmute "] || [norm containsString:@"volume"] ||
+            [norm hasPrefix:@"pause "] || [norm hasPrefix:@"resume "] || [norm hasPrefix:@"unpause "] ||
+            (norm.length > 0 && [[norm componentsSeparatedByString:@" "] count] <= 3)) {
+            RCAssistantContext *freshCtx = rc_build_assistant_context(YES, NULL);
+            plan = RCAssistantParse(utterance ?: @"", freshCtx, policy);
+        }
+    }
+
+    // Re-enforce token check for privileged steps (unlock saved or privileged triggers) over network/HTTP.
+    if (plan.ok && !isLocal && !isTokenValid) {
+        for (RCAssistantStep *step in plan.steps) {
+            if (step.requiresToken || rc_is_privileged_command(step.command)) {
+                NSInteger elapsedMs = (NSInteger)llround((CFAbsoluteTimeGetCurrent() - startAt) * 1000.0);
+                if (outHttpStatus) *outHttpStatus = 403;
+                return @{
+                    @"ok": @NO,
+                    @"matched": @YES,
+                    @"executed": @NO,
+                    @"dryRun": @(dryRun),
+                    @"code": @"token_required",
+                    @"error": @"This assistant command requires a valid Web UI API token",
+                    @"normalizedText": plan.normalizedText ?: @"",
+                    @"spokenReply": @"An API token is required to run that command remotely",
+                    @"steps": @[],
+                    @"elapsedMs": @(elapsedMs)
+                };
+            }
+        }
+    }
+
+    NSMutableDictionary<NSString *, id> *resp = [[plan toDictionary] mutableCopy];
+    resp[@"dryRun"] = @(dryRun);
+
+    BOOL executed = NO;
+    if (plan.ok && !dryRun && plan.steps.count > 0) {
+        NSMutableArray<NSDictionary<NSString *, id> *> *executedSteps = [NSMutableArray arrayWithCapacity:plan.steps.count];
+        NSMutableArray<NSString *> *queryReplies = [NSMutableArray array];
+
+        for (RCAssistantStep *step in plan.steps) {
+            NSMutableDictionary<NSString *, id> *stepDict = [[step toDictionary] mutableCopy];
+            if (step.isQuery) {
+                NSString *rawOut = handle_command(step.command);
+                NSString *trimmedOut = [rawOut isKindOfClass:[NSString class]]
+                    ? [rawOut stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                    : @"";
+                if (trimmedOut.length > 0) {
+                    stepDict[@"output"] = trimmedOut;
+                    [queryReplies addObject:trimmedOut];
+                }
+            } else if (step.runsOffMainThread) {
+                NSString *cmdCopy = [step.command copy];
+                if ([NSThread isMainThread]) {
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                        rc_note_command_ran(cmdCopy);
+                        handle_command(cmdCopy);
+                    });
+                } else {
+                    rc_note_command_ran(cmdCopy);
+                    NSString *rawOut = handle_command(cmdCopy);
+                    NSString *trimmedOut = [rawOut isKindOfClass:[NSString class]]
+                        ? [rawOut stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                        : @"";
+                    if (trimmedOut.length > 0) {
+                        stepDict[@"output"] = trimmedOut;
+                        [queryReplies addObject:trimmedOut];
+                    }
+                }
+            } else {
+                NSString *cmdCopy = [step.command copy];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    rc_note_command_ran(cmdCopy);
+                    handle_command(cmdCopy);
+                });
+            }
+            [executedSteps addObject:[stepDict copy]];
+        }
+        resp[@"steps"] = executedSteps;
+        if (queryReplies.count > 0 && queryReplies.count == plan.steps.count) {
+            resp[@"spokenReply"] = [queryReplies componentsJoinedByString:@". "];
+        }
+        executed = YES;
+    }
+
+    resp[@"executed"] = @(executed);
+    NSInteger elapsedMs = (NSInteger)llround((CFAbsoluteTimeGetCurrent() - startAt) * 1000.0);
+    resp[@"elapsedMs"] = @(elapsedMs);
+
+    if (outHttpStatus) {
+        if ([plan.code isEqualToString:@"empty"]) {
+            *outHttpStatus = 400;
+        } else if ([plan.code isEqualToString:@"blocked"] || [plan.code isEqualToString:@"unlock_disabled"]) {
+            *outHttpStatus = 403;
+        } else {
+            *outHttpStatus = 200;
+        }
+    }
+
+    return [resp copy];
+}
+
+static NSString *rc_assistant_format_cli_reply(NSDictionary<NSString *, id> *resp, BOOL asJSON) {
+    if (asJSON) {
+        NSData *data = [NSJSONSerialization dataWithJSONObject:resp options:NSJSONWritingPrettyPrinted error:nil];
+        if (!data) return @"{\"ok\":false,\"error\":\"Serialization error\"}\n";
+        NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        return [json stringByAppendingString:@"\n"];
+    }
+
+    BOOL ok = [resp[@"ok"] boolValue];
+    BOOL dryRun = [resp[@"dryRun"] boolValue];
+    NSArray *steps = [resp[@"steps"] isKindOfClass:[NSArray class]] ? resp[@"steps"] : @[];
+
+    if (!ok) {
+        NSString *err = resp[@"error"] ?: @"Could not process assistant request";
+        NSArray *alts = [resp[@"alternatives"] isKindOfClass:[NSArray class]] ? resp[@"alternatives"] : @[];
+        if (alts.count > 0) {
+            NSMutableString *out = [NSMutableString stringWithFormat:@"Error: %@\n", err];
+            for (NSDictionary *alt in alts) {
+                [out appendFormat:@"  - %@ (%.2f -> %@)\n", alt[@"name"], [alt[@"score"] doubleValue], alt[@"command"]];
+            }
+            return out;
+        }
+        return [NSString stringWithFormat:@"Error: %@\n", err];
+    }
+
+    NSMutableString *out = [NSMutableString string];
+    NSString *prefix = dryRun ? @"[dry-run] " : @"";
+    for (NSDictionary *step in steps) {
+        NSString *summary = step[@"summary"] ?: step[@"intent"] ?: @"";
+        NSString *cmd = step[@"command"] ?: @"";
+        NSString *stepOut = step[@"output"];
+        if ([stepOut isKindOfClass:[NSString class]] && stepOut.length > 0) {
+            [out appendFormat:@"%@%@  [%@]\n%@\n", prefix, summary, cmd, stepOut];
+        } else {
+            [out appendFormat:@"%@%@  [%@]\n", prefix, summary, cmd];
+        }
+    }
+    return out.length ? out : [NSString stringWithFormat:@"%@\n", resp[@"spokenReply"] ?: @"Done"];
+}
+
+static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
+    if ([cleanCmd isEqualToString:@"ask"] || [cleanCmd hasPrefix:@"ask "]) {
+        NSString *rest = [cleanCmd isEqualToString:@"ask"] ? @"" : [[cleanCmd substringFromIndex:4] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        BOOL dryRun = NO;
+        BOOL asJSON = NO;
+        while (rest.length > 0) {
+            if ([rest isEqualToString:@"--dry-run"] || [rest hasPrefix:@"--dry-run "]) {
+                dryRun = YES;
+                rest = rest.length > 9 ? [[rest substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+            } else if ([rest isEqualToString:@"--json"] || [rest hasPrefix:@"--json "]) {
+                asJSON = YES;
+                rest = rest.length > 6 ? [[rest substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+            } else {
+                break;
+            }
+        }
+        if (rest.length == 0) {
+            return @"Usage: rc ask [--dry-run] [--json] <phrase>\n";
+        }
+        NSDictionary *resp = rc_execute_assistant_request(rest, dryRun, @"cli", RCCommandFromLocalSocket(), YES, NULL);
+        return rc_assistant_format_cli_reply(resp, asJSON);
+    }
+
+    // "assistant ..." management commands
+    NSString *sub = [cleanCmd isEqualToString:@"assistant"] ? @"status" : [[cleanCmd substringFromIndex:10] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    load_trigger_config();
+
+    if ([sub isEqualToString:@"status"] || sub.length == 0) {
+        BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
+        BOOL hasPasscode = (rc_saved_unlock_passcode() != nil);
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
+        NSString *defaultPlayer = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? g_triggerConfig[@"assistantDefaultMusicPlayer"] : @"auto";
+        if (!defaultPlayer.length) defaultPlayer = @"auto";
+        return [NSString stringWithFormat:@"RC Assistant\n  allowUnlock: %@\n  savedPasscode: %@\n  defaultMusicPlayer: %@\n  routines: %lu\n",
+                allowUnlock ? @"on" : @"off",
+                hasPasscode ? @"set" : @"not set",
+                defaultPlayer,
+                (unsigned long)routines.count];
+    }
+
+    if ([sub isEqualToString:@"music-player"] || [sub hasPrefix:@"music-player "]) {
+        NSString *arg = [sub isEqualToString:@"music-player"] ? @"" : [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+        if (arg.length == 0 || [arg isEqualToString:@"status"]) {
+            NSString *cur = [g_triggerConfig[@"assistantDefaultMusicPlayer"] isKindOfClass:[NSString class]] ? [g_triggerConfig[@"assistantDefaultMusicPlayer"] lowercaseString] : @"";
+            NSString *label = [cur isEqualToString:@"spotify"] ? @"Spotify" : ([cur isEqualToString:@"music"] ? @"Music" : @"Auto");
+            return [NSString stringWithFormat:@"Default music player: %@\n", label];
+        }
+        if ([arg isEqualToString:@"spotify"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"spotify";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Spotify\n";
+        }
+        if ([arg isEqualToString:@"music"] || [arg isEqualToString:@"apple music"] ||
+            [arg isEqualToString:@"apple-music"] || [arg isEqualToString:@"music app"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantDefaultMusicPlayer"] = @"music";
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Music\n";
+        }
+        if ([arg isEqualToString:@"auto"] || [arg isEqualToString:@"none"] ||
+            [arg isEqualToString:@"clear"] || [arg isEqualToString:@"off"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            [mConfig removeObjectForKey:@"assistantDefaultMusicPlayer"];
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Default music player set to Auto\n";
+        }
+        return @"Usage: rc assistant music-player [spotify|music|auto]\n";
+    }
+
+    if ([sub hasPrefix:@"allow-unlock"]) {
+        if (!RCCommandFromLocalSocket()) {
+            return @"Error: assistant allow-unlock can only be changed on the phone, not over the network\n";
+        }
+        NSString *arg = sub.length > 12 ? [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString : @"";
+        if ([arg isEqualToString:@"on"] || [arg isEqualToString:@"enable"] || [arg isEqualToString:@"true"] || [arg isEqualToString:@"1"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantAllowUnlock"] = @YES;
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Assistant unlock enabled\n";
+        } else if ([arg isEqualToString:@"off"] || [arg isEqualToString:@"disable"] || [arg isEqualToString:@"false"] || [arg isEqualToString:@"0"]) {
+            NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+            mConfig[@"assistantAllowUnlock"] = @NO;
+            rc_set_trigger_config([mConfig copy]);
+            save_trigger_config();
+            return @"Assistant unlock disabled\n";
+        }
+        return @"Usage: rc assistant allow-unlock <on|off>\n";
+    }
+
+    if ([sub isEqualToString:@"routine"] || [sub isEqualToString:@"routine list"]) {
+        NSDictionary *routines = [g_triggerConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"assistantRoutines"] : @{};
+        if (routines.count == 0) return @"No assistant routines configured\n";
+        NSMutableString *out = [NSMutableString string];
+        for (NSString *k in [[routines allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
+            [out appendFormat:@"  %@ -> %@\n", k, routines[k]];
+        }
+        return out;
+    }
+
+    if ([sub hasPrefix:@"routine-set "]) {
+        if (!RCCommandFromLocalSocket()) {
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
+        }
+        NSString *jsonStr = [[sub substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![payload isKindOfClass:[NSDictionary class]]) {
+            return @"Error: Invalid routine payload\n";
+        }
+        NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
+        NSString *command = [payload[@"command"] isKindOfClass:[NSString class]] ? [payload[@"command"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+        if (!phrase.length) return @"Error: Routine phrase cannot be empty\n";
+        NSString *reason = nil;
+        if (!RCAssistantValidateRoutineTarget(command, NULL, &reason)) {
+            return [NSString stringWithFormat:@"Error: %@\n", reason ?: @"Command is not allowed in assistant routines"];
+        }
+        NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
+            : [NSMutableDictionary dictionary];
+        routines[phrase] = command;
+        mConfig[@"assistantRoutines"] = [routines copy];
+        rc_set_trigger_config([mConfig copy]);
+        save_trigger_config();
+        return [NSString stringWithFormat:@"Saved routine: \"%@\" -> %@\n", phrase, command];
+    }
+
+    if ([sub hasPrefix:@"routine-remove "]) {
+        if (!RCCommandFromLocalSocket()) {
+            return @"Error: assistant routines can only be changed on the phone, not over the network\n";
+        }
+        NSString *jsonStr = [[sub substringFromIndex:15] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:[jsonStr dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![payload isKindOfClass:[NSDictionary class]]) {
+            return @"Error: Invalid routine payload\n";
+        }
+        NSString *phrase = RCAssistantNormalizeUtterance(payload[@"phrase"] ?: @"");
+        NSMutableDictionary *mConfig = [g_triggerConfig mutableCopy] ?: [NSMutableDictionary dictionary];
+        NSMutableDictionary *routines = [mConfig[@"assistantRoutines"] isKindOfClass:[NSDictionary class]]
+            ? [mConfig[@"assistantRoutines"] mutableCopy]
+            : [NSMutableDictionary dictionary];
+        if (!routines[phrase]) {
+            return [NSString stringWithFormat:@"Routine \"%@\" not found\n", phrase];
+        }
+        [routines removeObjectForKey:phrase];
+        mConfig[@"assistantRoutines"] = [routines copy];
+        rc_set_trigger_config([mConfig copy]);
+        save_trigger_config();
+        return [NSString stringWithFormat:@"Removed routine: \"%@\"\n", phrase];
+    }
+
+    return @"Usage: rc assistant <status|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
 static NSString *handle_command(NSString *cmd) {
@@ -16722,6 +17631,10 @@ static NSString *handle_command(NSString *cmd) {
         [cleanCmd isEqualToString:@"-h"] || [cleanCmd isEqualToString:@"--help"]) {
         NSString *topic = [cleanCmd hasPrefix:@"help "] ? [cleanCmd substringFromIndex:5] : @"";
         return RCCommandHelp(topic);
+    }
+    if ([cleanCmd isEqualToString:@"ask"] || [cleanCmd hasPrefix:@"ask "] ||
+        [cleanCmd isEqualToString:@"assistant"] || [cleanCmd hasPrefix:@"assistant "]) {
+        return rc_handle_assistant_command(cleanCmd);
     }
     if ([cleanCmd isEqualToString:@"tweaks"] || [cleanCmd hasPrefix:@"tweaks "]) {
         return rc_handle_tweaks_command(cleanCmd);
@@ -17391,8 +18304,9 @@ static NSString *handle_command(NSString *cmd) {
             BOOL canPresent = [controller respondsToSelector:@selector(presentAnimated:)];
             BOOL canDismiss = [controller respondsToSelector:@selector(dismissAnimated:)];
             // isVisible is not on every object that can open Control Center, so a
-            // missing method counts as not visible instead of blocking the toggle.
-            BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
+            // missing method counts as not visible instead of blocking the toggle. One
+            // already closing counts as closed, so a quick second trigger reopens it.
+            BOOL visible = rc_control_center_showing(controller);
             if (visible && canDismiss) {
                 [controller dismissAnimated:YES];
                 opened = YES;
@@ -17415,6 +18329,42 @@ static NSString *handle_command(NSString *cmd) {
             dispatch_sync(dispatch_get_main_queue(), ccBlock);
         }
         return opened ? @"Control Center opened\n" : @"Failed to open Control Center\n";
+    } else if ([cleanCmd isEqualToString:@"close control center"] ||
+               [cleanCmd isEqualToString:@"close-control-center"]) {
+        __block NSString *result = @"Control Center already closed\n";
+        void (^ccCloseBlock)(void) = ^{
+            id controller = rc_control_center_presenter();
+            if (!controller) return;
+            BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
+            if (visible && [controller respondsToSelector:@selector(dismissAnimated:)]) {
+                [controller dismissAnimated:YES];
+                result = @"Control Center closed\n";
+            }
+        };
+        if ([NSThread isMainThread]) ccCloseBlock();
+        else dispatch_sync(dispatch_get_main_queue(), ccCloseBlock);
+        return result;
+    } else if ([cleanCmd isEqualToString:@"close notification center"] ||
+               [cleanCmd isEqualToString:@"close-notification-center"]) {
+        __block NSString *result = @"Notification Center already closed\n";
+        void (^ncCloseBlock)(void) = ^{
+            SBLockScreenManager *lockScreen = [objc_getClass("SBLockScreenManager") sharedInstance];
+            if ([lockScreen respondsToSelector:@selector(isUILocked)] && rc_device_locked(lockScreen)) {
+                result = @"Notification Center not closed: the phone is locked\n";
+                return;
+            }
+            Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
+            id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
+            SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
+            BOOL visible = [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+            if (visible && [coverSheet respondsToSelector:setPresented]) {
+                ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(coverSheet, setPresented, NO, YES, nil);
+                result = @"Notification Center closed\n";
+            }
+        };
+        if ([NSThread isMainThread]) ncCloseBlock();
+        else dispatch_sync(dispatch_get_main_queue(), ncCloseBlock);
+        return result;
     } else if ([cleanCmd isEqualToString:@"open notification center"] ||
                [cleanCmd isEqualToString:@"notification center"] ||
                [cleanCmd isEqualToString:@"open-notification-center"] ||
@@ -17846,7 +18796,28 @@ static NSString *handle_command(NSString *cmd) {
     } else if ([cleanCmd hasPrefix:@"url "]) {
         NSString *urlString = [cleanCmd substringFromIndex:4];
         urlString = [urlString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        
+
+        // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
+        // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
+        // iPad keeps the web link, which already opens the app there. openString falls
+        // back to the web link below when the app scheme cannot be opened.
+        NSString *openString = urlString;
+        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
+            NSURL *webURL = [NSURL URLWithString:urlString];
+            NSString *host = [webURL.host lowercaseString];
+            BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
+            NSString *videoID = youtubeHost ? rc_player_youtube_id(urlString) : nil;
+            if (videoID.length == 11) {
+                NSMutableString *appURL = [NSMutableString stringWithFormat:@"youtube://watch?v=%@", videoID];
+                for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:webURL resolvingAgainstBaseURL:NO].queryItems) {
+                    if (([item.name isEqualToString:@"t"] || [item.name isEqualToString:@"list"]) && item.value.length) {
+                        [appURL appendFormat:@"&%@=%@", item.name, item.value];
+                    }
+                }
+                openString = appURL;
+            }
+        }
+
         dispatch_async(dispatch_get_main_queue(), ^{
             Class SBLockScreenManagerClass = objc_getClass("SBLockScreenManager");
             SBLockScreenManager *manager = (SBLockScreenManagerClass) ? [SBLockScreenManagerClass sharedInstance] : nil;
@@ -17887,19 +18858,25 @@ static NSString *handle_command(NSString *cmd) {
                      
                      // 3. Wait another short moment for unlock animation/transition to finish
                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                         NSURL *url = [NSURL URLWithString:urlString];
+                         NSURL *url = [NSURL URLWithString:openString];
                          if (url) {
-                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", urlString);
-                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", openString);
+                             NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                                 if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                             }];
                          }
                      });
                  });
             } else {
                  // Device already unlocked, open immediately
-                 NSURL *url = [NSURL URLWithString:urlString];
+                 NSURL *url = [NSURL URLWithString:openString];
                  if (url) {
-                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", urlString);
-                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", openString);
+                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                         if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                     }];
                  }
             }
         });
@@ -19445,13 +20422,13 @@ static NSString *handle_command(NSString *cmd) {
         SRLogMin(@"[Stop] '%@': %lu run(s) stopped", key, (unsigned long)running);
         return [NSString stringWithFormat:@"Stopped %lu run(s) of %@\n", (unsigned long)running, key];
     } else if ([cleanCmd hasPrefix:@"delay "]) {
-        NSString *delayStr = [cleanCmd substringFromIndex:6];
-        float seconds = [delayStr floatValue];
+        NSString *delayStr = [[cleanCmd substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        double seconds = rc_duration_seconds(delayStr);
         if (seconds > 0) {
             SRLog(@"Delaying for %.2f seconds...", seconds);
             if (!rc_run_wait(seconds)) return @"Delay cut short: the run was stopped\n";
         }
-        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds];
+        return [NSString stringWithFormat:@"Delayed for %.2f seconds\n", seconds > 0 ? seconds : 0];
     } else if ([cleanCmd isEqualToString:@"ialazy backup"]) {
         return rc_iamlazy_backup();
     } else if ([cleanCmd isEqualToString:@"ialazy list"]) {
@@ -20210,8 +21187,8 @@ static NSString *handle_command(NSString *cmd) {
         for (NSString *key in [allKeys sortedArrayUsingSelector:@selector(compare:)]) {
             NSDictionary *trigger = triggers[key];
             if ([trigger isKindOfClass:[NSDictionary class]]) {
-                // Skip watch triggers as they are deprecated/non-functional
-                if ([key hasPrefix:@"watch_"]) continue;
+                // Skip watch triggers as they are deprecated/non-functional, and rules, which aren't triggers
+                if ([key hasPrefix:@"watch_"] || [key hasPrefix:@"rule_"]) continue;
                 
                 NSString *title = get_human_name_for_trigger(key, trigger);
                 [list appendFormat:@"- %@: %@\n", key, title];
@@ -21318,7 +22295,7 @@ static void start_web_server() {
                                         for (NSString *key in [allKeys sortedArrayUsingSelector:@selector(compare:)]) {
                                             NSDictionary *trigger = triggers[key];
                                             if ([trigger isKindOfClass:[NSDictionary class]]) {
-                                                if ([key hasPrefix:@"watch_"]) continue;
+                                                if ([key hasPrefix:@"watch_"] || [key hasPrefix:@"rule_"]) continue;
                                                 NSString *title = get_human_name_for_trigger(key, trigger);
                                                 NSString *encodedKey = [key stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
                                                 [triggerList addObject:@{
@@ -21383,31 +22360,7 @@ static void start_web_server() {
                                 if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
                                     responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Length: 17\r\n\r\nWeb UI is disabled", cors];
                                 } else {
-                                    NSMutableArray *btNames = [NSMutableArray array];
-                                    NSMutableSet *btSeen = [NSMutableSet set];
-                                    void *btHandle = dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
-                                    if (btHandle) {
-                                        Class BluetoothManagerClass = objc_getClass("BluetoothManager");
-                                        if (BluetoothManagerClass) {
-                                            BluetoothManager *btManager = [BluetoothManagerClass sharedInstance];
-                                            NSArray *devices = [btManager pairedDevices];
-                                            for (id device in devices) {
-                                                if ([device respondsToSelector:@selector(name)]) {
-                                                    NSString *name = [device name];
-                                                    if (name && name.length > 0) {
-                                                        [btNames addObject:name];
-                                                        [btSeen addObject:name.lowercaseString];
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    // bluetoothd also has low-energy bonds the classic list leaves out.
-                                    for (NSString *name in rc_mbt_all_device_names()) {
-                                        if ([btSeen containsObject:name.lowercaseString]) continue;
-                                        [btNames addObject:name];
-                                        [btSeen addObject:name.lowercaseString];
-                                    }
+                                    NSArray *btNames = rc_paired_bluetooth_names();
                                     
                                     NSMutableArray *wifiNames = [NSMutableArray array];
                                     SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
@@ -21544,6 +22497,104 @@ static void start_web_server() {
                                 } else {
                                     responseString = RCTKHandleHTTP(new_socket, buffer, (long)valread, method, path, cors);
                                 }
+                            } else if (([path isEqualToString:@"/api/assistant"] || [path hasPrefix:@"/api/assistant?"]) &&
+                                       ([method isEqualToString:@"POST"] || [method isEqualToString:@"GET"])) {
+                                load_trigger_config();
+                                if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Length: 17\r\n\r\nWeb UI is disabled", cors];
+                                } else {
+                                    NSString *utterance = nil;
+                                    NSString *source = @"http";
+                                    BOOL dryRun = NO;
+                                    NSString *clientToken = rc_extract_token_from_headers(requestString);
+
+                                    NSRange qMarkRange = [path rangeOfString:@"?"];
+                                    if (qMarkRange.location != NSNotFound) {
+                                        NSString *queryString = [path substringFromIndex:qMarkRange.location + 1];
+                                        for (NSString *pair in [queryString componentsSeparatedByString:@"&"]) {
+                                            NSArray *kv = [pair componentsSeparatedByString:@"="];
+                                            if (kv.count == 2) {
+                                                NSString *k = [kv[0] lowercaseString];
+                                                NSString *v = [[kv[1] stringByReplacingOccurrencesOfString:@"+" withString:@" "] stringByRemovingPercentEncoding];
+                                                if ([k isEqualToString:@"text"] || [k isEqualToString:@"query"] || [k isEqualToString:@"utterance"]) {
+                                                    utterance = v;
+                                                } else if ([k isEqualToString:@"source"] && v.length > 0) {
+                                                    source = v;
+                                                } else if ([k isEqualToString:@"dryrun"]) {
+                                                    dryRun = [v isEqualToString:@"1"] || [[v lowercaseString] isEqualToString:@"true"];
+                                                } else if ([k isEqualToString:@"token"] || [k isEqualToString:@"key"]) {
+                                                    if (!clientToken || clientToken.length == 0) clientToken = v;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if ([method isEqualToString:@"POST"]) {
+                                        NSRange clRange = [requestString rangeOfString:@"Content-Length: " options:NSCaseInsensitiveSearch];
+                                        int contentLength = 0;
+                                        if (clRange.location != NSNotFound) {
+                                            contentLength = [[requestString substringFromIndex:clRange.location + clRange.length] intValue];
+                                        }
+                                        if (contentLength > 65536) contentLength = 65536;
+                                        const char *headersEnd = strnstr(buffer, "\r\n\r\n", valread);
+                                        if (headersEnd != NULL) {
+                                            size_t headerBytesOffset = (headersEnd - buffer) + 4;
+                                            size_t availableBodyLength = valread - headerBytesOffset;
+                                            NSMutableData *bodyData = [NSMutableData data];
+                                            if (availableBodyLength > 0) {
+                                                [bodyData appendBytes:(buffer + headerBytesOffset) length:availableBodyLength];
+                                            }
+                                            while ((int)bodyData.length < contentLength) {
+                                                char chunk[4096];
+                                                ssize_t chunkRead = read(new_socket, chunk, sizeof(chunk));
+                                                if (chunkRead <= 0) break;
+                                                [bodyData appendBytes:chunk length:chunkRead];
+                                            }
+                                            NSString *bodyText = [[NSString alloc] initWithData:bodyData encoding:NSUTF8StringEncoding];
+                                            NSString *trimmedBody = [bodyText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                                            if (trimmedBody.length > 0) {
+                                                if ([trimmedBody hasPrefix:@"{"]) {
+                                                    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:bodyData options:0 error:nil];
+                                                    if ([json isKindOfClass:[NSDictionary class]]) {
+                                                        if (!utterance) {
+                                                            if ([json[@"text"] isKindOfClass:[NSString class]]) utterance = json[@"text"];
+                                                            else if ([json[@"query"] isKindOfClass:[NSString class]]) utterance = json[@"query"];
+                                                            else if ([json[@"utterance"] isKindOfClass:[NSString class]]) utterance = json[@"utterance"];
+                                                        }
+                                                        if ([json[@"dryRun"] respondsToSelector:@selector(boolValue)]) dryRun = [json[@"dryRun"] boolValue];
+                                                        if ([json[@"source"] isKindOfClass:[NSString class]] && [json[@"source"] length] > 0) source = json[@"source"];
+                                                        if (!clientToken || clientToken.length == 0) {
+                                                            if ([json[@"token"] isKindOfClass:[NSString class]]) clientToken = json[@"token"];
+                                                            else if ([json[@"key"] isKindOfClass:[NSString class]]) clientToken = json[@"key"];
+                                                        }
+                                                    }
+                                                } else if (!utterance) {
+                                                    utterance = trimmedBody;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    NSString *trimmedUtterance = [utterance isKindOfClass:[NSString class]]
+                                        ? [utterance stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                                        : @"";
+                                    if (trimmedUtterance.length == 0) {
+                                        NSString *errJson = @"{\"ok\":false,\"matched\":false,\"executed\":false,\"code\":\"empty\",\"error\":\"Missing text\"}";
+                                        NSData *errData = [errJson dataUsingEncoding:NSUTF8StringEncoding];
+                                        responseString = [NSString stringWithFormat:@"HTTP/1.1 400 Bad Request\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@",
+                                                          cors, (unsigned long)errData.length, errJson];
+                                    } else {
+                                        NSInteger httpStatus = 200;
+                                        BOOL isLocal = RCCommandFromLocalSocket();
+                                        BOOL isTokenValid = rc_is_api_token_valid(clientToken);
+                                        NSDictionary *resp = rc_execute_assistant_request(trimmedUtterance, dryRun, source, isLocal, isTokenValid, &httpStatus);
+                                        NSData *respData = [NSJSONSerialization dataWithJSONObject:resp options:0 error:nil];
+                                        NSString *jsonStr = [[NSString alloc] initWithData:respData encoding:NSUTF8StringEncoding];
+                                        NSString *statusText = (httpStatus == 400) ? @"400 Bad Request" : (httpStatus == 403 ? @"403 Forbidden" : @"200 OK");
+                                        responseString = [NSString stringWithFormat:@"HTTP/1.1 %@\r\n%@Content-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: %lu\r\n\r\n%@",
+                                                          statusText, cors, (unsigned long)respData.length, jsonStr];
+                                    }
+                                }
                             } else if ([path hasPrefix:@"/api/command"]) {
                                 load_trigger_config();
                                 if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
@@ -21631,6 +22682,7 @@ static void start_web_server() {
                                         } else {
                                             // Action commands use async to avoid SpringBoard deadlocks
                                             dispatch_async(dispatch_get_main_queue(), ^{
+                                                rc_note_command_ran(command);
                                                 handle_command(command);
                                             });
                                             NSString *safeCommand = command;
@@ -21797,6 +22849,7 @@ static void start_server() {
                     NSString *cmd = [[NSString alloc] initWithData:received encoding:NSUTF8StringEncoding];
                     // UNIX Sockets are inherently local, no need to check IP or tcpEnabled config
                     g_rcCommandFromLocalSocket = YES;
+                    rc_note_command_ran(cmd);
                     NSString *response = handle_command(cmd);
                     g_rcCommandFromLocalSocket = NO;
                     if (response) {
@@ -22185,6 +23238,8 @@ static BOOL RC_TriggerIsActionable(NSString *key) {
     if (!RC_MasterEnabled()) return NO;
     // A chain's step counts as having actions: the gesture has to be caught for the chain
     if (RCChainTriggerIsStep(key) && !RC_IsTriggerExcludedForForegroundApp(key)) return YES;
+    // A trigger watched by an enabled rule arms too, even with no actions of its own
+    if ([g_ruleTargetKeys containsObject:key] && !RC_IsTriggerExcludedForForegroundApp(key)) return YES;
     id trigger = g_triggerConfig[@"triggers"][key];
     if (![trigger isKindOfClass:[NSDictionary class]]) return NO;
     if (![trigger[@"enabled"] boolValue]) return NO;
@@ -23862,7 +24917,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
                         // Check if trigger is enabled and has actions BEFORE firing haptics
                         if (g_triggerConfig) {
                             NSDictionary *holdTrigger = g_triggerConfig[@"triggers"][@"touchid_hold"];
-                            if (rc_trigger_on(@"touchid_hold") && ([holdTrigger[@"actions"] count] > 0 || RCChainTriggerIsStep(@"touchid_hold"))) {
+                            if (rc_trigger_on(@"touchid_hold") && ([holdTrigger[@"actions"] count] > 0 || RCChainTriggerIsStep(@"touchid_hold") || [g_ruleTargetKeys containsObject:@"touchid_hold"])) {
                                 RCTriggerHapticFor(@"touchid_hold");
                                 RCExecuteTrigger(@"touchid_hold");
                             }
@@ -25648,12 +26703,31 @@ static inline void RC_ScreenSL(CGFloat *outS, CGFloat *outL) {
 
 static CGFloat RC_SwipeSetting(NSString *key, CGFloat normal);
 
-// The status bar strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe
-// down) has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
-// Island have a taller status bar, where taps land 25-35 points down.
+// Settings > Swipe Triggers > iPad Portrait Top: extra points below the top edge where status bar
+// gestures and Top Swipe Down start on an iPad held upright. Its top edge is the short edge, so a
+// swipe that starts off the screen (on the bezel, the way Control Center is pulled down there)
+// lands further down than a phone's, and iOS reads it as a centre search. The top strip reaches
+// down that far to catch it. 0 (the default) leaves it as it is; phones and landscape don't use it.
+static CGFloat RC_PadPortraitTopInset(void) {
+    if (!rc_is_pad()) return 0;
+    id value = g_triggerConfig[@"swipePadPortraitTop"];
+    double points = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (points >= 0 && points <= 200) ? points : 0;
+}
+
+// The top strip: how close to the top a status bar gesture (tap, hold, swipe, top swipe down)
+// has to start. Swipe Triggers > Status Bar Height, 25 by default; phones with the Dynamic
+// Island have a taller status bar, where taps land 25-35 points down. An iPad in portrait adds
+// its Top buffer (iPad Portrait Top) to this.
+static inline CGFloat RC_TopStripThreshold(UIInterfaceOrientation orientation) {
+    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
+    return threshold;
+}
+
 static inline BOOL RC_InTopRegion(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
-    CGFloat threshold = RC_SwipeSetting(@"swipeStatusBarHeight", 25);
+    CGFloat threshold = RC_TopStripThreshold(orientation);
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);  // home left: UI-top = device left
@@ -25698,6 +26772,7 @@ static inline BOOL RC_InBottomRegion(CGPoint loc, UIInterfaceOrientation orienta
 static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 75.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
@@ -25710,6 +26785,7 @@ static inline BOOL RC_InTopRegionMulti(CGPoint loc, UIInterfaceOrientation orien
 static inline BOOL RC_InTopRegionMultiLoose(CGPoint loc, UIInterfaceOrientation orientation, CGFloat S, CGFloat L) {
     (void)S; (void)L;
     CGFloat threshold = 150.0;
+    if (UIInterfaceOrientationIsPortrait(orientation)) threshold += RC_PadPortraitTopInset();
     if (orientation == UIInterfaceOrientationPortrait) return (loc.y < threshold);
     if (orientation == UIInterfaceOrientationPortraitUpsideDown) return (loc.y > L - threshold);
     if (orientation == UIInterfaceOrientationLandscapeLeft) return (loc.x < threshold);
@@ -27396,6 +28472,120 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 
 %end
 
+// Menu items in an app icon's long-press menu. Every app_menu_ trigger that lists the app is one
+// item: its name is the label, its icon an SF Symbol, and a tap runs the trigger instead of opening
+// the app. They are handed to SpringBoard as the app's own dynamic Quick Actions, so the menu draws
+// them the way it draws the app's.
+static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
+
+// The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
+// and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
+// wraps. Without one the menu falls back to a plain circle.
+static id RC_AppMenuIcon(NSString *symbol) {
+    Class iconClass = objc_getClass("UIApplicationShortcutIcon");
+    SEL make = NSSelectorFromString(@"iconWithSystemImageName:");
+    if (!RCQAMethod(iconClass, make, '@', 1)) return nil;
+    id icon = ((id (*)(id, SEL, id))objc_msgSend)(iconClass, make, symbol);
+    return RCQAGet(icon, @"sbsShortcutIcon", NULL);
+}
+
+static id RC_AppMenuItem(NSString *key, NSDictionary *data) {
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    if (!item) return nil;
+    NSString *label = [data[@"customName"] description];
+    if (!label.length) label = [data[@"name"] description];
+    if (!label.length) label = @"RemoteCompanion";
+    @try {
+        [item setValue:[kRCAppMenuTypePrefix stringByAppendingString:key] forKey:@"type"];
+        [item setValue:label forKey:@"localizedTitle"];
+        NSString *symbol = [data[@"icon"] description];
+        id icon = symbol.length ? RC_AppMenuIcon(symbol) : nil;
+        if (icon) [item setValue:icon forKey:@"icon"];
+    } @catch (NSException *exception) {
+        SRLog(@"❌ [AppMenu] Could not build the item for %@: %@", key, exception.reason);
+        return nil;
+    }
+    return item;
+}
+
+static NSArray *RC_AppMenuItems(NSString *bundleId) {
+    if (!bundleId.length) return @[];
+    load_trigger_config();
+    NSDictionary *triggers = g_triggerConfig[@"triggers"];
+    if (![triggers isKindOfClass:[NSDictionary class]] || ![g_triggerConfig[@"masterEnabled"] boolValue]) return @[];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (NSString *key in triggers) {
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"app_menu_"]) continue;
+        NSDictionary *data = triggers[key];
+        if (![data isKindOfClass:[NSDictionary class]] || ![data[@"enabled"] boolValue]) continue;
+        NSArray *apps = data[@"apps"];
+        if ([apps isKindOfClass:[NSArray class]] && [apps containsObject:bundleId]) [keys addObject:key];
+    }
+    // Creation order: the first item of an app has the bare key, the next ones _2, _3...
+    [keys sortUsingSelector:@selector(localizedStandardCompare:)];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *key in keys) {
+        id item = RC_AppMenuItem(key, triggers[key]);
+        if (item) [items addObject:item];
+    }
+    return items;
+}
+
+// One of our items was tapped: run its trigger and keep the app closed. A second call for the same
+// item within a second is the same tap reaching both activation classes.
+static BOOL RC_AppMenuRun(id item) {
+    NSString *type = nil;
+    @try { type = [item valueForKey:@"type"]; } @catch (NSException *exception) { return NO; }
+    if (![type isKindOfClass:[NSString class]] || ![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
+    NSString *key = [type substringFromIndex:kRCAppMenuTypePrefix.length];
+    static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lastFired = [NSMutableDictionary dictionary]; });
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - [lastFired[key] doubleValue] < 1.0) return YES;
+    lastFired[key] = @(now);
+    SRLog(@"[AppMenu] %@", key);
+    RCExecuteTrigger(key);
+    return YES;
+}
+
+%group RCAppMenuItems
+%hook SBApplication
+
+- (NSArray *)dynamicApplicationShortcutItems {
+    NSArray *items = %orig;
+    NSString *bundleId = ((id (*)(id, SEL))objc_msgSend)(self, @selector(bundleIdentifier));
+    NSArray *ours = RC_AppMenuItems(bundleId);
+    if (!ours.count) return items;
+    return [(items ?: @[]) arrayByAddingObjectsFromArray:ours];
+}
+
+%end
+%end
+
+%group RCAppMenuTapIconView
+%hook SBIconView
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
+// iOS 26 moved the activation off SBIconView (see RCQuickActions.h)
+%group RCAppMenuTapProvider
+%hook SBHIconViewApplicationShortcutsContextMenuProvider
+
++ (void)activateShortcut:(id)item withBundleIdentifier:(id)bundle forIconView:(id)view {
+    if (RC_AppMenuRun(item)) return;
+    %orig;
+}
+
+%end
+%end
+
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -28841,6 +30031,23 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+
+        // App long-press menu items (see RC_AppMenuItems). Each hook binds only where the method it
+        // replaces exists, so an iOS version that moved one still gets the other.
+        SEL activateShortcut = sel_registerName("activateShortcut:withBundleIdentifier:forIconView:");
+        Class menuAppClass = objc_getClass("SBApplication");
+        Class menuIconViewClass = objc_getClass("SBIconView");
+        Class menuProviderClass = objc_getClass("SBHIconViewApplicationShortcutsContextMenuProvider");
+        if (menuAppClass && class_getInstanceMethod(menuAppClass, sel_registerName("dynamicApplicationShortcutItems"))) {
+            %init(RCAppMenuItems);
+        } else {
+            SRLog(@"❌ [AppMenu] -[SBApplication dynamicApplicationShortcutItems] NOT FOUND on this iOS version");
+        }
+        BOOL iconViewTap = menuIconViewClass && class_getClassMethod(menuIconViewClass, activateShortcut);
+        BOOL providerTap = menuProviderClass && class_getClassMethod(menuProviderClass, activateShortcut);
+        if (iconViewTap) %init(RCAppMenuTapIconView);
+        if (providerTap) %init(RCAppMenuTapProvider);
+        if (!iconViewTap && !providerTap) SRLog(@"❌ [AppMenu] No shortcut activation method on this iOS version");
 
         // Holds a status bar tap's scroll to top while a double tap may follow
         if ([objc_getClass("FBScene") instancesRespondToSelector:@selector(sendActions:)] && objc_getClass("UIStatusBarTapAction")) {

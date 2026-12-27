@@ -23,34 +23,26 @@
           "itemSize": "{160, 346}",
           "screenshots": [
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/01-whats-new.png",
-              "accessibilityText": "What's New in 4.9"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/01-whats-new.png",
+              "accessibilityText": "What's New in 5.0"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/03-new-trigger.png",
-              "accessibilityText": "New Trigger Menu"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/02-rules-list.png",
+              "accessibilityText": "Rules"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/04-location-trigger.png",
-              "accessibilityText": "Location Trigger Editor"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/03-rule-editor.png",
+              "accessibilityText": "Rule Editor"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/05-settings.png",
-              "accessibilityText": "Settings and Version History"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/06-layout.png",
-              "accessibilityText": "Layout and Index Bar Styles"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/4.9.0/07-swipe-triggers.png",
-              "accessibilityText": "Swipe Triggers Settings"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/04-rc-assistant.png",
+              "accessibilityText": "RC Assistant Settings"
             }
           ]
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "RemoteCompanion is a free, open-source Activator replacement and automation tweak for modern jailbroken iOS (iOS 14 - 17, with partial iOS 26 support). Bind physical hardware buttons, multi-touch gestures, location events, NFC tags, network events, and schedules to customizable action sequences.\n\n### Key Highlights\n* **Hardware Controls**: Volume, Power, and Home button clicks, holds, and combos.\n* **Modern Gestures**: Status bar swipes/holds, edge swipes, bottom bar gestures, multi-finger gestures at 2 to 5 fingers (tap, swipes, rotations and the bar slides), and a gesture recorder with 0.5x to 3x playback.\n* **Rich Triggers**: Location arrive/leave, Rotation, Find My Sound, Calls, Battery Level, Focus on/off, Airplane Mode, Apple Watch, and Chained Triggers.\n* **Playback Handoff & Audio**: Transfer or pull YouTube, Apple Music, or Spotify playback between Remote RC devices, and switch audio back to the iPhone/iPad speaker.\n* **Biometric Security**: Authenticate action and Require Face ID / Touch ID toggle to gate sensitive triggers.\n* **Loops and Waits**: Repeat, Repeat While, Exit Repeat, Choose from Menu, and Wait Until blocks, with `{round}` and nesting inside If blocks.\n* **Activity and History**: See live runs, stop one or all, follow a run step by step, and keep per-trigger run history.\n* **Faster Building**: Compact tile layout with trigger icons, section index rail styles, copy and paste for actions, undo/redo, and searchable pickers.\n* **Toasts on the Lock Screen**: Toasts show over the lock screen, wait for the next wake, or wake the screen with the optional Wake Screen switch.\n* **Variables**: Set Variable action, `{name}` substitution in action text, Variable conditions, and a saved list in Settings > Variables.\n* **App Quick Action & Excluded Apps**: Pick an app's registered shortcuts live from SpringBoard, and exclude triggers per app.\n* **Full Backup**: One file with settings, integrations, triggers, add-ons, gestures and variables (passwords/tokens excluded by default), plus `rc export` and `rc import`.\n* **Integrations**: Home Assistant, Keyboard Maestro, MQTT triggers, REST API calls, and Remote RC actions on another device.\n* **Browser Hub**: Full web dashboard with light mode, live runs and run history, multi-select and undo/redo, remote control, live diagnostics, and optional API token gating.\n* **No Battery Drain**: Built on Grand Central Dispatch to sleep when idle."
+          "markdown": "RemoteCompanion is a free, open-source Activator replacement and automation tweak for modern jailbroken iOS (iOS 14 - 17, with partial iOS 26 support). Bind physical hardware buttons, multi-touch gestures, NFC tags, network events, and schedules to customizable action sequences.\n\n### Key Highlights\n* **Hardware Controls**: Volume, Power, and Home button clicks, holds, and combos.\n* **Modern Gestures**: Status bar swipes/holds, edge swipes, bottom bar gestures, multi-finger gestures at 2 to 5 fingers (tap, swipes, rotations and the bar slides), and a gesture recorder with 0.5x to 3x playback.\n* **New Triggers**: Rotation, Find My Sound, Calls, Battery Level, and Focus on/off.\n* **Loops and Waits**: Repeat, Repeat While, Exit Repeat and Wait Until blocks, with `{round}` and nesting inside If blocks.\n* **Running and History**: See live runs, stop one or all, follow a run step by step, and keep per-trigger run history.\n* **Faster Building**: Compact tile layout with trigger icons, copy and paste for actions, and searchable New Trigger and Stop Trigger pickers.\n* **Toasts on the Lock Screen**: Toasts show over the lock screen, wait for the next wake, or wake the screen with the optional Wake Screen switch.\n* **Variables**: Set Variable action, `{name}` substitution in action text, Variable conditions, and a saved list in Advanced Settings.\n* **App Quick Action**: Pick an app, then one of its registered shortcuts, read live from SpringBoard.\n* **Excluded Apps**: Per-trigger app exclusions in Advanced Settings > Options, grouped like the Triggers page.\n* **Full Backup**: One file with settings, integrations, triggers, add-ons, gestures and variables, restorable on any device, plus `rc export` and `rc import`.\n* **Integrations**: Home Assistant, Keyboard Maestro, MQTT triggers, REST API calls, and Remote RC actions on another device.\n* **Browser Hub**: Full web dashboard with light mode, live runs and run history, remote control, live diagnostics, and optional API token gating for privileged commands.\n* **Rules & RC Assistant**: Attach When/If/Then rules to triggers, commands or log lines, and control your device in plain English with `rc ask`, `rc chat` or `/api/assistant`.\n* **App Menu Items**: Add custom SF Symbol actions to any app icon's long-press menu.\n* **No Battery Drain**: Built on Grand Central Dispatch to sleep when idle."
         },
         {
           "class": "DepictionTableButtonView",
@@ -70,6 +62,22 @@
       "class": "DepictionStackView",
       "tabname": "Changelog",
       "views": [
+        {
+          "class": "DepictionHeaderView",
+          "title": "Version 5.0.0",
+          "useBoldText": true
+        },
+        {
+          "class": "DepictionSubheaderView",
+          "title": "Released December 27, 2026"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "### Added\n* **Rules**: add extra automations in **Settings > Rules** with When, If, and Then. Watch any trigger and choose **Run Instead** (replaces its actions) or **Run As Well** (runs alongside them) when all conditions match. Rules can also watch any command (CLI, Web UI, trigger actions, or tests) or live log line containing text you choose (case-insensitive), and command rules never trigger off their own actions.\n* **Rules in `rc-mcp`**: new `rc_rule` tool (`list`, `get`, `save`, `delete`, `enable`) with backup and read-back verification.\n* **RemoteCompanion Assistant (RC Assistant)**: plain-English control via `rc ask`, `rc chat`, `rc assistant` or `/api/assistant`, with Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app audio (`Mixer`), custom routines and Settings pages in the app and Web UI.\n* **App Menu Items**: add custom actions with SF Symbol icons to any app icon's long-press menu without opening the app.\n* **New Trigger section index**: alphabetical sections with the left-edge letter rail in List layout.\n* **Wait in minutes and hours**: set delays as `s`, `min` or `h` (`delay 5m`, `delay 2h`), edit Wait Until time limits inline, and choose Continue or Stop on timeout.\n* **iPad Portrait Top & NFC broadcast**: iPad-only portrait top-edge buffer in Swipe Triggers, and Darwin notification `com.saihgupr.remotecompanion.nfc-tag` on every tag read.\n\n### Changed\n* Developer Mode removed from the Web UI Diagnostics page (remains in the app).\n* Wait keeps its chosen unit when reopened; player action names drop `(Playing App)`; empty Letter Tag and Excluded Apps rows stay blank.\n* Shortened to RC Assistant with the Listening Arcs icon and a simpler chat greeting.\n\n### Fixed\n* YouTube links open in the YouTube app on iPhone (preserving start time and playlist, with web fallback).\n* Control Center reopens when triggered during its dismiss animation.\n* Swipe trigger overlays stay upright in landscape and portrait.\n* Add-on CLI replies wait up to 20 seconds, return resolved banner subtitles and surface trimmed `stderr` errors.\n* Bare Spotify/Music queue commands and Apple Music genre/playlist queries match cleanly."
+        },
+        {
+          "class": "DepictionSeparatorView"
+        },
         {
           "class": "DepictionHeaderView",
           "title": "Version 4.9.0",

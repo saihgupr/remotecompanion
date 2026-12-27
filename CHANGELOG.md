@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.0.0] - 2026-12-27
+
+### Added
+- **Rules**: Add extra automations in **Settings > Rules** with When, If, and Then. Watch any trigger and choose **Run Instead** (replaces the trigger's normal actions) or **Run As Well** (runs alongside them) when all conditions match — even if the trigger has no actions of its own. Each rule has its own name, switch, and run history, stays out of the main Triggers list and `rc list-triggers`, and is included in backups.
+- **Command and Log Entry rules**: Rules can also watch any command (from the CLI, Web UI, trigger actions, chained/scheduled triggers, or test runs) or any new line in the live log containing text you choose (case-insensitive). Command rules match redacted forms for secrets (unlock, passcode), work with Log Level Off, and never trigger off their own actions or condition checks. Log rules follow the current Log Level.
+- **Rules in `rc-mcp`**: `rc-mcp` has an `rc_rule` tool beside `rc_trigger`: `list`, `get`, `save` (a new rule can leave its key out and gets `rule_<UUID>`), `delete` and `enable`. It writes the same `rule_` entries over the Web UI config path, backing the config up and reading it back to check.
+- **RemoteCompanion Assistant (RC Assistant)**: control your device in plain English with `rc ask`, interactive `rc chat` (`clear`, `dry-run`, `json`, `status`, and `help` built-ins), bare `rc assistant`, or `GET`/`POST /api/assistant`. Supports spoken numbers, mild typos, status queries, timers, Focus modes, multi-step `"and"` / `"then"` chains, custom routines (`rc assistant routine set|remove`), allowlist validation, and an off-by-default **Allow Unlock** setting (`rc assistant allow-unlock`). See [ASSISTANT.md](ASSISTANT.md).
+- **RC Assistant media and per-app audio control**: voice support for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). Opens Spotify or Music automatically before play-by-name commands (also allowing bare `<name> on spotify|music` without `play`), adds a configurable default music player (`auto`, `spotify`, `music`), adds Spotify commands (sleep timer for 15–90 minutes/off/status, now-playing status, shuffle, repeat, like/unlike, album/artist open & queue, random picks, and radio), adds Apple Music queue/append/love commands, and controls `Mixer` per-app volume, custom step deltas (`lower youtube volume by 20%`), single-app volume queries (`what is youtube's volume`), and per-app playback (`pause youtube`, `next track on spotify`).
+- **RemoteCompanion Assistant Settings**: Settings > RemoteCompanion Assistant in the app lets you choose Default Music Player (`Auto`, `Spotify`, or `Music`), toggle Allow Unlock, and view, add, edit, or swipe-to-remove custom routines (all indexed in Settings search). The Web UI has the same page, saving to the same config; Allow Unlock and routine changes made from another device ask for the Web UI API Token.
+- **App Menu Items**: add custom items to any app icon's long-press menu with a label, an SF Symbol icon and the apps that show it. The tweak registers them as dynamic Quick Actions in SpringBoard and runs the trigger's actions without opening the app.
+- **Section index on New Trigger**: the New Trigger menu has the same left-edge letter rail as the Triggers list in List layout with no category picked, following the Index Bar style in Settings > Layout (also shown on the New Trigger layout screen). Sections are listed alphabetically (New still first when present), so the rail letters run in order.
+- **Minutes and hours in Wait**: the Wait (Delay) action takes minutes and hours as well as seconds (`s`, `min` and `h` buttons, or `delay 5m`, `delay 2h`, `delay 1h30m`). Rows, run history and the Web UI show formatted units while the value stays saved in seconds so existing sequences, backups and `delay 300` keep working.
+- **Wait Until time limit options and inline editing**: Wait Until adds a Continue / Stop choice (`timeoutAction`) when the time limit runs out, displays the time limit on its pill, and edits right in the row like Delay (starting expanded when newly added). The condition remains editable from the long-press menu, and Edit Time Limit uses the delay stepper.
+- **iPad Portrait Top**: Swipe Triggers adds an iPad-only buffer below the top edge where status bar gestures and Top Swipe Down start in portrait. Adjust on Screen gains a Screen tab on iPad with a draggable top edge and − / + buttons, mirrored in the app and Web UI. It starts at 0, so phones and landscape are unchanged.
+- **NFC tag read notification**: posts Darwin notification `com.saihgupr.remotecompanion.nfc-tag` with the tag ID in notification state whenever a tag is read, whether or not a trigger exists for it. See [ADDONS.md](ADDONS.md).
+
+### Changed
+- **Developer Mode removed from the Web UI**: the Web UI's Diagnostics page no longer shows the Developer Mode switch or its description. It remains in the app under Settings > Diagnostics.
+- **Wait keeps its chosen unit**: reopening a Wait action preserves `s`, `min` or `h` and writes it back into the action (such as `delay 5m`) instead of folding back to seconds.
+- **Player action names are plain**: Pull Playback, Transfer Playback, Like Song, Queue Album and Queue Artist drop the "(Playing App)" suffix in the action picker, run history and Web UI. The AudioStream-only actions read Queue Album AudioStream and Queue Artist AudioStream, and Web UI Queue Artist drops "(Shuffle)".
+- **No "None" under Letter Tag or Excluded Apps**: empty Letter Tag and Excluded Apps rows stay blank instead of showing "None" in the trigger's More menu, Settings and Web UI; the count still shows when apps are excluded.
+- **RC Assistant naming and icon**: shortened to RC Assistant with the Listening Arcs icon and a simpler chat greeting.
+
+### Fixed
+- **YouTube links open the app on iPhone**: `rc url` sends YouTube watch, `youtu.be` and Shorts links as `youtube://watch?v=` on iPhone, keeping any start time or playlist and falling back to the web link if YouTube cannot open. iPad keeps the web link.
+- **Control Center reopens when triggered while still closing**: treats `isDismissedOrDismissing` as closed so triggering Open Control Center during the dismiss animation reopens it instead of closing it again.
+- **Swipe trigger overlay stays upright**: keeps the Adjust on Screen / swipe trigger overlay upright in landscape and portrait (only flipping for upside-down portrait).
+- **Add-on output and cold-launch timeout in CLI replies**: add-on actions capturing stdout into `"as"` (such as `zefy name`) return their resolved banner subtitle instead of a generic title, surface trimmed `stderr` errors on failure, and wait up to 20 seconds (up from 10) for cold-launched apps like Spotify and Music.
+- **Bare Spotify and Music queue commands and Apple Music queries**: matches bare queue commands cleanly, checks full subcommands, and keeps genre and playlist keywords for Apple Music queries.
+
 ## [4.9.0] - 2026-12-20
 
 ### Added

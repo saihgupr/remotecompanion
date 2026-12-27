@@ -63,3 +63,25 @@ BOOL RCTriggerCanBeChainStep(NSString *key);
 BOOL RCTriggerStopsOnPause(NSString *key);
 BOOL RCTriggerFreezesScroll(NSString *key);
 BOOL RCTriggerCanRename(NSString *key);
+
+// Rules: private trigger entries whose actions run when another trigger fires (Settings > Rules).
+// The key starts with RCRuleKeyPrefix, and the entry keeps the rule's fields beside "actions", so
+// the normal action editor can edit its sequence. No trigger list shows these entries.
+extern NSString *const RCRuleKeyPrefix;
+extern NSString *const RCRuleWhenKey;       // the trigger key it watches
+extern NSString *const RCRuleConditionsKey;  // an array of If-style condition dictionaries
+extern NSString *const RCRuleModeKey;       // RCRuleModeInstead or RCRuleModeAdd
+extern NSString *const RCRuleModeInstead;   // skip the trigger's own actions when it matches
+extern NSString *const RCRuleModeAdd;       // run as well as the trigger's own actions
+extern NSString *const RCRuleEventMatchKey; // the text a CLI or log event rule matches
+
+// Rules can watch events as well as trigger keys. These are the "When" values for those rules;
+// no trigger list shows them.
+extern NSString *const RCRuleEventCLICommandKey; // "event_cli_command"
+extern NSString *const RCRuleEventLogEntryKey;  // "event_log_entry"
+NSArray<NSString *> *RCRuleEventKeys(void);
+BOOL RCRuleIsEventKey(NSString *key);
+NSString *RCRuleEventTitleForKey(NSString *key);      // "Command" or "Log Entry"
+NSString *RCRuleEventMatchLabelForKey(NSString *key); // "Command Contains" or "Log Text Contains"
+NSString *RCRuleEventDetailForKey(NSString *key);     // the picker's subtitle
+BOOL RCTriggerIsRuleKey(NSString *key);

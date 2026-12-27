@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "rc_mcp.py")
 TIMEOUT = 20
 
-NEW_TOOLS = ["rc_help", "rc_state", "rc_trigger", "rc_config", "rc_sequence", "rc_deeplink",
+NEW_TOOLS = ["rc_help", "rc_state", "rc_trigger", "rc_rule", "rc_config", "rc_sequence", "rc_deeplink",
              "rc_dev", "rc_testkit", "rc_addon"]
 
 
@@ -86,7 +86,7 @@ def main():
         # 2. tools/list has the new tools, with the schemas they need
         tools = (server.send("tools/list", {}).get("result") or {}).get("tools") or []
         by_name = {tool["name"]: tool for tool in tools}
-        assert len(tools) == 21, "tools/list should have 21 tools (got %d)" % len(tools)
+        assert len(tools) == 22, "tools/list should have 22 tools (got %d)" % len(tools)
         missing = [name for name in NEW_TOOLS if name not in by_name]
         assert not missing, "tools/list is missing %s" % ", ".join(missing)
         for name in NEW_TOOLS:
@@ -95,6 +95,8 @@ def main():
         assert "phone" not in by_name["rc_sequence"]["inputSchema"]["properties"], "rc_sequence shouldn't take a phone"
         assert by_name["rc_command"]["inputSchema"]["required"] == ["command"], "rc_command should require command"
         assert "enum" in by_name["rc_trigger"]["inputSchema"]["properties"]["action"], "rc_trigger action needs an enum"
+        assert "save" in by_name["rc_rule"]["inputSchema"]["properties"]["action"]["enum"], \
+            "rc_rule action should include save"
         assert "set" in by_name["rc_config"]["inputSchema"]["properties"]["action"]["enum"], \
             "rc_config action should include set"
         testkit = by_name["rc_testkit"]["inputSchema"]["properties"]
@@ -130,6 +132,21 @@ def main():
                 ("rc_testkit", {"action": "replay", "sequence": "vP@0 ^P@100"},
                  "confirm: true"),
                 ("rc_addon", {"action": "validate"}, "validate needs file"),
+                ("rc_rule", {}, "list, get, save, delete or enable"),
+                ("rc_rule", {"action": "get"}, "This needs a rule id"),
+                ("rc_rule", {"action": "save", "id": "trigger_wifi_on",
+                             "rule": {"ruleWhen": "trigger_wifi_on", "actions": ["play"], "enabled": True}},
+                 "starts with 'rule_'"),
+                ("rc_rule", {"action": "save", "id": "rule_x",
+                             "rule": {"ruleWhen": "trigger_wifi_on", "actions": [], "enabled": True}},
+                 "non-empty actions"),
+                ("rc_rule", {"action": "save", "id": "rule_x", "create": True,
+                             "rule": {"ruleWhen": "trigger_wifi_on", "actions": ["play"]}},
+                 "needs enabled"),
+                ("rc_rule", {"action": "save", "id": "rule_x",
+                             "rule": {"actions": ["play"], "enabled": True}},
+                 "ruleWhen is missing"),
+                ("rc_rule", {"action": "enable", "id": "rule_x"}, "enabled: true or false"),
                 ("rc_config", {"action": "set", "value": "x"}, "set needs key")):
             text, failed = server.tool(name, arguments)
             assert failed, "%s%s should fail offline:\n%s" % (name, arguments, text)
@@ -283,6 +300,61 @@ def main():
             assert calls[-1][1] == "/api/testkit/replay?capture=1&settle=1500&jitter=0", calls[-1][1]
         finally:
             rc_mcp.web = real_web
+            if saved_phones is None:
+                os.environ.pop("RC_PHONES", None)
+            else:
+                os.environ["RC_PHONES"] = saved_phones
+        checks += 1
+
+        # 12. rc_rule reads and writes rule entries through the config, offline
+        saved_phones = os.environ.get("RC_PHONES")
+        os.environ["RC_PHONES"] = "test=127.0.0.1"
+        real_web = rc_mcp.web
+        real_backup = rc_mcp.save_backup
+        store = {"triggers": {
+            "trigger_wifi_on": {"enabled": True, "actions": ["toast \"hi\""]},
+            "rule_OLD": {"enabled": True, "actions": ["play"], "ruleWhen": "trigger_wifi_on",
+                         "ruleMode": "instead", "ruleConditions": [], "ruleOrder": 0},
+        }, "favoriteTriggers": ["rule_OLD"]}
+
+        def fake_config_web(phone, path, body=None, timeout=40, seconds=None):
+            assert path == "/api/config", path
+            if body is None:
+                return json.loads(json.dumps(store))
+            store.clear()
+            store.update(json.loads(body))
+            return {"ok": True}
+
+        rc_mcp.web = fake_config_web
+        rc_mcp.save_backup = lambda config: "/tmp/rc-test-backup.json"
+        try:
+            text = rc_mcp.t_rc_rule({"action": "list"})
+            assert "rule_OLD" in text and "1 rule" in text, text
+            assert not any(line.startswith("trigger_wifi_on —") for line in text.splitlines()[1:]), \
+                "list should show rules only: %s" % text
+
+            text = rc_mcp.t_rc_rule({"action": "get", "id": "rule_OLD"})
+            assert "trigger_wifi_on" in text and '"actions"' in text, text
+
+            text = rc_mcp.t_rc_rule({"action": "save", "create": True,
+                                     "rule": {"ruleWhen": "event_cli_command", "ruleEventMatch": "next",
+                                              "actions": ["volume 30"], "enabled": True}})
+            added = [k for k in store["triggers"] if k not in ("trigger_wifi_on", "rule_OLD")]
+            assert len(added) == 1 and added[0].startswith("rule_"), added
+            assert store["triggers"][added[0]]["ruleMode"] == "instead", store["triggers"][added[0]]
+            assert "Added" in text, text
+
+            text = rc_mcp.t_rc_rule({"action": "enable", "id": added[0], "enabled": False})
+            assert store["triggers"][added[0]].get("enabled") == 0, store["triggers"][added[0]]
+            assert "now off" in text, text
+
+            text = rc_mcp.t_rc_rule({"action": "delete", "id": "rule_OLD"})
+            assert "rule_OLD" not in store["triggers"], store["triggers"]
+            assert store["favoriteTriggers"] == [], store
+            assert "Deleted rule_OLD" in text, text
+        finally:
+            rc_mcp.web = real_web
+            rc_mcp.save_backup = real_backup
             if saved_phones is None:
                 os.environ.pop("RC_PHONES", None)
             else:

@@ -4,6 +4,7 @@
 #import "RCActionsViewController.h"
 #import "RCActionTile.h"
 #import "RCCategoryBar.h"
+#import "RCSectionIndexBar.h"
 #import "RCTriggerIcons.h"
 
 @interface RCNewTriggerViewController () <UISearchResultsUpdating, UISearchControllerDelegate,
@@ -21,6 +22,8 @@
 @property (nonatomic, strong) UICollectionView *collectionView;
 // The Triggers list's category bar over the list or grid, and the section it picked (nil: All)
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
+// The same left-edge rail as the Triggers list, driving this picker's table
+@property (nonatomic, strong) RCSectionIndexBar *sectionIndexBar;
 @property (nonatomic, copy) NSString *selectedCategoryTitle;
 @property (nonatomic, copy) NSString *lastSearchQuery;
 @property (nonatomic, assign) BOOL didSetInitialTop;
@@ -80,6 +83,13 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
             if (!groups[section]) { groups[section] = [NSMutableArray array]; [titles addObject:section]; }
             [groups[section] addObject:item];
         }
+        // Alphabetical, like the Triggers list, so the chips and the letter rail
+        // agree on where a section is and sections sharing an initial sit
+        // together under one rail entry. The New section is added at display
+        // time ahead of these, the way Favorites is pinned on Triggers.
+        [titles sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            return [a localizedCaseInsensitiveCompare:b];
+        }];
         NSMutableArray *sections = [NSMutableArray array];
         for (NSString *section in titles) [sections addObject:groups[section]];
         _allSectionTitles = titles;
@@ -154,6 +164,12 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
         [weakSelf scrollToTop];
     };
 
+    // The section index down the left edge, as on the Triggers screen: built by
+    // reloadData once the sections are known, laid out with the view
+    self.sectionIndexBar = [[RCSectionIndexBar alloc] initWithFrame:CGRectZero];
+    self.sectionIndexBar.tableView = self.tableView;
+    [self.view addSubview:self.sectionIndexBar];
+
     // List or Compact (Settings), followed while open
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutChanged:) name:RCLayoutChangedNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(newItemsDismissed) name:RCWhatsNewDismissedNotification object:nil];
@@ -175,8 +191,14 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
 }
 
 - (void)layoutChanged:(NSNotification *)note {
-    if (![note.object isEqual:RCLayoutNewTrigger]) return;
     NSString *option = note.userInfo[RCLayoutOptionKey];
+    // The rail's style is the one setting Triggers and this picker share, and its
+    // change is posted for Triggers: restyle the rail whatever screen asked
+    if ([option isEqualToString:RCLayoutOptionIndexBar]) {
+        [self.sectionIndexBar reloadStyle];
+        return;
+    }
+    if (![note.object isEqual:RCLayoutNewTrigger]) return;
     if ([option isEqualToString:RCLayoutOptionCompact]) [self applyLayout];
     else if (![option isEqualToString:RCLayoutOptionBarLines]) { // the category bar follows that one itself
         [self.collectionView.collectionViewLayout invalidateLayout];
@@ -221,6 +243,33 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
     [self.collectionView.collectionViewLayout invalidateLayout];
     [self.collectionView reloadData];
     [self.categoryBar layoutInScrollView:active];
+
+    // The left rail: one entry per section with the chips' icons, and the sparkles
+    // the New section's header shows for New
+    NSArray<NSString *> *titles = [self displayedSectionTitles];
+    BOOL newFirst = [self isNewSection:0];
+    NSMutableArray *icons = [NSMutableArray array];
+    for (NSUInteger i = 0; i < titles.count; i++) {
+        UIImage *icon = (i == 0 && newFirst) ? [UIImage systemImageNamed:@"sparkles"] : RCTriggerCategoryIcon(titles[i]);
+        [icons addObject:icon ?: [NSNull null]];
+    }
+    [self.sectionIndexBar setSectionTitles:titles icons:icons];
+    [self updateSectionIndexBarAnimated:NO];
+}
+
+// The left rail belongs to the full list: the Compact grid, a single category
+// and a one-section menu all leave nothing to scrub.
+- (void)updateSectionIndexBarAnimated:(BOOL)animated {
+    BOOL show = !self.compact && self.selectedCategoryTitle == nil && [self displayedSectionTitles].count > 1;
+    [self.sectionIndexBar setShown:show animated:animated];
+}
+
+// The rail starts below the navigation bar, the large title and the category
+// bar (one to three lines, per Settings > Layout). The table's adjusted inset
+// is exactly the top of its first visible row.
+- (void)layoutSectionIndexBar {
+    self.sectionIndexBar.topChrome = self.tableView.adjustedContentInset.top;
+    [self.sectionIndexBar layoutInView:self.view];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -231,10 +280,16 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
         active.contentOffset = CGPointMake(0, -active.adjustedContentInset.top);
     }
     [self.categoryBar layoutInScrollView:active];
+    [self layoutSectionIndexBar];
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     if (scrollView == [self activeScrollView]) [self.categoryBar scrollViewDidScroll:scrollView];
+}
+
+// A finger on the list takes over from a section glide still running
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    [self.sectionIndexBar cancelScrollAnimation];
 }
 
 // The sections shown: all of them (as the search left them), or the one the category chip picked.
@@ -314,6 +369,7 @@ static NSString *const kRCNewSectionTitle = @"New";
         [self.collectionView.collectionViewLayout invalidateLayout];
     } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
         [self.categoryBar layoutInScrollView:[self activeScrollView]];
+        [self layoutSectionIndexBar];
     }];
 }
 

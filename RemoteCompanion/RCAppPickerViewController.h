@@ -15,6 +15,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSArray<NSString *> *selectedBundleIds;
 @property (nonatomic, copy, nullable) void (^onAppsSelected)(NSArray<NSString *> *names, NSArray<NSString *> *bundleIds);
 
+// The installed apps' names, joined by commas; one that is no longer installed keeps its id
+NSString *RCAppNamesForBundleIds(NSArray<NSString *> *bundleIds);
+
 @end
 
 NS_ASSUME_NONNULL_END
