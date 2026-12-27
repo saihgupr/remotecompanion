@@ -29,6 +29,7 @@
 @property (nonatomic, strong) UIAlertController *activeAlert;
 @property (nonatomic, assign) BOOL isWaitingForTapRecord;
 // Category bar: -1 = All, otherwise an index into sections / sectionTitles
+@property (nonatomic, copy) NSArray<NSDictionary *> *cachedNewActions; // see newActions
 @property (nonatomic, assign) NSInteger selectedCategory;
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
 // Grouped browsing catalog: the Integrations section folds families with several actions into one
@@ -573,6 +574,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     }
 
     _browseSections = RCPickerGroupedSections(_sections, _sectionTitles);
+    self.cachedNewActions = nil;
 }
 
 - (NSArray<NSArray<NSDictionary *> *> *)catalogSections {
@@ -688,9 +690,11 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 #pragma mark - New (What's New)
 
 // This version's new actions not yet used or dismissed, in menu order; not in a group's own list,
-// a remote device's or a search
+// a remote device's or a search. Every tile, header and size asks for it, so it's kept until the
+// actions change or one is dismissed.
 - (NSArray<NSDictionary *> *)newActions {
     if (self.groupActions.count > 0 || self.remoteClientId.length > 0 || [self isSearching]) return @[];
+    if (self.cachedNewActions) return self.cachedNewActions;
     NSMutableArray *fresh = [NSMutableArray array];
     for (NSArray *section in _sections) {
         for (NSDictionary *action in section) {
@@ -701,6 +705,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             }
         }
     }
+    self.cachedNewActions = fresh;
     return fresh;
 }
 
@@ -715,6 +720,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 }
 
 - (void)newActionsDismissed {
+    self.cachedNewActions = nil;
     [self.collectionView reloadData];
 }
 
