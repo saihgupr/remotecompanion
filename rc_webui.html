@@ -3096,6 +3096,15 @@
     <div class="action-list-card" id="timing-settings-card"></div>
     <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses.</div>
 
+    <div class="action-list-header" style="margin-top:28px">Screen Off</div>
+    <div class="action-list-card">
+      <div class="action-list-row">
+        <div class="action-row-text" style="flex:1">Power Clicks With Screen Off</div>
+        <input type="checkbox" class="ios-toggle" id="setting-power-clicks-screen-off" aria-label="Power Clicks With Screen Off" onchange="config.powerClicksWithScreenOff=this.checked;saveConfig()">
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">When on, pressing Power with the screen off waits for a second click before waking, so double, triple and quadruple clicks run without waking the screen (adding a short delay to waking). When off, Power wakes right away and still counts as the first click.</div>
+
     </div>
 
     <div class="settings-page-section" data-page="swipes">
@@ -4559,7 +4568,7 @@
 'use strict';
 
 // ── State ────────────────────────────────────────────────────────────────────
-let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, hideMultitaskingButton: false, triggers: {}, favoriteTriggers: [] };
+let config = { masterEnabled: true, nfcEnabled: true, webUIEnabled: false, fixedVolumeButtons: false, powerClicksWithScreenOff: false, audiostreamAutoStart: false, keepAudioPlayingWhenLocked: false, hideAssistiveTouchButton: false, hideMultitaskingButton: false, triggers: {}, favoriteTriggers: [] };
 let hasLoadedData = false;
 let currentKey = null;
 let dialogCallback = null;
@@ -12819,6 +12828,8 @@ const RC_TIMING_OPTIONS = [
 ];
 
 function populateTimingSelects() {
+  const screenOffEl = document.getElementById('setting-power-clicks-screen-off');
+  if (screenOffEl && config) screenOffEl.checked = !!config.powerClicksWithScreenOff;
   const card = document.getElementById('timing-settings-card');
   if (!card || !config) return;
   card.innerHTML = '';

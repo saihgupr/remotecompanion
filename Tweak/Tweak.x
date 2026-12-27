@@ -24032,10 +24032,14 @@ static int g_powerDownsAwaitingUp = 0;        // press-downs armed by a real pow
                                                //   multi-press gesture (confirmed: the 2nd click of a
                                                //   triple), so their real releases were filtered
 static BOOL g_powerDeferActive = NO;          // latched at DOWN, honoured at UP
+static int g_powerClickCount = 0;
+static NSTimer *g_powerClickTimer = nil;
 static __weak id g_powerActionsInstance = nil; // cached SBLockHardwareButtonActions
 static BOOL g_walletDoublePressDeferred = NO; // latched when native Wallet double-press is held back
 static BOOL g_powerWakeHeld = NO;             // a press made on a sleeping screen is held back (Power Long Press is bound),
                                                // so a hold fires the trigger without waking the phone; a tap wakes it on release
+static BOOL g_powerWakeClickHeld = NO;        // press 1 made on a sleeping screen with powerClicksWithScreenOff on:
+                                               // held back so multi-clicks run without waking; a single click wakes late
 static BOOL g_powerWakePass = NO;             // press 1 made on a sleeping screen with a multi-click trigger bound: it wakes
                                                // the phone as usual and counts as the first click, so a double press from sleep works
 static BOOL g_powerSequenceWoke = NO;         // the running click sequence began with such a wake: its first press is not replayed
@@ -24102,9 +24106,38 @@ static BOOL RC_ScreenIsOn(void) {
     return YES; // Can't tell - safer to defer than to risk a double lock/wake.
 }
 
+static BOOL RC_PowerClicksWithScreenOff(void) {
+    load_trigger_config();
+    return [g_triggerConfig[@"powerClicksWithScreenOff"] boolValue];
+}
+
 static BOOL RC_ShouldDeferPowerPress(void) {
     if (!RC_PowerMultiClickEnabled()) return NO;
+    // Keep click 2+ inside a sequence that started from screen-off even before screenIsOn flips.
+    if (g_powerClickTimer != nil && g_powerClickCount > 0) return YES;
     return RC_ScreenIsOn();
+}
+
+// Late wake for a held screen-off single click: synthetic HID presses do not wake the display,
+// so invoke iOS's own press-down and release actions directly (restoring wallpaper and clock).
+static void RC_WakeFromHeldPowerPress(void) {
+    id actions = g_powerActionsInstance;
+    if (!actions || g_powerIsDown || RC_ScreenIsOn()) return;
+    SRLog(@"[Power] Single click on a sleeping screen - running iOS's wake now");
+    g_powerDeferActive = NO;
+    g_replayPressCount = 1;
+    g_replayDownsSeen = 1;
+    g_replayUpsHandled = 0;
+    g_powerIsReplaying = YES;
+    g_powerSuppressPostUp = NO;
+    [actions performInitialButtonDownActions];
+    [actions performButtonUpPreActions];
+    g_powerIsReplaying = YES;
+    [actions performButtonUpPostActions];
+    g_powerIsReplaying = NO;
+    g_replayPressCount = 0;
+    g_replayDownsSeen = 0;
+    g_replayUpsHandled = 0;
 }
 
 // Hand the press back to SpringBoard as a genuine synthetic HID event, rather
@@ -25228,8 +25261,6 @@ static void RC_FinishHomeActions(int count, BOOL fired) {
 }
 
 // Power Button Multi-Click Globals
-static int g_powerClickCount = 0;
-static NSTimer *g_powerClickTimer = nil;
 static BOOL g_hidButtonDown = NO;
 static IOHIDEventSystemClientRef g_hidClient = NULL;
 
@@ -25341,6 +25372,8 @@ static void RC_CheckAndFirePower() {
         RCTriggerHapticFor(@"power_quadruple_click");
         RCExecuteTrigger(@"power_quadruple_click");
         g_powerClickCount = 0;
+        g_powerWakeClickHeld = NO;
+        g_powerSequenceWoke = NO;
         // Quad just claimed the sequence - any deferred Wallet double-press
         // belongs to a click that was actually part of this quad, not a
         // standalone double, so drop it rather than replaying it.
@@ -25380,6 +25413,8 @@ static void RC_CheckAndFirePower() {
         g_powerClickCount = 0;
         BOOL sequenceWoke = g_powerSequenceWoke;
         g_powerSequenceWoke = NO;
+        BOOL wakeClickHeld = g_powerWakeClickHeld;
+        g_powerWakeClickHeld = NO;
         SRLog(@"POWER SEQUENCE ENDED. Final count: %d", count);
         RCTKEvent(@"power.sequence", @{ @"count": @(count), @"iosSinglePresses": @(g_nativeSinglePressCount) });
 
@@ -25425,7 +25460,12 @@ static void RC_CheckAndFirePower() {
         // outcome for these clicks, and replaying a click on top would spuriously
         // lock/wake the screen right after Wallet opens.
         // The press that woke a sleeping phone (see g_powerWakePass) has done its work; only the
-        // presses after it were held back
+        // presses after it were held back. When press 1 was held back with screen off
+        // (g_powerWakeClickHeld), wake directly because synthetic HID events cannot wake.
+        if (!claimed && !walletReplayed && wakeClickHeld && g_powerHookAlive) {
+            RC_WakeFromHeldPowerPress();
+            return;
+        }
         int replayCount = count - (sequenceWoke ? 1 : 0);
         if (!claimed && !walletReplayed && replayCount >= 1 && g_powerHookAlive) {
             int count = replayCount;
@@ -26561,7 +26601,17 @@ static BOOL rc_device_unlocked_for_notification_vibration(void) {
     }
 
     g_powerWakePass = NO;
+    if (!(g_powerClickTimer != nil && g_powerClickCount > 0)) {
+        g_powerWakeClickHeld = NO;
+    }
     if (!(g_powerClickTimer != nil && g_powerClickCount > 0) && !RC_ScreenIsOn() && RC_PowerMultiClickEnabled()) {
+        if (RC_PowerClicksWithScreenOff()) {
+            // Wait for the click window before waking so multi-clicks run with the screen off.
+            g_powerWakeClickHeld = YES;
+            g_powerDeferActive = YES;
+            SRLog(@"Power DOWN on a sleeping screen - holding back (Power Clicks With Screen Off)");
+            return;
+        }
         // Wakes the phone as usual, and counts as the first click
         g_powerWakePass = YES;
         g_powerSequenceWoke = YES;
@@ -26658,6 +26708,9 @@ static BOOL rc_device_unlocked_for_notification_vibration(void) {
 
     if (g_lockButtonTriggered) {
         g_lockButtonTriggered = NO;
+        g_powerWakeHeld = NO;
+        g_powerWakeClickHeld = NO;
+        g_powerWakePass = NO;
         SRLog(@"Power Button Release: Long press already fired, resetting.");
         g_powerSuppressPostUp = YES;
         return;
@@ -26682,6 +26735,14 @@ static BOOL rc_device_unlocked_for_notification_vibration(void) {
     // wake - and it has no clicks to wait for: a sleeping screen doesn't count clicks.
     if (g_powerWakeHeld) {
         g_powerWakeHeld = NO;
+        if (RC_PowerMultiClickEnabled() && RC_PowerClicksWithScreenOff()) {
+            g_powerWakeClickHeld = YES;
+            g_powerClickCount++;
+            RCTKEvent(@"power.click", @{ @"count": @(g_powerClickCount) });
+            g_powerSuppressPostUp = YES;
+            RC_CheckAndFirePower();
+            return;
+        }
         // iOS's own wake sequence, run late: the press-down it was denied, then this release.
         // Waking through the backlight controller alone left the lock screen without its
         // wallpaper and clock (iPhone 15, iOS 17) - only the notifications and toggles came up.
@@ -26693,6 +26754,19 @@ static BOOL rc_device_unlocked_for_notification_vibration(void) {
             g_powerSequenceWoke = YES;
             g_powerSequenceWokeAt = CFAbsoluteTimeGetCurrent();
             g_powerClickCount++;
+            RC_CheckAndFirePower();
+        }
+        %orig;
+        return;
+    }
+
+    // A waking press with powerClicksWithScreenOff off: it already woke on DOWN, now count it as click 1.
+    if (g_powerWakePass) {
+        g_powerWakePass = NO;
+        if (RC_PowerMultiClickEnabled()) {
+            g_powerClickCount++;
+            RCTKEvent(@"power.click", @{ @"count": @(g_powerClickCount) });
+            SRLog(@"Power UP on a waking press - counted as click %d", g_powerClickCount);
             RC_CheckAndFirePower();
         }
         %orig;

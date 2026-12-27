@@ -192,6 +192,7 @@ static NSString *const RCRowAdjustOnScreen = @"adjustOnScreen";
 static NSString *const RCRowRootHelper = @"rootHelper";
 static NSString *const RCRowDeveloperMode = @"developerMode";
 static NSString *const RCRowUnlockOutOfPocket = @"unlockOutOfPocket";
+static NSString *const RCRowPowerClicksScreenOff = @"powerClicksWithScreenOff";
 static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
@@ -272,8 +273,12 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
-            return @[ @{ @"title": @"Timing", @"rows": rows,
-                         @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." } ];
+            return @[
+                @{ @"title": @"Timing", @"rows": rows,
+                   @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." },
+                @{ @"title": @"Screen Off", @"rows": @[RCRowPowerClicksScreenOff],
+                   @"footer": @"When on, pressing Power with the screen off waits for a second click before waking, so double, triple and quadruple clicks run without waking the screen (adding a short delay to waking). When off, Power wakes right away and still counts as the first click." },
+            ];
         case RCSettingsPageSwipeTriggers: {
             NSMutableArray *zones = [NSMutableArray array], *distances = [NSMutableArray array], *holds = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self holdRows].count; i++) [holds addObject:[NSString stringWithFormat:@"hold:%lu", (unsigned long)i]];
@@ -349,7 +354,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
                               RCRowWrapLongNames: @"Wrap Long Names", RCRowLogging: @"Logging",
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
-                              RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowSavedPasscode: @"Saved Passcode",
+                              RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowPowerClicksScreenOff: @"Power Clicks With Screen Off", RCRowSavedPasscode: @"Saved Passcode",
                               RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
     return titles[rowID] ?: rowID;
 }
@@ -624,6 +629,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.freezeListsDuringGestures action:@selector(freezeListsToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowUnlockOutOfPocket]) {
         toggle = [self switchOn:cm.onlyUnlockOutOfPocket action:@selector(onlyUnlockOutOfPocketChanged:)];
+    } else if ([rowID isEqualToString:RCRowPowerClicksScreenOff]) {
+        toggle = [self switchOn:cm.powerClicksWithScreenOff action:@selector(powerClicksWithScreenOffChanged:)];
     } else if ([rowID isEqualToString:RCRowRunning]) {
         cell.imageView.image = RCSettingsIcon(@"list.bullet.rectangle", [UIColor systemGreenColor]);
     } else if ([rowID isEqualToString:RCRowTestKit]) {
@@ -838,6 +845,10 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (void)nfcToggleChanged:(UISwitch *)sender {
     [RCConfigManager sharedManager].nfcEnabled = sender.on;
     [self.tableView reloadData];
+}
+
+- (void)powerClicksWithScreenOffChanged:(UISwitch *)sender {
+    [RCConfigManager sharedManager].powerClicksWithScreenOff = sender.on;
 }
 
 - (void)experimentalNFCChanged:(UISwitch *)sender {

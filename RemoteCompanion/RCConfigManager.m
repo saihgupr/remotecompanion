@@ -410,6 +410,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add powerClicksWithScreenOff (default to NO: waking stays instant)
+        if (_config[@"powerClicksWithScreenOff"] == nil) {
+            _config[@"powerClicksWithScreenOff"] = @NO;
+            [self saveConfig];
+        }
+
         // Auto-add developerMode (default to NO: developer actions hidden until enabled)
         if (_config[@"developerMode"] == nil) {
             _config[@"developerMode"] = @NO;
@@ -468,6 +474,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"freezeListsDuringGestures": @YES,
             @"allowDirectRootHelper": @NO,
             @"onlyUnlockOutOfPocket": @NO,
+            @"powerClicksWithScreenOff": @NO,
             @"developerMode": @NO,
             @"disableWakeOnPower": @NO,
             @"disablePowerConnectedHaptics": @NO,
@@ -704,6 +711,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setPowerClickWindow:(double)powerClickWindow {
     _config[@"powerClickWindow"] = @(powerClickWindow);
+    [self saveConfig];
+}
+
+- (BOOL)powerClicksWithScreenOff {
+    return [_config[@"powerClicksWithScreenOff"] boolValue];
+}
+
+- (void)setPowerClicksWithScreenOff:(BOOL)powerClicksWithScreenOff {
+    _config[@"powerClicksWithScreenOff"] = @(powerClicksWithScreenOff);
     [self saveConfig];
 }
 
