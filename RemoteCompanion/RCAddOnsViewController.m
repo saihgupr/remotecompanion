@@ -3,6 +3,7 @@
 #import "RCServerClient.h"
 #import "RCAddOnCatalog.h"
 #import "RCAddOnDetailViewController.h"
+#import "RCAddOnStoreViewController.h"
 #import <notify.h>
 
 @interface RCAddOnsViewController ()
@@ -101,11 +102,22 @@
 
 #pragma mark - Table view
 
+// Settings > Add-ons starts with Get Add-ons, on its own
+- (BOOL)isStoreSection:(NSInteger)section {
+    return self.list == RCAddOnsListAll && section == 0;
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return self.list == RCAddOnsListAll ? 2 : 1;
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if ([self isStoreSection:section]) return 1;
     return MAX(1, (NSInteger)(self.list == RCAddOnsListAll ? self.rows.count : self.items.count));
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if ([self isStoreSection:section]) return nil;
     if (self.list == RCAddOnsListAll) return @"Added by other apps and tweaks.";
     return self.list == RCAddOnsListNotInstalled ? @"These add-ons appear once their app or tweak is installed." : @"A file with a problem isn't loaded until it's fixed.";
 }
@@ -121,6 +133,17 @@
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13];
     cell.detailTextLabel.numberOfLines = 0;
+    if ([self isStoreSection:indexPath.section]) {
+        cell.textLabel.text = @"Get Add-ons";
+        cell.imageView.image = [UIImage systemImageNamed:@"square.and.arrow.down"];
+        cell.imageView.tintColor = [UIColor systemBlueColor];
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        UIView *selected = [[UIView alloc] init];
+        selected.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
+        cell.selectedBackgroundView = selected;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
     if (self.list == RCAddOnsListAll && self.rows.count) {
         NSDictionary *row = self.rows[indexPath.row];
         NSString *kind = row[@"kind"];
@@ -173,6 +196,10 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if ([self isStoreSection:indexPath.section]) {
+        [self.navigationController pushViewController:[[RCAddOnStoreViewController alloc] init] animated:YES];
+        return;
+    }
     if (self.list != RCAddOnsListAll || indexPath.row >= (NSInteger)self.rows.count) return;
     NSDictionary *row = self.rows[indexPath.row];
     NSString *kind = row[@"kind"];

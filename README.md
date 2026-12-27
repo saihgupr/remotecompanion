@@ -620,6 +620,8 @@ Apps you can drive through an add-on today, each shipped by the app or tweak in 
 | Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Queue the album or artist that's playing, and like the current song |
 | AudioStream | [AudioStream](https://github.com/saihgupr/AudioStream) | Queue the album or artist that's playing |
 
+Settings > Add-ons > Get Add-ons lists these and more, and opens each one in Sileo or Zebra. The list is [`addon-store.json`](RemoteCompanion/addon-store.json).
+
 The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
 
 <details>
