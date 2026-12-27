@@ -2722,6 +2722,15 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
     if ([key hasPrefix:@"trigger_device_battery_above_"]) return [NSString stringWithFormat:@"Battery Rises to %@%%", [key substringFromIndex:29]];
     if ([key hasPrefix:@"trigger_watch_battery_below_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Drops to %@%%", [key substringFromIndex:28]];
     if ([key hasPrefix:@"trigger_watch_battery_above_"] && key.length > 28) return [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [key substringFromIndex:28]];
+    if ([key hasPrefix:@"trigger_cc_button_hold_"]) {
+        NSString *buttonId = [key substringFromIndex:23];
+        NSString *parentKey = [@"trigger_cc_button_" stringByAppendingString:buttonId];
+        NSDictionary *parent = [g_triggerConfig[@"triggers"][parentKey] isKindOfClass:[NSDictionary class]] ? g_triggerConfig[@"triggers"][parentKey] : nil;
+        NSString *custom = [parent[@"customName"] isKindOfClass:[NSString class]] ? parent[@"customName"] : nil;
+        NSString *name = custom.length ? custom : ([parent[@"name"] isKindOfClass:[NSString class]] ? parent[@"name"] : nil);
+        NSString *base = name.length ? name : [NSString stringWithFormat:@"Control Center Button %@", buttonId];
+        return [base stringByAppendingString:@" (Long Press)"];
+    }
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
     if ([key hasPrefix:@"trigger_widget_button_"]) return [NSString stringWithFormat:@"Widget Button %@", [key substringFromIndex:22]];
     if (RCIsLocationTriggerKey(key)) {
@@ -2813,7 +2822,7 @@ static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
     for (id rawKey in triggers) {
         if (![rawKey isKindOfClass:[NSString class]]) continue;
         NSString *key = rawKey;
-        if (![key hasPrefix:@"trigger_cc_button_"]) continue;
+        if (![key hasPrefix:@"trigger_cc_button_"] || [key hasPrefix:@"trigger_cc_button_hold_"]) continue;
         NSDictionary *trigger = [triggers[key] isKindOfClass:[NSDictionary class]] ? triggers[key] : nil;
         if (!trigger) continue;
         NSString *name = [trigger[@"name"] isKindOfClass:[NSString class]] ? trigger[@"name"] : @"";
@@ -8475,15 +8484,24 @@ static void rc_schedule_audio_output_check(void) {
 }
 
 // Control Center Button triggers: RCCCButton (Tweak/rc-ccmodule) runs inside SpringBoard and
-// posts com.saihgupr.remotecompanion.ccbutton.tap with userInfo[@"triggerKey"] when tapped.
+// posts com.saihgupr.remotecompanion.ccbutton.tap (or .hold) with userInfo[@"triggerKey"].
 static void rc_cc_button_start_observing(void) {
     [[NSNotificationCenter defaultCenter] addObserverForName:@"com.saihgupr.remotecompanion.ccbutton.tap"
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification *note) {
         NSString *key = note.userInfo[@"triggerKey"];
-        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"trigger_cc_button_"]) return;
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"trigger_cc_button_"] || [key hasPrefix:@"trigger_cc_button_hold_"]) return;
         SRLogMin(@"🎛️ [RCSystem] Control Center button: %@", key);
+        RCExecuteTrigger(key);
+    }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"com.saihgupr.remotecompanion.ccbutton.hold"
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification *note) {
+        NSString *key = note.userInfo[@"triggerKey"];
+        if (![key isKindOfClass:[NSString class]] || ![key hasPrefix:@"trigger_cc_button_hold_"]) return;
+        SRLogMin(@"🎛️ [RCSystem] Control Center button hold: %@", key);
         RCExecuteTrigger(key);
     }];
 }

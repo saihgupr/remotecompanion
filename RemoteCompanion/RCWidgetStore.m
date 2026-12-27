@@ -332,6 +332,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
         return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
     }
+    if ([triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        return [NSString stringWithFormat:@"CC Button %@ (Hold)", [triggerKey substringFromIndex:23]];
+    }
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"CC Button %@", [triggerKey substringFromIndex:18]];
     }

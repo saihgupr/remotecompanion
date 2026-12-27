@@ -1208,14 +1208,26 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)removeTrigger:(NSString *)triggerKey {
     NSMutableDictionary *triggers = _config[@"triggers"];
-    if (triggers[triggerKey]) {
-        [triggers removeObjectForKey:triggerKey];
+    NSMutableArray<NSString *> *keysToRemove = [NSMutableArray arrayWithObject:triggerKey ?: @""];
+    if ([triggerKey hasPrefix:@"trigger_cc_button_"] && ![triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        NSString *holdKey = [@"trigger_cc_button_hold_" stringByAppendingString:[triggerKey substringFromIndex:18]];
+        if (triggers[holdKey]) [keysToRemove addObject:holdKey];
+    }
+    for (NSString *key in keysToRemove) {
+        if (triggers[key]) {
+            [triggers removeObjectForKey:key];
+        }
     }
     // A deleted favorite would stay in Favorites under its raw key
     NSArray *favorites = _config[@"favoriteTriggers"];
-    if ([favorites containsObject:triggerKey]) {
-        NSMutableArray *left = [favorites mutableCopy];
-        [left removeObject:triggerKey];
+    NSMutableArray *left = nil;
+    for (NSString *key in keysToRemove) {
+        if ([favorites containsObject:key]) {
+            if (!left) left = [favorites mutableCopy];
+            [left removeObject:key];
+        }
+    }
+    if (left) {
         _config[@"favoriteTriggers"] = left;
     }
     
@@ -1602,6 +1614,12 @@ static NSString *RCActionCommand(id item) {
         return _config[@"triggers"][triggerKey][@"name"] ?: [NSString stringWithFormat:@"Watch Battery Rises to %@%%", [triggerKey substringFromIndex:28]];
     }
 
+    if ([triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
+        NSString *buttonId = [triggerKey substringFromIndex:23];
+        NSString *parentKey = [@"trigger_cc_button_" stringByAppendingString:buttonId];
+        NSString *base = _config[@"triggers"][parentKey] ? [self displayNameForTrigger:parentKey] : [NSString stringWithFormat:@"Control Center Button %@", buttonId];
+        return [base stringByAppendingString:@" (Long Press)"];
+    }
     if ([triggerKey hasPrefix:@"trigger_cc_button_"]) {
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }

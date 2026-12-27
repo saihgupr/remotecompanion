@@ -6,28 +6,50 @@
 #import <objc/message.h>
 
 NSString *const RCControlCenterButtonKeyPrefix = @"trigger_cc_button_";
+NSString *const RCControlCenterButtonHoldKeyPrefix = @"trigger_cc_button_hold_";
 static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 
 @interface RCControlCenterTriggerViewController ()
-@property (nonatomic, copy) NSString *triggerKey; // nil when adding
+@property (nonatomic, copy) NSString *triggerKey; // parent button key, nil when adding
 @property (nonatomic, assign) NSInteger nextNumber;
 @property (nonatomic, copy) NSString *buttonName;
 @property (nonatomic, copy) NSString *iconName;
+@property (nonatomic, assign) BOOL addLongPressOnCreate;
 @end
 
 @implementation RCControlCenterTriggerViewController
 
++ (BOOL)isHoldTriggerKey:(NSString *)triggerKey {
+    return [triggerKey hasPrefix:RCControlCenterButtonHoldKeyPrefix];
+}
+
++ (NSString *)buttonKeyForTriggerKey:(NSString *)triggerKey {
+    if ([self isHoldTriggerKey:triggerKey]) {
+        NSString *suffix = [triggerKey substringFromIndex:RCControlCenterButtonHoldKeyPrefix.length];
+        return [RCControlCenterButtonKeyPrefix stringByAppendingString:suffix];
+    }
+    return [triggerKey hasPrefix:RCControlCenterButtonKeyPrefix] ? triggerKey : nil;
+}
+
++ (NSString *)holdKeyForButtonKey:(NSString *)buttonKey {
+    NSString *base = [self buttonKeyForTriggerKey:buttonKey];
+    if (!base.length || base.length <= RCControlCenterButtonKeyPrefix.length) return nil;
+    NSString *suffix = [base substringFromIndex:RCControlCenterButtonKeyPrefix.length];
+    return [RCControlCenterButtonHoldKeyPrefix stringByAppendingString:suffix];
+}
+
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
-        _triggerKey = [triggerKey copy];
+        NSString *buttonKey = triggerKey ? ([RCControlCenterTriggerViewController buttonKeyForTriggerKey:triggerKey] ?: triggerKey) : nil;
+        _triggerKey = [buttonKey copy];
         _iconName = kRCDefaultButtonIcon;
         _buttonName = @"";
-        if (triggerKey) {
+        if (buttonKey) {
             RCConfigManager *config = [RCConfigManager sharedManager];
-            NSDictionary *data = [config triggerDataForKey:triggerKey];
+            NSDictionary *data = [config triggerDataForKey:buttonKey];
             if ([data[@"icon"] length]) _iconName = data[@"icon"];
-            _buttonName = [config customNameForTrigger:triggerKey] ?: @"";
+            _buttonName = [config customNameForTrigger:buttonKey] ?: @"";
         } else {
             _nextNumber = [self nextButtonNumber];
         }
@@ -49,7 +71,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
     NSInteger maxNum = 0;
     RCConfigManager *config = [RCConfigManager sharedManager];
     for (NSString *key in [config allConfiguredTriggerKeys]) {
-        if (![key hasPrefix:RCControlCenterButtonKeyPrefix]) continue;
+        if (![key hasPrefix:RCControlCenterButtonKeyPrefix] || [RCControlCenterTriggerViewController isHoldTriggerKey:key]) continue;
         NSInteger n = [[key substringFromIndex:RCControlCenterButtonKeyPrefix.length] integerValue];
         if (n > maxNum) maxNum = n;
     }
@@ -67,6 +89,15 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
     return [NSString stringWithFormat:@"Control Center Button %ld", (long)self.nextNumber];
 }
 
+- (NSString *)holdTriggerKey {
+    return self.triggerKey ? [RCControlCenterTriggerViewController holdKeyForButtonKey:self.triggerKey] : nil;
+}
+
+- (NSDictionary *)holdTriggerData {
+    NSString *holdKey = [self holdTriggerKey];
+    return holdKey ? [[RCConfigManager sharedManager] triggerDataForKey:holdKey] : nil;
+}
+
 #pragma mark - View
 
 - (void)viewDidLoad {
@@ -79,6 +110,11 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
                                                                              action:@selector(save)];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyTweaks) name:@"RCConfigTweaksChangedNotification" object:nil];
     [self applyTweaks];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];
 }
 
 - (void)applyTweaks {
@@ -98,18 +134,23 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 #pragma mark - Table
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 1;
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     return 2;
 }
 
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 2;
+    if (!self.triggerKey) return 1;
+    return [self holdTriggerData] ? 2 : 1;
+}
+
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @"Button";
+    return section == 0 ? @"Button" : @"Long Press";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 1) {
+        return @"Hold the same button in Control Center for half a second to run a second sequence of actions. It stays one button in Settings > Control Center.";
+    }
     if (![RCConfigManager controlCenterSupportInstalled]) {
         return @"CCSupport isn't installed, and it's what puts the button in Control Center. Install it from Havoc or your package manager, then add the button in Settings > Control Center.";
     }
@@ -118,27 +159,113 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    if (indexPath.row == 0) {
-        cell.textLabel.text = @"Name";
-        cell.detailTextLabel.text = self.buttonName.length ? self.buttonName : [self defaultPlaceholderName];
+    if (indexPath.section == 0) {
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"Name";
+            cell.detailTextLabel.text = self.buttonName.length ? self.buttonName : [self defaultPlaceholderName];
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
+        cell.textLabel.text = @"Icon";
+        cell.imageView.image = [UIImage systemImageNamed:self.iconName] ?: [UIImage systemImageNamed:kRCDefaultButtonIcon];
+        cell.imageView.tintColor = [UIColor systemBlueColor];
+        cell.detailTextLabel.text = self.iconName;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    cell.textLabel.text = @"Icon";
-    cell.imageView.image = [UIImage systemImageNamed:self.iconName] ?: [UIImage systemImageNamed:kRCDefaultButtonIcon];
-    cell.imageView.tintColor = [UIColor systemBlueColor];
-    cell.detailTextLabel.text = self.iconName;
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+
+    if (!self.triggerKey) {
+        cell.textLabel.text = @"Add Long Press Actions";
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = self.addLongPressOnCreate;
+        [toggle addTarget:self action:@selector(longPressCreateToggled:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        return cell;
+    }
+
+    NSDictionary *holdData = [self holdTriggerData];
+    if (!holdData) {
+        cell.textLabel.text = @"Add Long Press Actions";
+        cell.textLabel.textColor = [UIColor systemBlueColor];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if (indexPath.row == 0) {
+        NSArray *actions = [holdData[@"actions"] isKindOfClass:[NSArray class]] ? holdData[@"actions"] : @[];
+        cell.textLabel.text = @"Long Press Actions";
+        cell.detailTextLabel.text = actions.count == 0 ? @"None" : [NSString stringWithFormat:@"%lu %@", (unsigned long)actions.count, actions.count == 1 ? @"action" : @"actions"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    cell.textLabel.text = @"Remove Long Press";
+    cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.row == 0) {
-        [self editName];
-    } else {
-        [self chooseIcon];
+    if (indexPath.section == 0) {
+        if (indexPath.row == 0) [self editName];
+        else [self chooseIcon];
+        return;
     }
+    if (!self.triggerKey) return;
+    if (indexPath.row == 0) {
+        [self openOrCreateHoldActions];
+    } else {
+        [self confirmRemoveHoldActions];
+    }
+}
+
+- (void)longPressCreateToggled:(UISwitch *)sender {
+    self.addLongPressOnCreate = sender.on;
+}
+
+- (void)openOrCreateHoldActions {
+    NSString *holdKey = [self holdTriggerKey];
+    if (!holdKey.length) return;
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    if (![config triggerDataForKey:holdKey]) {
+        [config updateTrigger:holdKey withData:@{ @"enabled": @YES, @"actions": @[] }];
+        [self.tableView reloadData];
+    }
+    NSArray *vcs = self.navigationController.viewControllers;
+    NSUInteger index = [vcs indexOfObject:self];
+    if (index != NSNotFound && index > 0 && [vcs[index - 1] isKindOfClass:[RCActionsViewController class]]) {
+        RCActionsViewController *prev = vcs[index - 1];
+        if ([prev.triggerKey isEqualToString:holdKey]) {
+            [self.navigationController popViewControllerAnimated:YES];
+            return;
+        }
+    }
+    RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:holdKey];
+    [self.navigationController pushViewController:actionsVC animated:YES];
+}
+
+- (void)confirmRemoveHoldActions {
+    NSString *holdKey = [self holdTriggerKey];
+    if (!holdKey.length) return;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remove Long Press?"
+                                                                   message:@"The button stays in Control Center. Its long-press actions will be deleted."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [[RCConfigManager sharedManager] removeTrigger:holdKey];
+        NSArray *vcs = self.navigationController.viewControllers;
+        NSUInteger index = [vcs indexOfObject:self];
+        if (index != NSNotFound && index > 0 && [vcs[index - 1] isKindOfClass:[RCActionsViewController class]]) {
+            RCActionsViewController *prev = vcs[index - 1];
+            if ([prev.triggerKey isEqualToString:holdKey]) {
+                // Pop past the deleted hold trigger's editor
+                if (index >= 2) [self.navigationController popToViewController:vcs[index - 2] animated:YES];
+                else [self.navigationController popToRootViewControllerAnimated:YES];
+                return;
+            }
+        }
+        [self.tableView reloadData];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)editName {
@@ -195,7 +322,7 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
         NSUInteger index = [vcs indexOfObject:self];
         if (index != NSNotFound && index > 0 && [vcs[index - 1] isKindOfClass:[RCActionsViewController class]]) {
             RCActionsViewController *actionsVC = vcs[index - 1];
-            actionsVC.title = name;
+            actionsVC.title = [config displayNameForTrigger:actionsVC.triggerKey];
             SEL wrapSel = NSSelectorFromString(@"updateWrappedTitle");
             if ([actionsVC respondsToSelector:wrapSel]) {
                 ((void (*)(id, SEL))objc_msgSend)(actionsVC, wrapSel);
@@ -213,6 +340,12 @@ static NSString *const kRCDefaultButtonIcon = @"bolt.fill";
     } mutableCopy];
     if (trimmed.length) data[@"customName"] = trimmed;
     [config updateTrigger:key withData:data];
+    if (self.addLongPressOnCreate) {
+        NSString *holdKey = [RCControlCenterTriggerViewController holdKeyForButtonKey:key];
+        if (holdKey.length && ![config triggerDataForKey:holdKey]) {
+            [config updateTrigger:holdKey withData:@{ @"enabled": @YES, @"actions": @[] }];
+        }
+    }
     [RCTriggersViewController replaceFlowScreen:self withTriggerKey:key];
 }
 

@@ -32,9 +32,11 @@
 
 static NSString *const kRCCCConfigPath = @"/var/mobile/Documents/rc_triggers.plist";
 static NSString *const kRCCCTriggerPrefix = @"trigger_cc_button_";
+static NSString *const kRCCCHoldTriggerPrefix = @"trigger_cc_button_hold_";
 static NSString *const kRCCCModuleIdPrefix = @"com.saihgupr.remotecompanion.ccbutton";
 static NSString *const kRCCCDefaultSymbol = @"bolt.fill";
 static NSString *const kRCCCTapNotification = @"com.saihgupr.remotecompanion.ccbutton.tap";
+static NSString *const kRCCCHoldNotification = @"com.saihgupr.remotecompanion.ccbutton.hold";
 static NSString *const kRCCCRefreshNotification = @"com.saihgupr.remotecompanion.ccbutton.refresh";
 
 typedef struct {
@@ -64,8 +66,17 @@ static BOOL RCCCFileStatEqual(RCCCFileStat a, RCCCFileStat b) {
            a.mtime.tv_nsec == b.mtime.tv_nsec;
 }
 
+static BOOL RCCCIsHoldTriggerKey(NSString *triggerKey) {
+    return [triggerKey hasPrefix:kRCCCHoldTriggerPrefix];
+}
+
+static NSString *RCCCHoldTriggerKeyForButtonKey(NSString *triggerKey) {
+    if (![triggerKey hasPrefix:kRCCCTriggerPrefix] || RCCCIsHoldTriggerKey(triggerKey) || triggerKey.length <= kRCCCTriggerPrefix.length) return nil;
+    return [kRCCCHoldTriggerPrefix stringByAppendingString:[triggerKey substringFromIndex:kRCCCTriggerPrefix.length]];
+}
+
 static NSString *RCCCModuleIdentifierForTriggerKey(NSString *triggerKey) {
-    if (![triggerKey hasPrefix:kRCCCTriggerPrefix] || triggerKey.length <= kRCCCTriggerPrefix.length) return nil;
+    if (![triggerKey hasPrefix:kRCCCTriggerPrefix] || RCCCIsHoldTriggerKey(triggerKey) || triggerKey.length <= kRCCCTriggerPrefix.length) return nil;
     return [kRCCCModuleIdPrefix stringByAppendingString:[triggerKey substringFromIndex:kRCCCTriggerPrefix.length]];
 }
 
@@ -100,7 +111,7 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
     }
 }
 
-@interface RCCCButton : CCUIToggleModule
+@interface RCCCButton : CCUIToggleModule <UIGestureRecognizerDelegate>
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey;
 @end
 
@@ -108,6 +119,10 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
     NSString *_triggerKey;
     UIImage *_glyph;
     RCCCFileStat _glyphStat;
+    UILongPressGestureRecognizer *_longPressRecognizer;
+    __weak UIView *_attachedView;
+    BOOL _longPressActive;
+    NSTimeInterval _lastLongPressEnd;
 }
 
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey {
@@ -124,6 +139,83 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if (_longPressRecognizer) {
+        _longPressRecognizer.delegate = nil;
+        [_longPressRecognizer.view removeGestureRecognizer:_longPressRecognizer];
+    }
+}
+
+- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
+    UIViewController<CCUIContentModuleContentViewController> *vc = [super contentViewController];
+    if (vc) {
+        if ([NSThread isMainThread] && vc.isViewLoaded) {
+            [self _attachLongPressToViewController:vc loadIfNeeded:NO];
+        } else {
+            __weak typeof(self) weakSelf = self;
+            __weak UIViewController *weakVC = vc;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf _attachLongPressToViewController:weakVC loadIfNeeded:YES];
+            });
+        }
+    }
+    return vc;
+}
+
+- (void)_attachLongPressToViewController:(UIViewController *)vc loadIfNeeded:(BOOL)loadIfNeeded {
+    if (!vc) return;
+    if (!vc.isViewLoaded && !loadIfNeeded) return;
+    UIView *view = vc.view;
+    if (!view || _attachedView == view) return;
+    if (_longPressRecognizer) {
+        [_longPressRecognizer.view removeGestureRecognizer:_longPressRecognizer];
+    } else {
+        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_handleLongPress:)];
+        press.minimumPressDuration = 0.45;
+        press.allowableMovement = 12.0;
+        press.cancelsTouchesInView = YES;
+        press.delegate = self;
+        _longPressRecognizer = press;
+    }
+    [view addGestureRecognizer:_longPressRecognizer];
+    _attachedView = view;
+}
+
+- (BOOL)_hasEnabledHoldTrigger {
+    NSString *holdKey = RCCCHoldTriggerKeyForButtonKey(_triggerKey);
+    if (!holdKey.length) return NO;
+    NSDictionary *config = [NSDictionary dictionaryWithContentsOfFile:kRCCCConfigPath];
+    NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
+    NSDictionary *trigger = [triggers[holdKey] isKindOfClass:[NSDictionary class]] ? triggers[holdKey] : nil;
+    if (!trigger) return NO;
+    if (trigger[@"enabled"] != nil && ![trigger[@"enabled"] boolValue]) return NO;
+    NSArray *actions = [trigger[@"actions"] isKindOfClass:[NSArray class]] ? trigger[@"actions"] : nil;
+    return actions.count > 0;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer == _longPressRecognizer) {
+        return [self _hasEnabledHoldTrigger];
+    }
+    return YES;
+}
+
+- (void)_handleLongPress:(UILongPressGestureRecognizer *)recognizer {
+    if (recognizer.state == UIGestureRecognizerStateBegan) {
+        _longPressActive = YES;
+        NSString *holdKey = RCCCHoldTriggerKeyForButtonKey(_triggerKey);
+        if (holdKey.length) {
+            UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            [haptic impactOccurred];
+            [[NSNotificationCenter defaultCenter] postNotificationName:kRCCCHoldNotification
+                                                                object:nil
+                                                              userInfo:@{ @"triggerKey": holdKey }];
+        }
+    } else if (recognizer.state == UIGestureRecognizerStateEnded ||
+               recognizer.state == UIGestureRecognizerStateCancelled ||
+               recognizer.state == UIGestureRecognizerStateFailed) {
+        _longPressActive = NO;
+        _lastLongPressEnd = [NSProcessInfo processInfo].systemUptime;
+    }
 }
 
 - (void)_handleRefreshNotification:(NSNotification *)note {
@@ -172,6 +264,13 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
 }
 
 - (void)setSelected:(BOOL)selected {
+    if (selected) {
+        NSTimeInterval now = [NSProcessInfo processInfo].systemUptime;
+        if (_longPressActive || (_lastLongPressEnd > 0 && (now - _lastLongPressEnd) < 0.45)) {
+            [self refreshState];
+            return;
+        }
+    }
     if (selected && _triggerKey.length) {
         [[NSNotificationCenter defaultCenter] postNotificationName:kRCCCTapNotification
                                                             object:nil
@@ -310,7 +409,7 @@ static void RCCCProvidersReloadCallback(CFNotificationCenterRef center, void *ob
     for (id rawKey in triggers) {
         if (![rawKey isKindOfClass:[NSString class]]) continue;
         NSString *key = rawKey;
-        if (![key hasPrefix:kRCCCTriggerPrefix] || key.length <= kRCCCTriggerPrefix.length) continue;
+        if (![key hasPrefix:kRCCCTriggerPrefix] || RCCCIsHoldTriggerKey(key) || key.length <= kRCCCTriggerPrefix.length) continue;
         if (![triggers[key] isKindOfClass:[NSDictionary class]]) continue;
         [keys addObject:key];
     }

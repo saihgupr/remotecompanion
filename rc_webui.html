@@ -5148,7 +5148,21 @@ function iconForKey(key) {
 // have a name of their own ("customName"); the built-in ones keep theirs, so they always say
 // what they are. As in the app.
 const RENAMEABLE_PREFIXES = ['nfc_', 'wifi_', 'bt_', 'output_', 'app_launch_', 'app_exit_', 'app_hold_', 'notif_', 'notify_', 'sched_', 'mqtt_', 'trigger_cc_button_', 'trigger_watch_face_', 'chain_'];
+function isCCHoldKey(key) {
+  return typeof key === 'string' && key.startsWith('trigger_cc_button_hold_');
+}
+function ccButtonKey(key) {
+  if (typeof key !== 'string') return null;
+  if (isCCHoldKey(key)) return 'trigger_cc_button_' + key.slice(23);
+  return key.startsWith('trigger_cc_button_') ? key : null;
+}
+function ccHoldKey(key) {
+  const base = ccButtonKey(key);
+  if (!base || base.length <= 18) return null;
+  return 'trigger_cc_button_hold_' + base.slice(18);
+}
 function canRenameTrigger(key) {
+  if (isCCHoldKey(key)) return false;
   return RENAMEABLE_PREFIXES.some(prefix => key.startsWith(prefix));
 }
 function customNameForKey(key) {
@@ -5156,7 +5170,7 @@ function customNameForKey(key) {
   const t = config.triggers[key];
   const name = t && t.customName ? String(t.customName).trim() : '';
   if (name) return name;
-  if (key.startsWith('trigger_cc_button_') && t && t.name) {
+  if (key.startsWith('trigger_cc_button_') && !isCCHoldKey(key) && t && t.name) {
     const raw = String(t.name).trim();
     if (raw && raw !== defaultNameForKey(key)) return raw;
   }
@@ -5219,6 +5233,13 @@ function defaultNameForKey(key) {
     const rule = ruleData(key);
     const name = rule && rule.name ? String(rule.name).trim() : '';
     return name || defaultRuleNameForKey(key);
+  }
+  if (isCCHoldKey(key)) {
+    const parent = ccButtonKey(key);
+    const base = (parent && config.triggers && config.triggers[parent])
+      ? nameForKey(parent)
+      : `Control Center Button ${key.slice(23)}`;
+    return `${base} (Long Press)`;
   }
   if (key.startsWith('trigger_cc_button_')) return `Control Center Button ${key.slice(18)}`;
   const t = config.triggers[key];
@@ -6669,6 +6690,16 @@ function computeVisibleSections() {
     // so a picked category (Apple Watch) still shows it
     if (sec.id === 'home' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
     if (keys.length === 0) return;
+    if (keys.some(k => k.startsWith('trigger_cc_button_'))) {
+      keys = keys.slice().sort((a, b) => {
+        const aBase = ccButtonKey(a) || a;
+        const bBase = ccButtonKey(b) || b;
+        const cmp = aBase.localeCompare(bBase, undefined, { numeric: true });
+        if (cmp !== 0) return cmp;
+        const aHold = isCCHoldKey(a), bHold = isCCHoldKey(b);
+        return aHold === bHold ? 0 : (aHold ? 1 : -1);
+      });
+    }
     out.push({ sec, keys });
   });
   return out;
@@ -6977,8 +7008,13 @@ function toggleFavorite(key) {
 function deleteTrigger(key) {
   showSheet('Delete Trigger', [
     { label: `Delete "${nameForKey(key)}"`, destructive: true, action() {
-      delete config.triggers[key];
-      config.favoriteTriggers = (config.favoriteTriggers||[]).filter(k => k !== key);
+      const toDelete = [key];
+      if (key.startsWith('trigger_cc_button_') && !isCCHoldKey(key)) {
+        const hold = ccHoldKey(key);
+        if (hold && config.triggers[hold]) toDelete.push(hold);
+      }
+      toDelete.forEach(k => delete config.triggers[k]);
+      config.favoriteTriggers = (config.favoriteTriggers||[]).filter(k => !toDelete.includes(k));
       // Also remove from notificationTriggers array if applicable
       if (config.notificationTriggers) {
         config.notificationTriggers = config.notificationTriggers.filter(t => t.triggerKey !== key);
@@ -7164,7 +7200,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_') || key.startsWith('app_hold_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key.startsWith('trigger_cc_button_') || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -7181,6 +7217,24 @@ function onEditTriggerSettings() {
   const items = [];
   if (canRenameTrigger(key)) items.push({ label: 'Rename', action: () => promptRenameTrigger(key) });
   if (settings) items.push({ label: 'Edit Settings', action: settings });
+  if (key.startsWith('trigger_cc_button_')) {
+    const parent = ccButtonKey(key);
+    const hold = ccHoldKey(key);
+    if (isCCHoldKey(key) && parent && config.triggers[parent]) {
+      items.push({ label: 'Open Tap Actions', action: () => openActionsPanel(parent) });
+      items.push({ label: 'Rename Button', action: () => promptRenameTrigger(parent) });
+    } else if (hold) {
+      if (config.triggers[hold]) {
+        items.push({ label: 'Open Long Press Actions', action: () => openActionsPanel(hold) });
+      } else {
+        items.push({ label: 'Add Long Press Actions', action: () => {
+          config.triggers[hold] = { enabled: true, actions: [] };
+          saveConfig(); renderAll();
+          openActionsPanel(hold);
+        }});
+      }
+    }
+  }
   const multiFinger = multiFingerParseKey(key);
   if (multiFinger) {
     MULTI_FINGER_FINGERS.forEach(fingers => {
@@ -15933,7 +15987,7 @@ function promptControlCenterTrigger() {
   const prefix = 'trigger_cc_button_';
   let maxNum = 0;
   for (const key of Object.keys(config.triggers || {})) {
-    if (!key.startsWith(prefix)) continue;
+    if (!key.startsWith(prefix) || isCCHoldKey(key)) continue;
     const n = parseInt(key.slice(prefix.length), 10);
     if (Number.isFinite(n) && n > maxNum) maxNum = n;
   }

@@ -441,7 +441,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         return [triggerKey isEqualToString:RCRuleEventCLICommandKey] ? @"terminal.fill" : @"doc.text.magnifyingglass";
     }
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
-        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        NSString *iconKey = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:triggerKey] ?: triggerKey;
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:iconKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
     }
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
@@ -1947,7 +1948,14 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         if ([key hasPrefix:RCControlCenterButtonKeyPrefix]) [ccButtonKeys addObject:key];
     }
     [ccButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [a compare:b options:NSNumericSearch];
+        BOOL aHold = [RCControlCenterTriggerViewController isHoldTriggerKey:a];
+        BOOL bHold = [RCControlCenterTriggerViewController isHoldTriggerKey:b];
+        NSString *aBase = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:a] ?: a;
+        NSString *bBase = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:b] ?: b;
+        NSComparisonResult baseCmp = [aBase compare:bBase options:NSNumericSearch];
+        if (baseCmp != NSOrderedSame) return baseCmp;
+        if (aHold == bHold) return NSOrderedSame;
+        return aHold ? NSOrderedDescending : NSOrderedAscending;
     }];
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
     // Widget buttons, by number
