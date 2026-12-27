@@ -22041,7 +22041,17 @@ static NSString *handle_command(NSString *cmd) {
         });
         return [NSString stringWithFormat:@"Executing trigger: %@\n", key];
     }
-    // Add-ons (RCAddOns.m), after every built-in command so those always come first
+    // Add-ons (RCAddOns.m), after every built-in command so those always come first.
+    // The Web UI's /api/command runs handle_command on the main thread and ignores the reply:
+    // run add-on commands in the background so an exec step that waits on SpringBoard (like
+    // mixerctl) can't deadlock or stall the main queue.
+    if ([NSThread isMainThread]) {
+        NSString *cmdCopy = [cleanCmd copy];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            RCAddOnsHandleCommand(cmdCopy);
+        });
+        return @"";
+    }
     return RCAddOnsHandleCommand(cleanCmd);
 }
 
