@@ -2,13 +2,13 @@
 #import "RCAddOnCatalog.h"
 #import "RCConfigManager.h"
 
-static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgupr/RemoteCompanion/main/RemoteCompanion/addon-store.json";
+// The same list as the project's Add-ons web page
+static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgupr/RemoteCompanion/main/docs/addons.json";
 
 @interface RCAddOnStoreViewController ()
 @property (nonatomic, copy) NSArray<NSDictionary *> *addOns;     // as listed in the file
 @property (nonatomic, copy) NSArray<NSDictionary *> *available;  // not installed, by name
 @property (nonatomic, copy) NSArray<NSDictionary *> *installed;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, UIImage *> *icons; // by package
 @property (nonatomic, strong) NSURLSession *session;
 @end
 
@@ -29,7 +29,6 @@ static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgup
     self.view.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
 
-    self.icons = [NSMutableDictionary dictionary];
     self.session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration]];
     self.addOns = [RCAddOnStoreViewController storedAddOns];
     [self readInstalled];
@@ -55,14 +54,14 @@ static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgup
     for (NSDictionary *one in file[@"addons"]) {
         if (![one isKindOfClass:[NSDictionary class]]) continue;
         BOOL good = YES;
-        for (NSString *key in @[@"package", @"name", @"description", @"source"]) {
-            if (![one[key] isKindOfClass:[NSString class]] || ![one[key] length]) good = NO;
+        for (NSString *key in @[@"name", @"summary", @"repo", @"package", @"install", @"installUrl", @"icon", @"accent"]) {
+            BOOL needed = [@[@"name", @"summary", @"repo"] containsObject:key];
+            if (one[key] ? ![one[key] isKindOfClass:[NSString class]] || ![one[key] length] : needed) good = NO;
         }
-        if (!good || [one[@"package"] rangeOfCharacterFromSet:notId].location != NSNotFound) continue;
-        for (NSString *key in @[@"source", @"icon", @"website"]) {
-            if (one[key] && (![one[key] isKindOfClass:[NSString class]] || ![[NSURL URLWithString:one[key]].scheme isEqualToString:@"https"])) good = NO;
+        if (!good || (one[@"package"] && [one[@"package"] rangeOfCharacterFromSet:notId].location != NSNotFound)) continue;
+        for (NSString *key in @[@"repo", @"installUrl"]) {
+            if (one[key] && ![[NSURL URLWithString:one[key]].scheme isEqualToString:@"https"]) good = NO;
         }
-        if (one[@"symbol"] && ![one[@"symbol"] isKindOfClass:[NSString class]]) good = NO;
         if (good) [addOns addObject:one];
     }
     return addOns.count ? addOns : nil;
@@ -71,12 +70,12 @@ static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgup
 // The last downloaded list. iOS may clear it to free space, and the app's own list is used again
 + (NSString *)savedListPath {
     NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
-    return [caches stringByAppendingPathComponent:@"com.saihgupr.remotecompanion/addon-store.json"];
+    return [caches stringByAppendingPathComponent:@"com.saihgupr.remotecompanion/addons.json"];
 }
 
 // What to show before the refresh: the saved list, or the app's own when an update made that newer
 + (NSArray<NSDictionary *> *)storedAddOns {
-    NSString *saved = [self savedListPath], *bundled = [[NSBundle mainBundle] pathForResource:@"addon-store" ofType:@"json"];
+    NSString *saved = [self savedListPath], *bundled = [[NSBundle mainBundle] pathForResource:@"addons" ofType:@"json"];
     NSDate *(^date)(NSString *) = ^NSDate *(NSString *path) {
         return (path ? [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate : nil) ?: [NSDate distantPast];
     };
@@ -141,38 +140,12 @@ static NSString *RCStoreFirstPath(NSArray<NSString *> *paths) {
             NSArray *sorted = [strongSelf.addOns sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
                 return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];
             }];
-            NSPredicate *has = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *one, NSDictionary *bindings) { return [packages containsObject:one[@"package"]]; }];
+            NSPredicate *has = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *one, NSDictionary *bindings) { return one[@"package"] && [packages containsObject:one[@"package"]]; }];
             strongSelf.installed = [sorted filteredArrayUsingPredicate:has];
             strongSelf.available = [sorted filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:has]];
             [strongSelf.tableView reloadData];
-            [strongSelf loadIcons];
         });
     });
-}
-
-- (void)loadIcons {
-    __weak typeof(self) weakSelf = self;
-    for (NSDictionary *one in self.addOns) {
-        NSString *package = one[@"package"];
-        if (!one[@"icon"] || self.icons[package]) continue;
-        [[self.session dataTaskWithURL:[NSURL URLWithString:one[@"icon"]] completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            UIImage *image = data ? [UIImage imageWithData:data] : nil;
-            if (!image) return;
-            CGRect box = CGRectMake(0, 0, 36, 36);
-            UIImage *icon = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-                [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8] addClip];
-                [image drawInRect:box];
-            }];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong typeof(weakSelf) strongSelf = weakSelf;
-                if (!strongSelf || strongSelf.icons[package]) return;
-                strongSelf.icons[package] = icon;
-                for (NSIndexPath *path in strongSelf.tableView.indexPathsForVisibleRows) {
-                    if ([[strongSelf addOnAt:path][@"package"] isEqualToString:package]) [strongSelf.tableView reloadRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationNone];
-                }
-            });
-        }] resume];
-    }
 }
 
 #pragma mark - Table view
@@ -203,7 +176,7 @@ static NSString *RCStoreFirstPath(NSArray<NSString *> *paths) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == (NSInteger)[self groups].count - 1 ? @"Opens in the package manager." : nil;
+    return section == (NSInteger)[self groups].count - 1 ? @"Opens in the package manager or browser." : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -216,20 +189,25 @@ static NSString *RCStoreFirstPath(NSArray<NSString *> *paths) {
     cell.selectedBackgroundView = selected;
     cell.textLabel.text = one[@"name"];
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-    cell.detailTextLabel.text = one[@"description"];
+    cell.detailTextLabel.text = one[@"summary"];
     cell.detailTextLabel.font = [UIFont systemFontOfSize:13];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.numberOfLines = 0;
-    cell.imageView.image = self.icons[one[@"package"]] ?: [self symbolIcon:one[@"symbol"]];
-    cell.imageView.tintColor = [UIColor systemOrangeColor];
+    cell.imageView.image = [self symbolIcon:one[@"icon"]];
+    NSDictionary *accents = @{@"blue": [UIColor systemBlueColor], @"purple": [UIColor systemPurpleColor], @"green": [UIColor systemGreenColor],
+                              @"orange": [UIColor systemOrangeColor], @"teal": [UIColor systemTealColor]};
+    cell.imageView.tintColor = (one[@"accent"] ? accents[one[@"accent"]] : nil) ?: [UIColor systemOrangeColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
 
-// The symbol in the middle of an icon's space, so the names line up while the icons load
+// The web page's icon names, as symbols in the middle of equal spaces, so the names line up
 - (UIImage *)symbolIcon:(NSString *)name {
+    NSDictionary *symbols = @{@"music": @"music.note", @"radio": @"dot.radiowaves.left.and.right", @"headphones": @"headphones", @"tv": @"tv",
+                              @"swap": @"arrow.left.arrow.right", @"home": @"house", @"sliders": @"slider.horizontal.3"};
     UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
-    UIImage *symbol = (name ? [UIImage systemImageNamed:name withConfiguration:size] : nil) ?: [UIImage systemImageNamed:[RCAddOnCatalog defaultSymbol] withConfiguration:size];
+    NSString *symbolName = (name ? symbols[name] : nil) ?: [RCAddOnCatalog defaultSymbol];
+    UIImage *symbol = [UIImage systemImageNamed:symbolName withConfiguration:size];
     CGSize box = CGSizeMake(36, 36);
     return [[[[UIGraphicsImageRenderer alloc] initWithSize:box] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [symbol drawAtPoint:CGPointMake((box.width - symbol.size.width) / 2, (box.height - symbol.size.height) / 2)];
@@ -240,18 +218,24 @@ static NSString *RCStoreFirstPath(NSArray<NSString *> *paths) {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *one = [self addOnAt:indexPath];
     if (!one) return;
-    if ([self.installed containsObject:one] || [RCAddOnStoreViewController hasSource:one[@"source"]]) {
+    // Without a source of its own, an add-on comes from its web page
+    BOOL fromSource = one[@"package"] && one[@"installUrl"] && [one[@"install"] isEqual:@"apt"];
+    if ([self.installed containsObject:one] || (fromSource && [RCAddOnStoreViewController hasSource:one[@"installUrl"]])) {
         [self openPackage:one];
         return;
     }
-    NSURL *source = [NSURL URLWithString:one[@"source"]];
+    if (!fromSource) {
+        [self openFirstOf:@[one[@"installUrl"] ?: one[@"repo"]]];
+        return;
+    }
+    NSURL *source = [NSURL URLWithString:one[@"installUrl"]];
     NSString *shown = [[source.host stringByAppendingString:source.path ?: @""] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Add Source"
                                                                    message:[NSString stringWithFormat:@"%@ comes from %@. Add this source to install it.", one[@"name"], shown]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     UIAlertAction *add = [UIAlertAction actionWithTitle:@"Add Source" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [self openFirstOf:@[[@"sileo://source/" stringByAppendingString:one[@"source"]], [self zebraLinkFor:one], one[@"website"] ?: one[@"source"]]];
+        [self openFirstOf:@[[@"sileo://source/" stringByAppendingString:one[@"installUrl"]], [self zebraLinkFor:one], one[@"repo"]]];
     }];
     [alert addAction:add];
     alert.preferredAction = add;
@@ -287,11 +271,12 @@ static NSString *RCStoreFirstPath(NSArray<NSString *> *paths) {
 
 // Zebra keeps its own list of sources, so its link names the source: it offers to add a missing one
 - (NSString *)zebraLinkFor:(NSDictionary *)one {
-    return [NSString stringWithFormat:@"zbra://packages/%@?source=%@", one[@"package"], one[@"source"]];
+    NSString *link = [@"zbra://packages/" stringByAppendingString:one[@"package"]];
+    return [one[@"install"] isEqual:@"apt"] && one[@"installUrl"] ? [link stringByAppendingFormat:@"?source=%@", one[@"installUrl"]] : link;
 }
 
 - (void)openPackage:(NSDictionary *)one {
-    [self openFirstOf:@[[@"sileo://package/" stringByAppendingString:one[@"package"]], [self zebraLinkFor:one], one[@"website"] ?: one[@"source"]]];
+    [self openFirstOf:@[[@"sileo://package/" stringByAppendingString:one[@"package"]], [self zebraLinkFor:one], one[@"repo"]]];
 }
 
 // The first address something opens: Sileo, Zebra, then the web page
