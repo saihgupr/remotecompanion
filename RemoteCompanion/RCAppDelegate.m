@@ -56,6 +56,10 @@
 
 @implementation RCAppDelegate
 
+- (void)applicationDidEnterBackground:(__unused UIApplication *)application {
+    [RCWidgetStore registerAppIfListingChanged];
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     [@"--- APP LAUNCH ---" writeToFile:@"/var/mobile/Documents/rclog.txt" atomically:YES encoding:NSUTF8StringEncoding error:nil];
     RCLog(@"App launched! starting didFinishLaunchingWithOptions");

@@ -31229,6 +31229,24 @@ static BOOL rc_widget_icon_view_is_editing(UIView *iconView) {
     return NO;
 }
 
+// A picture of a widget to choose or set up (Add Widget, Edit Stack, Edit Widget), not one in use:
+// a tap there belongs to iOS
+static BOOL rc_widget_view_is_preview(UIView *view) {
+    SEL locationSel = sel_registerName("location");
+    Class iconViewClass = objc_getClass("SBIconView");
+    for (UIResponder *responder = view; responder; responder = responder.nextResponder) {
+        NSString *place = NSStringFromClass([responder class]);
+        if (iconViewClass && [responder isKindOfClass:iconViewClass] && [responder respondsToSelector:locationSel]) {
+            id location = ((id (*)(id, SEL))objc_msgSend)(responder, locationSel);
+            if ([location isKindOfClass:[NSString class]]) place = [place stringByAppendingString:location];
+        }
+        for (NSString *name in @[@"AddWidget", @"WidgetAddSheet", @"StackConfiguration", @"WidgetConfiguration"]) {
+            if ([place containsString:name]) return YES;
+        }
+    }
+    return NO;
+}
+
 static UIView *rc_widget_card_view_for_icon_view(UIView *iconView) {
     SEL customVCSel = sel_registerName("customIconImageViewController");
     if ([iconView respondsToSelector:customVCSel]) {
@@ -31341,8 +31359,8 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
                       card.origin.y + top + (index / columns) * (tileHeight + gap), tileWidth, tileHeight);
 }
 
-// The tapped button shrinks and dims for a moment. Widgets can't show a touch themselves here, so a
-// picture of the button does it on top, over the widget's background.
+// The tapped button shrinks for a moment and its background changes shade. Widgets can't show a touch
+// themselves here, so a picture of the button does it on top, over the widget's background.
 static void rc_widget_show_tap(UIView *cardView, NSURL *url) {
     if (!cardView.window || ![url.host.lowercaseString isEqualToString:@"widget"] || ![url.path.lowercaseString isEqualToString:@"/run"]) return;
     NSInteger slot = 0;
@@ -31363,25 +31381,33 @@ static void rc_widget_show_tap(UIView *cardView, NSURL *url) {
     face.layer.cornerRadius = rc_widget_is_small_card_size(cardView.bounds.size) ? 14 : 16;
     face.layer.cornerCurve = kCACornerCurveContinuous;
     face.layer.masksToBounds = YES;
-    // iOS 18 can tint a widget and drop its background, so there the button only dims
+    // iOS 18 can tint a widget and drop its background, so there the button only gets an outline
     BOOL shrinks = !UIAccessibilityIsReduceMotionEnabled();
     if (@available(iOS 18.0, *)) shrinks = NO;
+    BOOL light = cardView.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight;
     UIView *picture = shrinks ? [cardView resizableSnapshotViewFromRect:tile afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero] : nil;
+    UIView *shade = [[UIView alloc] initWithFrame:face.bounds];
+    shade.alpha = 0;
     if (picture) {
-        // As Color.rcCanvasBackground
-        effect.backgroundColor = [UIColor colorWithWhite:cardView.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? 0.94 : 0.09 alpha:1];
+        effect.backgroundColor = [UIColor colorWithWhite:light ? 0.94 : 0.09 alpha:1]; // as Color.rcCanvasBackground
         picture.frame = face.bounds;
         [face addSubview:picture];
+        // Keeps whichever is darker (light mode) or lighter (dark mode), the shade or the picture:
+        // that's the shade over the button's background, and the picture for its icon and name
+        shade.backgroundColor = [UIColor colorWithWhite:light ? 0.86 : 0.22 alpha:1];
+        shade.layer.compositingFilter = light ? @"darkenBlendMode" : @"lightenBlendMode";
+    } else {
+        shade.layer.cornerRadius = 14;
+        shade.layer.cornerCurve = kCACornerCurveContinuous;
+        shade.layer.borderWidth = 2;
+        shade.layer.borderColor = [UIColor colorWithWhite:light ? 0.0 : 1.0 alpha:0.35].CGColor;
     }
-    UIView *shade = [[UIView alloc] initWithFrame:face.bounds];
-    shade.backgroundColor = [UIColor blackColor];
-    shade.alpha = 0;
     [face addSubview:shade];
     [effect addSubview:face];
     [cardView addSubview:effect];
     [UIView animateWithDuration:0.09 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         if (picture) face.transform = CGAffineTransformMakeScale(0.93, 0.93);
-        shade.alpha = 0.25;
+        shade.alpha = 1;
     } completion:^(__unused BOOL pressed) {
         [UIView animateWithDuration:0.22 delay:0.04 options:UIViewAnimationOptionCurveEaseInOut animations:^{
             face.transform = CGAffineTransformIdentity;
@@ -31404,7 +31430,7 @@ static char kRCWidgetSmallTapObserverKey;
 - (BOOL)canInterceptRecognizer:(UIGestureRecognizer *)gr {
     UIView *iconView = self.iconView;
     if (!iconView || !iconView.window) return NO;
-    if (rc_widget_icon_view_is_editing(iconView)) return NO;
+    if (rc_widget_icon_view_is_editing(iconView) || rc_widget_view_is_preview(iconView)) return NO;
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return NO;
     UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
@@ -31442,7 +31468,7 @@ static char kRCWidgetSmallTapObserverKey;
 - (void)handleTap:(UITapGestureRecognizer *)gr {
     if (gr.state != UIGestureRecognizerStateEnded) return;
     UIView *iconView = self.iconView;
-    if (!iconView || rc_widget_icon_view_is_editing(iconView)) return;
+    if (!iconView || rc_widget_icon_view_is_editing(iconView) || rc_widget_view_is_preview(iconView)) return;
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return;
     UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
@@ -31552,14 +31578,36 @@ static void rc_invoke_fbs_completion(id completion) {
 %end
 %end
 
+// A small widget's taps belong to RCWidgetSmallTapObserver, which knows which button was tapped.
+// iOS's own launch can come before it or after it, so the launch waits and only runs when the
+// observer stays silent. Returns NO for other sizes and for links that only open the app.
+static BOOL rc_widget_leave_launch_to_small_tap(NSURL *url, UIView *cardView, NSString *source) {
+    NSString *target = url.host.lowercaseString ?: @"";
+    if (![target isEqualToString:@"widget"] && ![target isEqualToString:@"assistant"]) return NO;
+    if (!cardView || !rc_widget_is_small_card_size(cardView.bounds.size)) return NO;
+    NSTimeInterval requested = [NSDate timeIntervalSinceReferenceDate];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (s_lastSmallWidgetTapTime >= requested) {
+            SRLogMin(@"[RCWidget] Left %@ launch to small tap", source);
+            return;
+        }
+        rc_widget_show_tap(cardView, url);
+        rc_handle_widget_url(url);
+        SRLogMin(@"[RCWidget] Handled via delayed %@: %@", source, url.absoluteString);
+    });
+    return YES;
+}
+
 static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSString *source) {
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
-    if (!kind) return NO;
+    if (!kind || rc_widget_view_is_preview(iconView)) return NO;
     if (rc_widget_launch_repeats_small_tap(rc_widget_card_view_for_icon_view(iconView))) {
         SRLogMin(@"[RCWidget] Suppressed %@ launch after small tap (kind=%@)", source, kind);
         return YES;
     }
     NSURL *url = rc_extract_open_url_from_actions(actions);
+    if ([url.scheme.lowercaseString isEqualToString:@"remotecompanion"] &&
+        rc_widget_leave_launch_to_small_tap(url, rc_widget_card_view_for_icon_view(iconView), source)) return YES;
     if (url && rc_handle_widget_url(url)) {
         rc_widget_show_tap(rc_widget_card_view_for_icon_view(iconView), url);
         SRLogMin(@"[RCWidget] Handled via %@: %@", source, url.absoluteString);
@@ -31582,6 +31630,26 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 - (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions {
     if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
     %orig;
+}
+%end
+%end
+
+// A touched small widget is dimmed by iOS as a whole, with its icons and names. Where the tap effect
+// shows the press, the widget keeps its brightness.
+%group RCWidgetPressBrightness
+%hook SBIconView
+- (double)effectiveBrightness {
+    double brightness = %orig;
+    UIView *iconView = (UIView *)self;
+    if (brightness >= 1.0 || ![(UIControl *)self isHighlighted]) return brightness;
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (![kind hasPrefix:RCWidgetKindButtonsPrefix]) return brightness;
+    NSInteger slot = [kind substringFromIndex:RCWidgetKindButtonsPrefix.length].integerValue;
+    if (slot < 1 || slot > RCWidgetSlotCount || rc_widget_view_is_preview(iconView)) return brightness;
+    load_trigger_config();
+    if (![[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig][@"tapEffect"] boolValue]) return brightness;
+    SRLogMin(@"[RCWidget] Kept brightness of pressed widget %ld (iOS: %.2f)", (long)slot, brightness);
+    return 1.0;
 }
 %end
 %end
@@ -31612,29 +31680,14 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 - (void)widgetHostViewController:(id)host requestsLaunch:(id)request {
     SEL urlSel = sel_registerName("url");
     id url = [request respondsToSelector:urlSel] ? ((id (*)(id, SEL))objc_msgSend)(request, urlSel) : nil;
-    if ([url isKindOfClass:[NSURL class]] && [[(NSURL *)url scheme].lowercaseString isEqualToString:@"remotecompanion"]) {
-        UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
+    UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
+    if ([url isKindOfClass:[NSURL class]] && [[(NSURL *)url scheme].lowercaseString isEqualToString:@"remotecompanion"] &&
+        !rc_widget_view_is_preview(hostView)) {
         if (rc_widget_launch_repeats_small_tap(hostView)) {
             SRLogMin(@"[RCWidget] Suppressed launch request after small tap");
             return;
         }
-        // A small widget's taps belong to RCWidgetSmallTapObserver, which knows which button was
-        // tapped. The two can arrive in either order, so this only steps in when it stays silent.
-        NSString *target = [(NSURL *)url host].lowercaseString ?: @"";
-        BOOL runsSomething = [target isEqualToString:@"widget"] || [target isEqualToString:@"assistant"];
-        if (runsSomething && hostView && rc_widget_is_small_card_size(hostView.bounds.size)) {
-            NSTimeInterval requested = [NSDate timeIntervalSinceReferenceDate];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (s_lastSmallWidgetTapTime >= requested) {
-                    SRLogMin(@"[RCWidget] Left launch request to small tap");
-                    return;
-                }
-                rc_widget_show_tap(hostView, url);
-                rc_handle_widget_url(url);
-                SRLogMin(@"[RCWidget] Handled via delayed launch request: %@", [(NSURL *)url absoluteString]);
-            });
-            return;
-        }
+        if (rc_widget_leave_launch_to_small_tap(url, hostView, @"launch request")) return;
         if (rc_handle_widget_url(url)) {
             rc_widget_show_tap(hostView, url);
             SRLogMin(@"[RCWidget] Handled via launch request: %@", [(NSURL *)url absoluteString]);
@@ -31804,6 +31857,10 @@ static void rc_top_affordance_refresh(void) {
         if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("widgetHostViewController:requestsLaunch:"))) {
             %init(RCWidgetLaunchHookRequest);
             SRLogMin(@"[RCWidget] Hooked SBHIconManager widgetHostViewController:requestsLaunch:");
+        }
+        Class iconViewClass = objc_getClass("SBIconView");
+        if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveBrightness"))) {
+            %init(RCWidgetPressBrightness);
         }
         Class sbClass = objc_getClass("SpringBoard");
         if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {

@@ -42,7 +42,7 @@ extern NSString *const RCWidgetTileStyleBadge;
 /// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).
 + (NSString *)widgetKindForSlot:(NSInteger)slot;
 
-/// Returns all known WidgetKit kind identifiers (assistant + button slots 1..4).
+/// Returns all known WidgetKit kind identifiers (assistant + button slots).
 + (NSArray<NSString *> *)allWidgetKinds;
 
 /// Supported button tint names shared 1:1 with RemoteCompanionWidget.
@@ -63,8 +63,16 @@ extern NSString *const RCWidgetTileStyleBadge;
 /// Default empty slot dictionary for a 1-based slot index.
 + (NSMutableDictionary<NSString *, id> *)defaultSlotDictionary:(NSInteger)slot;
 
-/// Normalizes raw config[@"widgets"] into a mutable, valid schema containing assistant + slots 1..4.
+/// Normalizes raw config[@"widgets"] into a mutable, valid schema containing assistant + slots 1..RCWidgetSlotCount.
 + (NSMutableDictionary<NSString *, id> *)normalizedWidgetsConfig:(nullable id)rawWidgets;
+
+/// Button widgets are added one by one, up to RCWidgetSlotCount: iOS needs every kind declared when the app is built.
+/// widgets: a normalized config. Its added slots, in order.
++ (NSArray<NSMutableDictionary<NSString *, id> *> *)addedSlotsInWidgets:(NSDictionary<NSString *, id> *)widgets;
+/// Adds the first free slot and returns its number, 0 when all are in use.
++ (NSInteger)addSlotToWidgets:(NSMutableDictionary<NSString *, id> *)widgets;
+/// Puts a slot back to its defaults, not added.
++ (void)removeSlot:(NSInteger)slot fromWidgets:(NSMutableDictionary<NSString *, id> *)widgets;
 
 /// Finds a slot dictionary (1-based) in raw config[@"widgets"].
 + (nullable NSDictionary<NSString *, id> *)slotDictionaryForSlot:(NSInteger)slot inConfig:(nullable NSDictionary *)config;
@@ -83,6 +91,10 @@ extern NSString *const RCWidgetTileStyleBadge;
 
 /// Requests WidgetKit timeline reload via ChronoServices (safe dynamic lookup) and Darwin notification.
 + (void)requestTimelineReload;
+
+/// iOS 14 and 15 only read the Add Widget list when an app is registered, so the app registers itself again
+/// when the list has changed since last time. For the app, as it goes to the background.
++ (void)registerAppIfListingChanged;
 
 /// Generates a short stable button id ("btn-<8 hex>").
 + (NSString *)newButtonId;

@@ -1,27 +1,42 @@
 #import "RCWidgetEditorViewController.h"
+#import "RCHapticPattern.h"
 #import "RCHapticPatternViewController.h"
 #import "RCWidgetButtonTriggerViewController.h"
+#import "RCWidgetCanvasView.h"
 #import "RCWidgetStore.h"
 #import "RCConfigManager.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 
-typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
-    RCWidgetEditorSectionDetails = 0,
-    RCWidgetEditorSectionButtons,
-    RCWidgetEditorSectionCount,
-};
+static const NSUInteger kMaxLabelLength = 32; // as RCWidgetStore keeps them
+static const NSUInteger kMaxTitleLength = 40;
 
-@interface RCWidgetEditorViewController ()
+// The rows under the widget: its own settings, or the selected button's
+static NSString *const RowTitle = @"title";
+static NSString *const RowHeader = @"header";
+static NSString *const RowStyle = @"style";
+static NSString *const RowTapEffect = @"tapEffect";
+static NSString *const RowName = @"name";
+static NSString *const RowIcon = @"icon";
+static NSString *const RowColor = @"color";
+static NSString *const RowHaptic = @"haptic";
+static NSString *const RowActions = @"actions";
+static NSString *const RowRemove = @"remove";
+static NSString *const RowRemoveWidget = @"removeWidget";
+
+@interface RCWidgetEditorViewController () <UITextFieldDelegate>
 @property (nonatomic, assign) NSInteger slotNumber;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *widgetsConfig;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *slotDict;
 @property (nonatomic, strong) NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons;
+@property (nonatomic, copy, nullable) NSString *selectedId;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) UISegmentedControl *sizeControl;
-@property (nonatomic, strong) UIView *previewHost;
-@property (nonatomic, strong) UIView *previewCard;
+@property (nonatomic, strong) RCWidgetCanvasView *canvas;
+@property (nonatomic, strong) UILabel *captionLabel;
+@property (nonatomic, strong) UIBarButtonItem *addItem;
+@property (nonatomic, weak) UITextField *activeField;
 @end
 
 @implementation RCWidgetEditorViewController
@@ -53,12 +68,58 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         [self.buttons addObject:[b mutableCopy]];
     }
     self.slotDict[@"buttons"] = self.buttons;
+    if (![self selectedButton]) self.selectedId = nil;
 }
 
 - (void)persistSlotState {
     self.slotDict[@"buttons"] = self.buttons;
     [RCConfigManager sharedManager].widgetsConfig = self.widgetsConfig;
-    [self rebuildPreviewCard];
+    [self updateCanvas];
+}
+
+- (nullable NSMutableDictionary *)selectedButton {
+    for (NSMutableDictionary *btn in self.buttons) {
+        if ([btn[@"id"] isEqualToString:self.selectedId]) return btn;
+    }
+    return nil;
+}
+
+// Shows a button's settings under the widget, or the widget's own for nil
+- (void)selectButton:(nullable NSString *)buttonId {
+    [self.view endEditing:YES]; // saves a name being typed under the button it belongs to
+    self.selectedId = buttonId;
+    NSUInteger idx = [self.buttons indexOfObjectPassingTest:^BOOL(NSDictionary *btn, __unused NSUInteger i, __unused BOOL *stop) {
+        return [btn[@"id"] isEqualToString:buttonId];
+    }];
+    if (idx == NSNotFound) {
+        self.selectedId = nil;
+    } else {
+        // A size too small to show it gives way to one that does
+        while ((NSInteger)idx >= [RCWidgetCanvasView maxButtonsForSize:self.sizeControl.selectedSegmentIndex] && self.sizeControl.selectedSegmentIndex < 2) {
+            self.sizeControl.selectedSegmentIndex++;
+        }
+    }
+    [self reloadEditor];
+}
+
+- (void)reloadEditor {
+    [self updateCanvas];
+    [self updateBarButtons];
+    [self.tableView reloadData];
+}
+
+- (void)updateBarButtons {
+    self.addItem.enabled = (NSInteger)self.buttons.count < RCWidgetMaxButtonsLarge;
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(doneTapped)];
+    self.navigationItem.rightBarButtonItems = self.selectedId ? @[done, self.addItem] : @[self.addItem];
+}
+
+- (void)doneTapped {
+    [self selectButton:nil];
+}
+
+- (void)addTapped {
+    [self showAddButtonMenuFrom:self.addItem];
 }
 
 - (void)viewDidLoad {
@@ -66,7 +127,8 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     [self loadSlotState];
     self.title = (self.slotNumber == 1) ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)self.slotNumber];
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationItem.rightBarButtonItem = self.editButtonItem;
+    self.addItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(addTapped)];
+    self.addItem.accessibilityLabel = @"Add Button";
 
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     self.tableView.delegate = self;
@@ -74,6 +136,7 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 52.0;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     if (@available(iOS 15.0, *)) {
         self.tableView.sectionHeaderTopPadding = 0;
     }
@@ -89,22 +152,45 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     [self buildPreviewHeader];
     [self applyTweaks];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyTweaks) name:@"RCConfigTweaksChangedNotification" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(finishTyping) name:UIApplicationWillResignActiveNotification object:nil];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self loadSlotState];
-    [self rebuildPreviewCard];
-    [self.tableView reloadData];
+    [self reloadEditor];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [self.view endEditing:YES];
+}
+
+// Leaving the app saves a name or title still being typed
+- (void)finishTyping {
+    [self.view endEditing:YES];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self sizeHeader];
+}
+
+- (void)keyboardWillChangeFrame:(NSNotification *)note {
+    if (!self.view.window) return;
+    CGRect keyboard = [self.view convertRect:[note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue] fromView:nil];
+    CGFloat overlap = MAX(0.0, CGRectGetMaxY(self.view.bounds) - self.view.safeAreaInsets.bottom - CGRectGetMinY(keyboard));
+    self.tableView.contentInset = UIEdgeInsetsMake(0, 0, overlap, 0);
+    self.tableView.verticalScrollIndicatorInsets = self.tableView.contentInset;
+    if (overlap > 0 && self.activeField) {
+        CGRect field = [self.activeField convertRect:self.activeField.bounds toView:self.tableView];
+        [self.tableView scrollRectToVisible:CGRectInset(field, 0, -16) animated:YES];
+    }
 }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
-
-- (void)setEditing:(BOOL)editing animated:(BOOL)animated {
-    [super setEditing:editing animated:animated];
-    [self.tableView setEditing:editing animated:animated];
 }
 
 - (void)applyTweaks {
@@ -114,8 +200,9 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     self.view.backgroundColor = bg;
     self.tableView.backgroundColor = bg;
     self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
-    [self rebuildPreviewCard];
-    [self.tableView reloadData];
+    self.captionLabel.textColor = [UIColor secondaryLabelColor];
+    if (self.activeField) return; // its row would be replaced while typing
+    [self reloadEditor];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
@@ -123,11 +210,10 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) [self applyTweaks];
 }
 
-#pragma mark - Live Preview Header
+#pragma mark - Widget
 
 - (void)buildPreviewHeader {
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width ?: 390, 224)];
-    header.backgroundColor = [UIColor clearColor];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width ?: 390, 250)];
 
     self.sizeControl = [[UISegmentedControl alloc] initWithItems:@[@"Small", @"Medium", @"Large"]];
     self.sizeControl.selectedSegmentIndex = 1;
@@ -135,303 +221,87 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     [self.sizeControl addTarget:self action:@selector(sizeChanged:) forControlEvents:UIControlEventValueChanged];
     [header addSubview:self.sizeControl];
 
-    self.previewHost = [[UIView alloc] init];
-    self.previewHost.translatesAutoresizingMaskIntoConstraints = NO;
-    [header addSubview:self.previewHost];
+    self.canvas = [[RCWidgetCanvasView alloc] init];
+    self.canvas.translatesAutoresizingMaskIntoConstraints = NO;
+    // Drawn at its exact size; the caption takes up what rounding leaves over
+    [self.canvas setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    [self.canvas setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    [header addSubview:self.canvas];
+    __weak typeof(self) weakSelf = self;
+    self.canvas.onSelect = ^(NSString *buttonId) {
+        [weakSelf selectButton:buttonId];
+        [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    };
+    self.canvas.onAdd = ^(UIView *source) { [weakSelf showAddButtonMenuFrom:source]; };
+    self.canvas.onEditTitle = ^{ [weakSelf editTitle]; };
+    self.canvas.onMove = ^(NSInteger from, NSInteger to) { [weakSelf moveButtonFrom:from to:to]; };
 
+    self.captionLabel = [[UILabel alloc] init];
+    self.captionLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    self.captionLabel.adjustsFontForContentSizeCategory = YES;
+    self.captionLabel.textColor = [UIColor secondaryLabelColor];
+    self.captionLabel.textAlignment = NSTextAlignmentCenter;
+    self.captionLabel.numberOfLines = 0;
+    self.captionLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:self.captionLabel];
+
+    // The header's width is set by the table, and is 0 for a moment
+    NSLayoutConstraint *trailing = [self.captionLabel.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-24];
+    NSLayoutConstraint *bottom = [self.captionLabel.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-12];
+    trailing.priority = bottom.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
         [self.sizeControl.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
         [self.sizeControl.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
         [self.sizeControl.widthAnchor constraintEqualToConstant:230],
-        [self.previewHost.topAnchor constraintEqualToAnchor:self.sizeControl.bottomAnchor constant:12],
-        [self.previewHost.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
-        [self.previewHost.leadingAnchor constraintGreaterThanOrEqualToAnchor:header.leadingAnchor constant:16],
-        [self.previewHost.trailingAnchor constraintLessThanOrEqualToAnchor:header.trailingAnchor constant:-16],
-        [self.previewHost.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-12],
+        [self.canvas.topAnchor constraintEqualToAnchor:self.sizeControl.bottomAnchor constant:12],
+        [self.canvas.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
+        [self.captionLabel.topAnchor constraintEqualToAnchor:self.canvas.bottomAnchor constant:10],
+        [self.captionLabel.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:24],
+        trailing, bottom,
     ]];
 
     self.tableView.tableHeaderView = header;
-    [self rebuildPreviewCard];
+    [self updateCanvas];
 }
 
-- (void)sizeChanged:(__unused UISegmentedControl *)sender {
-    [self rebuildPreviewCard];
+- (void)sizeHeader {
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat width = self.tableView.bounds.size.width;
+    if (!header || width <= 0) return;
+    CGFloat height = ceil([header systemLayoutSizeFittingSize:CGSizeMake(width, 0) withHorizontalFittingPriority:UILayoutPriorityRequired
+                                      verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height);
+    if (fabs(header.frame.size.height - height) < 0.5 && fabs(header.frame.size.width - width) < 0.5) return;
+    header.frame = CGRectMake(0, 0, width, height);
+    self.tableView.tableHeaderView = header;
 }
 
-- (void)rebuildPreviewCard {
-    if (!self.previewHost) return;
-    [self.previewCard removeFromSuperview];
-
-    NSInteger sizeIdx = self.sizeControl.selectedSegmentIndex; // 0=Small, 1=Medium, 2=Large
-    CGFloat width = (sizeIdx == 0) ? 155.0 : 326.0;
-    CGFloat height = (sizeIdx == 2) ? 345.0 : 155.0;
-    NSInteger cols = 2;
-    NSInteger maxBtns = (sizeIdx == 0) ? RCWidgetMaxButtonsSmall : ((sizeIdx == 1) ? RCWidgetMaxButtonsMedium : RCWidgetMaxButtonsLarge);
-
-    CGFloat headerHeight = (sizeIdx == 2) ? 413.0 : 224.0;
-    UIView *hdr = self.tableView.tableHeaderView;
-    if (hdr && fabs(hdr.frame.size.height - headerHeight) > 0.5) {
-        hdr.frame = CGRectMake(0, 0, self.view.bounds.size.width ?: 390, headerHeight);
-        self.tableView.tableHeaderView = hdr;
-    }
-
-    RCConfigManager *cm = [RCConfigManager sharedManager];
-    CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
-    UIColor *canvasBG = [cm tweakColorForKey:@"mainBackground" defaultVal:mainBG];
-    UIColor *tileBG = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
-    UIColor *tileBorder = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
-            ? [UIColor colorWithWhite:0.0 alpha:0.065]
-            : [UIColor colorWithWhite:1.0 alpha:0.085];
-    }];
-    UIColor *wellBG = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return (traits.userInterfaceStyle == UIUserInterfaceStyleLight)
-            ? [UIColor colorWithWhite:0.0 alpha:0.06]
-            : [UIColor colorWithWhite:1.0 alpha:0.09];
-    }];
-
-    UIView *card = [[UIView alloc] init];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = canvasBG;
-    card.layer.cornerRadius = 22.0;
-    if (@available(iOS 13.0, *)) card.layer.cornerCurve = kCACornerCurveContinuous;
-    card.layer.borderColor = [UIColor separatorColor].CGColor;
-    card.layer.borderWidth = 0.5;
-    card.clipsToBounds = YES;
-    self.previewCard = card;
-    [self.previewHost addSubview:card];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [card.widthAnchor constraintEqualToConstant:width],
-        [card.heightAnchor constraintEqualToConstant:height],
-        [card.centerXAnchor constraintEqualToAnchor:self.previewHost.centerXAnchor],
-        [card.centerYAnchor constraintEqualToAnchor:self.previewHost.centerYAnchor],
-    ]];
-
-    NSInteger shownCount = MIN((NSInteger)self.buttons.count, maxBtns);
-    if (shownCount == 0) {
-        UILabel *empty = [[UILabel alloc] init];
-        empty.translatesAutoresizingMaskIntoConstraints = NO;
-        empty.text = @"Tap Add Button below";
-        empty.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        empty.textColor = [UIColor secondaryLabelColor];
-        empty.textAlignment = NSTextAlignmentCenter;
-        [card addSubview:empty];
-        [NSLayoutConstraint activateConstraints:@[
-            [empty.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
-            [empty.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
-        ]];
+- (void)sizeChanged:(UISegmentedControl *)sender {
+    NSUInteger idx = self.selectedId ? [self.buttons indexOfObjectIdenticalTo:[self selectedButton]] : NSNotFound;
+    if (idx != NSNotFound && (NSInteger)idx >= [RCWidgetCanvasView maxButtonsForSize:sender.selectedSegmentIndex]) {
+        [self selectButton:nil];
         return;
     }
+    [self updateCanvas];
+}
 
-    UIStackView *outer = [[UIStackView alloc] init];
-    outer.axis = UILayoutConstraintAxisVertical;
-    outer.spacing = 8.0;
-    outer.translatesAutoresizingMaskIntoConstraints = NO;
-    [card addSubview:outer];
+- (void)updateCanvas {
+    if (!self.canvas) return;
+    NSInteger size = self.sizeControl.selectedSegmentIndex;
+    [self.canvas showSlot:self.slotDict size:size selectedId:self.selectedId];
 
-    CGFloat pad = (sizeIdx == 0) ? 10.0 : 12.0;
-    [NSLayoutConstraint activateConstraints:@[
-        [outer.topAnchor constraintEqualToAnchor:card.topAnchor constant:pad],
-        [outer.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-pad],
-        [outer.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:pad],
-        [outer.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-pad],
-    ]];
+    NSInteger count = (NSInteger)self.buttons.count, shown = MIN(count, [RCWidgetCanvasView maxButtonsForSize:size]);
+    if (count == 0) self.captionLabel.text = @"Tap + to add a button.";
+    else if (shown < count) self.captionLabel.text = [NSString stringWithFormat:@"This size shows %ld of %ld buttons.", (long)shown, (long)count];
+    else self.captionLabel.text = count == 1 ? @"Tap the button to edit it." : @"Tap a button to edit it. Hold and drag to move it.";
+    [self sizeHeader];
+}
 
-    NSString *title = [self.slotDict[@"title"] description];
-    BOOL showHeader = (sizeIdx != 0) && [self.slotDict[@"showHeader"] boolValue] && title.length > 0;
-    if (showHeader) {
-        UIStackView *h = [[UIStackView alloc] init];
-        h.axis = UILayoutConstraintAxisHorizontal;
-        h.spacing = 5.0;
-        h.alignment = UIStackViewAlignmentCenter;
-        UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];
-        bolt.tintColor = [UIColor secondaryLabelColor];
-        bolt.contentMode = UIViewContentModeScaleAspectFit;
-        [bolt.widthAnchor constraintEqualToConstant:11].active = YES;
-        [bolt.heightAnchor constraintEqualToConstant:11].active = YES;
-        UILabel *tl = [[UILabel alloc] init];
-        tl.text = title;
-        tl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-        tl.textColor = [UIColor secondaryLabelColor];
-        [h addArrangedSubview:bolt];
-        [h addArrangedSubview:tl];
-        [h.heightAnchor constraintEqualToConstant:16].active = YES;
-        [outer addArrangedSubview:h];
-    }
-
-    UIStackView *grid = [[UIStackView alloc] init];
-    grid.axis = UILayoutConstraintAxisVertical;
-    grid.spacing = 8.0;
-    grid.distribution = UIStackViewDistributionFillEqually;
-    [outer addArrangedSubview:grid];
-
-    NSInteger rows = (sizeIdx == 0) ? ((shownCount + cols - 1) / cols) : ((sizeIdx == 1) ? 2 : 4);
-    BOOL compact = (sizeIdx == 0) || (sizeIdx == 1);
-    BOOL tight = (sizeIdx == 1 && showHeader);
-    BOOL wide = (sizeIdx == 1 || sizeIdx == 2);
-    BOOL isBadge = [[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge];
-    UIColor *resolvedTileBorder = [tileBorder resolvedColorWithTraitCollection:self.traitCollection];
-    UIColor *resolvedWellBG = [wellBG resolvedColorWithTraitCollection:self.traitCollection];
-
-    for (NSInteger r = 0; r < rows; r++) {
-        UIStackView *rowStack = [[UIStackView alloc] init];
-        rowStack.axis = UILayoutConstraintAxisHorizontal;
-        rowStack.spacing = 8.0;
-        rowStack.distribution = UIStackViewDistributionFillEqually;
-        for (NSInteger c = 0; c < cols; c++) {
-            NSInteger idx = r * cols + c;
-            if (idx < shownCount) {
-                NSDictionary *btn = self.buttons[(NSUInteger)idx];
-                UIView *tile = [[UIView alloc] init];
-                tile.backgroundColor = tileBG;
-                tile.layer.cornerRadius = 14.0;
-                if (@available(iOS 13.0, *)) tile.layer.cornerCurve = kCACornerCurveContinuous;
-                tile.layer.borderColor = resolvedTileBorder.CGColor;
-                tile.layer.borderWidth = 0.75;
-
-                UIImage *sym = [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"];
-                if (wide) {
-                    CGFloat wellSize = tight ? 20.0 : (compact ? 24.0 : 30.0);
-                    CGFloat iconPt = tight ? 11.0 : (compact ? 12.5 : 15.0);
-                    CGFloat labelPt = tight ? 12.5 : (compact ? 13.5 : 14.0);
-                    CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0);
-                    CGFloat padH = tight ? 8.0 : (compact ? 10.0 : 12.0);
-
-                    UIView *well = [[UIView alloc] init];
-                    well.translatesAutoresizingMaskIntoConstraints = NO;
-                    if (isBadge) {
-                        well.backgroundColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
-                        well.layer.cornerRadius = wellSize * 0.5;
-                    } else {
-                        well.backgroundColor = resolvedWellBG;
-                        well.layer.cornerRadius = wellSize * 0.3;
-                        if (@available(iOS 13.0, *)) well.layer.cornerCurve = kCACornerCurveContinuous;
-                    }
-                    well.layer.masksToBounds = YES;
-
-                    UIImageView *iv = [[UIImageView alloc] initWithImage:sym];
-                    iv.translatesAutoresizingMaskIntoConstraints = NO;
-                    iv.tintColor = isBadge ? [RCWidgetStore badgeGlyphColorForTintName:btn[@"tint"]] : [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
-                    iv.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:iconPt weight:UIImageSymbolWeightSemibold];
-                    iv.contentMode = UIViewContentModeScaleAspectFit;
-                    [well addSubview:iv];
-
-                    UILabel *lbl = [[UILabel alloc] init];
-                    lbl.translatesAutoresizingMaskIntoConstraints = NO;
-                    lbl.text = btn[@"label"];
-                    lbl.font = [UIFont systemFontOfSize:labelPt weight:UIFontWeightSemibold];
-                    lbl.textColor = [UIColor labelColor];
-                    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
-                    lbl.adjustsFontSizeToFitWidth = YES;
-                    lbl.minimumScaleFactor = 0.8;
-
-                    [tile addSubview:well];
-                    [tile addSubview:lbl];
-                    [NSLayoutConstraint activateConstraints:@[
-                        [well.topAnchor constraintEqualToAnchor:tile.topAnchor constant:padV],
-                        [well.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
-                        [well.widthAnchor constraintEqualToConstant:wellSize],
-                        [well.heightAnchor constraintEqualToConstant:wellSize],
-                        [iv.centerXAnchor constraintEqualToAnchor:well.centerXAnchor],
-                        [iv.centerYAnchor constraintEqualToAnchor:well.centerYAnchor],
-                        [lbl.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:padH],
-                        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-padH],
-                        [lbl.bottomAnchor constraintEqualToAnchor:tile.bottomAnchor constant:-padV],
-                    ]];
-                } else if (isBadge) {
-                    CGFloat discSize = tight ? 22.0 : (compact ? 27.0 : 30.0);
-                    CGFloat iconPt = tight ? 11.5 : (compact ? 13.5 : 15.0);
-                    CGFloat labelPt = tight ? 10.0 : (compact ? 10.5 : 11.5);
-                    CGFloat padV = tight ? 5.0 : (compact ? 4.5 : 8.0);
-                    CGFloat padH = tight ? 6.5 : (compact ? 7.0 : 8.0);
-
-                    UIView *disc = [[UIView alloc] init];
-                    disc.translatesAutoresizingMaskIntoConstraints = NO;
-                    disc.backgroundColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
-                    disc.layer.cornerRadius = discSize * 0.5;
-                    disc.layer.masksToBounds = YES;
-
-                    UIImageView *iv = [[UIImageView alloc] initWithImage:sym];
-                    iv.translatesAutoresizingMaskIntoConstraints = NO;
-                    iv.tintColor = [RCWidgetStore badgeGlyphColorForTintName:btn[@"tint"]];
-                    iv.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:iconPt weight:UIImageSymbolWeightSemibold];
-                    iv.contentMode = UIViewContentModeScaleAspectFit;
-                    [disc addSubview:iv];
-
-                    UILabel *lbl = [[UILabel alloc] init];
-                    lbl.translatesAutoresizingMaskIntoConstraints = NO;
-                    lbl.text = btn[@"label"];
-                    lbl.font = [UIFont systemFontOfSize:labelPt weight:UIFontWeightSemibold];
-                    lbl.textColor = [UIColor labelColor];
-                    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
-                    lbl.adjustsFontSizeToFitWidth = YES;
-                    lbl.minimumScaleFactor = 0.5;
-                    lbl.numberOfLines = (!tight && [lbl.text containsString:@" "]) ? 2 : 1; // as in the widget
-
-                    lbl.textAlignment = NSTextAlignmentCenter;
-
-                    UIStackView *inner = [[UIStackView alloc] initWithArrangedSubviews:@[disc, lbl]];
-                    inner.axis = UILayoutConstraintAxisVertical;
-                    inner.alignment = UIStackViewAlignmentCenter;
-                    inner.spacing = compact ? 3.0 : 5.0; // tight is always compact
-                    inner.translatesAutoresizingMaskIntoConstraints = NO;
-                    [tile addSubview:inner];
-                    [NSLayoutConstraint activateConstraints:@[
-                        [disc.widthAnchor constraintEqualToConstant:discSize],
-                        [disc.heightAnchor constraintEqualToConstant:discSize],
-                        [iv.centerXAnchor constraintEqualToAnchor:disc.centerXAnchor],
-                        [iv.centerYAnchor constraintEqualToAnchor:disc.centerYAnchor],
-                        [inner.centerXAnchor constraintEqualToAnchor:tile.centerXAnchor],
-                        [inner.centerYAnchor constraintEqualToAnchor:tile.centerYAnchor],
-                        [inner.leadingAnchor constraintGreaterThanOrEqualToAnchor:tile.leadingAnchor constant:padH],
-                        [inner.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-padH],
-                        [inner.topAnchor constraintGreaterThanOrEqualToAnchor:tile.topAnchor constant:padV],
-                    ]];
-                } else {
-                    CGFloat iconPt = tight ? 17.0 : (compact ? 20.0 : 22.0);
-                    CGFloat labelPt = tight ? 10.0 : (compact ? 10.5 : 11.5);
-                    CGFloat iconFrame = tight ? 20.0 : (compact ? 24.0 : 28.0);
-
-                    UIStackView *inner = [[UIStackView alloc] init];
-                    inner.axis = UILayoutConstraintAxisVertical;
-                    inner.alignment = UIStackViewAlignmentCenter;
-                    inner.spacing = tight ? 3.0 : (compact ? 4.0 : 5.0);
-                    inner.translatesAutoresizingMaskIntoConstraints = NO;
-
-                    UIImageView *iv = [[UIImageView alloc] initWithImage:sym];
-                    iv.tintColor = [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
-                    iv.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:iconPt weight:UIImageSymbolWeightMedium];
-                    iv.contentMode = UIViewContentModeScaleAspectFit;
-                    [iv.heightAnchor constraintEqualToConstant:iconFrame].active = YES;
-
-                    UILabel *lbl = [[UILabel alloc] init];
-                    lbl.text = btn[@"label"];
-                    lbl.font = [UIFont systemFontOfSize:labelPt weight:UIFontWeightMedium];
-                    lbl.textColor = [UIColor labelColor];
-                    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
-                    lbl.adjustsFontSizeToFitWidth = YES;
-                    lbl.minimumScaleFactor = 0.5;
-                    lbl.numberOfLines = (!tight && [lbl.text containsString:@" "]) ? 2 : 1; // as in the widget
-                    lbl.textAlignment = NSTextAlignmentCenter;
-
-                    [inner addArrangedSubview:iv];
-                    [inner addArrangedSubview:lbl];
-                    [tile addSubview:inner];
-                    [NSLayoutConstraint activateConstraints:@[
-                        [inner.centerXAnchor constraintEqualToAnchor:tile.centerXAnchor],
-                        [inner.centerYAnchor constraintEqualToAnchor:tile.centerYAnchor],
-                        [inner.leadingAnchor constraintGreaterThanOrEqualToAnchor:tile.leadingAnchor constant:4],
-                        [inner.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-4],
-                    ]];
-                }
-                [rowStack addArrangedSubview:tile];
-            } else {
-                [rowStack addArrangedSubview:[UIView new]];
-            }
-        }
-        [grid addArrangedSubview:rowStack];
-    }
+- (void)moveButtonFrom:(NSInteger)from to:(NSInteger)to {
+    if (from == to || from < 0 || to < 0 || MAX(from, to) >= (NSInteger)self.buttons.count) return;
+    NSMutableDictionary *moved = self.buttons[(NSUInteger)from];
+    [self.buttons removeObjectAtIndex:(NSUInteger)from];
+    [self.buttons insertObject:moved atIndex:(NSUInteger)to];
+    [self persistSlotState];
 }
 
 #pragma mark - Table Data Source
@@ -448,27 +318,32 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     cell.layer.masksToBounds = YES;
 }
 
+- (NSArray<NSArray<NSString *> *> *)rows {
+    NSDictionary *btn = [self selectedButton];
+    if (!btn) return @[@[RowTitle, RowHeader, RowStyle, RowTapEffect], @[RowRemoveWidget]];
+    return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions], @[RowRemove]];
+}
+
+- (NSString *)rowAtIndexPath:(NSIndexPath *)indexPath {
+    return [self rows][(NSUInteger)indexPath.section][(NSUInteger)indexPath.row];
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return RCWidgetEditorSectionCount;
+    return (NSInteger)[self rows].count;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == RCWidgetEditorSectionDetails) return 4;
-    return (NSInteger)self.buttons.count + 1;
+    return (NSInteger)[self rows][(NSUInteger)section].count;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return (section == RCWidgetEditorSectionDetails) ? @"Layout" : @"Buttons";
+    if (section > 0) return nil;
+    return self.selectedId ? @"Button" : @"Widget";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == RCWidgetEditorSectionDetails) {
-        return @"The header shows on medium and large widgets. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
-    }
-    if (section == RCWidgetEditorSectionButtons) {
-        return @"Small and Medium show up to 4 buttons each, and Large shows up to 8. Tap Edit to reorder or remove buttons.";
-    }
-    return nil;
+    if (self.selectedId || section > 0) return nil;
+    return @"The header shows on medium and large widgets. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
 }
 
 - (NSString *)subtitleForButton:(NSDictionary *)btn {
@@ -486,46 +361,120 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     return [NSString stringWithFormat:@"Trigger · %@", [[RCConfigManager sharedManager] displayNameForTrigger:ref]];
 }
 
+- (BOOL)buttonHasActions:(NSDictionary *)btn {
+    NSString *type = btn[@"targetType"];
+    return ([type isEqualToString:RCWidgetTargetTypeWidgetButton] || [type isEqualToString:RCWidgetTargetTypeTrigger]) && [btn[@"targetRef"] length];
+}
+
+- (UITableViewCell *)cellWithText:(NSString *)text detail:(nullable NSString *)detail {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    [self applyCardStyleToCell:cell];
+    cell.textLabel.text = text;
+    cell.textLabel.textColor = [UIColor labelColor];
+    cell.detailTextLabel.text = detail;
+    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    return cell;
+}
+
+- (UITableViewCell *)switchCellWithText:(NSString *)text on:(BOOL)on action:(SEL)action {
+    UITableViewCell *cell = [self cellWithText:text detail:nil];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UISwitch *toggle = [[UISwitch alloc] init];
+    toggle.on = on;
+    [toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = toggle;
+    return cell;
+}
+
+- (UITableViewCell *)fieldCellWithText:(NSString *)text value:(NSString *)value placeholder:(NSString *)placeholder {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    [self applyCardStyleToCell:cell];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UILabel *label = [[UILabel alloc] init];
+    label.text = text;
+    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    [label setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UITextField *field = [[UITextField alloc] init];
+    field.text = value;
+    field.placeholder = placeholder;
+    field.font = label.font;
+    field.textColor = [UIColor secondaryLabelColor];
+    field.textAlignment = NSTextAlignmentRight;
+    field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    field.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    field.returnKeyType = UIReturnKeyDone;
+    field.accessibilityLabel = text;
+    field.delegate = self;
+    [field addTarget:self action:@selector(fieldChanged:) forControlEvents:UIControlEventEditingChanged];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, field]];
+    row.spacing = 12;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell.contentView addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:cell.contentView.layoutMarginsGuide.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:cell.contentView.layoutMarginsGuide.trailingAnchor],
+        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+    ]];
+    return cell;
+}
+
+- (UITableViewCell *)colorCellForButton:(NSDictionary *)btn {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    [self applyCardStyleToCell:cell];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UIStackView *grid = [[UIStackView alloc] init];
+    grid.axis = UILayoutConstraintAxisVertical;
+    grid.spacing = 4;
+    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    NSArray<NSString *> *tints = [RCWidgetStore availableTintNames];
+    UIStackView *row = nil;
+    for (NSUInteger i = 0; i < tints.count; i++) {
+        if (i % 6 == 0) {
+            row = [[UIStackView alloc] init];
+            row.distribution = UIStackViewDistributionFillEqually;
+            [grid addArrangedSubview:row];
+        }
+        BOOL chosen = [tints[i] isEqualToString:btn[@"tint"]];
+        UIButton *dot = [UIButton buttonWithType:UIButtonTypeSystem];
+        [dot setImage:[UIImage systemImageNamed:chosen ? @"checkmark.circle.fill" : @"circle.fill"
+                              withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]]
+             forState:UIControlStateNormal];
+        dot.tintColor = [RCWidgetStore uiColorForTintName:tints[i]];
+        dot.tag = (NSInteger)i;
+        dot.accessibilityLabel = [RCWidgetStore displayNameForTintName:tints[i]];
+        if (chosen) dot.accessibilityTraits |= UIAccessibilityTraitSelected;
+        [dot.heightAnchor constraintEqualToConstant:44].active = YES;
+        [dot addTarget:self action:@selector(colorTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [row addArrangedSubview:dot];
+    }
+    [cell.contentView addSubview:grid];
+    [NSLayoutConstraint activateConstraints:@[
+        [grid.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:8],
+        [grid.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-8],
+        [grid.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:6],
+        [grid.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-6],
+    ]];
+    return cell;
+}
+
+- (NSString *)defaultTitle {
+    return (self.slotNumber == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)self.slotNumber];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == RCWidgetEditorSectionDetails) {
-        if (indexPath.row == 0) {
-            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-            [self applyCardStyleToCell:cell];
-            cell.textLabel.text = @"Title";
-            cell.textLabel.textColor = [UIColor labelColor];
-            NSString *title = [self.slotDict[@"title"] description];
-            cell.detailTextLabel.text = title.length ? title : @"None";
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-            return cell;
-        }
-        if (indexPath.row == 1) {
-            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-            [self applyCardStyleToCell:cell];
-            cell.textLabel.text = @"Show Header";
-            cell.textLabel.textColor = [UIColor labelColor];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            UISwitch *toggle = [[UISwitch alloc] init];
-            toggle.on = [self.slotDict[@"showHeader"] boolValue];
-            [toggle addTarget:self action:@selector(showHeaderChanged:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = toggle;
-            return cell;
-        }
-        if (indexPath.row == 3) {
-            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-            [self applyCardStyleToCell:cell];
-            cell.textLabel.text = @"Tap Effect";
-            cell.textLabel.textColor = [UIColor labelColor];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            UISwitch *toggle = [[UISwitch alloc] init];
-            toggle.on = [self.slotDict[@"tapEffect"] boolValue];
-            [toggle addTarget:self action:@selector(tapEffectChanged:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = toggle;
-            return cell;
-        }
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-        [self applyCardStyleToCell:cell];
-        cell.textLabel.text = @"Tile Style";
-        cell.textLabel.textColor = [UIColor labelColor];
+    NSString *row = [self rowAtIndexPath:indexPath];
+    NSDictionary *btn = [self selectedButton];
+
+    if (row == RowTitle) return [self fieldCellWithText:@"Title" value:[self.slotDict[@"title"] description] placeholder:[self defaultTitle]];
+    if (row == RowName) return [self fieldCellWithText:@"Name" value:btn[@"label"] placeholder:btn[@"label"]];
+    if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
+    if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
+    if (row == RowColor) return [self colorCellForButton:btn];
+    if (row == RowStyle) {
+        UITableViewCell *cell = [self cellWithText:@"Tile Style" detail:nil];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISegmentedControl *styleControl = [[UISegmentedControl alloc] initWithItems:@[@"Neutral", @"Badge"]];
         styleControl.selectedSegmentIndex = [[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge] ? 1 : 0;
@@ -536,73 +485,86 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         cell.accessoryView = styleControl;
         return cell;
     }
-
-    if (indexPath.row < (NSInteger)self.buttons.count) {
-        NSDictionary *btn = self.buttons[(NSUInteger)indexPath.row];
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-        [self applyCardStyleToCell:cell];
-        cell.textLabel.text = btn[@"label"];
-        cell.textLabel.textColor = [UIColor labelColor];
-        cell.detailTextLabel.text = [self subtitleForButton:btn];
-        cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-        cell.imageView.image = [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"];
-        cell.imageView.tintColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
+    if (row == RowIcon) {
+        UITableViewCell *cell = [self cellWithText:@"Icon" detail:nil];
+        UIImageView *symbol = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+        symbol.tintColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
+        symbol.contentMode = UIViewContentModeScaleAspectFit;
+        symbol.frame = CGRectMake(0, 0, 26, 24);
+        cell.accessoryView = symbol;
+        return cell;
+    }
+    if (row == RowHaptic) {
+        UITableViewCell *cell = [self cellWithText:@"Haptic Feedback" detail:[RCHapticPattern displayName:[self hapticPatternForButton:btn]]];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    [self applyCardStyleToCell:cell];
-    cell.textLabel.text = @"Add Button";
-    cell.textLabel.textColor = (self.buttons.count < (NSUInteger)RCWidgetMaxButtonsLarge) ? [UIColor systemBlueColor] : [UIColor secondaryLabelColor];
-    cell.imageView.image = RCSettingsIcon(@"plus.circle.fill", (self.buttons.count < (NSUInteger)RCWidgetMaxButtonsLarge) ? [UIColor systemBlueColor] : [UIColor systemGrayColor]);
+    if (row == RowActions) {
+        BOOL editable = [self buttonHasActions:btn];
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+        [self applyCardStyleToCell:cell];
+        cell.textLabel.text = editable ? @"Actions" : @"Runs";
+        cell.textLabel.textColor = [UIColor labelColor];
+        cell.detailTextLabel.text = [self subtitleForButton:btn];
+        cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+        if (editable) cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        else cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
+    UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : @"Remove Button" detail:nil];
+    cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
-}
-
-- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
-    return (indexPath.section == RCWidgetEditorSectionButtons && indexPath.row < (NSInteger)self.buttons.count);
-}
-
-- (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
-    return (indexPath.section == RCWidgetEditorSectionButtons && indexPath.row < (NSInteger)self.buttons.count);
-}
-
-- (NSIndexPath *)tableView:(UITableView *)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath toProposedIndexPath:(NSIndexPath *)proposedDestinationIndexPath {
-    if (proposedDestinationIndexPath.section != RCWidgetEditorSectionButtons || proposedDestinationIndexPath.row >= (NSInteger)self.buttons.count) {
-        return [NSIndexPath indexPathForRow:MAX(0, (NSInteger)self.buttons.count - 1) inSection:RCWidgetEditorSectionButtons];
-    }
-    return proposedDestinationIndexPath;
-}
-
-- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (sourceIndexPath.row == destinationIndexPath.row) return;
-    NSMutableDictionary *moved = self.buttons[(NSUInteger)sourceIndexPath.row];
-    [self.buttons removeObjectAtIndex:(NSUInteger)sourceIndexPath.row];
-    [self.buttons insertObject:moved atIndex:(NSUInteger)destinationIndexPath.row];
-    [self persistSlotState];
-}
-
-- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (editingStyle == UITableViewCellEditingStyleDelete && indexPath.section == RCWidgetEditorSectionButtons && indexPath.row < (NSInteger)self.buttons.count) {
-        [self.buttons removeObjectAtIndex:(NSUInteger)indexPath.row];
-        [self persistSlotState];
-        [tableView deleteRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
-    }
 }
 
 #pragma mark - Table Delegate
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == RCWidgetEditorSectionDetails) {
-        if (indexPath.row == 0) [self editTitle];
-        return;
+    NSString *row = [self rowAtIndexPath:indexPath];
+    NSDictionary *btn = [self selectedButton];
+    if (row == RowIcon) [self pickIcon];
+    else if (row == RowHaptic) [self pickHaptic];
+    else if (row == RowRemove) [self removeSelectedButton];
+    else if (row == RowRemoveWidget) [self removeWidget];
+    else if (row == RowActions && [self buttonHasActions:btn]) {
+        [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:btn[@"targetRef"]] animated:YES];
     }
-    if (indexPath.row < (NSInteger)self.buttons.count) {
-        [self showEditMenuForButtonAtIndex:(NSUInteger)indexPath.row fromIndexPath:indexPath];
-    } else if ((NSInteger)self.buttons.count < RCWidgetMaxButtonsLarge) {
-        [self showAddButtonMenuFromIndexPath:indexPath];
-    }
+}
+
+#pragma mark - Name and Title
+
+- (NSUInteger)maxLengthForField {
+    return self.selectedId ? kMaxLabelLength : kMaxTitleLength;
+}
+
+- (void)textFieldDidBeginEditing:(UITextField *)field {
+    self.activeField = field;
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)field {
+    [field resignFirstResponder];
+    return YES;
+}
+
+// The widget follows along while typing; saved when done, as saving redraws the real widget too
+- (void)fieldChanged:(UITextField *)field {
+    if (field.markedTextRange) return;
+    if (field.text.length > [self maxLengthForField]) field.text = [field.text substringToIndex:[field.text rangeOfComposedCharacterSequenceAtIndex:[self maxLengthForField]].location];
+    [self takeTextFromField:field];
+    [self updateCanvas];
+}
+
+- (void)takeTextFromField:(UITextField *)field {
+    NSString *text = [field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    if (!self.selectedId) self.slotDict[@"title"] = text;
+    else if (text.length) [self selectedButton][@"label"] = text;
+}
+
+- (void)textFieldDidEndEditing:(UITextField *)field {
+    self.activeField = nil;
+    [self takeTextFromField:field];
+    if (self.selectedId) field.text = [self selectedButton][@"label"];
+    [self persistSlotState];
 }
 
 #pragma mark - Editing Flows
@@ -634,23 +596,72 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
 }
 
 - (void)editTitle {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Widget Title" message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *f) {
-        f.text = [self.slotDict[@"title"] description];
-        f.placeholder = (self.slotNumber == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)self.slotNumber];
-        f.clearButtonMode = UITextFieldViewModeWhileEditing;
-        f.autocapitalizationType = UITextAutocapitalizationTypeWords;
-    }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        self.slotDict[@"title"] = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
-        [self persistSlotState];
-        [self.tableView reloadData];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
+    [self selectButton:nil];
+    NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
+    [self.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:NO];
+    [self.tableView layoutIfNeeded];
+    UIStackView *row = [self.tableView cellForRowAtIndexPath:path].contentView.subviews.firstObject;
+    if ([row isKindOfClass:[UIStackView class]]) [row.arrangedSubviews.lastObject becomeFirstResponder];
 }
 
-- (void)showAddButtonMenuFromIndexPath:(NSIndexPath *)indexPath {
+- (void)colorTapped:(UIButton *)sender {
+    [self selectedButton][@"tint"] = [RCWidgetStore availableTintNames][(NSUInteger)sender.tag];
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [self.view endEditing:YES];
+    [self persistSlotState];
+    [self.tableView reloadData];
+}
+
+- (void)pickIcon {
+    RCSymbolPickerViewController *picker = [[RCSymbolPickerViewController alloc] initWithSelectedSymbol:[self selectedButton][@"icon"] allowsNone:NO];
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *name) {
+        [weakSelf selectedButton][@"icon"] = name.length ? name : @"bolt.fill";
+        [weakSelf persistSlotState];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
+- (void)pickHaptic {
+    RCHapticPatternViewController *picker = [[RCHapticPatternViewController alloc] initWithPattern:[self hapticPatternForButton:[self selectedButton]] allowsNone:YES];
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *pattern) {
+        [weakSelf selectedButton][@"haptic"] = pattern;
+        [weakSelf persistSlotState];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
++ (void)confirmRemovingSlot:(NSInteger)slot from:(UIViewController *)presenter completion:(void (^)(BOOL))completion {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Remove Widget?" message:@"Its buttons are removed too. Their triggers stay." preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *a) { completion(NO); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+        NSMutableDictionary *widgets = [RCWidgetStore normalizedWidgetsConfig:[RCConfigManager sharedManager].widgetsConfig];
+        [RCWidgetStore removeSlot:slot fromWidgets:widgets];
+        [RCConfigManager sharedManager].widgetsConfig = widgets;
+        completion(YES);
+    }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)removeWidget {
+    [self.view endEditing:YES];
+    __weak typeof(self) weakSelf = self;
+    [RCWidgetEditorViewController confirmRemovingSlot:self.slotNumber from:self completion:^(BOOL removed) {
+        if (removed) [weakSelf.navigationController popViewControllerAnimated:YES];
+    }];
+}
+
+- (void)removeSelectedButton {
+    [self.view endEditing:YES];
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    [self.buttons removeObjectIdenticalTo:btn];
+    [self persistSlotState];
+    [self selectButton:nil];
+}
+
+- (void)showAddButtonMenuFrom:(id)source {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Add Button" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     [sheet addAction:[UIAlertAction actionWithTitle:@"New Widget Button" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -669,21 +680,19 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         [weakSelf.navigationController pushViewController:vc animated:YES];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Existing Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickExistingTriggerFromIndexPath:indexPath];
+        [weakSelf pickExistingTriggerFrom:source];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickRoutineFromIndexPath:indexPath];
+        [weakSelf pickRoutineFrom:source];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Talk)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf appendButtonWithLabel:@"Talk" icon:@"mic.fill" tint:@"blue" targetType:RCWidgetTargetTypeAssistant targetRef:@"talk"];
-        [weakSelf.tableView reloadData];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Type)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf appendButtonWithLabel:@"Type" icon:@"keyboard" tint:@"indigo" targetType:RCWidgetTargetTypeAssistant targetRef:@"type"];
-        [weakSelf.tableView reloadData];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet forIndexPath:indexPath];
+    [self configurePopover:sheet from:source];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
@@ -696,11 +705,13 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         @"targetType": targetType,
         @"targetRef": targetRef,
     } mutableCopy];
+    [self.view endEditing:YES];
     [self.buttons addObject:btn];
     [self persistSlotState];
+    [self selectButton:btn[@"id"]];
 }
 
-- (void)pickExistingTriggerFromIndexPath:(NSIndexPath *)indexPath {
+- (void)pickExistingTriggerFrom:(id)source {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
     for (NSString *k in [cm allConfiguredTriggerKeys]) {
@@ -725,15 +736,14 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
         NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
         [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self appendButtonWithLabel:name icon:icon tint:tint targetType:type targetRef:key];
-            [self.tableView reloadData];
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet forIndexPath:indexPath];
+    [self configurePopover:sheet from:source];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-- (void)pickRoutineFromIndexPath:(NSIndexPath *)indexPath {
+- (void)pickRoutineFrom:(id)source {
     NSDictionary *routines = [RCConfigManager sharedManager].assistantRoutines;
     NSArray<NSString *> *phrases = [routines.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
     if (phrases.count == 0) {
@@ -746,104 +756,24 @@ typedef NS_ENUM(NSInteger, RCWidgetEditorSection) {
     for (NSString *phrase in phrases) {
         [sheet addAction:[UIAlertAction actionWithTitle:[phrase capitalizedString] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self appendButtonWithLabel:[phrase capitalizedString] icon:@"sparkles" tint:@"purple" targetType:RCWidgetTargetTypeRoutine targetRef:phrase];
-            [self.tableView reloadData];
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet forIndexPath:indexPath];
+    [self configurePopover:sheet from:source];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-- (void)showEditMenuForButtonAtIndex:(NSUInteger)idx fromIndexPath:(NSIndexPath *)indexPath {
-    NSMutableDictionary *btn = self.buttons[idx];
-    NSString *type = btn[@"targetType"];
-    NSString *ref = btn[@"targetRef"];
-
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:btn[@"label"] message:[self subtitleForButton:btn] preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) weakSelf = self;
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Rename Label" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Button Label" message:nil preferredStyle:UIAlertControllerStyleAlert];
-        [alert addTextFieldWithConfigurationHandler:^(UITextField *f) {
-            f.text = btn[@"label"];
-            f.autocapitalizationType = UITextAutocapitalizationTypeWords;
-            f.clearButtonMode = UITextFieldViewModeWhileEditing;
-        }];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *sa) {
-            NSString *val = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            if (val.length) {
-                btn[@"label"] = val;
-                [weakSelf persistSlotState];
-                [weakSelf.tableView reloadData];
-            }
-        }]];
-        [weakSelf presentViewController:alert animated:YES completion:nil];
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Change Icon" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        RCSymbolPickerViewController *picker = [[RCSymbolPickerViewController alloc] initWithSelectedSymbol:btn[@"icon"] allowsNone:NO];
-        picker.onPick = ^(NSString *name) {
-            btn[@"icon"] = name.length ? name : @"bolt.fill";
-            [weakSelf persistSlotState];
-            [weakSelf.tableView reloadData];
-        };
-        [weakSelf.navigationController pushViewController:picker animated:YES];
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Change Color" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        UIAlertController *colors = [UIAlertController alertControllerWithTitle:@"Color" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        for (NSString *tint in [RCWidgetStore availableTintNames]) {
-            UIAlertAction *ca = [UIAlertAction actionWithTitle:[RCWidgetStore displayNameForTintName:tint] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
-                btn[@"tint"] = tint;
-                [weakSelf persistSlotState];
-                [weakSelf.tableView reloadData];
-            }];
-            UIImage *dot = [[UIImage systemImageNamed:@"circle.fill"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-            if (dot) [ca setValue:[dot imageWithTintColor:[RCWidgetStore uiColorForTintName:tint] renderingMode:UIImageRenderingModeAlwaysOriginal] forKey:@"image"];
-            [colors addAction:ca];
-        }
-        [colors addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        [weakSelf configurePopover:colors forIndexPath:indexPath];
-        [weakSelf presentViewController:colors animated:YES completion:nil];
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Haptic Feedback" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        RCHapticPatternViewController *picker = [[RCHapticPatternViewController alloc] initWithPattern:[weakSelf hapticPatternForButton:btn] allowsNone:YES];
-        picker.onPick = ^(NSString *pattern) {
-            // Several can be picked in turn, and saving one can reload the buttons
-            for (NSMutableDictionary *current in weakSelf.buttons) {
-                if ([current[@"id"] isEqualToString:btn[@"id"]]) current[@"haptic"] = pattern;
-            }
-            [weakSelf persistSlotState];
-        };
-        [weakSelf.navigationController pushViewController:picker animated:YES];
-    }]];
-
-    if (([type isEqualToString:RCWidgetTargetTypeWidgetButton] || [type isEqualToString:RCWidgetTargetTypeTrigger]) && ref.length) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Actions" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            RCActionsViewController *vc = [[RCActionsViewController alloc] initWithTriggerKey:ref];
-            [weakSelf.navigationController pushViewController:vc animated:YES];
-        }]];
-    }
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Remove Button" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
-        [weakSelf.buttons removeObjectAtIndex:idx];
-        [weakSelf persistSlotState];
-        [weakSelf.tableView reloadData];
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet forIndexPath:indexPath];
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)configurePopover:(UIAlertController *)sheet forIndexPath:(NSIndexPath *)indexPath {
+// source: the view or bar button the menu belongs to, for iPad
+- (void)configurePopover:(UIAlertController *)sheet from:(id)source {
     UIPopoverPresentationController *pop = sheet.popoverPresentationController;
     if (!pop) return;
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
-    pop.sourceView = cell ?: self.view;
-    pop.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    if ([source isKindOfClass:[UIBarButtonItem class]]) {
+        pop.barButtonItem = source;
+        return;
+    }
+    UIView *view = [source window] ? source : self.view;
+    pop.sourceView = view;
+    pop.sourceRect = view.bounds;
 }
 
 @end
