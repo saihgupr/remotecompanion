@@ -69,9 +69,6 @@
 // Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as
 // in a pocket. Off by default (Settings > Security).
 @property (nonatomic, assign) BOOL onlyUnlockOutOfPocket;
-// Show a slow snowfall in the app and Web UI. Off by default
-// (Settings > Advanced Settings > Options, Settings > Holiday Mode, and the Web UI).
-@property (nonatomic, assign) BOOL holidayModeEnabled;
 @property (nonatomic, assign) BOOL nfcEnabled;
 // Seconds the NFC scan keeps going after the screen turns off (0: only while the screen is on)
 @property (nonatomic, assign) double nfcScreenOffSeconds;

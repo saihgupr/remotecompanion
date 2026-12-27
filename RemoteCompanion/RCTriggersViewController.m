@@ -37,7 +37,6 @@
 #import "RCSSHHostEditorViewController.h"
 #import "RCSSHSettingsViewController.h"
 #import "RCDevicePickerViewController.h"
-#import "RCHolidayMode.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
 
@@ -349,8 +348,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, strong) UIRefreshControl *gridRefresh;
 @property (nonatomic, assign) BOOL pausedByAction; // Resume shows at the top left
 @property (nonatomic, strong) UIBarButtonItem *resumeItem;
-// The red present at the left of the header: turns the holiday snow on and off. Only in the
-// list while Holiday Mode is on.
 @property (nonatomic, assign) UITableViewStyle tableStyle;
 @property (nonatomic, strong) NSArray<NSArray<NSString *> *> *allSections;
 @property (nonatomic, strong) NSArray<NSString *> *allSectionTitles;
@@ -1696,9 +1693,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 }
 - (void)handleConfigChanged:(NSNotification *)note {
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Holiday Mode may have been turned off in Settings or the Web UI: take the present
-        // away and stop the snow right away, even while another screen is on top
-        [RCHolidayMode refresh];
         [self updateLeftItems];
         // Only reload if we're the visible VC; if we're buried in the stack
         // during an animated transition, skip — viewWillAppear will reload on return.
