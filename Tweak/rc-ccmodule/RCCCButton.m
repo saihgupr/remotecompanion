@@ -111,6 +111,10 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
     }
 }
 
+@interface CCUIToggleModule (RCCCContent)
+- (UIViewController<CCUIContentModuleContentViewController> *)contentViewControllerForContext:(id)context;
+@end
+
 @interface RCCCButton : CCUIToggleModule <UIGestureRecognizerDelegate>
 - (instancetype)initWithTriggerKey:(NSString *)triggerKey;
 @end
@@ -145,8 +149,14 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
     }
 }
 
-- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
-    UIViewController<CCUIContentModuleContentViewController> *vc = [super contentViewController];
+// iOS 14-16+ calls contentViewControllerForContext: on CCUIToggleModule; the
+// older contentViewController getter is not implemented by CCUIToggleModule,
+// so calling [super contentViewController] crashes SpringBoard.
+- (UIViewController<CCUIContentModuleContentViewController> *)contentViewControllerForContext:(id)context {
+    if (![CCUIToggleModule instancesRespondToSelector:@selector(contentViewControllerForContext:)]) {
+        return nil;
+    }
+    UIViewController<CCUIContentModuleContentViewController> *vc = [super contentViewControllerForContext:context];
     if (vc) {
         if ([NSThread isMainThread] && vc.isViewLoaded) {
             [self _attachLongPressToViewController:vc loadIfNeeded:NO];
