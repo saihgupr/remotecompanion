@@ -43,6 +43,7 @@
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
+#import "RCWidgetPlaces.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
@@ -31595,6 +31596,7 @@ static void rc_top_affordance_refresh(void) {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });
         %init(_ungrouped);
 
         RCAssistantOverlayConfigure(^NSDictionary<NSString *, id> *(NSString *utterance) {
