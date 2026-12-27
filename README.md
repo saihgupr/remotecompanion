@@ -713,7 +713,7 @@ Send command strings via `GET` or `POST`:
 - **Example (GET)**: `http://[device_ip]:8080/api/command?cmd=play`
 - **Example (POST)**: `curl -X POST "http://[device_ip]:8080/api/command" -d "haptic"`
 
-If an API token is set in Settings > Web UI > Access, privileged calls from another device require it as `Authorization: Bearer <TOKEN>`, `X-API-Key: <TOKEN>`, `?token=` or `?key=`. That covers `root`, `sudo`, `exec`, `var`, unlocks with a passcode (`unlock <pin>`, `lock-toggle <pin>`, `unlock-passcode`), triggers holding any of those, TestKit execution, and config saves that change protected settings.
+If an API token is set in Settings > Web UI > Access, privileged calls from another device require it as `Authorization: Bearer <TOKEN>`, `X-API-Key: <TOKEN>`, `?token=` or `?key=`. That covers `root`, `sudo`, `exec`, `var`, unlocks with a passcode (`unlock <pin>`, `lock-toggle <pin>`, `unlock-passcode`), `reboot now` and `shutdown now`, triggers holding any of those, TestKit execution, and config saves that change protected settings.
 
 ```bash
 curl -H "Authorization: Bearer <TOKEN>" \
@@ -763,7 +763,7 @@ RemoteCompanion implements multiple layers of protection to ensure your device r
 
 - **Local Execution**: Local apps and the `rc` CLI communicate securely via a local UNIX socket file (`/var/mobile/Documents/rc.sock`), bypassing network exposure.
 - **Setuid Root Helper Protection**: `rc-root` verifies its calling parent process is SpringBoard before executing privileged actions. Direct execution by unprivileged mobile processes is blocked by default.
-- **API Token Authentication**: Setting an API token in Settings > Web UI > Access (`rc webui token`) gates privileged commands (`root`, `sudo`, `exec`, unlocking with a passcode), triggers containing privileged actions, and TestKit test runs from network clients. Everyday safe commands (`lock`, `volume`, `media`, etc.) remain accessible for local network automations.
+- **API Token Authentication**: Setting an API token in Settings > Web UI > Access (`rc webui token`) gates privileged commands (`root`, `sudo`, `exec`, unlocking with a passcode, `reboot now`, `shutdown now`), triggers containing privileged actions, and TestKit test runs from network clients. Everyday safe commands (`lock`, `volume`, `media`, etc.) remain accessible for local network automations.
 - **Credential Masking in API**: `GET /api/config` automatically masks sensitive passwords and tokens (`webUIApiToken`, `haToken`, `mqttPassword`, and SSH credentials) as `••••••••` for unauthenticated remote callers, and `POST /api/config` requires a valid token only when a save changes protected settings such as the token itself, Web UI access, the root helper, or saved credentials, or adds or changes a trigger holding a privileged command. Other trigger and action edits save without one. With no token set, those changes can only be made on the iPhone itself.
 - **Strict CORS Origin Validation**: Cross-origin requests from public websites to the Web UI API are rejected with `403 Forbidden`. CORS is strictly restricted to localhost, loopback addresses, `.local` mDNS domains, and RFC 1918 private subnets.
 - **POSIX Shell Quoting**: SSH action commands and variable substitutions are strictly POSIX single-quoted to eliminate injection vulnerabilities on target hosts.

@@ -6520,6 +6520,8 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"exec "] || [trimmed isEqualToString:@"exec"] ||
            [trimmed hasPrefix:@"backup config"] || [trimmed hasPrefix:@"restore backup"] ||
            [trimmed hasPrefix:@"read file "] ||
+           // These turn the jailbreak off without asking on the device ("reboot" and "shutdown" alone ask)
+           [trimmed isEqualToString:@"reboot now"] || [trimmed isEqualToString:@"shutdown now"] ||
            // A request from SpringBoard reaches this server over loopback, which is trusted
            [trimmed hasPrefix:@"http-request"] ||
            [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
