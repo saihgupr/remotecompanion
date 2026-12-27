@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Share triggers over SSH**: swipe right on a trigger row and tap **Share** to copy it (and any referenced Keyboard Maestro display names) to another jailbroken iOS device over SSH using `ssh-share-trigger`. Uses a minimal device picker and toast pills (`Sending to …` / `Sent to …`), checks that the target is an iOS device before writing, writes `/var/mobile/Documents/rc_triggers.plist` with mode `0600`, falls back to a POSIX `awk` XML plist merge when `python3` is not installed, and posts `com.pizzaman.rc.configchanged`.
 - **App icon beside the Web UI title**: the RemoteCompanion icon now sits to the left of the large title in the Web UI.
 - **What's New for 5.1**: 5.1 has its What's New entry and Version History highlights, and its new actions show under New in Select Action. It had no entry, which hid the What's New row in Settings. The 4.9 entry now matches the released 4.9.
+- **What's New for 5.2**: 5.2 has its What's New entry and Version History highlights, and its new trigger and actions show under New in New Trigger and Select Action.
 
 ### Changed
 - **Inline trigger renaming**: removes the separate `Name (optional)` row on newly created triggers; tap the title of any renamable trigger to edit it directly in place, and clear it to restore the default name.
