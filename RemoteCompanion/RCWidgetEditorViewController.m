@@ -29,6 +29,8 @@ static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowControlCenter = @"controlCenter";
 static NSString *const RowName = @"name";
+static NSString *const RowShowName = @"showName";
+static NSString *const RowIconStyle = @"iconStyle";
 static NSString *const RowIcon = @"icon";
 static NSString *const RowColor = @"color";
 static NSString *const RowHaptic = @"haptic";
@@ -357,8 +359,12 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows], look, @[RowControlCenter], @[RowRemoveWidget]]
                                                               : @[@[RowColumns, RowRows], look, @[RowRemoveWidget]];
     }
-    if ([btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue]) return @[@[RowName, RowIcon, RowColor, RowHaptic, RowValue], @[RowRemove]];
-    return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions, RowValue], @[RowRemove]];
+    NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle] : @[RowIconStyle, RowIcon, RowColor];
+    NSArray *rest = [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @[RowHaptic, RowValue] : @[RowHaptic, RowActions, RowValue];
+    // A button without its normal icon always has its name, and with Show Names off nothing has
+    BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
+    NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
+    return @[[[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:rest], @[RowRemove]];
 }
 
 - (NSString *)rowAtIndexPath:(NSIndexPath *)indexPath {
@@ -548,6 +554,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
     if (row == RowColumns || row == RowRows) return [self stepperCellForColumns:row == RowColumns];
     if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
+    if (row == RowShowName) return [self switchCellWithText:@"Show Name" on:![btn[@"hideName"] boolValue] action:@selector(showNameChanged:)];
+    if (row == RowIconStyle) {
+        NSInteger style = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? 2 : [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner] ? 1 : 0;
+        return [self choiceCellWithText:@"Icon Style" choices:@[@"Normal", @"Corner", @"None"] selected:style action:@selector(iconStyleChanged:)];
+    }
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
@@ -700,6 +711,37 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     self.slotDict[@"showNames"] = @(sender.on);
     if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
     else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    [self persistSlotState];
+}
+
+- (void)showNameChanged:(UISwitch *)sender {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    if (sender.on) [btn removeObjectForKey:@"hideName"];
+    else btn[@"hideName"] = @YES;
+    [self persistSlotState];
+}
+
+- (void)iconStyleChanged:(UISegmentedControl *)sender {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    NSArray<NSString *> *before = [self rows][0];
+    if (sender.selectedSegmentIndex == 0) [btn removeObjectForKey:@"iconStyle"];
+    else btn[@"iconStyle"] = sender.selectedSegmentIndex == 1 ? RCWidgetIconStyleCorner : RCWidgetIconStyleNone;
+    // Show Name, Icon and Color come and go with it
+    NSArray<NSString *> *after = [self rows][0];
+    NSMutableArray *gone = [NSMutableArray array], *added = [NSMutableArray array];
+    [before enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+        if (![after containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+    }];
+    [after enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+        if (![before containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+    }];
+    [self.tableView performBatchUpdates:^{
+        [self.tableView deleteRowsAtIndexPaths:gone withRowAnimation:UITableViewRowAnimationFade];
+        [self.tableView insertRowsAtIndexPaths:added withRowAnimation:UITableViewRowAnimationFade];
+    } completion:nil];
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
 }
 

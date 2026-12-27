@@ -28,6 +28,8 @@ NSString *const RCWidgetTargetTypeTrigger = @"trigger";
 NSString *const RCWidgetTargetTypeRoutine = @"routine";
 NSString *const RCWidgetTargetTypeAssistant = @"assistant";
 NSString *const RCWidgetTargetTypeValue = @"value";
+NSString *const RCWidgetIconStyleCorner = @"corner";
+NSString *const RCWidgetIconStyleNone = @"none";
 NSString *const RCWidgetValuesDarwinNotification = @"com.saihgupr.remotecompanion.widgets.values";
 
 NSString *const RCWidgetTileStyleNeutral = @"neutral";
@@ -388,6 +390,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *haptic = [RCHapticPattern normalized:rawBtn[@"haptic"]];
                 if (haptic) button[@"haptic"] = haptic;
                 if (value.length) button[@"value"] = value;
+                NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
+                if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
+                if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"hideName"] boolValue]) button[@"hideName"] = @YES;
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
@@ -550,6 +555,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 @"targetType": targetType ?: @"",
             } mutableCopy];
             if ([btn[@"value"] length]) shown[@"hasValue"] = @YES; // not the command itself
+            if (btn[@"iconStyle"]) shown[@"iconStyle"] = btn[@"iconStyle"];
+            if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
             [buttonsSnapshot addObject:shown];
         }
         [slotsSnapshot addObject:@{

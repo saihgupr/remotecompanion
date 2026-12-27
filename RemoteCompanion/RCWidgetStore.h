@@ -21,6 +21,9 @@ extern NSString *const RCWidgetTargetTypeWidgetButton;
 extern NSString *const RCWidgetTargetTypeTrigger;
 extern NSString *const RCWidgetTargetTypeRoutine;
 extern NSString *const RCWidgetTargetTypeAssistant;
+// A button's "iconStyle", when its icon isn't the normal one: tiny in the corner, or none
+extern NSString *const RCWidgetIconStyleCorner;
+extern NSString *const RCWidgetIconStyleNone;
 extern NSString *const RCWidgetTargetTypeValue; // only shows a value; a tap reads it again
 // The app and the tweak: the values shown on widgets changed
 extern NSString *const RCWidgetValuesDarwinNotification;

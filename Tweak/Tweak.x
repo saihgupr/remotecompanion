@@ -31177,7 +31177,7 @@ static NSString *rc_widget_value_answer(NSString *command) {
     if (shell && !output) return nil;
     NSString *line = [[output componentsSeparatedByString:@"\n"].firstObject stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     if (!line.length || [line hasPrefix:@"Error"]) return @"—";
-    if (line.length > 80) line = [line substringWithRange:[line rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 80)]];
+    if (line.length > 160) line = [line substringWithRange:[line rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 160)]];
     NSString *lower = command.lowercaseString;
     // Names and texts, which could look like one of the forms below
     if (rc_widget_value_is_custom(command) || [lower hasPrefix:@"var "] || [@[@"focus status", @"now-playing", @"webui wifi"] containsObject:lower]) return line;

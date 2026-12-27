@@ -203,6 +203,8 @@ struct RCWidgetButton: Codable, Identifiable {
     let tint: String
     let targetType: String
     var hasValue: Bool? = nil
+    var hideName: Bool? = nil
+    var iconStyle: String? = nil // "corner" or "none", else the normal one
     var value: String? = nil // from the values file
 }
 
