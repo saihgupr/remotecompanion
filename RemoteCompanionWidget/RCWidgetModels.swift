@@ -125,14 +125,16 @@ struct RCWidgetSlot: Codable, Identifiable {
     let tapEffect: Bool
     let iconLeft: Bool
     let showNames: Bool
+    let columns: [Int] // small, medium and large
+    let rows: [Int]    // 0: as many as needed
     let added: Bool
     let buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
-        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, added, buttons
+        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, added: Bool = false, buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2], rows: [Int] = [0, 2, 4], added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
@@ -141,6 +143,8 @@ struct RCWidgetSlot: Codable, Identifiable {
         self.tapEffect = tapEffect
         self.iconLeft = iconLeft
         self.showNames = showNames
+        self.columns = columns
+        self.rows = rows
         self.added = added
         self.buttons = buttons
     }
@@ -166,6 +170,10 @@ struct RCWidgetSlot: Codable, Identifiable {
         tapEffect = try container.decodeIfPresent(Bool.self, forKey: .tapEffect) ?? true
         iconLeft = try container.decodeIfPresent(Bool.self, forKey: .iconLeft) ?? false
         showNames = try container.decodeIfPresent(Bool.self, forKey: .showNames) ?? true
+        let savedColumns = try container.decodeIfPresent([Int].self, forKey: .columns) ?? []
+        columns = savedColumns.count == 3 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns : [2, 2, 2]
+        let savedRows = try container.decodeIfPresent([Int].self, forKey: .rows) ?? []
+        rows = savedRows.count == 3 && savedRows[1] > 0 && savedRows[2] > 0 ? savedRows : [0, 2, 4]
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)

@@ -18,7 +18,7 @@ static const CGFloat kHeaderHeight = 16.0;
 
 @implementation RCWidgetCanvasTile
 
-- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide iconLeft:(BOOL)iconLeft showNames:(BOOL)showNames {
+- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide iconLeft:(BOOL)iconLeft showNames:(BOOL)showNames side:(CGFloat)side {
     self = [super initWithFrame:CGRectZero];
     if (!self) return nil;
     _buttonId = [btn[@"id"] copy];
@@ -27,11 +27,13 @@ static const CGFloat kHeaderHeight = 16.0;
     self.layer.cornerCurve = kCACornerCurveContinuous;
 
     CGFloat labelSize = tight ? 10.0 : (compact ? 10.5 : 11.5);
+    CGFloat full = !showNames ? (tight ? 36.0 : (compact ? 44.0 : 48.0)) : (tight ? 32.0 : (compact ? 36.0 : 40.0));
+    CGFloat scale = !showNames || (wide && iconLeft) ? MIN(1.0, (side - 8.0) / full) : 1.0; // for a low or narrow button
     // One of RC's drawings fills the icon's height, or two thirds of the badge, as in the widget
     CGFloat drawnSide = !showNames ? (tight ? 24.0 : (compact ? 29.0 : 32.0)) : wide && iconLeft ? (tight ? 21.0 : (compact ? 24.0 : 27.0)) : wide ? (tight ? 13.0 : (compact ? 16.0 : 20.0)) : badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
     if (!wide && !showNames && !badge) plain = YES; // small widgets have no background behind neutral icons
     if ((wide || !showNames) && plain) drawnSide *= 1.35;
-    UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], drawnSide / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], drawnSide * scale / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -52,8 +54,7 @@ static const CGFloat kHeaderHeight = 16.0;
         [[UIAccessibilityCustomAction alloc] initWithName:@"Move Later" target:self selector:@selector(moveLater:)],
     ];
     if (!showNames) {
-        CGFloat wellSize = tight ? 36.0 : (compact ? 44.0 : 48.0);
-        UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:wellSize iconSize:tight ? 20.0 : (compact ? 24.0 : 27.0)];
+        UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:full * scale iconSize:(tight ? 20.0 : (compact ? 24.0 : 27.0)) * scale];
         [NSLayoutConstraint activateConstraints:@[
             [well.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
             [well.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
@@ -62,7 +63,8 @@ static const CGFloat kHeaderHeight = 16.0;
         return self;
     }
     if (wide) {
-        [self layOutWideIcon:icon label:label button:btn badge:badge plain:plain compact:compact tight:tight iconLeft:iconLeft];
+        [self layOutWideIcon:icon label:label button:btn badge:badge plain:plain compact:compact tight:tight iconLeft:iconLeft scale:scale];
+        if (side < 40.0) label.numberOfLines = 1;
         return self;
     }
 
@@ -137,11 +139,11 @@ static const CGFloat kHeaderHeight = 16.0;
 }
 
 // The icon at the top left and the name at the bottom, or beside it, as in the widget's wideBody and wideLeftBody
-- (void)layOutWideIcon:(UIImageView *)icon label:(UILabel *)label button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight iconLeft:(BOOL)iconLeft {
+- (void)layOutWideIcon:(UIImageView *)icon label:(UILabel *)label button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight iconLeft:(BOOL)iconLeft scale:(CGFloat)scale {
     CGFloat wellSize = iconLeft ? (tight ? 32.0 : (compact ? 36.0 : 40.0)) : (tight ? 20.0 : (compact ? 24.0 : 30.0));
     CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0), padH = tight ? 8.0 : (compact || iconLeft ? 10.0 : 12.0);
     CGFloat iconSize = iconLeft ? (tight ? 17.0 : (compact ? 19.0 : 21.0)) : (tight ? 11.0 : (compact ? 12.5 : 15.0));
-    UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:wellSize iconSize:iconSize];
+    UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:wellSize * scale iconSize:iconSize * scale];
     label.font = [UIFont systemFontOfSize:tight ? 12.5 : (compact ? 13.5 : 14.0) weight:UIFontWeightSemibold];
     label.textAlignment = NSTextAlignmentNatural;
     label.minimumScaleFactor = iconLeft ? 0.7 : 0.8;
@@ -250,6 +252,8 @@ static const CGFloat kHeaderHeight = 16.0;
 @interface RCWidgetCanvasView () <UIGestureRecognizerDelegate>
 @property (nonatomic, assign) NSInteger size;
 @property (nonatomic, assign) BOOL headerShown;
+@property (nonatomic, assign) NSInteger columns;
+@property (nonatomic, assign) NSInteger rows;
 @property (nonatomic, strong) NSMutableArray<RCWidgetCanvasTile *> *tiles; // in the order shown
 @property (nonatomic, strong, nullable) RCWidgetCanvasTile *dragged;
 @property (nonatomic, assign) NSInteger dragStart;
@@ -260,10 +264,6 @@ static const CGFloat kHeaderHeight = 16.0;
 
 + (CGSize)cardSizeForSize:(NSInteger)size {
     return CGSizeMake(size == 0 ? 155.0 : 326.0, size == 2 ? 345.0 : 155.0);
-}
-
-+ (NSInteger)maxButtonsForSize:(NSInteger)size {
-    return size == 0 ? RCWidgetMaxButtonsSmall : (size == 1 ? RCWidgetMaxButtonsMedium : RCWidgetMaxButtonsLarge);
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -292,8 +292,8 @@ static const CGFloat kHeaderHeight = 16.0;
     return [RCWidgetCanvasView cardSizeForSize:self.size];
 }
 
-// Where the button at an index goes when count of them are shown
-- (CGRect)frameForIndex:(NSInteger)index count:(NSInteger)count {
+// Where the button at an index goes
+- (CGRect)frameForIndex:(NSInteger)index {
     CGSize card = [RCWidgetCanvasView cardSizeForSize:self.size];
     CGFloat pad = self.size == 0 ? 10.0 : 12.0;
     CGRect area = CGRectInset(CGRectMake(0, 0, card.width, card.height), pad, pad);
@@ -301,8 +301,7 @@ static const CGFloat kHeaderHeight = 16.0;
         area.origin.y += kHeaderHeight + kTileSpacing;
         area.size.height -= kHeaderHeight + kTileSpacing;
     }
-    if (count == 0) return area; // one place to add the first button
-    NSInteger columns = RCWidgetColumns, rows = [RCWidgetStore rowsForButtonCount:count size:self.size];
+    NSInteger columns = self.columns, rows = self.rows;
     CGFloat width = (area.size.width - kTileSpacing * (columns - 1)) / columns;
     CGFloat height = (area.size.height - kTileSpacing * (rows - 1)) / rows;
     return CGRectMake(area.origin.x + (index % columns) * (width + kTileSpacing),
@@ -319,18 +318,24 @@ static const CGFloat kHeaderHeight = 16.0;
     self.layer.borderColor = [[UIColor separatorColor] resolvedColorWithTraitCollection:self.traitCollection].CGColor;
 
     NSArray<NSDictionary *> *buttons = slot[@"buttons"];
-    NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetCanvasView maxButtonsForSize:size]);
+    NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:slot size:size]);
     NSString *title = [slot[@"title"] description];
     self.headerShown = count > 0 && size != 0 && [slot[@"showHeader"] boolValue] && title.length > 0;
     if (self.headerShown) [self addHeader:title];
 
-    BOOL compact = size != 2, tight = size == 1 && self.headerShown;
+    self.columns = [RCWidgetStore columnsInSlot:slot size:size];
+    self.rows = [RCWidgetStore rowsInSlot:slot size:size count:count];
+    // As RCTileLayout in the widget
+    CGSize tileSize = [self frameForIndex:0].size;
+    BOOL compact = size != 2 || tileSize.height < 66.0, tight = tileSize.height < 54.0, low = tileSize.height < 48.0;
+    BOOL wide = tileSize.width >= 90.0, iconLeft = tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low);
+    BOOL showNames = [slot[@"showNames"] boolValue] && (iconLeft || (!low && tileSize.width >= 50.0));
     NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
     BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];
     __weak typeof(self) weakSelf = self;
     for (NSInteger i = 0; i < count; i++) {
-        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[(NSUInteger)i] badge:badge plain:plain compact:compact tight:tight wide:size != 0 iconLeft:[slot[@"iconLeft"] boolValue] showNames:[slot[@"showNames"] boolValue]];
-        tile.frame = [self frameForIndex:i count:count];
+        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[(NSUInteger)i] badge:badge plain:plain compact:compact tight:tight wide:wide iconLeft:iconLeft showNames:showNames side:MIN(tileSize.width, tileSize.height)];
+        tile.frame = [self frameForIndex:i];
         tile.chosen = selectedId && [tile.buttonId isEqualToString:selectedId];
         [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
         tile.onStep = ^BOOL(RCWidgetCanvasTile *stepped, NSInteger step) { return [weakSelf stepTile:stepped by:step]; };
@@ -342,10 +347,10 @@ static const CGFloat kHeaderHeight = 16.0;
     }
 
     // The places the layout leaves empty
-    NSInteger places = count ? RCWidgetColumns * [RCWidgetStore rowsForButtonCount:count size:size] : 1;
+    NSInteger places = self.columns * self.rows;
     for (NSInteger i = count; i < places; i++) {
-        RCWidgetCanvasPlace *place = [[RCWidgetCanvasPlace alloc] initWithFrame:[self frameForIndex:i count:count]];
-        place.radius = size == 0 ? kTileRadius : kWideTileRadius;
+        RCWidgetCanvasPlace *place = [[RCWidgetCanvasPlace alloc] initWithFrame:[self frameForIndex:i]];
+        place.radius = wide ? kWideTileRadius : kTileRadius;
         [place addTarget:self action:@selector(placeTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:place];
     }
@@ -438,7 +443,7 @@ static const CGFloat kHeaderHeight = 16.0;
     NSInteger from = (NSInteger)[self.tiles indexOfObjectIdenticalTo:self.dragged];
     NSInteger to = from;
     for (NSInteger i = 0; i < count; i++) {
-        if (CGRectContainsPoint([self frameForIndex:i count:count], self.dragged.center)) to = i;
+        if (CGRectContainsPoint([self frameForIndex:i], self.dragged.center)) to = i;
     }
     if (to != from) [self moveDraggedTileTo:to];
 }
@@ -450,7 +455,7 @@ static const CGFloat kHeaderHeight = 16.0;
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self animate:^{
         [self.tiles enumerateObjectsUsingBlock:^(RCWidgetCanvasTile *other, NSUInteger i, __unused BOOL *stop) {
-            if (other != tile) other.frame = [self frameForIndex:(NSInteger)i count:(NSInteger)self.tiles.count];
+            if (other != tile) other.frame = [self frameForIndex:(NSInteger)i];
         }];
     } completion:nil];
 }
@@ -469,7 +474,7 @@ static const CGFloat kHeaderHeight = 16.0;
         [self bringSubviewToFront:settling];
     }
     tile.layer.shadowOpacity = 0.0;
-    CGRect frame = [self frameForIndex:to count:(NSInteger)self.tiles.count];
+    CGRect frame = [self frameForIndex:to];
     [self animate:^{
         settling.transform = CGAffineTransformIdentity;
         settling.frame = frame;

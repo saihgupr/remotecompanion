@@ -31288,7 +31288,7 @@ static BOOL rc_widget_is_small_card_size(CGSize size) {
 
 // Resolves a tap inside a .systemSmall RC widget card to its target URL.
 // Sets *outHandled = YES when the tap falls inside an active small RC widget that should swallow
-// the touch (including an empty quadrant next to 1 or 3 buttons). Returns nil when the default
+// the touch (including an empty place). Returns nil when the default
 // WidgetKit action should proceed (for example, an unconfigured 0-button widget opening settings).
 static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bounds, BOOL *outHandled) {
     if (outHandled) *outHandled = NO;
@@ -31319,17 +31319,19 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
         load_trigger_config();
         NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
         NSArray *buttons = [slotDict[@"buttons"] isKindOfClass:[NSArray class]] ? slotDict[@"buttons"] : @[];
-        NSInteger count = MIN((NSInteger)buttons.count, RCWidgetMaxButtonsSmall);
+        NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:slotDict size:0]);
         if (count == 0) {
             return nil; // Empty widget: let WidgetKit open remotecompanion://widgets.
         }
-        NSInteger rows = (count + 1) / 2;
-        NSInteger col = (pt.x < CGRectGetMidX(card)) ? 0 : 1;
-        NSInteger row = (rows == 1) ? 0 : ((pt.y < CGRectGetMidY(card)) ? 0 : 1);
-        NSInteger idx = row * 2 + col;
+        NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:0], rows = [RCWidgetStore rowsInSlot:slotDict size:0 count:count];
+        // The gap between two buttons is split in the middle
+        CGFloat edge = 10.0 - 8.0 / 2;
+        NSInteger col = (NSInteger)floor((pt.x - card.origin.x - edge) / (card.size.width - 2 * edge) * columns);
+        NSInteger row = (NSInteger)floor((pt.y - card.origin.y - edge) / (card.size.height - 2 * edge) * rows);
+        NSInteger idx = MAX(0, MIN(rows - 1, row)) * columns + MAX(0, MIN(columns - 1, col));
         if (outHandled) *outHandled = YES;
         if (idx >= count) {
-            return nil; // Blank quadrant in a 1- or 3-button small widget: swallow tap without opening app.
+            return nil; // An empty place: swallow tap without opening app.
         }
         NSDictionary *btn = [buttons[(NSUInteger)idx] isKindOfClass:[NSDictionary class]] ? buttons[(NSUInteger)idx] : nil;
         NSString *btnId = [btn[@"id"] isKindOfClass:[NSString class]] ? btn[@"id"] : @"";
@@ -31354,7 +31356,7 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
     CGFloat width = card.size.width, height = card.size.height;
     if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
     NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
-    NSInteger most = size == 0 ? RCWidgetMaxButtonsSmall : (size == 1 ? RCWidgetMaxButtonsMedium : RCWidgetMaxButtonsLarge);
+    NSInteger most = [RCWidgetStore placesInSlot:slotDict size:size];
     NSArray *buttons = slotDict[@"buttons"];
     NSInteger count = MIN((NSInteger)buttons.count, most);
     NSInteger index = 0;
@@ -31365,7 +31367,7 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
     if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
         top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
     }
-    NSInteger columns = RCWidgetColumns, rows = [RCWidgetStore rowsForButtonCount:count size:size];
+    NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:count];
     CGFloat tileWidth = (width - 2 * margin - (columns - 1) * gap) / columns;
     CGFloat tileHeight = (height - top - margin - (rows - 1) * gap) / rows;
     if (tileWidth <= 0 || tileHeight <= 0) return CGRectNull;

@@ -15,10 +15,7 @@ extern NSString *const RCWidgetKindAssistant;
 extern NSString *const RCWidgetKindButtonsPrefix;
 
 extern const NSInteger RCWidgetSlotCount;
-extern const NSInteger RCWidgetMaxButtonsSmall;
-extern const NSInteger RCWidgetMaxButtonsMedium;
-extern const NSInteger RCWidgetMaxButtonsLarge;
-extern const NSInteger RCWidgetColumns; // in every size
+extern const NSInteger RCWidgetMaxButtons; // what the largest grid holds
 
 extern NSString *const RCWidgetTargetTypeWidgetButton;
 extern NSString *const RCWidgetTargetTypeTrigger;
@@ -38,9 +35,16 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 /// Full path to the secret-free rc_widgets.json snapshot file.
 + (nullable NSString *)snapshotFilePath;
 
-/// Rows of the widget's grid, as in RCButtonsWidgetView: medium and large keep theirs however many
-/// buttons there are. size: 0 small, 1 medium, 2 large.
-+ (NSInteger)rowsForButtonCount:(NSInteger)count size:(NSInteger)size;
+/// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large.
+/// Each size keeps its rows however many buttons there are, except a small widget whose rows were
+/// never set: it has as many as it needs, up to two.
++ (NSInteger)columnsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
++ (NSInteger)rowsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count;
+/// The most buttons the grid holds
++ (NSInteger)placesInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Rows there's room for, and columns
++ (NSInteger)mostRowsForSize:(NSInteger)size;
++ (NSInteger)mostColumnsForSize:(NSInteger)size;
 
 /// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).
 + (NSString *)widgetKindForSlot:(NSInteger)slot;
