@@ -641,6 +641,49 @@ if [[ "$1" == "clear-notification" || "$1" == "clear-notifications" || ( "$1" ==
     exit 0
 fi
 
+# Play built-in or custom tone / ringtone
+if [[ "$1" == "tone" ]]; then
+    shift 1
+    print_tone_help() {
+        echo "Usage:"
+        echo "  rc tone list"
+        echo "  rc tone play <name-or-path> [--volume 0-100] [--repeat] [--ignore-silent]"
+        echo "  rc tone stop"
+    }
+
+    if [ "$#" -eq 0 ] || [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
+        print_tone_help
+        exit 0
+    fi
+
+    TONE_CMD="tone"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --help|-h)
+                print_tone_help
+                exit 0
+                ;;
+            *)
+                if [[ "$1" == *[[:space:]]* || "$1" == *\"* || "$1" == *\\* || -z "$1" ]]; then
+                    TONE_CMD="$TONE_CMD $(rc_quote_arg "$1")"
+                else
+                    TONE_CMD="$TONE_CMD $1"
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    RESPONSE="$(rc_send_command "$TONE_CMD")"
+    if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+        echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+        exit 1
+    fi
+    echo "$RESPONSE"
+    case "$RESPONSE" in Error*) exit 1 ;; esac
+    exit 0
+fi
+
 # RC Assistant: natural-language command execution, interactive chat, & settings
 if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "${2:-}" != "status" && "${2:-}" != "talk" && "${2:-}" != "type" && "${2:-}" != "overlay" && "${2:-}" != "music-player" && "${2:-}" != "allow-unlock" && "${2:-}" != "routine" && "${2:-}" != "--help" && "${2:-}" != "-h" && "${2:-}" != "help" ]]; }; then
     shift 1

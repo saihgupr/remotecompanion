@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
+
 ## [5.2.0]
 
 ### Added

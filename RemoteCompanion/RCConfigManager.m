@@ -6,6 +6,7 @@
 #import "RCDevAnnotateAction.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
+#import "RCToneCommand.h"
 #import "RCTimerCommand.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
@@ -2609,6 +2610,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [clearCmd singleLineSummaryWithResolver:^NSString *(NSString *bundleId) {
                 return [self nameForBundleId:bundleId];
             }];
+        } else if ([RCToneCommand isToneCommand:originalCmd]) {
+            result = [[RCToneCommand commandWithString:originalCmd] singleLineSummary] ?: @"Play Tone";
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
             result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
         } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
@@ -3020,6 +3023,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"mqtt "] || [cmd isEqualToString:@"mqtt"]) return @"dot.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"toast"]) return @"text.bubble.fill";
     if ([RCClearNotificationsCommand isClearCommand:cmd]) return @"bell.slash.fill";
+    if ([RCToneCommand isToneCommand:cmd]) {
+        RCToneCommand *toneCmd = [RCToneCommand commandWithString:cmd];
+        return toneCmd.isStop ? @"speaker.slash.fill" : @"music.note";
+    }
     if ([RCTimerCommand isTimerCommand:cmd]) return @"timer";
     if ([cmd hasPrefix:@"notify "]) return @"bell.badge.fill";
     if ([cmd hasPrefix:@"root "] || [cmd hasPrefix:@"exec-root "]) return @"terminal.fill";

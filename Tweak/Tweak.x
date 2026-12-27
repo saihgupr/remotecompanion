@@ -40,6 +40,7 @@
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
+#import "RCToneCommand.h"
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
@@ -3835,6 +3836,155 @@ static NSString *rc_tracked_request_key(id request) {
     return ident.length ? ident : [NSString stringWithFormat:@"%p", request];
 }
 
+static NSString *rc_fill_placeholders(NSString *text);
+
+// ── Play Tone / Ringtone controller (5.3) ────────────────────────────────────
+@interface RCTonePlayerController : NSObject <AVAudioPlayerDelegate>
+@property (nonatomic, strong) AVAudioPlayer *player;
+@property (nonatomic, copy) NSString *currentName;
++ (instancetype)shared;
+- (NSString *)playCommand:(RCToneCommand *)cmd;
+- (void)stop;
+@end
+
+@implementation RCTonePlayerController
+
++ (instancetype)shared {
+    static RCTonePlayerController *inst = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ inst = [[RCTonePlayerController alloc] init]; });
+    return inst;
+}
+
+- (void)deactivateSession {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+}
+
+- (void)stop {
+    void (^work)(void) = ^{
+        if (self.player) {
+            [self.player stop];
+            self.player.delegate = nil;
+            self.player = nil;
+            [self deactivateSession];
+        }
+        self.currentName = nil;
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_sync(dispatch_get_main_queue(), work);
+}
+
+- (NSString *)playCommand:(RCToneCommand *)cmd {
+    if (!cmd) return @"Error: invalid tone command\n";
+    if (cmd.isStop) {
+        [self stop];
+        return @"Tone stopped\n";
+    }
+
+    NSString *rawPath = cmd.path.length ? rc_fill_placeholders(cmd.path) : nil;
+    NSString *rawName = cmd.name.length ? rc_fill_placeholders(cmd.name) : nil;
+    NSString *resolvedPath = rawPath.length ? [RCToneCommand resolveTonePath:rawPath] : nil;
+    if (!resolvedPath.length && rawName.length) {
+        resolvedPath = [RCToneCommand resolveTonePath:rawName];
+    }
+    if (!resolvedPath.length) {
+        return [NSString stringWithFormat:@"Error: tone not found (%@)\n", rawName.length ? rawName : (rawPath ?: @"none")];
+    }
+
+    __block NSString *result = nil;
+    void (^work)(void) = ^{
+        if (self.player) {
+            [self.player stop];
+            self.player.delegate = nil;
+            self.player = nil;
+        }
+        AVAudioSession *session = [AVAudioSession sharedInstance];
+        if (cmd.ignoreSilent) {
+            [session setCategory:AVAudioSessionCategoryPlayback
+                     withOptions:AVAudioSessionCategoryOptionMixWithOthers | AVAudioSessionCategoryOptionDuckOthers
+                           error:nil];
+        } else {
+            [session setCategory:AVAudioSessionCategoryAmbient
+                     withOptions:AVAudioSessionCategoryOptionMixWithOthers
+                           error:nil];
+        }
+        [session setActive:YES error:nil];
+
+        NSError *err = nil;
+        AVAudioPlayer *player = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:resolvedPath] error:&err];
+        if (!player || err) {
+            [self deactivateSession];
+            result = [NSString stringWithFormat:@"Error: could not play tone (%@)\n", err.localizedDescription ?: @"unknown error"];
+            return;
+        }
+        player.delegate = self;
+        player.volume = MAX(0.0f, MIN(1.0f, cmd.volume / 100.0f));
+        player.numberOfLoops = cmd.repeat ? -1 : 0;
+        [player prepareToPlay];
+        if (![player play]) {
+            [self deactivateSession];
+            result = @"Error: tone failed to start\n";
+            return;
+        }
+        self.player = player;
+        self.currentName = rawName.length ? rawName : [RCToneCommand displayNameForTonePath:resolvedPath];
+        result = [NSString stringWithFormat:@"Playing tone: %@\n", self.currentName];
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_sync(dispatch_get_main_queue(), work);
+    return result ?: @"Error: tone playback failed\n";
+}
+
+- (void)audioPlayerDidFinishPlaying:(AVAudioPlayer *)player successfully:(BOOL)flag {
+    if (player == self.player) {
+        self.player.delegate = nil;
+        self.player = nil;
+        self.currentName = nil;
+        [self deactivateSession];
+    }
+}
+
+- (void)audioPlayerDecodeErrorDidOccur:(AVAudioPlayer *)player error:(NSError *)error {
+    if (player == self.player) {
+        self.player.delegate = nil;
+        self.player = nil;
+        self.currentName = nil;
+        [self deactivateSession];
+    }
+}
+
+@end
+
+static NSString *rc_handle_tone_command(NSString *cleanCmd) {
+    NSString *trimmed = [cleanCmd stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *lower = [trimmed lowercaseString];
+    if ([lower isEqualToString:@"tone list"]) {
+        NSArray<NSDictionary<NSString *, NSString *> *> *tones = [RCToneCommand availableTones];
+        if (tones.count == 0) return @"No tones found\n";
+        NSMutableString *buf = [NSMutableString string];
+        NSString *lastCat = nil;
+        for (NSDictionary *entry in tones) {
+            NSString *cat = entry[@"category"] ?: @"Other";
+            if (![cat isEqualToString:lastCat]) {
+                if (lastCat) [buf appendString:@"\n"];
+                [buf appendFormat:@"[%@]\n", cat];
+                lastCat = cat;
+            }
+            [buf appendFormat:@"  %@\n", entry[@"name"]];
+        }
+        return [buf copy];
+    }
+    if ([lower isEqualToString:@"tone stop"]) {
+        [[RCTonePlayerController shared] stop];
+        return @"Tone stopped\n";
+    }
+    RCToneCommand *cmd = [RCToneCommand commandWithString:trimmed];
+    if (!cmd) return @"Usage: tone list | tone stop | tone play <name-or-path> [--volume 0-100] [--repeat] [--ignore-silent]\n";
+    return [[RCTonePlayerController shared] playCommand:cmd];
+}
+
+
 %hook NCNotificationDispatcher
 - (BOOL)_shouldPostNotificationRequest:(id)request {
     if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
@@ -6026,6 +6176,9 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([cmd hasPrefix:@"shortcut:"]) subtitle = rc_parse_shortcut_args([original substringFromIndex:9], NULL, NULL);
     else if ([cmd hasPrefix:@"http-request"]) subtitle = rc_http_request_banner_subtitle(original);
     else if ([RCClearNotificationsCommand isClearCommand:original]) subtitle = rc_clear_banner_subtitle(original);
+    else if ([RCToneCommand isToneCommand:original]) {
+        subtitle = [[RCToneCommand commandWithString:original] bannerSubtitle];
+    }
     else if ([RCTimerCommand isTimerCommand:original]) {
         RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:original];
         subtitle = [timerCmd bannerSubtitle];
@@ -14062,6 +14215,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"mute [on|off|toggle|status]", @"Media mute"],
             @[@"ringer [silent|ring|toggle]", @"Ringer switch position"],
             @[@"ringer volume <0-100>", @"Ringer volume"],
+            @[@"tone list|stop|play <name|path> [--volume 0-100] [--repeat] [--ignore-silent]", @"Play or stop built-in and custom tones"],
             @[@"haptics <mode>", @"always, silent-only, ring-only, never"],
             @[@"anc [on|off|transparency]", @"Headphone ANC (requires Sonitus)"],
             @[@"airplay list", @"AirPlay receivers and their UIDs"],
@@ -18864,6 +19018,8 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"Cleared %lu notification(s)\n", (unsigned long)count];
     } else if ([cleanCmd isEqualToString:@"timer"] || [cleanCmd hasPrefix:@"timer "] || [RCTimerCommand isTimerCommand:cleanCmd]) {
         return rc_handle_timer_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"tone"] || [cleanCmd hasPrefix:@"tone "] || [RCToneCommand isToneCommand:cleanCmd]) {
+        return rc_handle_tone_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"watch faces"] || [cleanCmd isEqualToString:@"watch face"] || [cleanCmd hasPrefix:@"watch face "]) {
         return rc_handle_watch_face_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"watch theater"] || [cleanCmd hasPrefix:@"watch theater "] ||
@@ -23219,6 +23375,15 @@ static void start_web_server() {
                                     NSData *appsData = [NSJSONSerialization dataWithJSONObject:RCInstalledAppList() options:0 error:nil];
                                     NSString *appsJson = [[NSString alloc] initWithData:appsData encoding:NSUTF8StringEncoding];
                                     responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)appsData.length, appsJson];
+                                }
+                            } else if ([path isEqualToString:@"/api/tones"] && [method isEqualToString:@"GET"]) {
+                                load_trigger_config();
+                                if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Length: 17\r\n\r\nWeb UI is disabled", cors];
+                                } else {
+                                    NSData *tonesData = [NSJSONSerialization dataWithJSONObject:[RCToneCommand availableTones] options:0 error:nil];
+                                    NSString *tonesJson = [[NSString alloc] initWithData:tonesData encoding:NSUTF8StringEncoding];
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)tonesData.length, tonesJson];
                                 }
                             } else if ([path isEqualToString:@"/api/commands"] && [method isEqualToString:@"GET"]) {
                                 NSArray *commandList = @[

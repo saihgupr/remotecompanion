@@ -120,6 +120,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"testkit passcode/set",
     @"timer ",
     @"toast ",
+    @"tone ",
     @"torch ",
     @"trigger ",
     @"trigger:",

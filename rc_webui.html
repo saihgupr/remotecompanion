@@ -3717,6 +3717,49 @@
   </div>
 </div>
 
+<!-- ══ PLAY TONE ACTION DIALOG ════════════════════════════════════════ -->
+<div class="dialog-backdrop" id="tone-dialog-backdrop">
+  <div class="dialog-box" style="max-width: 500px; width: 92%;">
+    <div class="dialog-title">Play Tone</div>
+    <div class="dialog-msg" style="padding-bottom: 10px;">Play a built-in ringtone, alert tone, or custom audio file on the device.</div>
+    <div style="margin: 0 16px 12px; text-align:left;">
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <button type="button" id="tone-mode-play" onclick="setToneDialogMode('play')" style="flex:1; height:34px; border:none; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer; background:var(--rc-blue); color:#fff;">Play Tone</button>
+        <button type="button" id="tone-mode-stop" onclick="setToneDialogMode('stop')" style="flex:1; height:34px; border:none; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer; background:var(--rc-fill); color:var(--rc-label);">Stop Tone</button>
+      </div>
+      <div id="tone-play-fields">
+        <div style="font-size:12px; font-weight:600; color:var(--rc-label-2); margin:0 0 4px 2px;">Tone</div>
+        <select class="dialog-input" id="tone-select" onchange="onToneSelectChange()" style="margin:0 0 8px; width:100%; height:38px; text-align:left; font-size:13px;">
+          <option value="">Choose a tone…</option>
+        </select>
+        <div style="font-size:12px; font-weight:600; color:var(--rc-label-2); margin:0 0 4px 2px;">Or Custom File Path <span style="font-weight:400;">(optional)</span></div>
+        <input class="dialog-input" id="tone-path-input" type="text" placeholder="/var/mobile/Documents/rc_tones/chime.m4r" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="margin:0 0 10px; width:100%; box-sizing:border-box; height:38px; text-align:left; font-size:13px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin:0 2px 4px;">
+          <span style="font-size:12px; font-weight:600; color:var(--rc-label-2);">Volume</span>
+          <span id="tone-volume-label" style="font-size:12px; font-weight:600; color:var(--rc-label);">100%</span>
+        </div>
+        <input id="tone-volume-slider" type="range" min="0" max="100" value="100" oninput="document.getElementById('tone-volume-label').textContent = this.value + '%';" style="width:100%; margin:0 0 10px;">
+        <label style="display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--rc-label); margin:0 2px 8px;">
+          <span>Repeat until stopped</span>
+          <input id="tone-repeat-check" type="checkbox">
+        </label>
+        <label style="display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--rc-label); margin:0 2px 8px;">
+          <span>Ignore Silent Switch</span>
+          <input id="tone-ignore-silent-check" type="checkbox">
+        </label>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button type="button" onclick="previewToneDialog()" style="flex:1; height:34px; border:none; border-radius:9px; background:var(--rc-fill); color:var(--rc-blue); font-size:13px; font-weight:600; cursor:pointer;">Test</button>
+          <button type="button" onclick="stopTonePreview()" style="flex:1; height:34px; border:none; border-radius:9px; background:var(--rc-fill); color:var(--rc-red); font-size:13px; font-weight:600; cursor:pointer;">Stop</button>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeToneDialog()" style="color: var(--rc-red);">Cancel</button>
+      <button onclick="saveToneDialog()" style="font-weight: 600;">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ TOAST ACTION DIALOG ═════════════════════════════════════════════ -->
 <div class="dialog-backdrop" id="toast-dialog-backdrop">
   <div class="dialog-box toast-dialog">
@@ -5752,6 +5795,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('http-request')) return formatRESTCommandName(cmd);
   if (isDevAnnotateCmd(lowCmd)) return formatDevAnnotateName(cmd);
   if (isClearNotifCmd(lowCmd)) return formatClearNotifName(cmd);
+  if (isToneCmd(lowCmd)) return formatToneName(cmd);
   if (isTimerCmd(lowCmd)) return formatTimerName(cmd);
   // Recorded gestures
   if (lowCmd === 'gesture record-toggle' || lowCmd.startsWith('gesture record-toggle ')) return 'Record Gesture';
@@ -5977,6 +6021,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('flashlight ')) return { icon:'bolt_fill',       cls:'icon-orange' };
   if (lowCmd.startsWith('toast'))         return { icon:'text_bubble',     cls:'icon-orange' };
   if (isClearNotifCmd(lowCmd))            return { icon:'bell_slash_fill', cls:'icon-red' };
+  if (isToneCmd(lowCmd))                  return { icon:'music_note',      cls:'icon-purple' };
   if (isTimerCmd(lowCmd))                 return { icon:'timer',           cls:'icon-orange' };
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
@@ -6041,6 +6086,7 @@ const ACTION_SECTIONS = [
     { name:'Volume Down',       cmd:'volume down',  icon:'speaker_1_fill' },
     { name:'Set Volume…',       cmd:'__SET_VOLUME__',icon:'slider_horizontal_3', needs_input:true },
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
+    { name:'Play Tone…',        cmd:'__PLAY_TONE__', icon:'music_note', needs_input:true, keywords:'tone ringtone sound audio alert chime custom file play stop' },
     { name:'Mute',              cmd:'mute toggle',  icon:'speaker_slash_fill', is_toggle:true },
     { name:'Noise Control',     cmd:'anc on',       icon:'ear', is_toggle:true },
     { name:'Silent Mode',       cmd:'ringer toggle', icon:'bell_slash_fill', is_toggle:true },
@@ -8933,6 +8979,178 @@ function saveClearNotifDialog() {
   renderActionList();
 }
 
+// ── Play Tone / Ringtone Action ──────────────────────────────────────────────
+let g_editingToneIdx = null;
+let g_toneDialogMode = 'play';
+let g_cachedTones = [];
+
+function isToneCmd(lowCmd) {
+  const s = String(lowCmd || '').trim().toLowerCase();
+  return s === 'tone' || s.startsWith('tone ');
+}
+
+function parseToneAction(cmd) {
+  const raw = String(cmd || '').trim();
+  const low = raw.toLowerCase();
+  if (low === 'tone stop') return { isStop: true, path: '', name: '', volume: 100, repeat: false, ignoreSilent: false };
+  let rest = raw;
+  if (low === 'tone' || low === 'tone play') return { isStop: false, path: '', name: '', volume: 100, repeat: false, ignoreSilent: false };
+  if (low.startsWith('tone play ')) rest = raw.slice(10).trim();
+  else if (low.startsWith('tone ')) rest = raw.slice(5).trim();
+  if (rest.startsWith('{')) {
+    try {
+      const obj = JSON.parse(rest);
+      if (obj && typeof obj === 'object') {
+        return {
+          isStop: false,
+          path: typeof obj.path === 'string' ? obj.path : '',
+          name: typeof obj.name === 'string' ? obj.name : '',
+          volume: typeof obj.volume === 'number' ? Math.max(0, Math.min(100, Math.round(obj.volume))) : 100,
+          repeat: !!obj.repeat,
+          ignoreSilent: !!obj.ignoreSilent
+        };
+      }
+    } catch (e) {}
+  }
+  return {
+    isStop: false,
+    path: rest.includes('/') ? rest : '',
+    name: rest.includes('/') ? '' : rest,
+    volume: 100,
+    repeat: false,
+    ignoreSilent: false
+  };
+}
+
+function formatToneName(cmd) {
+  const parsed = parseToneAction(cmd);
+  if (parsed.isStop) return 'Stop Tone';
+  const label = parsed.name || (parsed.path ? parsed.path.split('/').pop().replace(/\.[^.]+$/, '') : 'Tone');
+  const extras = [];
+  if (parsed.volume !== 100) extras.push(`${parsed.volume}%`);
+  if (parsed.repeat) extras.push('Loop');
+  if (parsed.ignoreSilent) extras.push('Ignore Silent');
+  return extras.length ? `Play Tone: ${label} (${extras.join(', ')})` : `Play Tone: ${label}`;
+}
+
+function setToneDialogMode(mode) {
+  g_toneDialogMode = mode === 'stop' ? 'stop' : 'play';
+  const playBtn = document.getElementById('tone-mode-play');
+  const stopBtn = document.getElementById('tone-mode-stop');
+  const fields = document.getElementById('tone-play-fields');
+  if (playBtn && stopBtn) {
+    const isPlay = g_toneDialogMode === 'play';
+    playBtn.style.background = isPlay ? 'var(--rc-blue)' : 'var(--rc-fill)';
+    playBtn.style.color = isPlay ? '#fff' : 'var(--rc-label)';
+    stopBtn.style.background = !isPlay ? 'var(--rc-blue)' : 'var(--rc-fill)';
+    stopBtn.style.color = !isPlay ? '#fff' : 'var(--rc-label)';
+  }
+  if (fields) fields.style.display = g_toneDialogMode === 'play' ? 'block' : 'none';
+}
+
+function onToneSelectChange() {
+  const sel = document.getElementById('tone-select');
+  const pathInput = document.getElementById('tone-path-input');
+  if (sel && pathInput && sel.value) pathInput.value = sel.value;
+}
+
+async function loadToneOptions(selectedPath) {
+  const sel = document.getElementById('tone-select');
+  if (!sel) return;
+  if (!g_cachedTones.length) {
+    try {
+      const res = await fetch('/api/tones');
+      if (res.ok) g_cachedTones = await res.json();
+    } catch (e) {}
+  }
+  sel.innerHTML = '<option value="">Choose a tone…</option>';
+  const groups = {};
+  for (const t of (g_cachedTones || [])) {
+    const cat = t.category || 'Other';
+    if (!groups[cat]) groups[cat] = [];
+    groups[cat].push(t);
+  }
+  for (const [cat, items] of Object.entries(groups)) {
+    const og = document.createElement('optgroup');
+    og.label = cat;
+    for (const item of items) {
+      const opt = document.createElement('option');
+      opt.value = item.path || '';
+      opt.textContent = item.name || item.path || '';
+      opt.dataset.toneName = item.name || '';
+      if (selectedPath && item.path === selectedPath) opt.selected = true;
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+}
+
+function buildToneDialogCommand() {
+  if (g_toneDialogMode === 'stop') return 'tone stop';
+  const sel = document.getElementById('tone-select');
+  const path = (document.getElementById('tone-path-input').value || '').trim();
+  const selOpt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+  let name = (selOpt && selOpt.value === path && selOpt.dataset.toneName) ? selOpt.dataset.toneName : '';
+  if (!name && path) name = path.split('/').pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  const volume = parseInt(document.getElementById('tone-volume-slider').value, 10);
+  const obj = {
+    volume: Number.isNaN(volume) ? 100 : Math.max(0, Math.min(100, volume)),
+    repeat: !!document.getElementById('tone-repeat-check').checked,
+    ignoreSilent: !!document.getElementById('tone-ignore-silent-check').checked
+  };
+  if (path) obj.path = path;
+  if (name) obj.name = name;
+  return 'tone play ' + JSON.stringify(obj);
+}
+
+function openToneDialog(editIdx) {
+  g_editingToneIdx = (typeof editIdx === 'number' && !Number.isNaN(editIdx)) ? editIdx : null;
+  const existing = (g_editingToneIdx !== null) ? actionCommand(triggerData(currentKey).actions[g_editingToneIdx]) : '';
+  const parsed = existing ? parseToneAction(existing) : { isStop: false, path: '', name: '', volume: 100, repeat: false, ignoreSilent: false };
+  setToneDialogMode(parsed.isStop ? 'stop' : 'play');
+  document.getElementById('tone-path-input').value = parsed.path || '';
+  document.getElementById('tone-volume-slider').value = String(parsed.volume);
+  document.getElementById('tone-volume-label').textContent = `${parsed.volume}%`;
+  document.getElementById('tone-repeat-check').checked = !!parsed.repeat;
+  document.getElementById('tone-ignore-silent-check').checked = !!parsed.ignoreSilent;
+  loadToneOptions(parsed.path || '');
+  document.getElementById('tone-dialog-backdrop').classList.add('visible');
+}
+
+function closeToneDialog() {
+  document.getElementById('tone-dialog-backdrop').classList.remove('visible');
+  g_editingToneIdx = null;
+}
+
+function previewToneDialog() {
+  const cmd = buildToneDialogCommand();
+  sendCommand(cmd);
+}
+
+function stopTonePreview() {
+  sendCommand('tone stop');
+}
+
+function saveToneDialog() {
+  const command = buildToneDialogCommand();
+  if (g_toneDialogMode === 'play') {
+    const path = (document.getElementById('tone-path-input').value || '').trim();
+    if (!path) {
+      if (typeof showToast === 'function') showToast('Choose a tone or enter a file path');
+      return;
+    }
+  }
+  const actions = triggerData(currentKey).actions || [];
+  if (g_editingToneIdx !== null && g_editingToneIdx < actions.length) {
+    storeCommandAt(actions, g_editingToneIdx, command);
+  } else {
+    addActionToCurrent(command);
+  }
+  closeToneDialog();
+  saveConfig();
+  renderActionList();
+}
+
 // An action's command: actions are stored as the command itself, or as an object carrying one
 function actionCommand(action) {
   if (typeof action === 'string') return action;
@@ -9906,6 +10124,8 @@ function editAction(idx) {
       openDevAnnotateDialog(idx);
     } else if (isClearNotifCmd(low)) {
       openClearNotifDialog(idx);
+    } else if (isToneCmd(low)) {
+      openToneDialog(idx);
     } else if (isTimerCmd(low)) {
       openTimerDialog(idx);
     } else {
@@ -10355,6 +10575,8 @@ function selectPickerAction(act) {
     openDevAnnotateDialog(null);
   } else if (c === '__CLEAR_NOTIFICATIONS__') {
     openClearNotifDialog(null);
+  } else if (c === '__PLAY_TONE__') {
+    openToneDialog(null);
   } else if (c === '__TIMER__') {
     openTimerDialog(null);
   } else if (c === 'unlock') {
@@ -13612,6 +13834,7 @@ const BANNER_PLACEHOLDERS = {
   '__SSH_COMMAND__': ['ssh-run '],
   '__HTTP_REQUEST__': ['http-request '],
   '__CLEAR_NOTIFICATIONS__': ['notify clear ', 'notify clear', 'clear notification ', 'clear notification', 'clear notifications ', 'clear notifications', 'clear-notification ', 'clear-notification', 'clear-notifications ', 'clear-notifications'],
+  '__PLAY_TONE__': ['tone ', 'tone'],
   '__TIMER__': ['timer ', 'timer'],
   '__CUSTOM__': ['exec ', 'root ', 'sudo ']
 };

@@ -13,6 +13,8 @@
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCClearNotificationsEditorViewController.h"
+#import "RCToneCommand.h"
+#import "RCToneEditorViewController.h"
 #import "RCTimerCommand.h"
 #import "RCTimerEditorViewController.h"
 #import "RCConfigManager.h"
@@ -1586,6 +1588,13 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         paramText = [clearCmd actionAccentTextWithResolver:^NSString *(NSString *bundleId) {
             return [[RCConfigManager sharedManager] nameForBundleId:bundleId];
         }];
+    } else if ([RCToneCommand isToneCommand:cmd]) {
+        RCToneCommand *toneCmd = [RCToneCommand commandWithString:cmd];
+        if (toneCmd) {
+            NSString *accent = [toneCmd actionAccentText];
+            baseText = accent.length > 0 ? [NSString stringWithFormat:@"%@ ", toneCmd.actionTitle] : toneCmd.actionTitle;
+            paramText = accent;
+        }
     } else if ([RCTimerCommand isTimerCommand:cmd]) {
         RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:cmd];
         NSString *accent = [timerCmd actionAccentText];
@@ -3563,6 +3572,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             __weak typeof(self) weakSelf = self;
             dispatch_async(dispatch_get_main_queue(), ^{
                 [weakSelf showClearNotificationsEditorWithCommand:nil onSave:^(NSString *cmd) {
+                    [weakSelf storeCommand:cmd atIndex:NSNotFound];
+                }];
+            });
+        } else if ([action isEqualToString:@"__PLAY_TONE__"]) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf showToneEditorWithCommand:nil onSave:^(NSString *cmd) {
                     [weakSelf storeCommand:cmd atIndex:NSNotFound];
                 }];
             });
@@ -6301,6 +6317,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self showClearNotificationsEditorWithCommand:currentAction onSave:^(NSString *cmd) {
             [weakSelf storeCommand:cmd atIndex:index];
         }];
+    } else if ([RCToneCommand isToneCommand:currentAction]) {
+        __weak typeof(self) weakSelf = self;
+        NSInteger index = indexPath.row;
+        [self showToneEditorWithCommand:currentAction onSave:^(NSString *cmd) {
+            [weakSelf storeCommand:cmd atIndex:index];
+        }];
     } else if ([RCTimerCommand isTimerCommand:currentAction]) {
         __weak typeof(self) weakSelf = self;
         NSInteger index = indexPath.row;
@@ -6543,6 +6565,15 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Apps and text filters of a Clear Notifications action (a card)
 - (void)showClearNotificationsEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave {
     RCClearNotificationsEditorViewController *editor = [[RCClearNotificationsEditorViewController alloc] initWithCommand:command];
+    editor.variableActions = self.actions;
+    editor.onSave = onSave;
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+// Tone / ringtone picker and options for a Play Tone action (a card)
+- (void)showToneEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave {
+    RCToneEditorViewController *editor = [[RCToneEditorViewController alloc] initWithCommand:command];
     editor.variableActions = self.actions;
     editor.onSave = onSave;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
@@ -7187,6 +7218,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 if (silent) subtitle = @"Silent";
             } else if ([RCClearNotificationsCommand isClearCommand:action]) {
                 subtitle = [[RCClearNotificationsCommand commandWithString:action] actionDetailText];
+            } else if ([RCToneCommand isToneCommand:action]) {
+                subtitle = [[RCToneCommand commandWithString:action] actionDetailText];
             } else if ([RCTimerCommand isTimerCommand:action]) {
                 subtitle = [[RCTimerCommand commandWithString:action] actionDetailText];
             } else if ([RCNotifyCommand isNotifyCommand:action]) {

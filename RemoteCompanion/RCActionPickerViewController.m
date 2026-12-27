@@ -281,7 +281,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Noise Control", @"command": @"anc on", @"icon": @"ear" },
             @{ @"name": @"Silent Mode", @"command": @"ringer toggle", @"icon": @"bell.slash.fill" },
             @{ @"name": @"Silent Vibration", @"command": @"vibration silent-toggle", @"icon": @"bell.slash" },
-            @{ @"name": @"Ring Vibration", @"command": @"vibration ring-toggle", @"icon": @"bell" }
+            @{ @"name": @"Ring Vibration", @"command": @"vibration ring-toggle", @"icon": @"bell" },
+            @{ @"name": @"Play Tone...", @"command": @"__PLAY_TONE__", @"icon": @"music.note", @"keywords": @"tone ringtone sound audio alert chime custom file play stop" }
         ],
         // Capture
         @[
