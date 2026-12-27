@@ -7,6 +7,7 @@
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCToneCommand.h"
+#import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
@@ -2612,6 +2613,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }];
         } else if ([RCToneCommand isToneCommand:originalCmd]) {
             result = [[RCToneCommand commandWithString:originalCmd] singleLineSummary] ?: @"Play Tone";
+        } else if ([RCAppNotificationsCommand isAppNotificationsCommand:originalCmd]) {
+            RCAppNotificationsCommand *anCmd = [RCAppNotificationsCommand commandWithString:originalCmd];
+            result = [anCmd singleLineSummaryWithResolver:^NSString *(NSString *bundleId) {
+                return [self nameForBundleId:bundleId];
+            }];
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
             result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
         } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
@@ -3026,6 +3032,11 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([RCToneCommand isToneCommand:cmd]) {
         RCToneCommand *toneCmd = [RCToneCommand commandWithString:cmd];
         return toneCmd.isStop ? @"speaker.slash.fill" : @"music.note";
+    }
+    if ([RCAppNotificationsCommand isAppNotificationsCommand:cmd]) {
+        RCAppNotificationsCommand *anCmd = [RCAppNotificationsCommand commandWithString:cmd];
+        if ([anCmd.mode isEqualToString:@"unmute"]) return @"bell.fill";
+        return [UIImage systemImageNamed:@"bell.badge.slash.fill"] ? @"bell.badge.slash.fill" : @"bell.slash.fill";
     }
     if ([RCTimerCommand isTimerCommand:cmd]) return @"timer";
     if ([cmd hasPrefix:@"notify "]) return @"bell.badge.fill";

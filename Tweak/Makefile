@@ -49,6 +49,7 @@ RemoteCommand_FILES += ../RemoteCompanion/RCWidgetStore.m
 RemoteCommand_FILES += ../RemoteCompanion/RCNotifyCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCClearNotificationsCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCToneCommand.m
+RemoteCommand_FILES += ../RemoteCompanion/RCAppNotificationsCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCTimerCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCDevAnnotateAction.m
 RemoteCommand_CFLAGS = -fobjc-arc -Ilua -I../RemoteCompanion -DLUA_USE_IOS -Wno-unused-function -Wno-unused-variable

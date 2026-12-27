@@ -6,6 +6,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"airplay connect ",
     @"anc ",
     @"app nav ",
+    @"app-notifications ",
     @"appearance ",
     @"ask ",
     @"assistant ",

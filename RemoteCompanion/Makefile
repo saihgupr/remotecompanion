@@ -64,6 +64,7 @@ RemoteCompanion_FILES += RCHTTPAction.m RCHTTPRequestEditorViewController.m
 RemoteCompanion_FILES += RCDevAnnotateAction.m RCDevAnnotateEditorViewController.m
 RemoteCompanion_FILES += RCClearNotificationsCommand.m RCClearNotificationsEditorViewController.m
 RemoteCompanion_FILES += RCToneCommand.m RCToneEditorViewController.m
+RemoteCompanion_FILES += RCAppNotificationsCommand.m RCAppNotificationsEditorViewController.m
 RemoteCompanion_FILES += RCTimerCommand.m RCTimerEditorViewController.m RCTimerEditorVariants.m
 RemoteCompanion_FILES += RCConfigManager+AppExclusions.m RCExcludedAppsViewController.m
 RemoteCompanion_FILES += RCSetupShortcuts.m

@@ -41,6 +41,7 @@
 #import "RCNotifyCommand.h"
 #import "RCClearNotificationsCommand.h"
 #import "RCToneCommand.h"
+#import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
@@ -3836,7 +3837,216 @@ static NSString *rc_tracked_request_key(id request) {
     return ident.length ? ident : [NSString stringWithFormat:@"%p", request];
 }
 
+static NSString *rc_clear_safe_string(id val);
+static NSString *rc_clear_resolve_app(NSString *appSpec);
 static NSString *rc_fill_placeholders(NSString *text);
+static void rc_clear_extract_fields(id request, NSString **sectionIDOut, NSString **parentSectionIDOut, NSString **titleOut, NSString **subtitleOut, NSString **messageOut, id *bulletinOut);
+
+// ── Per-app temporary notification muting (5.3) ──────────────────────────────
+static NSString *const kRCMutedNotificationsPath = @"/var/mobile/Documents/rc_muted_notifications.plist";
+static NSMutableDictionary<NSString *, NSNumber *> *g_rcMutedNotifications = nil;
+static BOOL g_rcMutedNotificationsLoaded = NO;
+static os_unfair_lock g_rcMutedNotifLock = OS_UNFAIR_LOCK_INIT;
+
+static void rc_muted_notifications_load_locked(void) {
+    if (g_rcMutedNotificationsLoaded) return;
+    g_rcMutedNotificationsLoaded = YES;
+    NSDictionary *raw = [NSDictionary dictionaryWithContentsOfFile:kRCMutedNotificationsPath];
+    g_rcMutedNotifications = [NSMutableDictionary dictionary];
+    if ([raw isKindOfClass:[NSDictionary class]]) {
+        for (id k in raw) {
+            id v = raw[k];
+            if ([k isKindOfClass:[NSString class]] && [v isKindOfClass:[NSNumber class]]) {
+                g_rcMutedNotifications[[(NSString *)k lowercaseString]] = (NSNumber *)v;
+            }
+        }
+    }
+}
+
+static void rc_muted_notifications_save_locked(void) {
+    NSDictionary *snapshot = [g_rcMutedNotifications copy] ?: @{};
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:snapshot
+                                                              format:NSPropertyListBinaryFormat_v1_0
+                                                             options:0
+                                                               error:nil];
+    if (data) {
+        [data writeToFile:kRCMutedNotificationsPath atomically:YES];
+    }
+    notify_post("com.pizzaman.rc.mutednotifications.changed");
+}
+
+static BOOL rc_muted_notifications_prune_locked(NSTimeInterval now) {
+    NSMutableArray<NSString *> *expired = nil;
+    for (NSString *bid in g_rcMutedNotifications) {
+        double exp = [g_rcMutedNotifications[bid] doubleValue];
+        if (exp > 0 && now >= exp) {
+            if (!expired) expired = [NSMutableArray array];
+            [expired addObject:bid];
+        }
+    }
+    if (expired.count > 0) {
+        [g_rcMutedNotifications removeObjectsForKeys:expired];
+        return YES;
+    }
+    return NO;
+}
+
+static BOOL rc_muted_key_matches_locked(NSString *lowerBid) {
+    if (!lowerBid.length) return NO;
+    if (g_rcMutedNotifications[lowerBid] != nil) return YES;
+    if ([lowerBid isEqualToString:@"com.apple.shazamnotifications"] && g_rcMutedNotifications[@"com.shazam.shazam"] != nil) return YES;
+    if ([lowerBid isEqualToString:@"com.shazam.shazam"] && g_rcMutedNotifications[@"com.apple.shazamnotifications"] != nil) return YES;
+    return NO;
+}
+
+static BOOL rc_is_app_notifications_muted(NSString *sectionID, NSString *parentSectionID) {
+    NSString *sec = [sectionID isKindOfClass:[NSString class]] ? [sectionID lowercaseString] : nil;
+    NSString *parent = [parentSectionID isKindOfClass:[NSString class]] ? [parentSectionID lowercaseString] : nil;
+    if (!sec.length && !parent.length) return NO;
+    if ([sec isEqualToString:kRCRemoteCompanionBundleId]) return NO;
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    BOOL pruned = NO;
+    BOOL muted = NO;
+    os_unfair_lock_lock(&g_rcMutedNotifLock);
+    rc_muted_notifications_load_locked();
+    pruned = rc_muted_notifications_prune_locked(now);
+    muted = rc_muted_key_matches_locked(sec) || rc_muted_key_matches_locked(parent);
+    if (pruned) rc_muted_notifications_save_locked();
+    os_unfair_lock_unlock(&g_rcMutedNotifLock);
+    return muted;
+}
+
+static NSArray<NSDictionary *> *rc_muted_notifications_list(void) {
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
+    os_unfair_lock_lock(&g_rcMutedNotifLock);
+    rc_muted_notifications_load_locked();
+    if (rc_muted_notifications_prune_locked(now)) rc_muted_notifications_save_locked();
+    NSArray<NSString *> *keys = [[g_rcMutedNotifications allKeys] sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *bid in keys) {
+        double exp = [g_rcMutedNotifications[bid] doubleValue];
+        NSInteger remaining = exp > 0 ? MAX(0, (NSInteger)ceil(exp - now)) : 0;
+        [out addObject:@{
+            @"bundleId": bid,
+            @"expiresAt": @(exp),
+            @"remainingSeconds": @(remaining)
+        }];
+    }
+    os_unfair_lock_unlock(&g_rcMutedNotifLock);
+    return [out copy];
+}
+
+static NSString *rc_handle_app_notifications_command(NSString *cleanCmd) {
+    NSString *trimmed = [cleanCmd stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *lower = [trimmed lowercaseString];
+    NSString *payload = [lower hasPrefix:@"app-notifications "] ? [[trimmed substringFromIndex:18] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
+    NSString *lowerPayload = [payload lowercaseString];
+
+    if (payload.length == 0 || [lowerPayload isEqualToString:@"list"] || [lowerPayload isEqualToString:@"status"]) {
+        NSArray<NSDictionary *> *list = rc_muted_notifications_list();
+        if (list.count == 0) return @"No muted apps\n";
+        NSMutableString *buf = [NSMutableString string];
+        for (NSDictionary *entry in list) {
+            NSInteger rem = [entry[@"remainingSeconds"] integerValue];
+            NSString *suffix = rem > 0
+                ? [NSString stringWithFormat:@" (%@ left)", [RCAppNotificationsCommand formatDurationSeconds:rem]]
+                : @" (until re-enabled)";
+            [buf appendFormat:@"%@%@\n", entry[@"bundleId"], suffix];
+        }
+        return [buf copy];
+    }
+
+    if ([lowerPayload hasPrefix:@"status "]) {
+        NSString *appArg = [[payload substringFromIndex:7] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *bid = rc_clear_resolve_app(rc_fill_placeholders(appArg));
+        if (!bid.length) return @"Error: specify an app\n";
+        NSString *low = [bid lowercaseString];
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        NSNumber *expNum = nil;
+        os_unfair_lock_lock(&g_rcMutedNotifLock);
+        rc_muted_notifications_load_locked();
+        if (rc_muted_notifications_prune_locked(now)) rc_muted_notifications_save_locked();
+        expNum = g_rcMutedNotifications[low];
+        os_unfair_lock_unlock(&g_rcMutedNotifLock);
+        if (!expNum) return [NSString stringWithFormat:@"%@: Active\n", bid];
+        double exp = [expNum doubleValue];
+        if (exp > 0) {
+            NSInteger rem = MAX(0, (NSInteger)ceil(exp - now));
+            return [NSString stringWithFormat:@"%@: Muted (%@ left)\n", bid, [RCAppNotificationsCommand formatDurationSeconds:rem]];
+        }
+        return [NSString stringWithFormat:@"%@: Muted (until re-enabled)\n", bid];
+    }
+
+    RCAppNotificationsCommand *spec = [RCAppNotificationsCommand commandWithString:trimmed];
+    if (!spec) return @"Error: invalid app-notifications command\n";
+
+    NSMutableArray<NSString *> *resolvedApps = [NSMutableArray array];
+    for (NSString *rawApp in spec.apps) {
+        NSString *filled = [rc_fill_placeholders(rawApp) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *bid = rc_clear_resolve_app(filled);
+        if (bid.length > 0) [resolvedApps addObject:[bid lowercaseString]];
+    }
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    double expiresAt = (spec.durationSeconds > 0) ? (now + (double)spec.durationSeconds) : 0.0;
+    NSMutableArray<NSString *> *mutedOut = [NSMutableArray array];
+    NSMutableArray<NSString *> *unmutedOut = [NSMutableArray array];
+
+    os_unfair_lock_lock(&g_rcMutedNotifLock);
+    rc_muted_notifications_load_locked();
+    rc_muted_notifications_prune_locked(now);
+
+    if ([spec.mode isEqualToString:@"unmute"]) {
+        if (resolvedApps.count == 0) {
+            [unmutedOut addObjectsFromArray:[g_rcMutedNotifications allKeys]];
+            [g_rcMutedNotifications removeAllObjects];
+        } else {
+            for (NSString *bid in resolvedApps) {
+                [g_rcMutedNotifications removeObjectForKey:bid];
+                [unmutedOut addObject:bid];
+            }
+        }
+    } else if ([spec.mode isEqualToString:@"mute"]) {
+        if (resolvedApps.count == 0) {
+            os_unfair_lock_unlock(&g_rcMutedNotifLock);
+            return @"Error: specify at least one app to mute\n";
+        }
+        for (NSString *bid in resolvedApps) {
+            g_rcMutedNotifications[bid] = @(expiresAt);
+            [mutedOut addObject:bid];
+        }
+    } else {
+        if (resolvedApps.count == 0) {
+            os_unfair_lock_unlock(&g_rcMutedNotifLock);
+            return @"Error: specify at least one app to toggle\n";
+        }
+        for (NSString *bid in resolvedApps) {
+            if (g_rcMutedNotifications[bid] != nil) {
+                [g_rcMutedNotifications removeObjectForKey:bid];
+                [unmutedOut addObject:bid];
+            } else {
+                g_rcMutedNotifications[bid] = @(expiresAt);
+                [mutedOut addObject:bid];
+            }
+        }
+    }
+
+    rc_muted_notifications_save_locked();
+    os_unfair_lock_unlock(&g_rcMutedNotifLock);
+
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (mutedOut.count > 0) {
+        NSString *dur = spec.durationSeconds > 0
+            ? [NSString stringWithFormat:@" for %@", [RCAppNotificationsCommand formatDurationSeconds:spec.durationSeconds]]
+            : @"";
+        [parts addObject:[NSString stringWithFormat:@"Muted %@%@", [mutedOut componentsJoinedByString:@", "], dur]];
+    }
+    if (unmutedOut.count > 0) {
+        [parts addObject:[NSString stringWithFormat:@"Unmuted %@", [unmutedOut componentsJoinedByString:@", "]]];
+    }
+    return parts.count > 0 ? [[parts componentsJoinedByString:@"; "] stringByAppendingString:@"\n"] : @"No apps changed\n";
+}
 
 // ── Play Tone / Ringtone controller (5.3) ────────────────────────────────────
 @interface RCTonePlayerController : NSObject <AVAudioPlayerDelegate>
@@ -3984,11 +4194,15 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
     return [[RCTonePlayerController shared] playCommand:cmd];
 }
 
-
 %hook NCNotificationDispatcher
 - (BOOL)_shouldPostNotificationRequest:(id)request {
     if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
         return NO;
+    }
+    if (request && !rc_is_rc_notification(request)) {
+        NSString *sec = nil, *parent = nil;
+        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        if (rc_is_app_notifications_muted(sec, parent)) return NO;
     }
     return %orig;
 }
@@ -3998,6 +4212,14 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
     if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
         SRLogMin(@"[Notify] Watch Only: suppressed iPhone notification presentation");
         return;
+    }
+    if (request && !rc_is_rc_notification(request)) {
+        NSString *sec = nil, *parent = nil;
+        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        if (rc_is_app_notifications_muted(sec, parent)) {
+            SRLogMin(@"[AppNotif] Suppressed notification request from %@", sec ?: parent);
+            return;
+        }
     }
     if (request) {
         NSMutableDictionary *tracked = rc_tracked_requests();
@@ -4010,6 +4232,13 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
     g_rcNotificationDispatcher = self;
     if (rc_is_rc_notification(request) && [rc_notification_watch_mode(request) isEqualToString:@"only"]) {
         return;
+    }
+    if (request && !rc_is_rc_notification(request)) {
+        NSString *sec = nil, *parent = nil;
+        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        if (rc_is_app_notifications_muted(sec, parent)) {
+            return;
+        }
     }
     if (request) {
         NSMutableDictionary *tracked = rc_tracked_requests();
@@ -6178,6 +6407,11 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([RCClearNotificationsCommand isClearCommand:original]) subtitle = rc_clear_banner_subtitle(original);
     else if ([RCToneCommand isToneCommand:original]) {
         subtitle = [[RCToneCommand commandWithString:original] bannerSubtitle];
+    }
+    else if ([RCAppNotificationsCommand isAppNotificationsCommand:original]) {
+        subtitle = [[RCAppNotificationsCommand commandWithString:original] bannerSubtitleWithResolver:^NSString *(NSString *bundleId) {
+            return rc_banner_app_name(bundleId);
+        }];
     }
     else if ([RCTimerCommand isTimerCommand:original]) {
         RCTimerCommand *timerCmd = [RCTimerCommand commandWithString:original];
@@ -14302,6 +14536,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"toast \"Title\" [\"Subtitle\"] [\"Symbol\"]", @"Show a notification banner"],
             @[@"notify \"Title\" [\"Body\"] [--urgent] [--watch [only]]", @"Post a notification"],
             @[@"clear-notifications", @"Dismiss notifications"],
+            @[@"app-notifications mute|unmute|toggle|status|list [app] [duration]", @"Temporarily mute notifications for apps"],
             @[@"watch theater [on|off|toggle]", @"Set or toggle Apple Watch Theater Mode"],
             @[@"watch silent [on|off|toggle]", @"Set or toggle Apple Watch Silent Mode"],
             @[@"watch wake [on|off|toggle]", @"Set or toggle Apple Watch Wake on Wrist Raise"],
@@ -19020,6 +19255,8 @@ static NSString *handle_command(NSString *cmd) {
         return rc_handle_timer_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"tone"] || [cleanCmd hasPrefix:@"tone "] || [RCToneCommand isToneCommand:cleanCmd]) {
         return rc_handle_tone_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"app-notifications"] || [cleanCmd hasPrefix:@"app-notifications "] || [RCAppNotificationsCommand isAppNotificationsCommand:cleanCmd]) {
+        return rc_handle_app_notifications_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"watch faces"] || [cleanCmd isEqualToString:@"watch face"] || [cleanCmd hasPrefix:@"watch face "]) {
         return rc_handle_watch_face_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"watch theater"] || [cleanCmd hasPrefix:@"watch theater "] ||
@@ -23384,6 +23621,15 @@ static void start_web_server() {
                                     NSData *tonesData = [NSJSONSerialization dataWithJSONObject:[RCToneCommand availableTones] options:0 error:nil];
                                     NSString *tonesJson = [[NSString alloc] initWithData:tonesData encoding:NSUTF8StringEncoding];
                                     responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)tonesData.length, tonesJson];
+                                }
+                            } else if ([path isEqualToString:@"/api/muted-notifications"] && [method isEqualToString:@"GET"]) {
+                                load_trigger_config();
+                                if (![g_triggerConfig[@"webUIEnabled"] boolValue]) {
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 403 Forbidden\r\n%@Content-Length: 17\r\n\r\nWeb UI is disabled", cors];
+                                } else {
+                                    NSData *mutedData = [NSJSONSerialization dataWithJSONObject:rc_muted_notifications_list() options:0 error:nil];
+                                    NSString *mutedJson = [[NSString alloc] initWithData:mutedData encoding:NSUTF8StringEncoding];
+                                    responseString = [NSString stringWithFormat:@"HTTP/1.1 200 OK\r\n%@Content-Type: application/json\r\nContent-Length: %lu\r\n\r\n%@", cors, (unsigned long)mutedData.length, mutedJson];
                                 }
                             } else if ([path isEqualToString:@"/api/commands"] && [method isEqualToString:@"GET"]) {
                                 NSArray *commandList = @[
@@ -30377,6 +30623,14 @@ static NSString *g_rcReachabilitySwipeKey = nil;
 
 %hook BBServer
 - (void)publishBulletin:(id)bulletin destinations:(NSUInteger)destinations {
+    if (bulletin) {
+        NSString *sec = [bulletin respondsToSelector:@selector(sectionID)] ? rc_clear_safe_string([bulletin performSelector:@selector(sectionID)]) : nil;
+        NSString *parent = [bulletin respondsToSelector:@selector(parentSectionID)] ? rc_clear_safe_string([bulletin performSelector:@selector(parentSectionID)]) : nil;
+        if (rc_is_app_notifications_muted(sec, parent)) {
+            SRLogMin(@"[AppNotif] Suppressed bulletin from %@", sec ?: parent);
+            return;
+        }
+    }
     %orig;
     if (!bulletin) return;
     if (!g_triggerConfig) return;

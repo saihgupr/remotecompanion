@@ -684,6 +684,52 @@ if [[ "$1" == "tone" ]]; then
     exit 0
 fi
 
+# Temporarily mute, unmute, or toggle notifications for specific apps
+if [[ "$1" == "app-notifications" || "$1" == "app-notif" ]]; then
+    shift 1
+    print_app_notif_help() {
+        echo "Usage:"
+        echo "  rc app-notifications list"
+        echo "  rc app-notifications status [app]"
+        echo "  rc app-notifications mute <app> [duration]"
+        echo "  rc app-notifications unmute <app|all>"
+        echo "  rc app-notifications toggle <app> [duration]"
+        echo "  (duration examples: 30m, 2h, 1d, 1h30m)"
+    }
+
+    if [ "$#" -eq 0 ] || [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]]; then
+        print_app_notif_help
+        exit 0
+    fi
+
+    AN_CMD="app-notifications"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --help|-h)
+                print_app_notif_help
+                exit 0
+                ;;
+            *)
+                if [[ "$1" == *[[:space:]]* || "$1" == *\"* || "$1" == *\\* || -z "$1" ]]; then
+                    AN_CMD="$AN_CMD $(rc_quote_arg "$1")"
+                else
+                    AN_CMD="$AN_CMD $1"
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    RESPONSE="$(rc_send_command "$AN_CMD")"
+    if [ $? -ne 0 ] || [ -z "$RESPONSE" ]; then
+        echo "Error: Cannot connect to iPhone at $IP via SSH/Socket." >&2
+        exit 1
+    fi
+    echo "$RESPONSE"
+    case "$RESPONSE" in Error*) exit 1 ;; esac
+    exit 0
+fi
+
 # RC Assistant: natural-language command execution, interactive chat, & settings
 if [[ "$1" == "ask" || "$1" == "chat" ]] || { [[ "$1" == "assistant" ]] && [[ "${2:-}" != "status" && "${2:-}" != "talk" && "${2:-}" != "type" && "${2:-}" != "overlay" && "${2:-}" != "music-player" && "${2:-}" != "allow-unlock" && "${2:-}" != "routine" && "${2:-}" != "--help" && "${2:-}" != "-h" && "${2:-}" != "help" ]]; }; then
     shift 1
