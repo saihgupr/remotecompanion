@@ -691,7 +691,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
             [weakSelf pickRoutine];
             return;
         }
-        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RemoteCompanion Assistant first." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RC Assistant first." preferredStyle:UIAlertControllerStyleAlert];
         [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [weakSelf presentViewController:none animated:YES completion:nil];
     }]];

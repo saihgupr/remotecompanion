@@ -136,14 +136,12 @@ struct RCButtonTileContent: View {
                 if tileStyle == "badge" {
                     Circle()
                         .fill(Color.rcTint(button.tint))
-                    Image(systemName: button.icon)
-                        .font(.system(size: iconSize, weight: .semibold))
+                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
                         .foregroundColor(Color.rcBadgeGlyph(button.tint))
                 } else {
                     RoundedRectangle(cornerRadius: wellSize * 0.3, style: .continuous)
                         .fill(Color.rcWellBackground())
-                    Image(systemName: button.icon)
-                        .font(.system(size: iconSize, weight: .semibold))
+                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
                         .foregroundColor(Color.rcGlyphTint(button.tint))
                 }
             }

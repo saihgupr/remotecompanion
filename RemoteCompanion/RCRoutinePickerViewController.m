@@ -87,7 +87,7 @@
     NSString *phrase = self.phrases[indexPath.row];
     cell.textLabel.text = [phrase capitalizedString];
     cell.textLabel.textColor = [UIColor labelColor];
-    // As in Settings > RemoteCompanion Assistant
+    // As in Settings > RC Assistant
     cell.imageView.image = [UIImage systemImageNamed:@"text.quote"] ?: [UIImage systemImageNamed:@"list.bullet"];
     cell.imageView.tintColor = [UIColor systemGrayColor];
     cell.detailTextLabel.text = [cm.assistantRoutines[phrase] description];
