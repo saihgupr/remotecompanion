@@ -27,6 +27,7 @@ extern NSString *const RCWidgetTargetTypeAssistant;
 
 extern NSString *const RCWidgetTileStyleNeutral;
 extern NSString *const RCWidgetTileStyleBadge;
+extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 @interface RCWidgetStore : NSObject
 

@@ -51,11 +51,14 @@ struct RCButtonTileContent: View {
     let compact: Bool
     let tight: Bool
     let wide: Bool
+    let iconLeft: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
         Group {
-            if wide {
+            if wide && iconLeft {
+                wideLeftBody
+            } else if wide {
                 wideBody
             } else if tileStyle == "badge" {
                 badgeBody
@@ -125,6 +128,42 @@ struct RCButtonTileContent: View {
         .padding(.vertical, padV)
     }
 
+    // Without a background the icon takes its place, a little larger
+    private func well(size: CGFloat, iconSize: CGFloat, side: CGFloat) -> some View {
+        ZStack {
+            if tileStyle == "badge" {
+                Circle()
+                    .fill(Color.rcTint(button.tint))
+                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: side)
+                    .foregroundColor(Color.rcBadgeGlyph(button.tint))
+            } else if tileStyle == "plain" {
+                RCButtonIcon(name: button.icon, size: iconSize * 1.35, weight: .semibold, side: side * 1.35)
+                    .foregroundColor(Color.rcGlyphTint(button.tint))
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .fill(Color.rcWellBackground())
+                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: side)
+                    .foregroundColor(Color.rcGlyphTint(button.tint))
+            }
+        }
+        // Above the name, a plain icon lines up with it
+        .frame(width: size, height: size, alignment: tileStyle == "plain" && !iconLeft ? .leading : .center)
+    }
+
+    // The icon beside the name, which leaves room for a larger one
+    private var wideLeftBody: some View {
+        HStack(spacing: 8) {
+            well(size: tight ? 32 : (compact ? 36 : 40), iconSize: tight ? 17 : (compact ? 19 : 21), side: tight ? 21 : (compact ? 24 : 27))
+            Text(button.label)
+                .font(.system(size: tight ? 12.5 : (compact ? 13.5 : 14), weight: .semibold))
+                .foregroundColor(.primary)
+                .lineLimit(button.label.contains(" ") ? 2 : 1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, tight ? 8 : 10)
+    }
+
     private var wideBody: some View {
         let wellSize: CGFloat = tight ? 20 : (compact ? 24 : 30)
         let iconSize: CGFloat = tight ? 11 : (compact ? 12.5 : 15)
@@ -132,20 +171,7 @@ struct RCButtonTileContent: View {
         let padV: CGFloat = tight ? 5 : (compact ? 7 : 8)
         let padH: CGFloat = tight ? 8 : (compact ? 10 : 12)
         return VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                if tileStyle == "badge" {
-                    Circle()
-                        .fill(Color.rcTint(button.tint))
-                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
-                        .foregroundColor(Color.rcBadgeGlyph(button.tint))
-                } else {
-                    RoundedRectangle(cornerRadius: wellSize * 0.3, style: .continuous)
-                        .fill(Color.rcWellBackground())
-                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
-                        .foregroundColor(Color.rcGlyphTint(button.tint))
-                }
-            }
-            .frame(width: wellSize, height: wellSize)
+            well(size: wellSize, iconSize: iconSize, side: tight ? 13 : (compact ? 16 : 20))
             Spacer(minLength: 2)
             Text(button.label)
                 .font(.system(size: labelSize, weight: .semibold))
@@ -173,6 +199,7 @@ struct RCButtonTileView: View {
     let compact: Bool
     let tight: Bool
     let wide: Bool
+    let iconLeft: Bool
     let usesLink: Bool
     let tapEffect: Bool
 
@@ -182,13 +209,13 @@ struct RCButtonTileView: View {
         } else if usesLink {
             link
         } else {
-            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: iconLeft)
         }
     }
 
     private var link: some View {
         Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: iconLeft)
         }
     }
 }
@@ -276,7 +303,7 @@ struct RCButtonsWidgetView: View {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: entry.slot.iconLeft, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)

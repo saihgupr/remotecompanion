@@ -123,22 +123,28 @@ struct RCWidgetSlot: Codable, Identifiable {
     let showHeader: Bool
     let tileStyle: String
     let tapEffect: Bool
+    let iconLeft: Bool
     let added: Bool
     let buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
-        case slot, id, title, showHeader, tileStyle, tapEffect, added, buttons
+        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, added: Bool = false, buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
         self.showHeader = showHeader
-        self.tileStyle = (tileStyle.lowercased() == "badge") ? "badge" : "neutral"
+        self.tileStyle = RCWidgetSlot.knownStyle(tileStyle)
         self.tapEffect = tapEffect
+        self.iconLeft = iconLeft
         self.added = added
         self.buttons = buttons
+    }
+
+    static func knownStyle(_ style: String) -> String {
+        ["badge", "plain"].contains(style.lowercased()) ? style.lowercased() : "neutral"
     }
 
     static func defaultTitle(_ number: Int) -> String {
@@ -154,9 +160,9 @@ struct RCWidgetSlot: Codable, Identifiable {
         let formerDefault = slot == 1 ? "Quick Actions" : "Buttons \(slot)"
         title = savedTitle == formerDefault ? RCWidgetSlot.defaultTitle(slot) : savedTitle
         showHeader = try container.decode(Bool.self, forKey: .showHeader)
-        let rawStyle = (try container.decodeIfPresent(String.self, forKey: .tileStyle))?.lowercased() ?? "neutral"
-        tileStyle = (rawStyle == "badge") ? "badge" : "neutral"
+        tileStyle = RCWidgetSlot.knownStyle(try container.decodeIfPresent(String.self, forKey: .tileStyle) ?? "neutral")
         tapEffect = try container.decodeIfPresent(Bool.self, forKey: .tapEffect) ?? true
+        iconLeft = try container.decodeIfPresent(Bool.self, forKey: .iconLeft) ?? false
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)
