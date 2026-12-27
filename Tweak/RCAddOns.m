@@ -16,6 +16,7 @@ NSString *RCHandleCommand(NSString *cmd);
 void RCShowBanner(NSString *title, NSString *subtitle, NSString *iconSymbol, NSTimeInterval hold);
 void RCExecuteTrigger(NSString *triggerKey);
 BOOL RCBannerEnabled(NSString *bannerId);
+BOOL RCBannerHasCustomText(NSString *bannerId);
 void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle, NSString **icon);
 BOOL RCEvaluateIfCondition(NSDictionary *ifAction);
 BOOL RCRunWait(double seconds);
@@ -1423,6 +1424,14 @@ static NSString *rcao_banner_id(NSDictionary *addOn, NSString *command) {
     return [NSString stringWithFormat:@"%@ %@", addOn[@"id"], command];
 }
 
+// Whose Edit Banner text to use: the built-in action's that runs this one, if it has any, or its own.
+// RCAddOnsHandleCommandForAction sets the key; an action runs on the thread that asked for it.
+static NSString *const rcao_bannerActionKey = @"rcAddOnBannerAction";
+static NSString *rcao_banner_text_id(NSDictionary *addOn, NSString *command) {
+    NSString *builtIn = [NSThread currentThread].threadDictionary[rcao_bannerActionKey];
+    return builtIn && RCBannerHasCustomText(builtIn) ? builtIn : rcao_banner_id(addOn, command);
+}
+
 static NSDictionary *rcao_action_named(NSDictionary *addOn, NSString *command) {
     for (NSDictionary *action in addOn[@"actions"]) if ([action[@"command"] isEqualToString:command]) return action;
     return nil;
@@ -1567,7 +1576,7 @@ static NSString *rcao_run_action(NSDictionary *addOn, NSDictionary *action, NSAr
     BOOL showBanner = banner && RCBannerEnabled(rcao_banner_id(addOn, action[@"command"]));
     NSString *title = banner[@"title"] ?: addOn[@"name"];
     NSString *icon = rcao_banner_icon(banner, action, addOn);
-    dispatch_block_t stopAwaiting = showBanner && banner[@"await"] ? rcao_await_banner(rcao_banner_id(addOn, action[@"command"]), banner, title, icon, vars) : nil;
+    dispatch_block_t stopAwaiting = showBanner && banner[@"await"] ? rcao_await_banner(rcao_banner_text_id(addOn, action[@"command"]), banner, title, icon, vars) : nil;
 
     SRLog(@"[AddOns] %@ %@ %@", addOn[@"id"], action[@"command"], vars);
     if (trace) {
@@ -1608,7 +1617,7 @@ static NSString *rcao_run_action(NSDictionary *addOn, NSDictionary *action, NSAr
         // The title can use variables too (an unset one falls back to the add-on's name)
         NSString *filledTitle = banner[@"title"] ? rcao_fill(banner[@"title"], vars) : nil;
         NSString *shownTitle = filledTitle ?: title, *shownText = subtitle ?: action[@"name"], *shownIcon = icon;
-        RCCustomizeBanner(rcao_banner_id(addOn, action[@"command"]), &shownTitle, &shownText, &shownIcon);
+        RCCustomizeBanner(rcao_banner_text_id(addOn, action[@"command"]), &shownTitle, &shownText, &shownIcon);
         RCShowBanner(shownTitle, shownText, shownIcon, [banner[@"hold"] doubleValue] ?: 2.0);
         if (trace) [trace addObject:[NSString stringWithFormat:@"Banner: %@ / %@", shownTitle, shownText]];
     }
@@ -1691,6 +1700,17 @@ BOOL RCAddOnsHasAssistantAction(NSString *command) {
     NSDictionary *addOn = rcao_addOn_for(words);
     NSDictionary *action = addOn ? rcao_match_action(addOn, words, NULL) : nil;
     return [action[@"assistantPhrases"] isKindOfClass:[NSArray class]] && [action[@"assistantPhrases"] count] > 0;
+}
+
+NSString *RCAddOnsHandleCommandForAction(NSString *cmd, NSString *bannerId) {
+    NSMutableDictionary *thread = [NSThread currentThread].threadDictionary;
+    id previous = thread[rcao_bannerActionKey];
+    thread[rcao_bannerActionKey] = bannerId;
+    @try {
+        return RCAddOnsHandleCommand(cmd);
+    } @finally {
+        thread[rcao_bannerActionKey] = previous;
+    }
 }
 
 NSString *RCAddOnsHandleCommand(NSString *cmd) {

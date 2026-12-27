@@ -5839,6 +5839,13 @@ void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle
     if ([mine[@"icon"] isKindOfClass:[NSString class]] && [mine[@"icon"] length]) *icon = mine[@"icon"];
 }
 
+BOOL RCBannerHasCustomText(NSString *bannerId) {
+    load_trigger_config();
+    NSDictionary *texts = g_triggerConfig[@"bannerTexts"];
+    NSDictionary *mine = [texts isKindOfClass:[NSDictionary class]] && bannerId ? texts[bannerId] : nil;
+    return [mine isKindOfClass:[NSDictionary class]] && mine.count > 0;
+}
+
 static void rc_show_custom_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon) {
     RCCustomizeBanner(bannerId, &title, &subtitle, &icon);
     rc_show_hud_toast(title, subtitle, icon);
@@ -16273,7 +16280,7 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
     NSString *shown = rc_player_name_for(addOnId);
 
     NSString *mapped = rc_player_queue_addon_command(addOnId, album);
-    NSString *reply = RCAddOnsHandleCommand(mapped);
+    NSString *reply = RCAddOnsHandleCommandForAction(mapped, album ? @"player queue album" : @"player queue artist");
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
@@ -16306,7 +16313,7 @@ static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     if (!mapped) {
         return [NSString stringWithFormat:@"Error: %@ has no %@ command (music and zefy only)\n", shown, unlike ? @"unlike" : @"like"];
     }
-    NSString *reply = RCAddOnsHandleCommand(mapped);
+    NSString *reply = RCAddOnsHandleCommandForAction(mapped, unlike ? @"player unlike" : @"player like");
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
@@ -17091,7 +17098,7 @@ static NSString *rc_player_transfer_run(NSString *requested) {
             NSString *cmd = requested.length
                 ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
                 : [addOnId stringByAppendingString:@" transfer"];
-            NSString *reply = RCAddOnsHandleCommand(cmd);
+            NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player transfer");
             if (reply.length > 0) return reply;
             return @"Error: MusicRemote transfer returned no result.\n";
         }
@@ -17105,7 +17112,7 @@ static NSString *rc_player_transfer_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
             : [addOnId stringByAppendingString:@" transfer"];
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player transfer");
         if (reply.length > 0) return reply;
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
@@ -17292,7 +17299,7 @@ static NSString *rc_player_pull_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"music pull %@", requested]
             : @"music pull";
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player pull");
         if (reply.length > 0) return reply;
         return @"Error: MusicRemote pull returned no result.\n";
     }
@@ -17303,7 +17310,7 @@ static NSString *rc_player_pull_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ pull %@", addOnId, requested]
             : [addOnId stringByAppendingString:@" pull"];
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player pull");
         if (reply.length > 0) return reply;
     }
     if ([bundleID isEqualToString:@"com.apple.Music"]) {
