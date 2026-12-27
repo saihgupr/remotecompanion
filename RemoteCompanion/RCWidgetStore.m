@@ -206,12 +206,21 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     } mutableCopy];
 }
 
++ (NSString *)defaultTitleForSlot:(NSInteger)slot {
+    return slot == 1 ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)slot];
+}
+
+// The default titles before RC Buttons (as in RCWidgetSlot in the widget)
++ (BOOL)isFormerDefaultTitle:(NSString *)title forSlot:(NSInteger)slot {
+    return [title isEqualToString:slot == 1 ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)slot]];
+}
+
 + (NSMutableDictionary<NSString *, id> *)defaultSlotDictionary:(NSInteger)slot {
     NSInteger clamped = MAX(1, MIN(RCWidgetSlotCount, slot));
     return [@{
         @"slot": @(clamped),
         @"id": [NSString stringWithFormat:@"slot-%ld", (long)clamped],
-        @"title": (clamped == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)clamped],
+        @"title": [self defaultTitleForSlot:clamped],
         @"showHeader": @YES,
         @"tileStyle": RCWidgetTileStyleNeutral,
         @"tapEffect": @YES,
@@ -255,8 +264,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         NSDictionary *src = existingBySlot[@(slot)];
         if (src) {
             NSString *title = [self trimmedString:src[@"title"] maxLength:40];
-            if (title.length) entry[@"title"] = title;
-            else entry[@"title"] = @"";
+            if (![self isFormerDefaultTitle:title forSlot:slot]) entry[@"title"] = title ?: @"";
             if ([src[@"showHeader"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"showHeader"] = @([src[@"showHeader"] boolValue]);
             }

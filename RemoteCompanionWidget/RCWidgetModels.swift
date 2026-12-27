@@ -21,7 +21,7 @@ struct RCWidgetsSnapshot: Codable {
             RCWidgetSlot(
                 slot: $0,
                 id: "slot-\($0)",
-                title: $0 == 1 ? "Quick Actions" : "Buttons \($0)",
+                title: RCWidgetSlot.defaultTitle($0),
                 showHeader: true,
                 buttons: []
             )
@@ -42,7 +42,7 @@ struct RCWidgetsSnapshot: Codable {
             RCWidgetSlot(
                 slot: 1,
                 id: "slot-1",
-                title: "Quick Actions",
+                title: RCWidgetSlot.defaultTitle(1),
                 showHeader: true,
                 buttons: [
                     RCWidgetButton(id: "p1", label: "Torch", icon: "flashlight.on.fill", tint: "yellow", targetType: "widget_button"),
@@ -61,7 +61,7 @@ struct RCWidgetsSnapshot: Codable {
         return RCWidgetSlot(
             slot: number,
             id: "slot-\(number)",
-            title: number == 1 ? "Quick Actions" : "Buttons \(number)",
+            title: RCWidgetSlot.defaultTitle(number),
             showHeader: true,
             buttons: []
         )
@@ -71,10 +71,7 @@ struct RCWidgetsSnapshot: Codable {
     // The app asks iOS to read it again when a title changes (RCWidgetStore requestListingReload).
     static func galleryName(slot number: Int) -> String {
         let title = load().slot(number: number).title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if title.isEmpty || title == RCWidgetsSnapshot.empty.slot(number: number).title {
-            return number == 1 ? "RC Buttons" : "RC Buttons \(number)"
-        }
-        return title
+        return title.isEmpty ? RCWidgetSlot.defaultTitle(number) : title
     }
 
     // Sizes a button widget comes in. None until it's added in Settings > Widgets, which keeps it off
@@ -144,11 +141,18 @@ struct RCWidgetSlot: Codable, Identifiable {
         self.buttons = buttons
     }
 
+    static func defaultTitle(_ number: Int) -> String {
+        number == 1 ? "RC Buttons" : "RC Buttons \(number)"
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         slot = try container.decode(Int.self, forKey: .slot)
         id = try container.decode(String.self, forKey: .id)
-        title = try container.decode(String.self, forKey: .title)
+        let savedTitle = try container.decode(String.self, forKey: .title)
+        // The default titles before RC Buttons (as in RCWidgetStore)
+        let formerDefault = slot == 1 ? "Quick Actions" : "Buttons \(slot)"
+        title = savedTitle == formerDefault ? RCWidgetSlot.defaultTitle(slot) : savedTitle
         showHeader = try container.decode(Bool.self, forKey: .showHeader)
         let rawStyle = (try container.decodeIfPresent(String.self, forKey: .tileStyle))?.lowercased() ?? "neutral"
         tileStyle = (rawStyle == "badge") ? "badge" : "neutral"
@@ -156,7 +160,7 @@ struct RCWidgetSlot: Codable, Identifiable {
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)
-            ?? (!buttons.isEmpty || title != (slot == 1 ? "Quick Actions" : "Buttons \(slot)"))
+            ?? (!buttons.isEmpty || title != RCWidgetSlot.defaultTitle(slot))
     }
 }
 

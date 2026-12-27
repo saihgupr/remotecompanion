@@ -127,7 +127,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 - (void)viewDidLoad {
     [super viewDidLoad];
     [self loadSlotState];
-    self.title = (self.slotNumber == 1) ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)self.slotNumber];
+    self.title = [RCWidgetStore defaultTitleForSlot:self.slotNumber];
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.addItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(addTapped)];
     self.addItem.accessibilityLabel = @"Add Button";
@@ -462,15 +462,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     return cell;
 }
 
-- (NSString *)defaultTitle {
-    return (self.slotNumber == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)self.slotNumber];
-}
-
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *row = [self rowAtIndexPath:indexPath];
     NSDictionary *btn = [self selectedButton];
 
-    if (row == RowTitle) return [self fieldCellWithText:@"Title" value:[self.slotDict[@"title"] description] placeholder:[self defaultTitle]];
+    if (row == RowTitle) return [self fieldCellWithText:@"Title" value:[self.slotDict[@"title"] description] placeholder:[RCWidgetStore defaultTitleForSlot:self.slotNumber]];
     if (row == RowName) return [self fieldCellWithText:@"Name" value:btn[@"label"] placeholder:btn[@"label"]];
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];

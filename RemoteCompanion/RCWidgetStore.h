@@ -79,6 +79,8 @@ extern NSString *const RCWidgetTileStyleBadge;
 + (void)removeSlot:(NSInteger)slot fromWidgets:(NSMutableDictionary<NSString *, id> *)widgets;
 
 /// Finds a slot dictionary (1-based) in raw config[@"widgets"].
+// A button widget's title until it gets one of its own, and its name on the Add Widget screen
++ (NSString *)defaultTitleForSlot:(NSInteger)slot;
 + (nullable NSDictionary<NSString *, id> *)slotDictionaryForSlot:(NSInteger)slot inConfig:(nullable NSDictionary *)config;
 
 /// Finds a button dictionary by slot (1-based) and button id in raw config[@"widgets"].
