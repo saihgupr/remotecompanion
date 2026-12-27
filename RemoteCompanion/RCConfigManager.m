@@ -751,6 +751,16 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     return [list isKindOfClass:[NSArray class]] ? list : @[];
 }
 
+- (NSDictionary<NSString *, NSDictionary *> *)bannerTexts {
+    id texts = _config[@"bannerTexts"];
+    return [texts isKindOfClass:[NSDictionary class]] ? texts : @{};
+}
+
+- (void)setBannerTexts:(NSDictionary<NSString *, NSDictionary *> *)bannerTexts {
+    _config[@"bannerTexts"] = bannerTexts ?: @{};
+    [self saveConfig];
+}
+
 - (void)setBannerOptOut:(NSArray<NSString *> *)bannerOptOut {
     _config[@"bannerOptOut"] = bannerOptOut ?: @[];
     [self saveConfig];

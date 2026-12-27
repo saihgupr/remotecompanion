@@ -5,6 +5,7 @@
 #import "RCAddOnCatalog.h"
 #import "RCCategoryBar.h"
 #import "RCTriggerIcons.h"
+#import "RCToastEditorViewController.h"
 
 // Lists the action picker's catalog; tapping an action adds/removes it from the
 // config's "bannerActions". Each entry tells the tweak how to recognise the action:
@@ -521,9 +522,65 @@ static BOOL RCBannerIsPrefixPattern(NSString *p) {
     [RCConfigManager sharedManager].bannerOptOut = self.optedOutIds.allObjects;
 }
 
+#pragma mark - Edit Banner
+
+// The banner's own title: the action's name, or for one that shows a banner of its own, that
+// banner's (an add-on's may hold variables, so the action's name stands in)
+- (NSString *)defaultTitleForItem:(NSDictionary *)item {
+    static NSDictionary *own;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        own = @{ @"__CAMERA_PICKER__": @"Camera", @"__CAMERA_VIDEO_PICKER__": @"Camera", @"camera record": @"Camera",
+                 @"__HA_PICKER__": @"Home Assistant", @"__KM_TRIGGER__": @"Keyboard Maestro", @"__MQTT_PUBLISH__": @"MQTT Published",
+                 @"sneakycam photo": @"SneakyCam", @"sneakycam video": @"SneakyCam",
+                 @"queue album": @"Album Queued", @"queue artist": @"Artist Queued", @"player queue album": @"Album Queued", @"player queue artist": @"Artist Queued",
+                 @"delete current song": @"Song Deleted", @"player like": @"Liked", @"player transfer": @"Transferred", @"player pull": @"Pulled" };
+    });
+    return own[item[@"command"]] ?: [self entryForItem:item][@"title"];
+}
+
+- (void)editBannerForItem:(NSDictionary *)item {
+    NSString *command = item[@"command"];
+    NSDictionary *mine = [RCConfigManager sharedManager].bannerTexts[command];
+    if (![mine isKindOfClass:[NSDictionary class]]) mine = nil;
+    RCToastEditorViewController *editor = [[RCToastEditorViewController alloc] initWithToastTitle:mine[@"title"] message:mine[@"message"] ?: @"{status}" icon:mine[@"icon"] isNew:NO];
+    editor.defaultTitle = [self defaultTitleForItem:item];
+    editor.defaultIcon = [item[@"icon"] isKindOfClass:[NSString class]] ? item[@"icon"] : nil;
+    BOOL toggle = NO;
+    [self patternsForCommand:command isToggle:&toggle];
+    editor.previewStatus = toggle ? @"On" : @"Status";
+    void (^store)(NSDictionary *) = ^(NSDictionary *texts) {
+        NSMutableDictionary *all = [[RCConfigManager sharedManager].bannerTexts mutableCopy];
+        all[command] = texts.count ? texts : nil;
+        [RCConfigManager sharedManager].bannerTexts = all;
+    };
+    editor.onSave = ^(NSString *title, NSString *message, NSString *icon) {
+        NSMutableDictionary *texts = [NSMutableDictionary dictionary];
+        if ([title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]].length) texts[@"title"] = title;
+        if (![message isEqualToString:@"{status}"]) texts[@"message"] = message;
+        if (icon.length) texts[@"icon"] = icon;
+        store(texts);
+    };
+    if (mine.count) editor.onReset = ^{ store(nil); };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+// Touch and hold a checked action, in List or Compact
+- (UIContextMenuConfiguration *)collectionView:(UICollectionView *)collectionView contextMenuConfigurationForItemAtIndexPath:(NSIndexPath *)indexPath point:(CGPoint)point {
+    NSDictionary *item = self.displaySections[indexPath.section][indexPath.item];
+    if (![self isChecked:item[@"command"]]) return nil;
+    __weak typeof(self) weakSelf = self;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        return [UIMenu menuWithTitle:@"" children:@[
+            [UIAction actionWithTitle:@"Edit Banner" image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(__kindof UIAction *action) { [weakSelf editBannerForItem:item]; }],
+        ]];
+    }];
+}
+
 #pragma mark - Grid
 
-static NSString *const RCBannersNote = @"Checked actions show a banner whenever a trigger runs them. Toggles show their new state; other actions show their name.";
+static NSString *const RCBannersNote = @"Checked actions show a banner whenever a trigger runs them. Toggles show their new state; other actions show their name. Tap the pencil to change the banner.";
 
 - (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)collectionView {
     return self.displaySections.count;
@@ -569,6 +626,8 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
         UIImage *rowImage = [item[@"image"] isKindOfClass:[UIImage class]] ? item[@"image"] : nil;
         [row setName:name icon:item[@"icon"] image:rowImage];
         row.checked = [self isChecked:item[@"command"]];
+        __weak typeof(self) weakSelf = self;
+        row.onEdit = row.checked ? ^{ [weakSelf editBannerForItem:item]; } : nil;
         [row setFirst:indexPath.item == 0 last:indexPath.item == (NSInteger)self.displaySections[indexPath.section].count - 1];
         return row;
     }
@@ -577,6 +636,8 @@ static NSString *const RCBannersNote = @"Checked actions show a banner whenever 
     [cell setName:name icon:item[@"icon"]];
     cell.checked = [self isChecked:item[@"command"]];
     cell.plainChecked = YES;
+    __weak typeof(self) weakSelf = self;
+    cell.onEdit = cell.checked ? ^{ [weakSelf editBannerForItem:item]; } : nil;
     return cell;
 }
 

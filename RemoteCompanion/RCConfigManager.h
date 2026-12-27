@@ -62,6 +62,8 @@
 @property (nonatomic, copy) NSArray<NSDictionary *> *bannerActions;
 // Actions with a banner of their own that have been switched off in Settings > Banners
 @property (nonatomic, copy) NSArray<NSString *> *bannerOptOut;
+// Changed banner words, by action: { title, message, icon }, each only when it was changed
+@property (nonatomic, copy) NSDictionary<NSString *, NSDictionary *> *bannerTexts;
 // A notification banner that comes while the screen is off turns the display on
 @property (nonatomic, assign) BOOL toastsWakeScreen;
 // A notification banner that comes while the screen is off is saved and shown when the screen turns on (on by default)

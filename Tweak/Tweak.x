@@ -1561,7 +1561,10 @@ void RCShowBanner(NSString *title, NSString *subtitle, NSString *iconSymbol, NST
 }
 
 // Settings > Banners switches for actions that show a banner of their own (defined below)
+void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle, NSString **icon);
 static BOOL rc_own_banner_enabled(NSString *bannerId);
+static void rc_show_custom_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon);
+static void rc_show_own_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon);
 
 static void inject_hid_event(uint32_t page, uint32_t usage, uint64_t durationNs, IOOptionBits flags) {
     static dispatch_queue_t hidQueue;
@@ -5742,7 +5745,7 @@ static NSString *rc_banner_read_state(NSString *key, NSString *statusCmd, NSStri
 
 // Banner for a picked toggle: the state it switched to. Commands that aren't a
 // state change (e.g. "bt connect ...", "flashlight status") get no banner.
-static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString *icon) {
+static void rc_banner_show_toggle_state(NSString *cmd, NSString *bannerId, NSString *title, NSString *icon) {
     static NSArray *defs;
     static NSDictionary *words;
     static dispatch_once_t once;
@@ -5781,19 +5784,19 @@ static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString
             if ([arg isEqualToString:@"status"] || [arg hasPrefix:@"connect"] || [arg hasPrefix:@"disconnect"]) return;
             NSDictionary *defWords = def[@"words"] ?: words;
             if (defWords[arg]) {
-                rc_show_hud_toast(title, defWords[arg], icon);
+                rc_show_custom_banner(bannerId, title, defWords[arg], icon);
                 return;
             }
             // "toggle", or a value (Auto-Lock "2m", a flashlight level): read the result
             // back once the change has landed
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                rc_show_hud_toast(title, rc_banner_read_state(def[@"key"], def[@"status"], def[@"cond"]), icon);
+                rc_show_custom_banner(bannerId, title, rc_banner_read_state(def[@"key"], def[@"status"], def[@"cond"]), icon);
             });
             return;
         }
     }
     // A toggle the tweak can't read back (e.g. Mute): name only
-    rc_show_hud_toast(title, nil, icon);
+    rc_show_custom_banner(bannerId, title, nil, icon);
 }
 
 static NSString *rc_banner_app_name(NSString *arg) {
@@ -5811,6 +5814,39 @@ static BOOL rc_own_banner_enabled(NSString *bannerId) {
     load_trigger_config();
     NSArray *off = g_triggerConfig[@"bannerOptOut"];
     return !([off isKindOfClass:[NSArray class]] && [off containsObject:bannerId]);
+}
+
+// Settings > Notification Banners > Edit Banner. Config "bannerTexts" holds what was changed, by
+// banner id: { title, message, icon }, each left out when it's the banner's own; an empty message
+// shows none. {status} is what the banner would have said ("On", an app's name), and saved
+// variables fill in as they do in a Notification Banner action.
+void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle, NSString **icon) {
+    load_trigger_config();
+    NSDictionary *texts = g_triggerConfig[@"bannerTexts"];
+    NSDictionary *mine = [texts isKindOfClass:[NSDictionary class]] && bannerId ? texts[bannerId] : nil;
+    if (![mine isKindOfClass:[NSDictionary class]]) return;
+    NSString *status = *subtitle ?: @"";
+    NSString *(^fill)(id) = ^NSString *(id text) {
+        if (![text isKindOfClass:[NSString class]]) return nil;
+        // Around {status}, so nothing inside a song or app name is taken for a variable
+        NSMutableArray *parts = [NSMutableArray array];
+        for (NSString *part in [text componentsSeparatedByString:@"{status}"]) [parts addObject:rc_fill_placeholders(part)];
+        return [[parts componentsJoinedByString:status] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    };
+    NSString *newTitle = fill(mine[@"title"]), *newMessage = fill(mine[@"message"]);
+    if (newTitle.length) *title = newTitle;
+    if (newMessage) *subtitle = newMessage.length ? newMessage : nil;
+    if ([mine[@"icon"] isKindOfClass:[NSString class]] && [mine[@"icon"] length]) *icon = mine[@"icon"];
+}
+
+static void rc_show_custom_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon) {
+    RCCustomizeBanner(bannerId, &title, &subtitle, &icon);
+    rc_show_hud_toast(title, subtitle, icon);
+}
+
+// An action's own banner, unless it's switched off
+static void rc_show_own_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon) {
+    if (rc_own_banner_enabled(bannerId)) rc_show_custom_banner(bannerId, title, subtitle, icon);
 }
 
 static BOOL rc_banners_wake_screen(void) {
@@ -5962,24 +5998,25 @@ static void rc_maybe_show_action_banner(NSString *action) {
     if (!entry) return;
 
     NSString *title = [entry[@"title"] isKindOfClass:[NSString class]] ? entry[@"title"] : action;
+    NSString *bannerId = [entry[@"id"] isKindOfClass:[NSString class]] ? entry[@"id"] : nil;
     NSString *icon = [entry[@"icon"] isKindOfClass:[NSString class]] ? entry[@"icon"] : nil;
 
     if ([entry[@"toggle"] boolValue]) {
-        rc_banner_show_toggle_state(cmd, title, icon);
+        rc_banner_show_toggle_state(cmd, bannerId, title, icon);
         return;
     }
 
     // Results that need the action to land first: the new volume or brightness, what's playing
     if ([cmd isEqualToString:@"volume up"] || [cmd isEqualToString:@"vol up"] || [cmd isEqualToString:@"volume down"] || [cmd isEqualToString:@"vol down"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            rc_show_hud_toast(title, rc_banner_volume_percent(), icon);
+            rc_show_custom_banner(bannerId, title, rc_banner_volume_percent(), icon);
         });
         return;
     }
     if ([cmd isEqualToString:@"brightness up"] || [cmd hasPrefix:@"brightness up "] ||
         [cmd isEqualToString:@"brightness down"] || [cmd hasPrefix:@"brightness down "]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            rc_show_hud_toast(title, rc_brightness_percent_text(), icon);
+            rc_show_custom_banner(bannerId, title, rc_brightness_percent_text(), icon);
         });
         return;
     }
@@ -5988,7 +6025,7 @@ static void rc_maybe_show_action_banner(NSString *action) {
         double delay = ([cmd isEqualToString:@"next"] || [cmd isEqualToString:@"prev"]) ? 0.8 : 0.3;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             rc_banner_now_playing(^(NSString *nowPlaying) {
-                rc_show_hud_toast(title, nowPlaying, icon);
+                rc_show_custom_banner(bannerId, title, nowPlaying, icon);
             });
         });
         return;
@@ -6042,7 +6079,7 @@ static void rc_maybe_show_action_banner(NSString *action) {
             break;
         }
     }
-    rc_show_hud_toast(title, subtitle, icon);
+    rc_show_custom_banner(bannerId, title, subtitle, icon);
 }
 
 // Who can reach the Web UI's server, the webUIAccess setting: "any" (the default), "networks" (only
@@ -12372,7 +12409,7 @@ static NSString *rc_execute_ha_command(NSString *cmdArgs) {
     NSString *path = [NSString stringWithFormat:@"/api/services/%@/%@", domain, service];
     NSDictionary *res = rc_execute_ha_request(path, @"POST", payload, nil, nil);
     if ([res[@"ok"] boolValue]) {
-        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(@"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
+        rc_show_own_banner(@"__HA_PICKER__", @"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
         return [NSString stringWithFormat:@"Home Assistant call succeeded: %@.%@\n", domain, service];
     } else {
         return [NSString stringWithFormat:@"Home Assistant call failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -12636,7 +12673,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
             } else {
                 NSHTTPURLResponse *http = (NSHTTPURLResponse *)resp;
                 if (http.statusCode >= 200 && http.statusCode < 400) {
-                    if (!kmToastsDisabled && rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", @"Triggered URL Macro", @"command");
+                    if (!kmToastsDisabled) rc_show_own_banner(@"__KM_TRIGGER__", @"Keyboard Maestro", @"Triggered URL Macro", @"command");
                     respMsg = [NSString stringWithFormat:@"Keyboard Maestro trigger succeeded (HTTP %ld)\n", (long)http.statusCode];
                 } else if (http.statusCode == 401) {
                     respMsg = @"Keyboard Maestro error (HTTP 401: Unauthorized - Check Username/Password)\n";
@@ -12762,7 +12799,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
     
     if ([res[@"ok"] boolValue]) {
         NSString *toastMsg = [NSString stringWithFormat:@"Triggered %@", displayName];
-        if (rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", toastMsg, @"command");
+        rc_show_own_banner(@"__KM_TRIGGER__", @"Keyboard Maestro", toastMsg, @"command");
         return [NSString stringWithFormat:@"Keyboard Maestro macro triggered: %@\n", displayName];
     } else {
         return [NSString stringWithFormat:@"Keyboard Maestro trigger failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -12957,7 +12994,7 @@ static NSString *rc_execute_mqtt_command(NSString *cmdArgs) {
     BOOL success = rc_mqtt_publish(host, port, user, pass, clientId, topic, payload ?: @"", 0, NO, &error);
     if (success) {
         NSString *toastDetail = payload.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", topic, payload] : topic;
-        if (rc_own_banner_enabled(@"__MQTT_PUBLISH__")) rc_show_hud_toast(@"MQTT Published", toastDetail, @"antenna.radiowaves.left.and.right");
+        rc_show_own_banner(@"__MQTT_PUBLISH__", @"MQTT Published", toastDetail, @"antenna.radiowaves.left.and.right");
         return [NSString stringWithFormat:@"MQTT message published to '%@'\n", topic];
     } else {
         return [NSString stringWithFormat:@"MQTT publish failed: %@\n", error.localizedDescription ?: @"Connection error"];
@@ -13480,7 +13517,7 @@ static NSString *rc_open_camera_unified(NSInteger mode, NSInteger device, double
     
     // Banners row: Camera Record Toggle when recording starts, else Open (Video) Camera
     NSString *bannerId = (autoShutter && mode == 1) ? @"camera record" : (mode == 1 ? @"__CAMERA_VIDEO_PICKER__" : @"__CAMERA_PICKER__");
-    if (rc_own_banner_enabled(bannerId)) rc_show_hud_toast(@"Camera", modeDesc, icon);
+    rc_show_own_banner(bannerId, @"Camera", modeDesc, icon);
     return [NSString stringWithFormat:@"Opened Camera in %@\n", modeDesc];
 }
 
@@ -16243,7 +16280,7 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
     // Zefy's own action shows "Spotify / Album Queued" itself; only banner the ones that don't
     if (!RCAddOnsCommandShowsOwnBanner(mapped) &&
         rc_own_banner_enabled(album ? @"player queue album" : @"player queue artist")) {
-        rc_show_hud_toast(album ? @"Album Queued" : @"Artist Queued", shown,
+        rc_show_custom_banner(album ? @"player queue album" : @"player queue artist", album ? @"Album Queued" : @"Artist Queued", shown,
                           album ? @"music.note.list" : @"music.mic");
     }
     return reply;
@@ -16275,7 +16312,7 @@ static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
     if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(unlike ? @"player unlike" : @"player like")) {
-        rc_show_hud_toast(unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
+        rc_show_custom_banner(unlike ? @"player unlike" : @"player like", unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
     }
     return reply;
 }
@@ -17134,7 +17171,11 @@ static NSString *rc_player_transfer_run(NSString *requested) {
             RCAddOnsHandleCommand(@"zefy connect pause-local");
         }
         if (rc_own_banner_enabled(@"player transfer")) {
-            RCShowPrompt(@"Transferred", [NSString stringWithFormat:@"%@ via Spotify Connect", name], @"arrow.left.arrow.right", 2.0);
+            {
+            NSString *title = @"Transferred", *text = [NSString stringWithFormat:@"%@ via Spotify Connect", name], *icon = @"arrow.left.arrow.right";
+            RCCustomizeBanner(@"player transfer", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
         }
         return [NSString stringWithFormat:@"Transferred %@ to %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
     }
@@ -17209,7 +17250,11 @@ static NSString *rc_player_transfer_run(NSString *requested) {
 
     if (rc_own_banner_enabled(@"player transfer")) {
         NSString *bannerSub = [NSString stringWithFormat:@"%@ at %@", name, rc_player_position_text(here)];
-        RCShowPrompt(@"Transferred", bannerSub, @"arrow.left.arrow.right", 2.0);
+        {
+            NSString *title = @"Transferred", *text = bannerSub, *icon = @"arrow.left.arrow.right";
+            RCCustomizeBanner(@"player transfer", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
     }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Transferred %@ to %@ at %@ (started in %.1f s", title, name, rc_player_position_text(here), startedIn];
@@ -17313,7 +17358,11 @@ static NSString *rc_player_pull_run(NSString *requested) {
             rc_player_send(client, @"zefy connect pause-local");
         }
         if (rc_own_banner_enabled(@"player pull")) {
-            RCShowPrompt(@"Pulled", [NSString stringWithFormat:@"From %@ via Spotify Connect", name], @"arrow.down.circle.fill", 2.0);
+            {
+            NSString *title = @"Pulled", *text = [NSString stringWithFormat:@"From %@ via Spotify Connect", name], *icon = @"arrow.down.circle.fill";
+            RCCustomizeBanner(@"player pull", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
         }
         return [NSString stringWithFormat:@"Pulled %@ from %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
     }
@@ -17363,7 +17412,11 @@ static NSString *rc_player_pull_run(NSString *requested) {
 
     if (rc_own_banner_enabled(@"player pull")) {
         NSString *bannerSub = [NSString stringWithFormat:@"From %@ at %@", name, rc_player_position_text(there)];
-        RCShowPrompt(@"Pulled", bannerSub, @"arrow.down.circle.fill", 2.0);
+        {
+            NSString *title = @"Pulled", *text = bannerSub, *icon = @"arrow.down.circle.fill";
+            RCCustomizeBanner(@"player pull", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
     }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Pulled %@ from %@ at %@ (started in %.1f s", title, name, rc_player_position_text(there), startedIn];
@@ -19711,7 +19764,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queuealbum");
-        if (rc_own_banner_enabled(@"queue album")) rc_show_hud_toast(@"Album Queued", @"Queuing album of current song", @"music.note.list");
+        rc_show_own_banner(@"queue album", @"Album Queued", @"Queuing album of current song", @"music.note.list");
         return @"Queue album command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"queueartist"] || [cleanCmd isEqualToString:@"queue artist"]) {
         // Signal AudioReceiver app to queue the artist of the currently playing song
@@ -19721,7 +19774,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queueartist");
-        if (rc_own_banner_enabled(@"queue artist")) rc_show_hud_toast(@"Artist Queued", @"Queuing artist of current song", @"music.mic");
+        rc_show_own_banner(@"queue artist", @"Artist Queued", @"Queuing artist of current song", @"music.mic");
         return @"Queue artist command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"shuffleall"] || [cleanCmd isEqualToString:@"shuffle all songs"] || [cleanCmd isEqualToString:@"suffle all songs"]) {
         // Signal AudioReceiver app to shuffle all songs and play
@@ -19731,7 +19784,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.shuffleall");
-        if (rc_own_banner_enabled(@"shuffle all songs")) rc_show_hud_toast(@"Shuffle All Songs", @"Shuffling all songs and playing", @"shuffle");
+        rc_show_own_banner(@"shuffle all songs", @"Shuffle All Songs", @"Shuffling all songs and playing", @"shuffle");
         return @"Shuffle all command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"deletesong"] || [cleanCmd isEqualToString:@"delete song"] || [cleanCmd isEqualToString:@"delete current song"]) {
         // Signal AudioReceiver app to delete currently playing song
@@ -19741,7 +19794,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.deletesong");
-        if (rc_own_banner_enabled(@"delete current song")) rc_show_hud_toast(@"Song Deleted", @"Deleting currently playing song", @"trash");
+        rc_show_own_banner(@"delete current song", @"Song Deleted", @"Deleting currently playing song", @"trash");
         return @"Delete song command sent to AudioReceiver\n";
     } else if ([cleanCmd hasPrefix:@"playlist "] || [cleanCmd hasPrefix:@"play playlist "] || [cleanCmd hasPrefix:@"shuffle playlist "] || [cleanCmd hasPrefix:@"suffle playlist "]) {
         NSString *playlistName = @"";
@@ -21921,7 +21974,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.takePhoto");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam photo")) rc_show_hud_toast(@"SneakyCam", @"Photo Triggered", @"camera.fill");
+        rc_show_own_banner(@"sneakycam photo", @"SneakyCam", @"Photo Triggered", @"camera.fill");
         return @"SneakyCam: Photo trigger sent\n";
     } else if ([cleanCmd isEqualToString:@"sneakycam video"] || [cleanCmd isEqualToString:@"sneakycam record"] || [cleanCmd isEqualToString:@"sneakycam startstopvideo"]) {
         SRLog(@"[SneakyCam] Triggering Video Notification...");
@@ -21930,7 +21983,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.startStopVideo");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || notifyutil -p com.spark.SneakyCam.startStopVideo 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam video")) rc_show_hud_toast(@"SneakyCam", @"Video Toggled", @"video.fill");
+        rc_show_own_banner(@"sneakycam video", @"SneakyCam", @"Video Toggled", @"video.fill");
         return @"SneakyCam: Video trigger sent\n";
     } else if ([cleanCmd hasPrefix:@"trigger:"]) {
         NSString *trigKey = [[cleanCmd substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

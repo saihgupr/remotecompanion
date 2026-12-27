@@ -44,6 +44,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 - **Loops and Waits**: Repeat and Repeat While blocks, Exit Repeat and Wait Until, with `{round}` for the current round and nesting inside If blocks.
 - **Running and Run History**: see what is running now, stop one run or all, follow a run with the current action highlighted, and keep the last 0 to 50 runs per trigger with the actions as they ran.
 - **Stop Trigger Picker**: choose the trigger to stop from a searchable list with icons and sections, instead of one long action sheet.
+- **Custom Notification Banner Text**: change the title, message and icon of any action's banner in Settings > Notification Banners.
 - **Notification Banners on the Lock Screen**: notification banners show over the lock screen, can wait until the screen turns on with Wait Until Screen Turns On, and can wake the screen with the Wake Screen switch.
 - **Variables**: the Set Variable action saves a value, `{name}` in action text becomes its value, a Variable condition compares it, and Settings > Variables lists saved values.
 - **App Quick Action**: pick an app, then one of its registered shortcuts read live from SpringBoard, with same-type shortcuts told apart and stale entries reported instead of run.
