@@ -41,7 +41,13 @@ int main(void) {
         NSMutableDictionary *single = [x mutableCopy];
         single[@"displayIdentifier"] = @"s";
         CHECK("stack that became one widget", [RCWidgetPlacesMerged(layout(@[@[single]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[]))[@"iconLists"] isEqual:(@[@[s]])]);
-        CHECK("stack changed meanwhile", RCWidgetPlacesMerged(layout(@[@[stack(@"s", @[x, widget(@"y", NO, @"small")])]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[])) == nil);
+        NSDictionary *y = widget(@"y", NO, @"small"), *z = widget(@"z", NO, @"small");
+        CHECK("stack got another one", [RCWidgetPlacesMerged(layout(@[@[stack(@"s", @[x, y])]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[]))[@"iconLists"] isEqual:(@[@[stack(@"s", @[x, a, y])]])]);
+        CHECK("stack lost another one", [RCWidgetPlacesMerged(layout(@[@[stack(@"s", @[x, y])]], @[@"p1"], @[]), layout(@[@[stack(@"s", @[z, a, x, y])]], @[@"p1"], @[]))[@"iconLists"] isEqual:(@[@[stack(@"s", @[x, a, y])]])]);
+        NSMutableArray *ten = [NSMutableArray array];
+        for (int i = 0; i < 10; i++) [ten addObject:widget([NSString stringWithFormat:@"w%d", i], NO, @"small")];
+        CHECK("stack is full", RCWidgetPlacesMerged(layout(@[@[stack(@"s", ten)]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[])) == nil);
+        CHECK("stack is complete", RCWidgetPlacesMerged(layout(@[@[stack(@"s", @[a, x])]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[])) == nil);
         CHECK("stack removed meanwhile", RCWidgetPlacesMerged(layout(@[@[@"app1"]], @[@"p1"], @[]), layout(@[@[s]], @[@"p1"], @[])) == nil);
         CHECK("damaged files", RCWidgetPlacesMerged(nil, before) == nil && RCWidgetPlacesMerged((id)@[], before) == nil && RCWidgetPlacesMerged(dropped, nil) == nil);
     }

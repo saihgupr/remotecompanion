@@ -11,6 +11,7 @@ static NSString *const kLayoutPath = @"/var/mobile/Library/SpringBoard/IconState
 static NSString *const kSavedPath = @"/var/mobile/Documents/rc_widget_places.plist"; // @{ session, dropped, layout }
 static NSString *const kExtension = @"com.saihgupr.remotecompanion.widget";
 static const NSInteger kPageCells = 24;
+static const NSUInteger kStackWidgets = 10; // the most iOS allows
 
 #pragma mark - Layout
 
@@ -53,21 +54,34 @@ static BOOL rc_places_has_ours(NSDictionary *layout) {
     return NO;
 }
 
-// Puts a stack back as it was when it only lost widgets of ours. Returns whether the icon is still there.
+// Adds the widgets of ours that a stack lost to what it holds now. Returns whether the icon is still there.
 static BOOL rc_places_fix_icon(NSArray<NSMutableArray *> *pages, NSDictionary *icon, BOOL *changed) {
     for (NSMutableArray *page in pages) {
         for (NSUInteger i = 0; i < page.count; i++) {
-            id other = page[i];
+            NSDictionary *other = page[i];
             if (![other isKindOfClass:[NSDictionary class]] || ![other[@"displayIdentifier"] isEqual:icon[@"displayIdentifier"]]) continue;
-            NSSet *has = [NSSet setWithArray:rc_places_ids(other, NO)], *had = [NSSet setWithArray:rc_places_ids(icon, NO)];
-            if (![has isEqualToSet:had] && [has isSubsetOfSet:had]) {
-                NSMutableSet *lost = [had mutableCopy];
-                [lost minusSet:has];
-                if ([lost isSubsetOfSet:[NSSet setWithArray:rc_places_ids(icon, YES)]]) {
-                    page[i] = icon;
-                    *changed = YES;
-                }
+            NSArray *before = rc_places_elements(icon), *idsBefore = rc_places_ids(icon, NO), *ours = rc_places_ids(icon, YES);
+            NSMutableArray *elements = [rc_places_elements(other) mutableCopy], *ids = [rc_places_ids(other, NO) mutableCopy];
+            if (!elements.count || ids.count != elements.count || idsBefore.count != before.count) return YES;
+            // A stack left with one widget became that widget: it's a stack again
+            BOOL single = ![other[@"elements"] isKindOfClass:[NSArray class]];
+            NSUInteger known = single ? [idsBefore indexOfObject:ids[0]] : NSNotFound;
+            if (known != NSNotFound) elements[0] = before[known];
+            BOOL added = NO;
+            for (NSUInteger e = 0; e < before.count && elements.count < kStackWidgets; e++) {
+                if (![ours containsObject:idsBefore[e]] || [ids containsObject:idsBefore[e]]) continue;
+                NSUInteger at = MIN(e, elements.count);
+                [elements insertObject:before[e] atIndex:at];
+                [ids insertObject:idsBefore[e] atIndex:at];
+                added = YES;
             }
+            if (!added) return YES;
+            NSMutableDictionary *fixed = [(single ? icon : other) mutableCopy];
+            fixed[@"elements"] = elements;
+            NSString *selected = fixed[@"userSelectedElementIdentifier"];
+            if (selected && ![ids containsObject:selected]) [fixed removeObjectForKey:@"userSelectedElementIdentifier"];
+            page[i] = fixed;
+            *changed = YES;
             return YES;
         }
     }
