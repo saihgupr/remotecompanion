@@ -126,6 +126,7 @@
   {"command": "assistive touch toggle", "args": "", "description": "Toggle the AssistiveTouch on-screen button", "category": "Device Controls", "example": "assistive touch toggle", "status": "assistive touch status"},
   {"command": "assistive touch status", "args": "", "description": "Whether AssistiveTouch is on", "category": "Device Controls", "example": "assistive touch status", "status": ""},
   {"command": "focus on <name>", "args": "focus name", "description": "Turn a Focus (Sleep, Work, Do Not Disturb) on", "category": "Connectivity", "example": "focus on Work", "status": "focus status"},
+  {"command": "focus on <name> for <time>", "args": "focus name; time such as 1h or 90m, or until evening, until morning or until leave in place of for <time>", "description": "Turn a Focus on for a while, or until leaving this location", "category": "Connectivity", "example": "focus on Work for 1h", "status": "focus status"},
   {"command": "focus off", "args": "", "description": "Turn the active Focus off", "category": "Connectivity", "example": "focus off", "status": "focus status"},
   {"command": "focus toggle <name>", "args": "focus name", "description": "Toggle a Focus", "category": "Connectivity", "example": "focus toggle Work", "status": "focus status"},
   {"command": "focus status", "args": "", "description": "The Focus that is on", "category": "Connectivity", "example": "focus status", "status": ""},

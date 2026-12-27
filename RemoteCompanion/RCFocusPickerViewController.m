@@ -188,15 +188,27 @@
         [self finishRow:row command:@"focus off"];
         return;
     }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    for (NSArray *choice in @[ @[ @"Turn On", @"on" ], @[ @"Toggle", @"toggle" ] ]) {
+    [self showChoices:@[ @[ @"Turn On", @"on" ], @[ @"Toggle", @"toggle" ] ] title:name indexPath:indexPath chosen:^(NSString *verb) {
+        // The choices iOS has in Control Center
+        [weakSelf showChoices:@[ @[ @"Until Turned Off", @"" ], @[ @"For 1 Hour", @" for 1h" ], @[ @"Until This Evening", @" until evening" ],
+                                 @[ @"Until Morning", @" until morning" ], @[ @"Until I Leave This Location", @" until leave" ] ]
+                        title:name indexPath:indexPath chosen:^(NSString *duration) {
+            [weakSelf finishRow:row command:[NSString stringWithFormat:@"focus %@ %@%@", verb, name, duration]];
+        }];
+    }];
+}
+
+// choices: @[ title, value ]
+- (void)showChoices:(NSArray<NSArray<NSString *> *> *)choices title:(NSString *)title indexPath:(NSIndexPath *)indexPath chosen:(void (^)(NSString *value))chosen {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSArray<NSString *> *choice in choices) {
         [sheet addAction:[UIAlertAction actionWithTitle:choice[0] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            [weakSelf finishRow:row command:[NSString stringWithFormat:@"focus %@ %@", choice[1], name]];
+            chosen(choice[1]);
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
     sheet.popoverPresentationController.sourceView = cell ?: self.view;
     sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     [self presentViewController:sheet animated:YES completion:nil];

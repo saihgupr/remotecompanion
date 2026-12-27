@@ -18,6 +18,7 @@
 #import "RCAppNotificationsCommand.h"
 #import "RCAppNotificationsEditorViewController.h"
 #import "RCTimerCommand.h"
+#import "RCFocusDuration.h"
 #import "RCTimerEditorViewController.h"
 #import "RCConfigManager.h"
 #import "RCSectionCardView.h"
@@ -1560,10 +1561,10 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         paramText = [cmd substringFromIndex:[lower hasPrefix:@"bt disconnect "] ? 14 : 21];
     } else if ([lower hasPrefix:@"focus on "]) {
         baseText = @"Turn On ";
-        paramText = [cmd substringFromIndex:9];
+        paramText = RCFocusTitle([cmd substringFromIndex:9]);
     } else if ([lower hasPrefix:@"focus toggle "]) {
         baseText = @"Toggle ";
-        paramText = [cmd substringFromIndex:13];
+        paramText = RCFocusTitle([cmd substringFromIndex:13]);
     } else if ([lower hasPrefix:@"toast "]) {
         baseText = @"Notification Banner ";
         NSString *argString = [cmd substringFromIndex:6];
@@ -6878,12 +6879,13 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 }
 
 // Opens the Focus modes over the editor with the action's Focus ticked; choosing one asks Turn
-// On or Toggle again, choosing Off makes it "focus off"
+// On or Toggle and how long again, choosing Off makes it "focus off"
 - (void)editFocusAtIndex:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)self.actions.count || ![self.actions[index] isKindOfClass:[NSString class]]) return;
     NSString *action = self.actions[index];
     BOOL toggle = [action hasPrefix:@"focus toggle "];
     NSString *current = [action hasPrefix:@"focus on "] ? [action substringFromIndex:9] : toggle ? [action substringFromIndex:13] : @"";
+    RCFocusSplitDuration(current, &current);
 
     RCFocusPickerViewController *picker = [[RCFocusPickerViewController alloc] initWithTitle:@"Set Focus"
                                                                                   fixedRows:@[ @{ @"name": @"Off", @"value": @"", @"icon": @"moon.zzz" } ]];

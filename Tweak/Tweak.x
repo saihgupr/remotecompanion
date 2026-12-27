@@ -43,6 +43,7 @@
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
+#import "RCFocusDuration.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import <CoreFoundation/CoreFoundation.h>
@@ -475,6 +476,8 @@ extern CFStringRef kMRMediaRemoteNowPlayingInfoArtist;
 
 // DoNotDisturb Interfaces
 @interface DNDModeAssertionLifetime : NSObject
++ (instancetype)lifetimeWithDateInterval:(NSDateInterval *)interval;
++ (instancetype)lifetimeWithCurrentLocation;
 + (instancetype)lifetimeUntilEndOfScheduleWithIdentifier:(NSString *)identifier;
 @end
 
@@ -1188,9 +1191,42 @@ static NSString *rc_focus_active_name(BOOL *known) {
     return identifier.length ? identifier : @"Focus";
 }
 
+// How long a Focus stays on, as iOS keeps it, so Control Center shows it and iOS ends it. `duration`
+// is RCFocusSplitDuration's. *identifier gets iOS's name for it. nil when iOS doesn't have it.
+static id rc_focus_lifetime(NSString *duration, NSString **identifier) {
+    Class lifetimeClass = objc_getClass("DNDModeAssertionLifetime");
+    if ([duration isEqualToString:@"until leave"]) {
+        *identifier = @"com.apple.donotdisturb.kit.lifetime.location";
+        return [lifetimeClass respondsToSelector:@selector(lifetimeWithCurrentLocation)] ? [lifetimeClass lifetimeWithCurrentLocation] : nil;
+    }
+    NSDate *now = [NSDate date], *end = nil;
+    if ([duration hasPrefix:@"for "]) {
+        NSTimeInterval seconds = RCFocusSeconds([duration substringFromIndex:4]);
+        if (seconds <= 0) return nil;
+        end = [now dateByAddingTimeInterval:seconds];
+        if (seconds == 3600) *identifier = @"com.apple.donotdisturb.kit.lifetime.one-hour";
+    } else {
+        // The next 7 PM or 7 AM, as iOS has them
+        BOOL evening = [duration isEqualToString:@"until evening"];
+        *identifier = evening ? @"com.apple.donotdisturb.kit.lifetime.evening" : @"com.apple.donotdisturb.kit.lifetime.morning";
+        NSDateComponents *hour = [[NSDateComponents alloc] init];
+        hour.hour = evening ? 19 : 7;
+        end = [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] nextDateAfterDate:now matchingComponents:hour options:NSCalendarMatchNextTime];
+    }
+    if (!end || ![lifetimeClass respondsToSelector:@selector(lifetimeWithDateInterval:)]) return nil;
+    return [lifetimeClass lifetimeWithDateInterval:[[NSDateInterval alloc] initWithStartDate:now endDate:end]];
+}
+
 // Turns a Focus on (replacing the one RemoteCompanion or Control Center turned on), or turns
-// those off with mode nil. One turned on by a schedule or an automation stays on.
-static BOOL rc_focus_set(NSDictionary *mode, NSError **error) {
+// those off with mode nil. One turned on by a schedule or an automation stays on. duration nil: until
+// it's turned off.
+static BOOL rc_focus_set(NSDictionary *mode, NSString *duration, NSError **error) {
+    NSString *identifier = @"com.apple.control-center.manual-toggle";
+    id lifetime = duration ? rc_focus_lifetime(duration, &identifier) : nil;
+    if (duration && !lifetime) {
+        if (error) *error = [NSError errorWithDomain:@"RemoteCompanion" code:1 userInfo:@{ NSLocalizedDescriptionKey: @"Focus duration not available" }];
+        return NO;
+    }
     id service = [objc_getClass("DNDModeAssertionService") serviceForClientIdentifier:kRCFocusClient];
     NSError *invalidateError = nil;
     [service invalidateAllActiveModeAssertionsWithError:&invalidateError];
@@ -1198,9 +1234,9 @@ static BOOL rc_focus_set(NSDictionary *mode, NSError **error) {
         if (invalidateError && error) *error = invalidateError;
         return invalidateError == nil;
     }
-    id details = [objc_getClass("DNDModeAssertionDetails") detailsWithIdentifier:@"com.apple.control-center.manual-toggle"
+    id details = [objc_getClass("DNDModeAssertionDetails") detailsWithIdentifier:identifier
                                                                  modeIdentifier:mode[@"identifier"]
-                                                                       lifetime:nil];
+                                                                       lifetime:lifetime];
     return [service takeModeAssertionWithDetails:details error:error] != nil;
 }
 
@@ -1226,15 +1262,21 @@ static NSString *rc_focus_command(NSString *args) {
         return [NSString stringWithFormat:@"%@\n", active ?: @"Off"];
     }
     if ([verb isEqualToString:@"off"]) {
-        if (!rc_focus_set(nil, &error)) return [NSString stringWithFormat:@"Error: %@\n", error.localizedDescription ?: @"Focus not turned off"];
+        if (!rc_focus_set(nil, nil, &error)) return [NSString stringWithFormat:@"Error: %@\n", error.localizedDescription ?: @"Focus not turned off"];
         BOOL known = NO;
         NSString *still = rc_focus_active_name(&known);
         if (still) return [NSString stringWithFormat:@"%@ is still on: a schedule or an automation turned it on\n", still];
         return @"Focus Off\n";
     }
     if ([verb isEqualToString:@"on"] || [verb isEqualToString:@"toggle"]) {
-        if (name.length == 0) return @"Usage: focus on|toggle <name>\n";
+        if (name.length == 0) return @"Usage: focus on|toggle <name> [for <time>|until evening|until morning|until leave]\n";
+        // The whole text first: a Focus's own name can end like a duration
         NSDictionary *mode = rc_focus_mode_named(name, &error);
+        NSString *duration = nil;
+        if (!mode) {
+            duration = RCFocusSplitDuration(name, &name);
+            if (duration) mode = rc_focus_mode_named(name, &error);
+        }
         if (!mode) return [NSString stringWithFormat:@"Error: No Focus named '%@'\n", name];
         if ([verb isEqualToString:@"toggle"]) {
             NSString *active = rc_focus_active_name(NULL);
@@ -1242,10 +1284,11 @@ static NSString *rc_focus_command(NSString *args) {
                 return rc_focus_command(@"off");
             }
         }
-        if (!rc_focus_set(mode, &error)) return [NSString stringWithFormat:@"Error: %@\n", error.localizedDescription ?: @"Focus not turned on"];
+        if (!rc_focus_set(mode, duration, &error)) return [NSString stringWithFormat:@"Error: %@\n", error.localizedDescription ?: @"Focus not turned on"];
+        if (duration) return [NSString stringWithFormat:@"%@ On %@\n", mode[@"name"], RCFocusDurationTitle(duration)];
         return [NSString stringWithFormat:@"%@ On\n", mode[@"name"]];
     }
-    return @"Usage: focus list|status|off|on <name>|toggle <name>\n";
+    return @"Usage: focus list|status|off|on <name>|toggle <name> [for <time>|until evening|until morning|until leave]\n";
 }
 
 typedef struct __CTServerConnection *CTServerConnectionRef;

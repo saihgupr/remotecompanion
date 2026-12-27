@@ -265,6 +265,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc webui access [any|networks|local]` - Limit where the Web UI can be reached from (default `any`).
 - `rc webui wifi` - Show the current Wi-Fi network name (used for Trusted Networks access).
 - `rc focus [on|toggle] <name>` / `rc focus off` / `rc focus status` - Set or query a Focus mode.
+- `rc focus [on|toggle] <name> for <time>` / `until evening` / `until morning` / `until leave` - Turn a Focus on for a while (`for 1h`, `for 90m`), until 7 PM or 7 AM, or until you leave this location.
 - `rc stop trigger <key>` - Cancel another trigger's running sequence.
 - `rc button triggers pause [minutes]` / `rc button triggers resume` - Temporarily return buttons and gestures to stock behavior.
 - `rc nfc scanner [pause|resume|toggle]` - Pause or resume NFC tag scanning.

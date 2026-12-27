@@ -13,9 +13,9 @@
 // row: @{ @"name": ..., @"value": ... } - a Focus mode's value is its name. The caller closes
 // the picker.
 @property (nonatomic, copy) void (^onSelected)(NSDictionary *row);
-// For the Set Focus action: choosing a Focus asks Turn On or Toggle, and the row passed on
-// carries the action as @"command" ("focus on|toggle <name>", or "focus off" for a fixed row
-// whose value is empty)
+// For the Set Focus action: choosing a Focus asks Turn On or Toggle, then how long, and the row
+// passed on carries the action as @"command" ("focus on|toggle <name>", with a duration as in
+// RCFocusDuration.h, or "focus off" for a fixed row whose value is empty)
 @property (nonatomic, assign) BOOL buildsCommand;
 
 @end

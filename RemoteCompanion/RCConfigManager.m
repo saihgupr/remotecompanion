@@ -9,6 +9,7 @@
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
+#import "RCFocusDuration.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
 #import "RCAddOnCatalog.h"
@@ -2662,9 +2663,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
             result = [NSString stringWithFormat:@"Disconnect %@", val];
         } else if ([cmd hasPrefix:@"focus on "]) {
-            result = [NSString stringWithFormat:@"Turn On %@", [cmd substringFromIndex:9]];
+            result = [NSString stringWithFormat:@"Turn On %@", RCFocusTitle([cmd substringFromIndex:9])];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
-            result = [NSString stringWithFormat:@"Toggle %@", [cmd substringFromIndex:13]];
+            result = [NSString stringWithFormat:@"Toggle %@", RCFocusTitle([cmd substringFromIndex:13])];
         } else if ([cmd hasPrefix:@"airplay connect "]) {
             NSString *val = [cmd substringFromIndex:16];
             if ([val containsString:@" # "]) {
