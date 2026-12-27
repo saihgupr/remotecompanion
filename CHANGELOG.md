@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [5.2.0]
 
 ### Added
 - **iPad Portrait Top**: Swipe Triggers adds an iPad-only buffer below the top edge where status bar gestures and Top Swipe Down start in portrait, where a swipe that starts off the screen at the top right lands lower than on a phone (and iOS reads it as a centre Search). Adjust on Screen gains a Screen tab on iPad with a top edge to drag and − and + buttons, and the app and Web UI have the same row. It starts at 0, so phones and landscape are unchanged.
