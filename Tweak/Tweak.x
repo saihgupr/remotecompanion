@@ -24130,10 +24130,17 @@ static void RC_WakeFromHeldPowerPress(void) {
     g_replayUpsHandled = 0;
     g_powerIsReplaying = YES;
     g_powerSuppressPostUp = NO;
-    [actions performInitialButtonDownActions];
-    [actions performButtonUpPreActions];
-    g_powerIsReplaying = YES;
-    [actions performButtonUpPostActions];
+    if ([actions respondsToSelector:@selector(performInitialButtonDownActions)]) {
+        [actions performInitialButtonDownActions];
+    }
+    if ([actions respondsToSelector:@selector(performButtonUpPreActions)]) {
+        [actions performButtonUpPreActions];
+    }
+    // Not present on all iOS versions (e.g. iOS 15.8.8 crashes if called unconditionally).
+    if ([actions respondsToSelector:@selector(performButtonUpPostActions)]) {
+        g_powerIsReplaying = YES;
+        [actions performButtonUpPostActions];
+    }
     g_powerIsReplaying = NO;
     g_replayPressCount = 0;
     g_replayDownsSeen = 0;
