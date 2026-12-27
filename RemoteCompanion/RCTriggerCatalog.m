@@ -380,6 +380,8 @@ BOOL RCTriggerFreezesScroll(NSString *key) {
 
 BOOL RCTriggerCanRename(NSString *key) {
     if (![key isKindOfClass:[NSString class]]) return NO;
+    // Long-press triggers inherit their paired Control Center button's name
+    if ([key hasPrefix:@"trigger_cc_button_hold_"]) return NO;
     for (NSString *prefix in RCTriggerCreatedPrefixes()) {
         if ([key hasPrefix:prefix]) return YES;
     }

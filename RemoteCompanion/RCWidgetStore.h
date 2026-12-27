@@ -22,6 +22,9 @@ extern NSString *const RCWidgetTargetTypeTrigger;
 extern NSString *const RCWidgetTargetTypeRoutine;
 extern NSString *const RCWidgetTargetTypeAssistant;
 
+extern NSString *const RCWidgetTileStyleNeutral;
+extern NSString *const RCWidgetTileStyleBadge;
+
 @interface RCWidgetStore : NSObject
 
 /// Shared App Group container URL, or nil if unavailable in the current process.
@@ -41,6 +44,13 @@ extern NSString *const RCWidgetTargetTypeAssistant;
 + (NSArray<NSString *> *)availableTintNames;
 + (NSString *)displayNameForTintName:(nullable NSString *)tintName;
 + (UIColor *)uiColorForTintName:(nullable NSString *)tintName;
+
+/// Supported button tile styles shared 1:1 with RemoteCompanionWidget.
++ (NSArray<NSString *> *)availableTileStyles;
++ (NSString *)displayNameForTileStyle:(nullable NSString *)style;
++ (NSString *)sanitizedTileStyle:(nullable id)raw;
++ (UIColor *)glyphColorForTintName:(nullable NSString *)tintName;
++ (UIColor *)badgeGlyphColorForTintName:(nullable NSString *)tintName;
 
 /// Default assistant widget settings dictionary.
 + (NSMutableDictionary<NSString *, id> *)defaultAssistantSettings;

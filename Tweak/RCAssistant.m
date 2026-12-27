@@ -1068,15 +1068,22 @@ static void RCExtractVerbAndTarget(NSString *clause, RCAssistantVerb *outVerb, N
             @(RCAssistantVerbOpen), @(RCAssistantVerbClose)
         ];
 
+        // Longest prefix wins, so "switch audio to X" is connect and "switch to X" is open,
+        // not toggle; the order above still settles prefixes of the same length.
+        NSString *bestPrefix = nil;
+        RCAssistantVerb bestVerb = RCAssistantVerbNone;
         for (NSNumber *vNum in order) {
             for (NSString *p in verbPrefixes[vNum]) {
-                if ([clause hasPrefix:p]) {
-                    verb = [vNum integerValue];
-                    target = RCTrimmed([clause substringFromIndex:p.length]);
-                    break;
+                if (![clause hasPrefix:p]) continue;
+                if (!bestPrefix || p.length > bestPrefix.length) {
+                    bestPrefix = p;
+                    bestVerb = [vNum integerValue];
                 }
             }
-            if (verb != RCAssistantVerbNone) break;
+        }
+        if (bestPrefix) {
+            verb = bestVerb;
+            target = RCTrimmed([clause substringFromIndex:bestPrefix.length]);
         }
     }
 
@@ -2211,6 +2218,7 @@ static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clau
         @"unlocked-vibration": @[@"unlocked vibration", @"notification vibration"],
         @"keep-audio": @[@"keep audio", @"keep audio playing", @"background audio"],
         @"hide-assistive-touch": @[@"hide assistive touch", @"hide assistive touch button"],
+        @"hide-multitasking": @[@"hide multitasking", @"hide multitasking button", @"multitasking button", @"hide three dots"],
         @"all": @[@"all tweaks"]
     };
     for (NSString *key in tweakMap) {
@@ -2312,7 +2320,8 @@ static NSDictionary<NSString *, NSString *> *RCCommonAppShortAliases(void) {
             @"texts": @"messages",
             @"imessage": @"messages",
             @"rc": @"remotecompanion",
-            @"podcast": @"podcasts"
+            @"podcast": @"podcasts",
+            @"apple music": @"music"
         };
     });
     return map;
@@ -2960,13 +2969,24 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
     for (NSString *art in @[@"the ", @"my "]) {
         if ([body hasPrefix:art]) {
             NSString *afterArt = RCTrimmed([body substringFromIndex:art.length]);
-            for (NSString *kw in @[@"playlist ", @"album ", @"artist ", @"song ", @"track "]) {
+            for (NSString *kw in @[@"playlist ", @"album ", @"artist ", @"song ", @"track ", @"genre "]) {
                 if ([afterArt hasPrefix:kw]) {
                     body = afterArt;
                     break;
                 }
             }
             break;
+        }
+    }
+
+    // Strip trailing generic nouns ("play some jazz music" -> "jazz").
+    for (NSString *suf in @[@" music", @" tracks", @" songs"]) {
+        if ([body hasSuffix:suf] && body.length > suf.length) {
+            NSString *trimmed = RCTrimmed([body substringToIndex:body.length - suf.length]);
+            if (trimmed.length > 0 && ![@[@"some", @"the", @"my", @"a", @"an"] containsObject:trimmed]) {
+                body = trimmed;
+                break;
+            }
         }
     }
 
@@ -2986,9 +3006,17 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
             query = RCTrimmed([body substringFromIndex:5]);
         } else if ([body hasPrefix:@"track "] && body.length > 6) {
             query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"genre "] && body.length > 6) {
+            query = RCTrimmed([body substringFromIndex:6]);
         }
     } else {
-        if ([body hasPrefix:@"artist "] && body.length > 7) {
+        if ([body hasPrefix:@"genre "] && body.length > 6) {
+            kind = @"genre";
+            query = RCTrimmed([body substringFromIndex:6]);
+        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
+            kind = @"playlist";
+            query = RCTrimmed([body substringFromIndex:9]);
+        } else if ([body hasPrefix:@"artist "] && body.length > 7) {
             kind = @"artist";
             query = RCTrimmed([body substringFromIndex:7]);
         } else if ([body hasPrefix:@"album "] && body.length > 6) {
@@ -3000,8 +3028,6 @@ static RCAssistantPlan *RCBuildMediaPlayByNamePlan(NSString *clause,
         } else if ([body hasPrefix:@"track "] && body.length > 6) {
             kind = @"song";
             query = RCTrimmed([body substringFromIndex:6]);
-        } else if ([body hasPrefix:@"playlist "] && body.length > 9) {
-            query = RCTrimmed([body substringFromIndex:9]);
         }
     }
 
@@ -3805,6 +3831,9 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     NSString *cmdWord = nil; // @"play", @"pause", @"toggle", @"next", @"previous"
     NSString *appQuery = nil;
     BOOL requireStrictAppScore = NO;
+    // The app was named outright ("pause playback on music", "pause the music app"), so a
+    // word like "music" is that app, not the system transport it stands for on its own.
+    BOOL namedApp = NO;
 
     NSString *(^firstMatch)(NSString *, NSString *) = ^NSString *(NSString *text, NSString *pattern) {
         NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
@@ -3818,6 +3847,11 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 1. Pause
     if ([clause hasPrefix:@"pause "]) {
         NSString *m = firstMatch(clause, @"^pause\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            m = firstMatch(clause, @"^pause\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (!m) m = firstMatch(clause, @"^pause\\s+(.+?)\\s+(?:playback|video|audio|music)$");
         if (!m) m = [clause substringFromIndex:6];
         if (m.length) {
@@ -3829,6 +3863,11 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 2. Resume / Unpause
     if (!cmdWord && ([clause hasPrefix:@"resume "] || [clause hasPrefix:@"unpause "])) {
         NSString *m = firstMatch(clause, @"^(?:resume|unpause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            m = firstMatch(clause, @"^(?:resume|unpause)\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (!m) m = firstMatch(clause, @"^(?:resume|unpause)\\s+(.+?)\\s+(?:playback|video|audio|music)$");
         if (!m) m = [clause hasPrefix:@"resume "] ? [clause substringFromIndex:7] : [clause substringFromIndex:8];
         if (m.length) {
@@ -3840,8 +3879,14 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 3. Toggle
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:toggle|play\\s+pause|play/pause)\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            m = firstMatch(clause, @"^(?:toggle|play\\s+pause|play/pause)\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (!m) m = firstMatch(clause, @"^(?:play\\s+pause|play/pause)\\s+(.+?)(?:\\s+(?:playback|video|audio|music))?$");
         if (!m) m = firstMatch(clause, @"^toggle\\s+(.+?)\\s+(?:playback|music|audio|video)$");
+        if (!m) m = firstMatch(clause, @"^toggle\\s+(.+)$");
         if (m.length) {
             cmdWord = @"toggle";
             appQuery = m;
@@ -3851,6 +3896,11 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 4. Next / Skip
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            m = firstMatch(clause, @"^(?:next|skip)\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:next|skip)\\s+(?:track|song|video|episode)$");
         // Bare trailing player, no preposition: "next track spotify", "next music"
         if (!m) m = firstMatch(clause, @"^(?:next|skip)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(.+)$");
@@ -3864,6 +3914,11 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     // 5. Previous
     if (!cmdWord) {
         NSString *m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:the\\s+)?(?:song|track|video|episode)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            m = firstMatch(clause, @"^(?:previous|prev)\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (!m) m = firstMatch(clause, @"^go\\s+back\\s+(?:a\\s+(?:song|track)\\s+)?(?:in|on|for)\\s+(.+)$");
         if (!m) m = firstMatch(clause, @"^(.+?)\\s+(?:previous|prev)\\s+(?:track|song|video|episode)$");
         // Bare trailing player, no preposition: "prev track youtube", "previous music"
@@ -3876,11 +3931,19 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     }
 
     // 6. Play <app> (strict app match so "play jazz" falls through to default music player)
-    if (!cmdWord && [clause hasPrefix:@"play "] && ![clause hasPrefix:@"play on "] && ![clause hasPrefix:@"play to "]) {
+    if (!cmdWord && [clause hasPrefix:@"play "] && ![clause hasPrefix:@"play to "]) {
         NSString *m = firstMatch(clause, @"^play\\s+(?:the\\s+)?(?:playback|music|audio|video)\\s+(?:in|on|for)\\s+(.+)$");
+        if (m) namedApp = YES;
+        if (!m) {
+            // "play on spotify" names an app; "play on bedroom speaker" is AirPlay, and
+            // falls through when no app is called that.
+            m = firstMatch(clause, @"^play\\s+(?:in|on|for)\\s+(.+)$");
+            if (m) namedApp = YES;
+        }
         if (m.length) {
             cmdWord = @"play";
             appQuery = m;
+            requireStrictAppScore = YES;
         } else {
             NSString *rest = RCTrimmed([clause substringFromIndex:5]);
             NSString *stripped = firstMatch(rest, @"^(.+?)\\s+(?:playback|video|audio)$");
@@ -3898,7 +3961,16 @@ static RCAssistantPlan * _Nullable RCTryMixerAppPlayback(NSString *clause,
     if (!cmdWord || !appQuery.length) return nil;
 
     appQuery = RCStripPossessiveS(RCStripLeadingArticle(appQuery));
-    if (RCIsSystemPlaybackTarget(appQuery)) {
+    // "the music app" names Music the app, not music the thing playing.
+    if ([appQuery hasSuffix:@" app"] && appQuery.length > 4) {
+        appQuery = RCTrimmed([appQuery substringToIndex:appQuery.length - 4]);
+        namedApp = YES;
+    }
+    // "pause music", "next music": the Music app when Mixer can pause apps, so every
+    // "<verb> <app>" names an app. Without it, and for the other system words (audio,
+    // video, timer...), the generic word stays the plain transport it stands for.
+    BOOL musicAppWord = [appQuery isEqualToString:@"music"] || [appQuery isEqualToString:@"apple music"];
+    if (RCIsSystemPlaybackTarget(appQuery) && !namedApp && !(musicAppWord && [memo hasAddOn:@"mixer" action:@"playback"])) {
         // Generic music word ("next music", "next track music"): plain
         // now-playing transport, same as bare "next track". Other system
         // targets (timer, watch face, liked songs...) still fall through
@@ -4165,6 +4237,45 @@ static RCAssistantPlan * _Nullable RCTryCustomRoutines(NSString *clause,
     plan.steps = steps;
     plan.spokenReply = [NSString stringWithFormat:@"Ran %@", matchedPhrase];
     return plan;
+}
+
+#pragma mark - Audio Output
+
+// Where the sound comes out: "set playback to bedroom speaker", "switch audio to iphone",
+// "audio to bedroom speaker". The destination is an AirPlay receiver by name, or this
+// device's own speaker ("audio to ipad", "set playback to device"), which is what the
+// Audio to iPhone / Audio to iPad action runs.
+static RCAssistantPlan * _Nullable RCTryAudioOutput(NSString *clause,
+                                                    RCAssistantMemoContext *memo,
+                                                    RCAssistantPolicy *policy,
+                                                    NSString *deviceKind) {
+    static NSRegularExpression *re = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:
+              @"^(?:(?:set|switch|change|move|send|route|put|push)\\s+)?(?:the\\s+)?(?:audio|sound|playback|output)(?:\\s+(?:output|playback))?\\s+(?:to|on)\\s+(.+)$"
+              options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSTextCheckingResult *m = [re firstMatchInString:clause options:0 range:NSMakeRange(0, clause.length)];
+    if (!m || m.numberOfRanges < 2 || [m rangeAtIndex:1].location == NSNotFound) return nil;
+    NSString *dest = RCStripLeadingArticle(RCTrimmed([clause substringWithRange:[m rangeAtIndex:1]]));
+    if (!dest.length) return nil;
+
+    NSString *kind = deviceKind.length ? deviceKind : @"iPhone";
+    NSString *lowerKind = [kind lowercaseString];
+    NSString *lower = [dest lowercaseString];
+    NSSet<NSString *> *ownSpeaker = [NSSet setWithObjects:
+        @"device", @"this device", @"device speaker", @"speaker", @"speakers",
+        @"built in", @"built-in", @"builtin", @"internal", @"internal speaker",
+        lowerKind, [@"this " stringByAppendingString:lowerKind],
+        [lowerKind stringByAppendingString:@" speaker"], nil];
+    if ([ownSpeaker containsObject:lower]) {
+        RCAssistantStep *step = RCStep(@"airplay_iphone", @"airplay iphone",
+                                       [NSString stringWithFormat:@"Play on %@ speaker", kind], 0.96);
+        return RCPlanFromStep(step, clause, [NSString stringWithFormat:@"Switched audio to %@ speaker", kind]);
+    }
+    return RCTryNamedDeviceList(dest, [memo airplayDevices], policy.minDeviceScore,
+                                @"airplay_connect", @"airplay connect ", @"Connect AirPlay to", clause);
 }
 
 #pragma mark - Remote RC Device Targeting
@@ -4487,9 +4598,15 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
                                                          RCAssistantMemoContext *memo,
                                                          RCAssistantPolicy *policy,
                                                          NSString * _Nullable * _Nullable outUnmatchedPhrase,
-                                                         NSArray<NSString *> * _Nullable * _Nullable outClientNames) {
+                                                         NSArray<NSString *> * _Nullable * _Nullable outClientNames,
+                                                         NSString * _Nullable * _Nullable outMatchedDevice,
+                                                         NSString * _Nullable * _Nullable outMatchedInner,
+                                                         RCAssistantPlan * _Nullable * _Nullable outInnerFailure) {
     if (outUnmatchedPhrase) *outUnmatchedPhrase = nil;
     if (outClientNames) *outClientNames = @[];
+    if (outMatchedDevice) *outMatchedDevice = nil;
+    if (outMatchedInner) *outMatchedInner = nil;
+    if (outInnerFailure) *outInnerFailure = nil;
     if (!RCRemoteClauseMayNameDevice(clause)) return nil;
 
     NSArray<NSDictionary<NSString *, id> *> *clients = [memo remoteClients];
@@ -4552,6 +4669,13 @@ static RCAssistantPlan * _Nullable RCTryRemoteDevicePlan(NSString *clause,
             innerPlan.normalizedText = clause;
             return innerPlan;
         }
+        // A set-up device was named and the rest did not parse: remember the first such
+        // split, so the caller can say that instead of blaming the device's setup.
+        if (outMatchedDevice && !*outMatchedDevice) {
+            *outMatchedDevice = RCRemoteClientName(client);
+            if (outMatchedInner) *outMatchedInner = innerClause;
+            if (outInnerFailure) *outInnerFailure = innerPlan;
+        }
         // no_match and friends: another candidate split may still fit, else local parsing.
     }
     return nil;
@@ -4568,10 +4692,25 @@ static RCAssistantPlan *RCParseClauseEntry(NSString *clause, RCAssistantMemoCont
     if (direct) return direct;
     NSString *unmatchedPhrase = nil;
     NSArray<NSString *> *clientNames = @[];
-    RCAssistantPlan *remote = RCTryRemoteDevicePlan(clean, memo, policy, &unmatchedPhrase, &clientNames);
+    NSString *matchedDevice = nil;
+    NSString *matchedInner = nil;
+    RCAssistantPlan *innerFailure = nil;
+    RCAssistantPlan *remote = RCTryRemoteDevicePlan(clean, memo, policy, &unmatchedPhrase, &clientNames,
+                                                    &matchedDevice, &matchedInner, &innerFailure);
     if (remote) return remote;
 
     RCAssistantPlan *local = RCParseSingleClause(RCStripTrailingFiller(clean), memo, policy);
+    if (!local.ok && [local.code isEqualToString:@"no_match"] && matchedDevice.length) {
+        // The device is set up; what it was asked to run is what did not parse.
+        if (innerFailure && ![innerFailure.code isEqualToString:@"no_match"] && innerFailure.error.length) {
+            innerFailure.normalizedText = clean;
+            return innerFailure;
+        }
+        NSString *inner = matchedInner.length ? matchedInner : clean;
+        NSString *msg = [NSString stringWithFormat:@"%@ is set up as a Remote RC Client, but \"%@\" is not a command I know.", matchedDevice, inner];
+        return RCPlanError(@"no_remote_match", YES, clean, msg,
+                           [NSString stringWithFormat:@"Sorry, I didn't understand \"%@\" on %@", inner, matchedDevice]);
+    }
     if (!local.ok && [local.code isEqualToString:@"no_match"] && unmatchedPhrase.length) {
         BOOL otherKind = NO;
         for (NSString *tok in RCTokenize(unmatchedPhrase)) {
@@ -4776,14 +4915,16 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     RCAssistantPlan *spotifyMusicExtras = RCTrySpotifyMusicExtras(clause, memo);
     if (spotifyMusicExtras) return spotifyMusicExtras;
 
+    // Per-app transport before "play <name>" so "play on spotify" plays the app's own
+    // stream rather than looking for a song called "play".
+    RCAssistantPlan *mixerPlaybackPlan = RCTryMixerAppPlayback(clause, memo, policy);
+    if (mixerPlaybackPlan) return mixerPlaybackPlan;
+
     RCAssistantPlan *mediaNamePlan = RCTryMediaPlayByName(clause, memo);
     if (mediaNamePlan) return mediaNamePlan;
 
     RCAssistantStep *mediaStep = RCTryMedia(clause);
     if (mediaStep) return RCPlanFromStep(mediaStep, clause, mediaStep.summary);
-
-    RCAssistantPlan *mixerPlaybackPlan = RCTryMixerAppPlayback(clause, memo, policy);
-    if (mixerPlaybackPlan) return mixerPlaybackPlan;
 
     // Let add-on assistant phrases claim "play ..." (e.g. "play {input} on stream")
     // before the wildcard default-player fallback swallows the whole utterance.
@@ -4818,6 +4959,10 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         RCAssistantStep *step = RCStep(@"airplay_disconnect", @"airplay disconnect", @"Disconnect AirPlay", 0.98);
         return RCPlanFromStep(step, clause, @"Disconnected AirPlay");
     }
+
+    // 8b. Audio output destination ("set playback to bedroom speaker", "audio to ipad")
+    RCAssistantPlan *audioOutPlan = RCTryAudioOutput(clause, memo, policy, deviceName);
+    if (audioOutPlan) return audioOutPlan;
 
     // 9. Universal mode setter: "make/put/set/switch [the phone/screen] [in/into/to/on] <mode>"
     NSRegularExpression *modeRe = [NSRegularExpression regularExpressionWithPattern:

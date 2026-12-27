@@ -64,6 +64,8 @@
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
+    // Keep the navigation bar visible while searching so Done stays in reach after ticking an app.
+    self.searchController.hidesNavigationBarDuringPresentation = NO;
     self.searchController.searchBar.placeholder = @"Search Apps";
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
@@ -293,13 +295,20 @@
         }
         [names addObject:name];
     }
-    if (self.onAppsSelected) self.onAppsSelected(names, [self.chosen copy]);
-    if (self.suppressAutoPop) return; // Caller handles navigation
-    if (self.searchController.isActive) [self.searchController dismissViewControllerAnimated:NO completion:nil];
-    if (self.navigationController && self.navigationController.viewControllers.count > 1) {
-        [self.navigationController popViewControllerAnimated:YES];
-    } else if (self.presentingViewController) {
-        [self dismissViewControllerAnimated:YES completion:nil];
+    NSArray<NSString *> *selectedIds = [self.chosen copy];
+    void (^finish)(void) = ^{
+        if (self.onAppsSelected) self.onAppsSelected(names, selectedIds);
+        if (self.suppressAutoPop) return; // Caller handles navigation
+        if (self.navigationController && self.navigationController.viewControllers.count > 1) {
+            [self.navigationController popViewControllerAnimated:YES];
+        } else if (self.presentingViewController) {
+            [self dismissViewControllerAnimated:YES completion:nil];
+        }
+    };
+    if (self.searchController.isActive) {
+        [self.searchController dismissViewControllerAnimated:NO completion:finish];
+    } else {
+        finish();
     }
 }
 

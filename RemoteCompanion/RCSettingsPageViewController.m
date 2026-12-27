@@ -54,6 +54,105 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
     UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:config] ?: [UIImage systemImageNamed:@"gearshape.fill" withConfiguration:config];
     return RCSettingsIconWithGlyph(glyph, color);
 }
+
+static void RCDrawLongShadowCircle(CGContextRef ctx, CGPoint center, CGFloat r, CGFloat dist,
+                                   CGFloat startAlpha, CGFloat midAlpha,
+                                   CGPoint gradStart, CGPoint gradEnd) {
+    CGFloat dx = r * cos(-M_PI_4);
+    CGFloat dy = r * sin(-M_PI_4);
+    CGPoint p1 = CGPointMake(center.x + dx, center.y + dy);
+    CGPoint p2 = CGPointMake(center.x - dx, center.y - dy);
+    CGPoint p3 = CGPointMake(p2.x + dist, p2.y + dist);
+    CGPoint p4 = CGPointMake(p1.x + dist, p1.y + dist);
+
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathMoveToPoint(path, NULL, p1.x, p1.y);
+    CGPathAddLineToPoint(path, NULL, p2.x, p2.y);
+    CGPathAddLineToPoint(path, NULL, p3.x, p3.y);
+    CGPathAddLineToPoint(path, NULL, p4.x, p4.y);
+    CGPathCloseSubpath(path);
+
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat comps[12] = {
+        0, 0, 0, startAlpha,
+        0, 0, 0, midAlpha,
+        0, 0, 0, 0
+    };
+    CGFloat locs[3] = { 0.0, 0.6, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
+
+    CGContextSaveGState(ctx);
+    CGContextAddPath(ctx, path);
+    CGContextClip(ctx);
+    CGContextDrawLinearGradient(ctx, grad, gradStart, gradEnd, 0);
+    CGContextRestoreGState(ctx);
+
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
+    CGPathRelease(path);
+}
+
+UIImage *RCAssistantSettingsIcon(void) {
+    const CGFloat side = 29.0;
+    const CGFloat s = side / 120.0;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+        CGContextRef ctx = rendererContext.CGContext;
+        CGRect bounds = CGRectMake(0, 0, side, side);
+        UIBezierPath *squircle = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:6.5];
+
+        [[UIColor colorWithRed:0x30 / 255.0 green:0x30 / 255.0 blue:0x31 / 255.0 alpha:1.0] setFill];
+        [squircle fill];
+
+        CGContextSaveGState(ctx);
+        [squircle addClip];
+        CGContextScaleCTM(ctx, s, s);
+
+        CGPoint c = CGPointMake(60.0, 60.0);
+
+        // Soft 45-degree shadow behind the outer arc ring
+        RCDrawLongShadowCircle(ctx, c, 43.2, 48.0, 0.30, 0.10, CGPointMake(34, 34), CGPointMake(112, 112));
+
+        // Outer track and bright split arc
+        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        outerTrack.lineWidth = 8.8;
+        [[UIColor colorWithRed:0x53 / 255.0 green:0x53 / 255.0 blue:0x57 / 255.0 alpha:1.0] setStroke];
+        [outerTrack stroke];
+
+        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:-M_PI_2 endAngle:136.0 * M_PI / 180.0 clockwise:YES];
+        outerArc.lineWidth = 8.8;
+        outerArc.lineCapStyle = kCGLineCapRound;
+        [[UIColor colorWithRed:0xFC / 255.0 green:0xFC / 255.0 blue:0xFE / 255.0 alpha:1.0] setStroke];
+        [outerArc stroke];
+
+        // Inner track and silver counter-arc
+        UIBezierPath *innerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        innerTrack.lineWidth = 8.4;
+        [[UIColor colorWithRed:0x47 / 255.0 green:0x47 / 255.0 blue:0x4B / 255.0 alpha:1.0] setStroke];
+        [innerTrack stroke];
+
+        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:86.0 * M_PI / 180.0 endAngle:268.0 * M_PI / 180.0 clockwise:YES];
+        innerArc.lineWidth = 8.4;
+        innerArc.lineCapStyle = kCGLineCapRound;
+        [[UIColor colorWithRed:0xA6 / 255.0 green:0xA7 / 255.0 blue:0xAC / 255.0 alpha:1.0] setStroke];
+        [innerArc stroke];
+
+        // Center disc shadow and core dot
+        RCDrawLongShadowCircle(ctx, c, 12.2, 34.0, 0.42, 0.18, CGPointMake(42, 42), CGPointMake(108, 108));
+        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:12.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        [[UIColor colorWithRed:0xE4 / 255.0 green:0xE5 / 255.0 blue:0xE7 / 255.0 alpha:1.0] setFill];
+        [dot fill];
+
+        CGContextRestoreGState(ctx);
+
+        // Subtle inner rim so the dark squircle separates cleanly on dark cards
+        UIBezierPath *rim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.25, 0.25) cornerRadius:6.25];
+        rim.lineWidth = 0.5;
+        [[UIColor colorWithWhite:1.0 alpha:0.12] setStroke];
+        [rim stroke];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
 #import <notify.h>
 
 // A table whose buttons feel a touch at once: a scroll view holds a touch back for a moment to see
@@ -93,6 +192,7 @@ static NSString *const RCRowAdjustOnScreen = @"adjustOnScreen";
 static NSString *const RCRowRootHelper = @"rootHelper";
 static NSString *const RCRowDeveloperMode = @"developerMode";
 static NSString *const RCRowUnlockOutOfPocket = @"unlockOutOfPocket";
+static NSString *const RCRowPowerClicksScreenOff = @"powerClicksWithScreenOff";
 static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
@@ -173,8 +273,12 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
-            return @[ @{ @"title": @"Timing", @"rows": rows,
-                         @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." } ];
+            return @[
+                @{ @"title": @"Timing", @"rows": rows,
+                   @"footer": @"How long a press waits for the next one before it counts. A shorter time responds sooner and needs quicker presses." },
+                @{ @"title": @"Screen Off", @"rows": @[RCRowPowerClicksScreenOff],
+                   @"footer": @"When on, pressing Power with the screen off waits for a second click before waking, so double, triple and quadruple clicks run without waking the screen (adding a short delay to waking). When off, Power wakes right away and still counts as the first click." },
+            ];
         case RCSettingsPageSwipeTriggers: {
             NSMutableArray *zones = [NSMutableArray array], *distances = [NSMutableArray array], *holds = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self holdRows].count; i++) [holds addObject:[NSString stringWithFormat:@"hold:%lu", (unsigned long)i]];
@@ -250,7 +354,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
                               RCRowWrapLongNames: @"Wrap Long Names", RCRowLogging: @"Logging",
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
-                              RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowSavedPasscode: @"Saved Passcode",
+                              RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowPowerClicksScreenOff: @"Power Clicks With Screen Off", RCRowSavedPasscode: @"Saved Passcode",
                               RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
     return titles[rowID] ?: rowID;
 }
@@ -525,6 +629,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         toggle = [self switchOn:cm.freezeListsDuringGestures action:@selector(freezeListsToggleChanged:)];
     } else if ([rowID isEqualToString:RCRowUnlockOutOfPocket]) {
         toggle = [self switchOn:cm.onlyUnlockOutOfPocket action:@selector(onlyUnlockOutOfPocketChanged:)];
+    } else if ([rowID isEqualToString:RCRowPowerClicksScreenOff]) {
+        toggle = [self switchOn:cm.powerClicksWithScreenOff action:@selector(powerClicksWithScreenOffChanged:)];
     } else if ([rowID isEqualToString:RCRowRunning]) {
         cell.imageView.image = RCSettingsIcon(@"list.bullet.rectangle", [UIColor systemGreenColor]);
     } else if ([rowID isEqualToString:RCRowTestKit]) {
@@ -691,7 +797,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 // The Swipe Triggers rows: each a config key, its default (the size the tweak always used) and
 // the values to pick from, in points unless the row has its own format (the zone shares, in percent)
 - (NSArray<NSDictionary *> *)swipeRows {
-    return @[
+    NSMutableArray *rows = [NSMutableArray arrayWithArray:@[
         @{ @"title": @"Edge Strip", @"key": @"swipeEdgeStrip", @"min": @10, @"max": @60, @"default": @25,
            @"message": @"How close to the left or right side an edge swipe has to start.", },
         @{ @"title": @"Edge Swipe", @"key": @"swipeEdgeDistance", @"min": @10, @"max": @250, @"default": @30,
@@ -712,6 +818,8 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
            @"message": @"How far the fingers move together before a multi-finger swipe runs.", },
         @{ @"title": @"Status Bar Height", @"key": @"swipeStatusBarHeight", @"min": @10, @"max": @100, @"default": @25,
            @"message": @"How close to the top a status bar tap, hold or swipe has to start. Phones with the Dynamic Island have a taller status bar, where 40 or more suits.", },
+    ]];
+    [rows addObjectsFromArray:@[
         @{ @"title": @"Status Bar Left Zone", @"key": @"swipeStatusBarLeftZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the status bar, from the left, counts as its left zone. The center zone has what the left and right zones leave.", },
         @{ @"title": @"Status Bar Right Zone", @"key": @"swipeStatusBarRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
@@ -722,7 +830,14 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
            @"message": @"How much of the bottom edge, from the left, starts a Bottom Swipe Up (Left). The center zone has what the left and right zones leave.", },
         @{ @"title": @"Bottom Right Zone", @"key": @"swipeBottomRightZone", @"min": @5, @"max": @60, @"default": @33, @"format": @"%.0f%%",
            @"message": @"How much of the bottom edge, from the right, starts a Bottom Swipe Up (Right). The center zone has what the left and right zones leave.", },
-    ];
+    ]];
+    // An iPad in portrait has its top edge on the short edge, where a swipe down from the top right
+    // starts lower than on a phone; the buffer reaches down to catch it.
+    if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) {
+        [rows addObject:@{ @"title": @"iPad Portrait Top", @"key": @"swipePadPortraitTop", @"min": @0, @"max": @200, @"default": @0,
+            @"message": @"iPad in portrait only. Extra points below the top edge where status bar and Top Swipe Down gestures start. Raise it when a swipe that starts off the screen at the top isn't caught.", }];
+    }
+    return rows;
 }
 
 #pragma mark - Actions
@@ -730,6 +845,10 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (void)nfcToggleChanged:(UISwitch *)sender {
     [RCConfigManager sharedManager].nfcEnabled = sender.on;
     [self.tableView reloadData];
+}
+
+- (void)powerClicksWithScreenOffChanged:(UISwitch *)sender {
+    [RCConfigManager sharedManager].powerClicksWithScreenOff = sender.on;
 }
 
 - (void)experimentalNFCChanged:(UISwitch *)sender {

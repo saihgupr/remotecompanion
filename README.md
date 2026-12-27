@@ -613,15 +613,19 @@ Another app or tweak can add its own actions, conditions, triggers and banners t
 
 ### Featured add-ons
 
-Apps you can drive through an add-on today, each shipped by the app or tweak in the second column:
+Apps you can drive through an add-on today, each shipped by the app or tweak in the **Add-on** column. Browse and filter the full list on the [Add-on Directory](https://saihgupr.github.io/remotecompanion/addons.html) (backed by [`docs/addons.json`](docs/addons.json)).
 
-| App | Add-on | What it adds |
-| :--- | :--- | :--- |
-| Music | [MusicRemote](https://github.com/saihgupr/musicremote) | Queue the album or artist that's playing, and toggle the loved flag |
-| Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Queue the album or artist that's playing, and like the current song |
-| AudioStream | [AudioStream](https://github.com/saihgupr/AudioStream) | Queue the album or artist that's playing |
+<!-- ADDONS:START -->
+| Category | App | Add-on | What it adds |
+| :--- | :--- | :--- | :--- |
+| Media | Music | [MusicRemote](https://github.com/saihgupr/musicremote) | Control playback, play by name, queue the album or artist, love songs, and hand off playback between devices |
+| Media | Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Control playback, shuffle, repeat, radio, queue the album or artist, and like the current song |
+| Media | AudioStream | [AudioStream](https://github.com/saihgupr/audiostream) | Queue the album or artist, start playlists, transfer playback, and control the streaming server |
+| TV & Video | Xfinity Stream | [Xfinity Channels](https://github.com/saihgupr/XfinityChannels) | Step channels up or down (favorites or all) and tune by number or station name |
+| Audio | AudioHandoff | [AudioHandoff](https://github.com/saihgupr/AudioHandoff) | Connect, disconnect, or summon headphones to a device and toggle automatic switching |
+<!-- ADDONS:END -->
 
-The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
+The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, validate it with `tools/addon-lint.py`, add it to [`docs/addons.json`](docs/addons.json), and run `python3 tools/sync-addons-readme.py` (or open an issue with the repo and add-on file). [`examples/`](examples) has three files you can try without installing anything.
 
 <details>
 <summary><b>Lua Scripting & Objective-C Bridge</b></summary>

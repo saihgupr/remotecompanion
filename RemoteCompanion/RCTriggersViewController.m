@@ -37,7 +37,6 @@
 #import "RCSSHHostEditorViewController.h"
 #import "RCSSHSettingsViewController.h"
 #import "RCDevicePickerViewController.h"
-#import "RCHolidayMode.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
 
@@ -285,6 +284,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 @end
 
 static const CGFloat RCSearchBarHeight = 52.0;
+static const CGFloat RCSearchTopTolerance = 2.0;
+static const CGFloat RCSearchRevealPullThreshold = 44.0;
 static const CGFloat RCInlineTitleHeight = 46.0;
 static const CGFloat RCPullRefreshThreshold = 74.0;
 static const CGFloat RCPullRefreshIndicatorHeight = 44.0;
@@ -347,8 +348,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, strong) UIRefreshControl *gridRefresh;
 @property (nonatomic, assign) BOOL pausedByAction; // Resume shows at the top left
 @property (nonatomic, strong) UIBarButtonItem *resumeItem;
-// The red present at the left of the header: turns the holiday snow on and off. Only in the
-// list while Holiday Mode is on.
 @property (nonatomic, assign) UITableViewStyle tableStyle;
 @property (nonatomic, strong) NSArray<NSArray<NSString *> *> *allSections;
 @property (nonatomic, strong) NSArray<NSString *> *allSectionTitles;
@@ -361,6 +360,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, assign) BOOL needsInitialScrollOffset;
 @property (nonatomic, assign) CGFloat lastSettledOffsetFromOpen;
 @property (nonatomic, assign) BOOL shouldTuckSearchOnReturn;
+@property (nonatomic, assign) BOOL dragStartedAtTop;
+@property (nonatomic, assign) BOOL dragStartedWithSearchOpen;
 @property (nonatomic, assign) BOOL refreshLatched;
 @property (nonatomic, strong) UILabel *navTitleLabel;
 @property (nonatomic, strong) RCTopHeaderView *topHeaderView;
@@ -437,7 +438,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         return [triggerKey isEqualToString:RCRuleEventCLICommandKey] ? @"terminal.fill" : @"doc.text.magnifyingglass";
     }
     if ([triggerKey hasPrefix:RCControlCenterButtonKeyPrefix]) {
-        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:triggerKey][@"icon"];
+        NSString *iconKey = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:triggerKey] ?: triggerKey;
+        NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:iconKey][@"icon"];
         return [icon isKindOfClass:[NSString class]] && icon.length ? icon : @"switch.2";
     }
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
@@ -1421,6 +1423,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 - (void)handleScrollViewWillBeginDragging:(UIScrollView *)scrollView {
     if (scrollView != [self activeScrollView]) return;
     if (scrollView == self.tableView) [self.sectionIndexBar cancelScrollAnimation];
+    CGFloat startOffsetFromOpen = scrollView.contentOffset.y + scrollView.adjustedContentInset.top;
+    self.dragStartedAtTop = (startOffsetFromOpen <= RCSearchBarHeight + RCSearchTopTolerance);
+    self.dragStartedWithSearchOpen = (startOffsetFromOpen < RCSearchBarHeight * 0.5);
     if (!self.isRefreshing) {
         self.pullTrackingActive = YES;
         self.refreshLatched = NO;
@@ -1462,10 +1467,31 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     // Settle cleanly either fully showing or fully hiding the static search bar slot above the title
     CGFloat searchOpenY = -scrollView.adjustedContentInset.top;
     CGFloat searchHiddenY = searchOpenY + RCSearchBarHeight;
-    if (targetContentOffset->y > searchOpenY && targetContentOffset->y < searchHiddenY) {
-        targetContentOffset->y = (targetContentOffset->y < (searchOpenY + RCSearchBarHeight * 0.5))
-            ? searchOpenY
-            : searchHiddenY;
+    if (targetContentOffset->y >= searchHiddenY) return;
+
+    if (!self.dragStartedAtTop) {
+        // Momentum scrolling up from below the top should settle with search tucked away
+        targetContentOffset->y = searchHiddenY;
+        return;
+    }
+
+    if (self.dragStartedWithSearchOpen) {
+        if (targetContentOffset->y > searchOpenY) {
+            targetContentOffset->y = (targetContentOffset->y < (searchOpenY + RCSearchBarHeight * 0.5))
+                ? searchOpenY
+                : searchHiddenY;
+        }
+        return;
+    }
+
+    // Started at the top with search tucked: require a deliberate downward pull past the search field before opening
+    CGFloat currentOffsetFromOpen = scrollView.contentOffset.y + scrollView.adjustedContentInset.top;
+    CGFloat revealMaxOffsetFromOpen = RCSearchBarHeight - RCSearchRevealPullThreshold;
+    CGFloat dismissMidpointY = searchOpenY + RCSearchBarHeight * 0.5;
+    if (currentOffsetFromOpen <= revealMaxOffsetFromOpen && targetContentOffset->y < dismissMidpointY) {
+        targetContentOffset->y = searchOpenY;
+    } else {
+        targetContentOffset->y = searchHiddenY;
     }
 }
 
@@ -1474,6 +1500,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     BOOL shouldRefresh = self.refreshLatched;
     self.pullTrackingActive = NO;
     self.refreshLatched = NO;
+    self.dragStartedAtTop = NO;
+    self.dragStartedWithSearchOpen = NO;
 
     if (shouldRefresh) {
         [self triggerTwoStageRefreshOnScrollView:scrollView];
@@ -1572,11 +1600,12 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     [self.tableView reloadData];
 }
 
-- (void)applyTweaks {
+// Split View: beside the pane the list sits on the floating sidebar's lighter surface
+- (void)applyBackgroundColors {
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    UIColor *mainBg = [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
+    UIColor *mainBg = self.splitPaneOpen ? RCLandscapeSplitPanelColor() : [cm tweakColorForKey:@"mainBackground" defaultVal:0.09];
     self.view.backgroundColor = mainBg;
-    self.navigationController.navigationBar.backgroundColor = [cm tweakColorForKey:@"navBar" defaultVal:0.09];
+    self.navigationController.navigationBar.backgroundColor = self.splitPaneOpen ? mainBg : [cm tweakColorForKey:@"navBar" defaultVal:0.09];
     // Keep this screen's nav bar seamless with mainBackground so starting scrolled past the
     // hidden search bar doesn't trigger the lighter blurred standardAppearance strip.
     UINavigationBarAppearance *appearance = [[UINavigationBarAppearance alloc] init];
@@ -1591,9 +1620,14 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if (@available(iOS 15.0, *)) {
         self.navigationItem.compactScrollEdgeAppearance = appearance;
     }
-    self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     self.tableView.backgroundColor = mainBg;
     self.grid.collectionView.backgroundColor = mainBg;
+}
+
+- (void)applyTweaks {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    [self applyBackgroundColors];
+    self.tableView.separatorColor = [cm tweakColorForKey:@"separators" defaultVal:0.30];
     [self applySearchStyling];
     [self.tableView reloadData];
     [self.grid reload];
@@ -1659,9 +1693,6 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 }
 - (void)handleConfigChanged:(NSNotification *)note {
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Holiday Mode may have been turned off in Settings or the Web UI: take the present
-        // away and stop the snow right away, even while another screen is on top
-        [RCHolidayMode refresh];
         [self updateLeftItems];
         // Only reload if we're the visible VC; if we're buried in the stack
         // during an animated transition, skip — viewWillAppear will reload on return.
@@ -1911,7 +1942,14 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         if ([key hasPrefix:RCControlCenterButtonKeyPrefix]) [ccButtonKeys addObject:key];
     }
     [ccButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [a compare:b options:NSNumericSearch];
+        BOOL aHold = [RCControlCenterTriggerViewController isHoldTriggerKey:a];
+        BOOL bHold = [RCControlCenterTriggerViewController isHoldTriggerKey:b];
+        NSString *aBase = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:a] ?: a;
+        NSString *bBase = [RCControlCenterTriggerViewController buttonKeyForTriggerKey:b] ?: b;
+        NSComparisonResult baseCmp = [aBase compare:bBase options:NSNumericSearch];
+        if (baseCmp != NSOrderedSame) return baseCmp;
+        if (aHold == bHold) return NSOrderedSame;
+        return aHold ? NSOrderedDescending : NSOrderedAscending;
     }];
     addSection(ccButtonKeys, @"Control Center Buttons", YES);
     // Widget buttons, by number
@@ -2264,6 +2302,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 - (void)setSplitPaneOpen:(BOOL)splitPaneOpen {
     if (splitPaneOpen == _splitPaneOpen) return;
     _splitPaneOpen = splitPaneOpen;
+    // The list sits on the floating sidebar's lighter surface while the pane is open
+    if (self.isViewLoaded) [self applyBackgroundColors];
     if (!self.grid) return;
     self.grid.splitMaxPerRow = splitPaneOpen ? 3 : 0;
     [self.grid.collectionView.collectionViewLayout invalidateLayout];
@@ -2892,8 +2932,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         }
     }
 
-    // A name of the user's own: its default name leads the line under it
-    if ([config customNameForTrigger:triggerKey]) {
+    // A name of the user's own: its default name leads the line under it, except an NFC
+    // tag's hex id, which says nothing in the list
+    if ([config customNameForTrigger:triggerKey] && ![triggerKey hasPrefix:@"nfc_"]) {
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];
     }
 
@@ -3547,6 +3588,8 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (NSString *)gridDetailForTrigger:(NSString *)key {
     RCConfigManager *config = [RCConfigManager sharedManager];
+    // Not an NFC tag's hex id, which says nothing in the list
+    if ([key hasPrefix:@"nfc_"]) return nil;
     return [config customNameForTrigger:key] ? [config defaultNameForTrigger:key] : nil;
 }
 

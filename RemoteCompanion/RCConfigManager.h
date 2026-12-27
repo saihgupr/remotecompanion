@@ -44,6 +44,9 @@
 // Seconds a Power press waits for the next click before the clicks count (a double, triple or
 // quadruple click): 0.10 to 0.8, default 0.4
 @property (nonatomic, assign) double powerClickWindow;
+// Wait for a second click before waking when Power is pressed with the screen off, so multi-clicks
+// run without waking the screen (off by default: Power wakes immediately and still counts as click 1).
+@property (nonatomic, assign) BOOL powerClicksWithScreenOff;
 // Seconds a Home press waits for the next click (double, triple or quadruple): 0.25 to 0.8, default 0.35
 @property (nonatomic, assign) double homeClickWindow;
 // Seconds a Volume Up or Down press is held before it counts as a hold: 0.2 to 0.8, default 0.35
@@ -71,9 +74,6 @@
 // Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as
 // in a pocket. Off by default (Settings > Security).
 @property (nonatomic, assign) BOOL onlyUnlockOutOfPocket;
-// Show a slow snowfall in the app and Web UI. Off by default
-// (Settings > Advanced Settings > Options, Settings > Holiday Mode, and the Web UI).
-@property (nonatomic, assign) BOOL holidayModeEnabled;
 @property (nonatomic, assign) BOOL nfcEnabled;
 // Seconds the NFC scan keeps going after the screen turns off (0: only while the screen is on)
 @property (nonatomic, assign) double nfcScreenOffSeconds;
@@ -111,6 +111,9 @@
 // Lift Control Center's modules into the empty band under its status bar, so less of the
 // screen goes unused at the top. Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL removeControlCenterTopGap;
+// Hide the ••• multitasking button at the top center of the screen in landscape on iPad, so it
+// no longer sits over the split view. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL hideMultitaskingButton;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;
