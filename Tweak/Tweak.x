@@ -31057,6 +31057,15 @@ static BOOL rc_handle_widget_url(NSURL *url) {
 
 static NSTimeInterval s_lastSmallWidgetTapTime = 0;
 
+static BOOL rc_widget_is_small_card_size(CGSize size);
+
+// A small widget's tap is handled by RCWidgetSmallTapObserver, and the launch iOS still asks for
+// just after it is dropped. Larger widgets have no such observer, so their launches always count.
+static BOOL rc_widget_launch_repeats_small_tap(UIView *cardView) {
+    if ([NSDate timeIntervalSinceReferenceDate] - s_lastSmallWidgetTapTime >= 1.2) return NO;
+    return !cardView || rc_widget_is_small_card_size(cardView.bounds.size);
+}
+
 static NSURL *rc_extract_open_url_from_actions(id actionsObj) {
     if (![actionsObj conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
     Class openURLActionClass = objc_getClass("UIOpenURLAction");
@@ -31441,8 +31450,7 @@ static void rc_invoke_fbs_completion(id completion) {
 static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSString *source) {
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return NO;
-    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-    if (now - s_lastSmallWidgetTapTime < 1.2) {
+    if (rc_widget_launch_repeats_small_tap(rc_widget_card_view_for_icon_view(iconView))) {
         SRLogMin(@"[RCWidget] Suppressed %@ launch after small tap (kind=%@)", source, kind);
         return YES;
     }
@@ -31499,7 +31507,8 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
     SEL urlSel = sel_registerName("url");
     id url = [request respondsToSelector:urlSel] ? ((id (*)(id, SEL))objc_msgSend)(request, urlSel) : nil;
     if ([url isKindOfClass:[NSURL class]] && [[(NSURL *)url scheme].lowercaseString isEqualToString:@"remotecompanion"]) {
-        if ([NSDate timeIntervalSinceReferenceDate] - s_lastSmallWidgetTapTime < 1.2) {
+        UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
+        if (rc_widget_launch_repeats_small_tap(hostView)) {
             SRLogMin(@"[RCWidget] Suppressed launch request after small tap");
             return;
         }
@@ -31507,7 +31516,6 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
         // tapped. The two can arrive in either order, so this only steps in when it stays silent.
         NSString *target = [(NSURL *)url host].lowercaseString ?: @"";
         BOOL runsSomething = [target isEqualToString:@"widget"] || [target isEqualToString:@"assistant"];
-        UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
         if (runsSomething && hostView && rc_widget_is_small_card_size(hostView.bounds.size)) {
             NSTimeInterval requested = [NSDate timeIntervalSinceReferenceDate];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

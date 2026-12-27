@@ -38,6 +38,7 @@ All notable changes to this project will be documented in this file.
 - **AudioMix support removed**: the AudioMix action and built-in `audiomix` command are gone from the app, tweak, Web UI, add-on built-in list, and `rc-mcp` commands.
 
 ### Fixed
+- **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
 - **Widget buttons run without opening the app on iOS 17 and later**: a tap on a widget in Today View or on the Home Screen could open RemoteCompanion first. iOS 17 renamed the methods the tweak uses to catch the tap.
 - **Widgets fit on iOS 17 and later**: built with a current SDK, the widgets got extra margins from the system and did not declare their background, which squeezed them and cut off their text. Names of several words can take two lines on small widgets.
 - **Multi-select app picker keeps `Done` visible while searching**: searching in multi-select app pickers (such as Front Application's **Choose Apps…**) no longer hides the navigation bar and its `Done` button, and tapping `Done` dismisses search cleanly before returning the selected apps.
