@@ -104,24 +104,51 @@
         }
         .addon-card-top {
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: space-between;
             gap: 12px;
         }
+        .addon-card-top .feature-header {
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+        .addon-card-top .feature-header > div {
+            min-width: 0;
+        }
+        .addon-byline {
+            display: inline-block;
+            font-size: 0.84rem;
+            font-weight: 500;
+            color: var(--accent-blue);
+            text-decoration: none;
+            margin-top: 2px;
+        }
+        .addon-byline:hover {
+            text-decoration: underline;
+        }
         .source-badge {
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 600;
-            letter-spacing: 0.02em;
+            letter-spacing: 0.03em;
             text-transform: uppercase;
             padding: 3px 9px;
             border-radius: var(--radius-pill);
             background: var(--bg-badge-secondary);
             color: var(--text-secondary);
             white-space: nowrap;
+            flex-shrink: 0;
         }
         .source-badge.official {
             background: var(--bg-badge);
             color: var(--accent-blue);
+        }
+        .addon-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+            gap: 20px;
+        }
+        .addon-grid .feature-card {
+            min-width: 0;
         }
         .addon-chips {
             display: flex;
@@ -129,7 +156,7 @@
             gap: 6px;
         }
         .addon-chip {
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             font-weight: 500;
             padding: 3px 9px;
             border-radius: var(--radius-pill);
@@ -139,9 +166,8 @@
         }
         .addon-card-footer {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
+            flex-direction: column;
+            gap: 10px;
             padding-top: 12px;
             border-top: 1px solid var(--border-subtle);
             font-size: 0.82rem;
@@ -150,7 +176,40 @@
         .addon-actions {
             display: flex;
             align-items: center;
-            gap: 12px;
+            justify-content: flex-end;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .addon-footer-link {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--accent-blue);
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .addon-footer-link:hover {
+            text-decoration: underline;
+        }
+        @media (max-width: 760px) {
+            .nav-links {
+                display: none;
+            }
+            .directory-hero {
+                padding: 36px 0 24px;
+            }
+            .directory-controls {
+                padding: 12px;
+            }
+            .search-wrap {
+                max-width: none;
+                flex: 1 1 100%;
+            }
+            .addon-grid {
+                grid-template-columns: 1fr;
+            }
+            .submit-card {
+                padding: 20px;
+            }
         }
         .addon-empty {
             grid-column: 1 / -1;
@@ -273,7 +332,7 @@
                 <a class="card-link" href="addons.json" target="_blank" rel="noopener">addons.json</a>
             </div>
 
-            <div class="features-grid" id="addonsGrid"></div>
+            <div class="addon-grid" id="addonsGrid"></div>
 
             <div class="submit-card">
                 <div>
@@ -414,7 +473,7 @@
                                 </div>
                                 <div>
                                     <h2 class="feature-title">${esc(addon.app)}</h2>
-                                    <a class="card-link" href="${esc(addon.repo)}" target="_blank" rel="noopener">Add-on by ${esc(addon.name)}</a>
+                                    <a class="addon-byline" href="${esc(addon.repo)}" target="_blank" rel="noopener">by ${esc(addon.name)}</a>
                                 </div>
                             </div>
                             <span class="source-badge${sourceClass}">${sourceLabel}</span>
@@ -425,8 +484,8 @@
                         <div class="addon-card-footer">
                             <span>${esc(meta)}</span>
                             <div class="addon-actions">
-                                ${installUrl && installUrl !== addon.repo ? `<a class="card-link" href="${esc(installUrl)}" target="_blank" rel="noopener">${esc(installLabel)}</a>` : ""}
-                                <a class="card-link" href="${esc(addon.repo)}" target="_blank" rel="noopener">GitHub →</a>
+                                ${installUrl && installUrl !== addon.repo ? `<a class="addon-footer-link" href="${esc(installUrl)}" target="_blank" rel="noopener">${esc(installLabel)}</a>` : ""}
+                                <a class="addon-footer-link" href="${esc(addon.repo)}" target="_blank" rel="noopener">GitHub →</a>
                             </div>
                         </div>
                     </article>
