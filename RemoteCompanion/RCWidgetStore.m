@@ -254,6 +254,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"showNames": @YES,
         @"columns": @[@2, @2, @2], // small, medium and large
         @"rows": @[@0, @2, @4],    // 0: as many as needed
+        @"controlCenter": @0, // its size as a Control Center module: 0 for none, then small, medium and large
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -307,6 +308,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             }
             if ([src[@"showNames"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"showNames"] = @([src[@"showNames"] boolValue]);
+            }
+            if ([src[@"controlCenter"] respondsToSelector:@selector(integerValue)]) {
+                entry[@"controlCenter"] = @(MAX(0, MIN(3, [src[@"controlCenter"] integerValue])));
             }
             entry[@"columns"] = [self sizesFrom:src[@"columns"] defaults:entry[@"columns"] columns:YES];
             entry[@"rows"] = [self sizesFrom:src[@"rows"] defaults:entry[@"rows"] columns:NO];
