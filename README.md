@@ -241,6 +241,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc volume` - Returns current volume %.
 - `rc app` - Returns foreground app bundle ID.
 - `rc is-locked` / `rc lock status` - Returns `locked` or `unlocked`.
+- `rc now-playing` - Returns the title and artist of what is playing, or `Nothing Playing`.
 - `rc player status` - Returns detailed playback state (`Playing`, `Paused`, `Stopped`, etc.).
 - `rc mute status` - Returns current media mute state and level.
 - `rc logs` - Stream live debug logs from the device (tail `/tmp/remotecommand.log`).

@@ -10,16 +10,16 @@ struct RCButtonsProvider: TimelineProvider {
     let slotNumber: Int
 
     func placeholder(in context: Context) -> RCButtonsEntry {
-        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber))
+        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.current(slot: slotNumber))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (RCButtonsEntry) -> Void) {
         // Also on the Add Widget screen, so its widgets can be told apart
-        completion(RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber)))
+        completion(RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.current(slot: slotNumber)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<RCButtonsEntry>) -> Void) {
-        let slot = RCWidgetsSnapshot.load().slot(number: slotNumber)
+        let slot = RCWidgetsSnapshot.current(slot: slotNumber)
         completion(Timeline(entries: [RCButtonsEntry(date: Date(), slot: slot)], policy: .never))
     }
 }
@@ -54,6 +54,10 @@ struct RCTileLayout {
     let iconLeft: Bool
     let showNames: Bool
     let side: CGFloat
+    let width: CGFloat
+    let height: CGFloat
+    let names: Bool     // Show Names, whatever the room
+    let leftIcon: Bool  // for a value, which needs less room beside its icon
 
     init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool) {
         let small = family == .systemSmall, large = family == .systemLarge
@@ -68,6 +72,10 @@ struct RCTileLayout {
         iconLeft = width >= 120 && (slot.iconLeft || low)
         showNames = slot.showNames && (iconLeft || (!low && width >= 50))
         side = min(width, height)
+        self.width = width
+        self.height = height
+        names = slot.showNames
+        leftIcon = width >= 120 && (slot.iconLeft || low)
     }
 }
 
@@ -85,7 +93,9 @@ struct RCButtonTileContent: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
         Group {
-            if !showNames {
+            if let value = button.value {
+                valueBody(value)
+            } else if !showNames {
                 iconOnlyBody
             } else if wide && iconLeft {
                 wideLeftBody
@@ -106,6 +116,61 @@ struct RCButtonTileContent: View {
                 )
         )
         .contentShape(shape)
+    }
+
+    // A value, with its name small beside or under it, or over it when the icon is at the left (as in
+    // RCWidgetTile)
+    @ViewBuilder private func valueBody(_ value: String) -> some View {
+        if wide && layout.leftIcon {
+            HStack(spacing: 8) {
+                valueIcon(side: min(36, layout.height - 12))
+                VStack(alignment: .leading, spacing: 1) {
+                    if layout.names && layout.height >= 40 { valueName(size: 11.5) }
+                    valueText(value, size: 16)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+        } else if wide {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    valueIcon(side: min(24, layout.height * 0.42))
+                    if layout.names { valueName(size: 11.5) }
+                }
+                Spacer(minLength: 0)
+                valueText(value, size: min(20, layout.height * 0.32))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, layout.height < 54 ? 5 : 7)
+        } else {
+            VStack(spacing: 2) {
+                if layout.height >= 40 { valueIcon(side: min(22, layout.height * 0.4)) }
+                valueText(value, size: 14)
+                if layout.names && layout.height >= 62 { valueName(size: 10) }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func valueIcon(side: CGFloat) -> some View {
+        well(size: side, iconSize: side * 0.52, side: side * 0.68)
+    }
+
+    private func valueText(_ value: String, size: CGFloat) -> some View {
+        Text(value)
+            .font(Font.system(size: size, weight: .semibold).monospacedDigit())
+            .foregroundColor(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    private func valueName(size: CGFloat) -> some View {
+        Text(button.label)
+            .font(.system(size: size, weight: .medium))
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 
     // A name of several words takes two lines where there's room; one long word shrinks instead,

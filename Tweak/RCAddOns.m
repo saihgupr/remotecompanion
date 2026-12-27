@@ -998,6 +998,16 @@ static NSString *rcao_exec(NSArray<NSString *> *arguments, BOOL root, int *exitS
     return rcao_decode(outData);
 }
 
+NSString *RCAddOnsShellOutput(NSString *command) {
+    NSString *shell = @"/bin/sh", *errors = nil;
+    for (NSString *path in @[@"/var/jb/bin/sh", @"/var/jb/usr/bin/sh"]) {
+        if (access(path.fileSystemRepresentation, X_OK) != 0) continue;
+        shell = path;
+        break;
+    }
+    return rcao_exec(@[shell, @"-c", command], NO, NULL, &errors);
+}
+
 static id rcao_typed(NSString *value, NSString *type) {
     if ([type isEqualToString:@"bool"]) {
         NSString *v = value.lowercaseString;

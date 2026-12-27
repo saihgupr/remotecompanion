@@ -27,6 +27,8 @@ NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
 NSString *const RCWidgetTargetTypeTrigger = @"trigger";
 NSString *const RCWidgetTargetTypeRoutine = @"routine";
 NSString *const RCWidgetTargetTypeAssistant = @"assistant";
+NSString *const RCWidgetTargetTypeValue = @"value";
+NSString *const RCWidgetValuesDarwinNotification = @"com.saihgupr.remotecompanion.widgets.values";
 
 NSString *const RCWidgetTileStyleNeutral = @"neutral";
 NSString *const RCWidgetTileStyleBadge = @"badge";
@@ -107,6 +109,42 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     NSURL *container = [self sharedContainerURL];
     if (!container) return nil;
     return [container.path stringByAppendingPathComponent:RCWidgetSnapshotFileName];
+}
+
++ (NSString *)valuesFilePath {
+    return [[[self snapshotFilePath] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"rc_widget_values.json"];
+}
+
++ (NSDictionary<NSString *, NSString *> *)savedValues {
+    NSData *data = [NSData dataWithContentsOfFile:[self valuesFilePath] ?: @""];
+    id values = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    return [values isKindOfClass:[NSDictionary class]] ? values : @{};
+}
+
++ (BOOL)saveValues:(NSDictionary<NSString *, NSString *> *)values {
+    NSString *path = [self valuesFilePath];
+    if (!path || [[self savedValues] isEqualToDictionary:values]) return NO;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:values options:NSJSONWritingSortedKeys error:nil];
+    if (![data writeToFile:path atomically:YES]) return NO;
+    chmod(path.fileSystemRepresentation, 0644);
+    return YES;
+}
+
++ (NSDictionary<NSString *, id> *)slot:(NSDictionary<NSString *, id> *)slot withValues:(NSDictionary<NSString *, NSString *> *)values {
+    if (!slot) return nil;
+    NSMutableDictionary *filled = [slot mutableCopy];
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (NSDictionary *button in slot[@"buttons"]) {
+        if (![button[@"value"] length]) {
+            [buttons addObject:button];
+            continue;
+        }
+        NSMutableDictionary *shown = [button mutableCopy];
+        shown[@"valueText"] = values[button[@"id"]] ?: @"…";
+        [buttons addObject:shown];
+    }
+    filled[@"buttons"] = buttons;
+    return filled;
 }
 
 + (NSString *)widgetKindForSlot:(NSInteger)slot {
@@ -320,7 +358,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 if (![rawBtn isKindOfClass:[NSDictionary class]]) continue;
                 if ((NSInteger)buttons.count >= RCWidgetMaxButtons) break;
                 NSString *targetType = [self trimmedString:rawBtn[@"targetType"] maxLength:32].lowercaseString;
-                if (![@[RCWidgetTargetTypeWidgetButton, RCWidgetTargetTypeTrigger, RCWidgetTargetTypeRoutine, RCWidgetTargetTypeAssistant] containsObject:targetType]) {
+                if (![@[RCWidgetTargetTypeWidgetButton, RCWidgetTargetTypeTrigger, RCWidgetTargetTypeRoutine, RCWidgetTargetTypeAssistant, RCWidgetTargetTypeValue] containsObject:targetType]) {
                     continue;
                 }
                 NSString *targetRef = [self trimmedString:rawBtn[@"targetRef"] maxLength:256];
@@ -331,6 +369,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
                     targetRef = [targetRef.lowercaseString isEqualToString:@"type"] ? @"type" : @"talk";
                 }
+                NSString *value = [self trimmedString:rawBtn[@"value"] maxLength:512];
+                if ([targetType isEqualToString:RCWidgetTargetTypeValue] && !value.length) continue;
                 NSString *btnId = [self trimmedString:rawBtn[@"id"] maxLength:40];
                 if (!btnId.length) btnId = [self newButtonId];
                 NSString *label = [self trimmedString:rawBtn[@"label"] maxLength:32];
@@ -347,6 +387,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 } mutableCopy];
                 NSString *haptic = [RCHapticPattern normalized:rawBtn[@"haptic"]];
                 if (haptic) button[@"haptic"] = haptic;
+                if (value.length) button[@"value"] = value;
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
@@ -501,13 +542,15 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 if (!label.length) label = [targetRef capitalizedString];
             }
 
-            [buttonsSnapshot addObject:@{
+            NSMutableDictionary *shown = [@{
                 @"id": btn[@"id"] ?: @"",
                 @"label": label.length ? label : @"Action",
                 @"icon": icon.length ? icon : @"bolt.fill",
                 @"tint": [self sanitizedTintName:tint],
                 @"targetType": targetType ?: @"",
-            }];
+            } mutableCopy];
+            if ([btn[@"value"] length]) shown[@"hasValue"] = @YES; // not the command itself
+            [buttonsSnapshot addObject:shown];
         }
         [slotsSnapshot addObject:@{
             @"slot": @(slot),
@@ -687,6 +730,30 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (void)requestTimelineReload {
+    [self requestTimelineReloadOfKinds:nil];
+}
+
+// iOS holds a reload back for up to an hour while RC isn't the app in front, except one asked for this
+// way, which SpringBoard is entitled to. NO where it can't be.
++ (BOOL)reloadNowWithKind:(NSString *)kind {
+    static id service;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
+        for (NSString *name in @[@"CHSChronoServicesToolConnection", @"CHSToolServiceConnection"]) {
+            Class connection = NSClassFromString(name);
+            if (![connection respondsToSelector:NSSelectorFromString(@"sharedInstance")]) continue;
+            service = ((id (*)(id, SEL))objc_msgSend)(connection, NSSelectorFromString(@"sharedInstance"));
+            break;
+        }
+    });
+    SEL reload = NSSelectorFromString(@"reloadTimelinesOfKind:containedIn:reason:completion:");
+    if (![service respondsToSelector:reload]) return NO;
+    ((void (*)(id, SEL, id, id, id, id))objc_msgSend)(service, reload, kind, @"com.saihgupr.remotecompanion", @"rc-widget-update", ^(__unused NSError *error) {});
+    return YES;
+}
+
++ (void)requestTimelineReloadOfKinds:(NSArray<NSString *> *)kinds {
     notify_post(RCWidgetReloadDarwinNotification.UTF8String);
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -703,8 +770,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         SEL reloadSel = NSSelectorFromString(@"reloadTimeline");
         if (![controllerClass instancesRespondToSelector:initSel]) return;
 
-        for (NSString *kind in [self shownWidgetKinds]) {
+        for (NSString *kind in kinds ?: [self shownWidgetKinds]) {
             @try {
+                if ([self reloadNowWithKind:kind]) continue;
                 id obj = [controllerClass alloc];
                 id controller = ((id (*)(id, SEL, id, id))objc_msgSend)(obj, initSel, kind, RCWidgetExtensionBundleID);
                 if (!controller) continue;

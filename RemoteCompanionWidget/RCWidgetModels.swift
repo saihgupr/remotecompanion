@@ -67,6 +67,21 @@ struct RCWidgetsSnapshot: Codable {
         )
     }
 
+    // A slot with what its values show now, which the tweak keeps in a file of its own (RCWidgetStore)
+    static func current(slot number: Int) -> RCWidgetSlot {
+        var slot = load().slot(number: number)
+        guard slot.buttons.contains(where: { $0.hasValue == true }) else { return slot }
+        var values: [String: String] = [:]
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID),
+           let data = try? Data(contentsOf: container.appendingPathComponent("rc_widget_values.json")) {
+            values = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        }
+        for index in slot.buttons.indices where slot.buttons[index].hasValue == true {
+            slot.buttons[index].value = values[slot.buttons[index].id] ?? "…"
+        }
+        return slot
+    }
+
     // The widget's name on the Add Widget screen: its title, once it has one of its own.
     // The app asks iOS to read it again when a title changes (RCWidgetStore requestListingReload).
     static func galleryName(slot number: Int) -> String {
@@ -128,7 +143,7 @@ struct RCWidgetSlot: Codable, Identifiable {
     let columns: [Int] // small, medium and large
     let rows: [Int]    // 0: as many as needed
     let added: Bool
-    let buttons: [RCWidgetButton]
+    var buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
         case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, added, buttons
@@ -187,6 +202,8 @@ struct RCWidgetButton: Codable, Identifiable {
     let icon: String
     let tint: String
     let targetType: String
+    var hasValue: Bool? = nil
+    var value: String? = nil // from the values file
 }
 
 enum RCWidgetURL {

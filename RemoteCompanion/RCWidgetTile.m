@@ -16,6 +16,9 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     BOOL showNames = [slot[@"showNames"] boolValue] && (iconLeft || (!low && tileSize.width >= 50.0));
     NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
     BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];
+    if ([btn[@"valueText"] isKindOfClass:[NSString class]]) {
+        return [self initWithValue:btn[@"valueText"] button:btn badge:badge plain:plain names:[slot[@"showNames"] boolValue] iconLeft:tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low) size:tileSize];
+    }
     return [self initWithButton:btn badge:badge plain:plain compact:compact tight:tight wide:wide iconLeft:iconLeft showNames:showNames side:MIN(tileSize.width, tileSize.height)];
 }
 
@@ -109,6 +112,86 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
         [inner.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
         leading, topEdge,
     ]];
+    return self;
+}
+
+// A value: as RCButtonTileContent's valueBody. Its name is small beside or under it, or over it when the icon is
+// at the left, where there's room.
+- (instancetype)initWithValue:(NSString *)value button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain names:(BOOL)names iconLeft:(BOOL)iconLeft size:(CGSize)size {
+    self = [super initWithFrame:CGRectZero];
+    if (!self) return nil;
+    _buttonId = [btn[@"id"] copy];
+    BOOL wide = size.width >= 90.0, top = wide && !iconLeft;
+    self.layer.cornerRadius = wide ? RCWidgetWideTileRadius : RCWidgetTileRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = btn[@"label"];
+    self.accessibilityValue = value;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+
+    CGFloat iconSide = top ? MIN(24.0, size.height * 0.42) : iconLeft ? MIN(36.0, size.height - 12.0) : MIN(22.0, size.height * 0.4);
+    BOOL showsIcon = wide || size.height >= 40.0;
+    UILabel *(^text)(NSString *, CGFloat, UIFontWeight, UIColor *) = ^UILabel *(NSString *string, CGFloat points, UIFontWeight weight, UIColor *color) {
+        UILabel *label = [[UILabel alloc] init];
+        label.text = string;
+        label.font = [UIFont systemFontOfSize:points weight:weight];
+        label.textColor = color;
+        label.adjustsFontSizeToFitWidth = YES;
+        label.minimumScaleFactor = 0.6;
+        label.textAlignment = wide ? NSTextAlignmentNatural : NSTextAlignmentCenter;
+        return label;
+    };
+    UILabel *number = text(value, top ? MIN(20.0, size.height * 0.32) : iconLeft ? 16.0 : 14.0, UIFontWeightSemibold, [UIColor labelColor]);
+    number.font = [UIFont monospacedDigitSystemFontOfSize:number.font.pointSize weight:UIFontWeightSemibold];
+    UILabel *name = nil;
+    if (names && (top || (iconLeft ? size.height >= 40.0 : size.height >= 62.0))) name = text(btn[@"label"], wide ? 11.5 : 10.0, UIFontWeightMedium, [UIColor secondaryLabelColor]);
+
+    UIView *well = nil;
+    if (showsIcon) {
+        UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], iconSide * (plain ? 0.9 : 0.68) / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        well = [self addWellWithIcon:icon button:btn badge:badge plain:plain || !wide size:iconSide iconSize:iconSide * 0.52];
+        [icon.centerXAnchor constraintEqualToAnchor:well.centerXAnchor].active = YES;
+        [well removeFromSuperview]; // into the stack, which keeps its size
+    }
+    UIStackView *(^stack)(NSArray *, UILayoutConstraintAxis, CGFloat) = ^UIStackView *(NSArray *views, UILayoutConstraintAxis axis, CGFloat spacing) {
+        UIStackView *made = [[UIStackView alloc] initWithArrangedSubviews:views];
+        made.axis = axis;
+        made.spacing = spacing;
+        made.alignment = axis == UILayoutConstraintAxisHorizontal || !wide ? UIStackViewAlignmentCenter : UIStackViewAlignmentLeading;
+        return made;
+    };
+    UIStackView *all;
+    if (top) {
+        all = stack(@[stack(name ? @[well, name] : @[well], UILayoutConstraintAxisHorizontal, 6.0), number], UILayoutConstraintAxisVertical, 0.0);
+        all.distribution = UIStackViewDistributionEqualSpacing;
+    } else if (iconLeft) {
+        all = stack(@[well, stack(name ? @[name, number] : @[number], UILayoutConstraintAxisVertical, 1.0)], UILayoutConstraintAxisHorizontal, 8.0);
+    } else {
+        NSMutableArray *views = [NSMutableArray arrayWithObject:number];
+        if (well) [views insertObject:well atIndex:0];
+        if (name) [views addObject:name];
+        all = stack(views, UILayoutConstraintAxisVertical, 2.0);
+    }
+    all.userInteractionEnabled = NO;
+    all.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:all];
+    CGFloat padH = wide ? 10.0 : 4.0, padV = size.height < 54.0 ? 5.0 : 7.0;
+    // The tile is sized by its frame, which is still empty here
+    NSLayoutConstraint *trailing = [all.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-padH];
+    trailing.priority = UILayoutPriorityRequired - 1;
+    NSMutableArray *constraints = [NSMutableArray arrayWithObject:trailing];
+    if (wide) [constraints addObject:[all.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:padH]];
+    else [constraints addObject:[all.centerXAnchor constraintEqualToAnchor:self.centerXAnchor]];
+    if (top) {
+        NSLayoutConstraint *bottom = [all.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-padV];
+        bottom.priority = UILayoutPriorityRequired - 1;
+        [constraints addObjectsFromArray:@[[all.topAnchor constraintEqualToAnchor:self.topAnchor constant:padV], bottom]];
+    } else {
+        [constraints addObject:[all.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]];
+    }
+    [NSLayoutConstraint activateConstraints:constraints];
     return self;
 }
 

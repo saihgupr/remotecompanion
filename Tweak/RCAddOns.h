@@ -37,6 +37,10 @@ void RCAddOnsConditionStopWatching(int token);
 // condition's), and its content type; nil when it isn't an image the add-on lists
 NSData *RCAddOnsIconData(NSString *addOnId, NSString *name, NSString **contentType);
 
+// What a shell command prints (stdout), or nil if it couldn't start. Waits for it, up to the time limit
+// of the add-ons' own programs.
+NSString *RCAddOnsShellOutput(NSString *command);
+
 // The add-ons offered on this device, as JSON for the Web UI: {"addons": [...], "problems": [...]}
 NSString *RCAddOnsCatalogJSON(void);
 

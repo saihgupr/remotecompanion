@@ -59,6 +59,11 @@
 #import "RCWidgetStore.h"
 #import "RCControlCenterWidget.h"
 
+// What widgets show as values (at the end, by the widget taps)
+static void rc_widget_values_config_changed(NSDictionary *config);
+static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced);
+static void rc_widget_values_start(void);
+
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
 + (void)setLocationServicesEnabled:(BOOL)enabled;
@@ -2903,6 +2908,7 @@ static void load_trigger_config() {
                 // Another editor (the app or the web UI) may have changed an action sequence
                 rc_note_action_sequence_edit(newConfig);
                 rc_note_cc_buttons_change(newConfig);
+                rc_widget_values_config_changed(newConfig);
                 [RCWidgetStore writeSnapshotFromConfig:newConfig force:NO];
                 // A triple press binding may have changed: tell iOS whether its own shortcut is on
                 dispatch_async(dispatch_get_main_queue(), ^{ RC_RefreshAXTriplePress(); });
@@ -5330,6 +5336,7 @@ static void rc_variables_save_soon(void) {
         }
         [data writeToFile:kRCVariablesPath atomically:YES];
         notify_post(kRCVariablesChangedNotification);
+        rc_widget_values_refresh(0, NO);
     });
 }
 
@@ -10130,6 +10137,7 @@ static void rc_focus_maybe_changed(void) {
         NSString *before = g_rcFocusActive;
         if ((!now && !before) || (now && before && [rc_normalized_name(now) isEqualToString:rc_normalized_name(before)])) return;
         g_rcFocusActive = now;
+        rc_widget_values_refresh(0, NO);
         if (before) rc_focus_fire(NO, before, now == nil);
         if (now) rc_focus_fire(YES, now, YES);
     });
@@ -10272,6 +10280,7 @@ static void handle_media_state_change() {
                     return;
                 }
                 
+                if (isPlayingNow != g_lastMediaPlayingState || ![title isEqualToString:g_lastMediaTitle ?: @""]) rc_widget_values_refresh(0, NO);
                 if (isPlayingNow != g_lastMediaPlayingState) {
                     playingChanged = YES;
                     g_lastMediaPlayingState = isPlayingNow;
@@ -10324,6 +10333,7 @@ static void rc_battery_level_changed(void) {
     int before = g_rcBatteryPercent;
     if (now < 0 || now == before) return;
     g_rcBatteryPercent = now;
+    rc_widget_values_refresh(0, NO);
     if (before < 0) return; // the first reading: nothing crossed yet
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
     if (![triggers isKindOfClass:[NSDictionary class]]) return;
@@ -10445,6 +10455,7 @@ static void register_system_event_observers() {
                      queue:[NSOperationQueue mainQueue] 
                 usingBlock:^(NSNotification *note) {
         handle_power_state_transition(is_device_power_connected(), @"UIDeviceBatteryStateDidChangeNotification");
+        rc_widget_values_refresh(0, NO);
     }];
     [nc addObserverForName:UIDeviceBatteryLevelDidChangeNotification 
                     object:nil 
@@ -10520,6 +10531,8 @@ static void register_system_event_observers() {
     RCFindMyConfigChanged();
     rc_findmy_start_watching();
     RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
+
+    rc_widget_values_start();
 
     // Media State changes (Darwin Notifications)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 
@@ -18741,6 +18754,20 @@ static NSString *handle_command(NSString *cmd) {
             return [status isEqualToString:@"Playing"] ? @"YES\n" : @"NO\n";
         }
         return [NSString stringWithFormat:@"%@\n", status];
+    } else if ([cleanCmd isEqualToString:@"now-playing"]) {
+        // "Title - Artist", also while paused
+        __block NSString *playing = nil;
+        dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+        MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
+            NSDictionary *info = (__bridge NSDictionary *)information;
+            NSString *title = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle], *artist = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
+            if ([title isKindOfClass:[NSString class]] && title.length) {
+                playing = [artist isKindOfClass:[NSString class]] && artist.length ? [NSString stringWithFormat:@"%@ - %@", title, artist] : [title copy];
+            }
+            dispatch_semaphore_signal(sema);
+        });
+        dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+        return playing ? [playing stringByAppendingString:@"\n"] : @"Nothing Playing\n";
     } else if ([cleanCmd isEqualToString:@"player"] || [cleanCmd hasPrefix:@"player "]) {
         // player queue album|artist and player like|love: act on whichever music player is
         // playing (its add-on's own action). "player status" is the playback state above; other
@@ -31052,6 +31079,9 @@ static BOOL rc_handle_widget_url(NSURL *url) {
         NSString *targetType = btn[@"targetType"] ?: @"";
         NSString *targetRef = btn[@"targetRef"] ?: @"";
         SRLogMin(@"[RCWidget] Button tap slot=%ld id=%@ type=%@ ref=%@", (long)slot, btnId, targetType, targetRef);
+        // The action may change what the widgets show; a value on its own is just read again
+        BOOL onlyValue = [targetType isEqualToString:RCWidgetTargetTypeValue];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((onlyValue ? 0.0 : 1.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ rc_widget_values_refresh(0, YES); });
 
         // The button's own haptic replaces the trigger's. Without one, the trigger's plays, or a light tap.
         NSString *haptic = btn[@"haptic"];
@@ -31064,6 +31094,8 @@ static BOOL rc_handle_widget_url(NSURL *url) {
                 RC_PlayHapticPattern(haptic);
             });
         }
+
+        if (onlyValue) return YES;
 
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
             RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
@@ -31105,9 +31137,202 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     return NO;
 }
 
-NSDictionary *RCControlCenterWidgetSettings(NSInteger slot) {
+#pragma mark - Widget values
+
+// The widget buttons with a value: @{ id, slot, value }, and what each value's command last answered
+static NSArray<NSDictionary *> *g_widgetValueButtons;
+static NSMutableDictionary<NSString *, NSString *> *g_widgetAnswers;
+static NSMutableDictionary<NSString *, NSNumber *> *g_widgetAnswerTimes;
+static NSMutableSet<NSString *> *g_widgetAnswering, *g_widgetAskAgain;
+static BOOL g_widgetPublishing = NO;
+
+static NSObject *rc_widget_values_lock(void) {
+    static NSObject *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        g_widgetAnswers = [NSMutableDictionary dictionary];
+        g_widgetAnswerTimes = [NSMutableDictionary dictionary];
+        g_widgetAnswering = [NSMutableSet set];
+        g_widgetAskAgain = [NSMutableSet set];
+        lock = [NSObject new];
+    });
+    return lock;
+}
+
+// A command of the user's own: it may be slow, so it's asked less often, and its answer is shown as it is
+static BOOL rc_widget_value_is_custom(NSString *command) {
+    NSString *lower = command.lowercaseString;
+    for (NSString *prefix in @[@"exec ", @"root ", @"sudo ", @"lua ", @"lua_eval ", @"lua:", @"ssh-run ", @"http-request ", @"curl ", @"shortcut:"]) {
+        if ([lower hasPrefix:prefix]) return YES;
+    }
+    return NO;
+}
+
+// The first line of the answer, short: "Battery: 85% (Charging)" as 85%, "WiFi ON" as On. nil when a shell
+// command couldn't start. `exec` doesn't wait for what it runs, so its output is read here.
+static NSString *rc_widget_value_answer(NSString *command) {
+    NSString *filled = rc_fill_action(command);
+    BOOL shell = [filled hasPrefix:@"exec "] && ![filled hasPrefix:@"exec rc "];
+    NSString *output = [(shell ? RCAddOnsShellOutput([filled substringFromIndex:5]) : handle_command(filled)) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (shell && !output) return nil;
+    NSString *line = [[output componentsSeparatedByString:@"\n"].firstObject stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!line.length || [line hasPrefix:@"Error"]) return @"—";
+    if (line.length > 80) line = [line substringWithRange:[line rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 80)]];
+    NSString *lower = command.lowercaseString;
+    // Names and texts, which could look like one of the forms below
+    if (rc_widget_value_is_custom(command) || [lower hasPrefix:@"var "] || [@[@"focus status", @"now-playing", @"webui wifi"] containsObject:lower]) return line;
+    NSRange label = [line rangeOfString:@"^[A-Za-z -]{1,24}: " options:NSRegularExpressionSearch];
+    if (label.location != NSNotFound) line = [line substringFromIndex:NSMaxRange(label)];
+    if ([lower hasPrefix:@"battery"]) line = [line componentsSeparatedByString:@" ("].firstObject;
+    if ([line hasSuffix:@" ON"]) return @"On";
+    if ([line hasSuffix:@" OFF"]) return @"Off";
+    // NOT_CONNECTED, SILENT, unlocked
+    if ([line rangeOfString:@"^([A-Z_]+|[a-z_]+)$" options:NSRegularExpressionSearch].location != NSNotFound) {
+        line = [line stringByReplacingOccurrencesOfString:@"_" withString:@" "].lowercaseString.capitalizedString;
+    }
+    return line;
+}
+
+// The Home Screen's widgets, redrawn at most every five seconds
+static void rc_widget_values_reload_kinds(NSArray<NSString *> *kinds) {
+    static NSMutableSet<NSString *> *waiting;
+    static CFAbsoluteTime last;
+    NSTimeInterval wait;
+    @synchronized (rc_widget_values_lock()) {
+        if (waiting) {
+            [waiting addObjectsFromArray:kinds];
+            return;
+        }
+        waiting = [NSMutableSet setWithArray:kinds];
+        wait = MIN(5.0, MAX(0.0, last + 5.0 - CFAbsoluteTimeGetCurrent()));
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray *due;
+        @synchronized (rc_widget_values_lock()) {
+            due = waiting.allObjects;
+            waiting = nil;
+            last = CFAbsoluteTimeGetCurrent();
+        }
+        [RCWidgetStore requestTimelineReloadOfKinds:due];
+    });
+}
+
+// Hands the answers to the widgets when one changed: a file and a reload for the Home Screen, a
+// notification for Control Center and the app. Several that come together go out once.
+static void rc_widget_values_publish_soon(void) {
+    @synchronized (rc_widget_values_lock()) {
+        if (g_widgetPublishing) return;
+        g_widgetPublishing = YES;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSMutableDictionary *values = [NSMutableDictionary dictionary];
+        NSMutableOrderedSet *kinds = [NSMutableOrderedSet orderedSet];
+        NSDictionary *saved = [RCWidgetStore savedValues];
+        @synchronized (rc_widget_values_lock()) {
+            g_widgetPublishing = NO;
+            for (NSDictionary *button in g_widgetValueButtons) {
+                NSString *answer = g_widgetAnswers[button[@"value"]] ?: saved[button[@"id"]];
+                if (!answer) continue;
+                values[button[@"id"]] = answer;
+                if (![answer isEqualToString:saved[button[@"id"]]]) [kinds addObject:[RCWidgetStore widgetKindForSlot:[button[@"slot"] integerValue]]];
+            }
+        }
+        if (![RCWidgetStore saveValues:values] || !kinds.count) return;
+        SRLog(@"[RCWidget] Values changed on %lu widget(s)", (unsigned long)kinds.count);
+        rc_widget_values_reload_kinds(kinds.array);
+        notify_post(RCWidgetValuesDarwinNotification.UTF8String);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
+        });
+    });
+}
+
+// Asks for the values last read at least minAge seconds ago. The user's own commands wait half a minute,
+// unless forced. A few run at a time, so a slow one doesn't hold up the rest.
+static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
+    static NSOperationQueue *queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = [[NSOperationQueue alloc] init];
+        queue.maxConcurrentOperationCount = 3;
+        queue.qualityOfService = NSQualityOfServiceUtility;
+    });
+    @synchronized (rc_widget_values_lock()) {
+        for (NSString *command in [NSSet setWithArray:[g_widgetValueButtons valueForKey:@"value"] ?: @[]]) {
+            if ([g_widgetAnswering containsObject:command]) {
+                if (minAge <= 0 && !rc_widget_value_is_custom(command)) [g_widgetAskAgain addObject:command];
+                continue;
+            }
+            NSNumber *time = g_widgetAnswerTimes[command];
+            NSTimeInterval wait = !forced && rc_widget_value_is_custom(command) ? MAX(minAge, 30.0) : minAge;
+            if (time && CFAbsoluteTimeGetCurrent() - time.doubleValue < wait) continue;
+            [g_widgetAnswering addObject:command];
+            [queue addOperationWithBlock:^{
+                BOOL again;
+                do {
+                    NSString *answer = rc_widget_value_answer(command);
+                    @synchronized (rc_widget_values_lock()) {
+                        if (answer) { // else the last one stays, and it's asked again next time
+                            g_widgetAnswers[command] = answer;
+                            g_widgetAnswerTimes[command] = @(CFAbsoluteTimeGetCurrent());
+                        }
+                        again = [g_widgetAskAgain containsObject:command];
+                        [g_widgetAskAgain removeObject:command];
+                        if (!again) [g_widgetAnswering removeObject:command];
+                    }
+                } while (again);
+                rc_widget_values_publish_soon();
+            }];
+        }
+    }
+}
+
+static void rc_widget_values_config_changed(NSDictionary *config) {
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]][@"slots"]) {
+        if (![slot[@"added"] boolValue]) continue;
+        for (NSDictionary *button in slot[@"buttons"]) {
+            if ([button[@"value"] length]) [buttons addObject:@{ @"id": button[@"id"], @"slot": slot[@"slot"], @"value": button[@"value"] }];
+        }
+    }
+    @synchronized (rc_widget_values_lock()) {
+        if ([buttons isEqualToArray:g_widgetValueButtons ?: @[]]) return;
+        g_widgetValueButtons = buttons;
+    }
+    rc_widget_values_refresh(2, NO); // the new ones, which have no answer yet
+    rc_widget_values_publish_soon(); // one already known to another button
+}
+
+// Besides what tells RC about a change (battery, Focus, media, variables), values are read again when the
+// screen turns on, and every minute while it's on
+static void rc_widget_values_start(void) {
+    static int token;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &token, dispatch_get_main_queue(), ^(int state) {
+        uint64_t blanked = 1;
+        if (notify_get_state(state, &blanked) == NOTIFY_STATUS_OK && !blanked) rc_widget_values_refresh(5, NO);
+    });
+    NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *fired) {
+        if (!rc_screen_is_blanked()) rc_widget_values_refresh(50, NO);
+    }];
+    timer.tolerance = 10;
+    rc_widget_values_refresh(0, NO);
+}
+
+// While Control Center is open, they are read every three seconds
+static void rc_widget_values_control_center_opened(void) {
+    static NSTimer *timer;
+    rc_widget_values_refresh(1, NO);
+    if (timer.valid) return;
+    timer = [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *fired) {
+        if (rc_control_center_open()) rc_widget_values_refresh(2, NO);
+        else [fired invalidate];
+    }];
+}
+
+NSDictionary *RCControlCenterWidgetSettings(NSInteger slot, BOOL opened) {
     load_trigger_config();
-    return [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
+    if (opened) rc_widget_values_control_center_opened();
+    return [RCWidgetStore slot:[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig] withValues:[RCWidgetStore savedValues]];
 }
 
 void RCControlCenterWidgetTapped(NSInteger slot, NSString *buttonId) {
