@@ -31,8 +31,7 @@ static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgup
 
     self.icons = [NSMutableDictionary dictionary];
     self.session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration]];
-    NSString *bundled = [[NSBundle mainBundle] pathForResource:@"addon-store" ofType:@"json"];
-    self.addOns = [RCAddOnStoreViewController addOnsFromData:bundled ? [NSData dataWithContentsOfFile:bundled] : nil] ?: @[];
+    self.addOns = [RCAddOnStoreViewController storedAddOns];
     [self readInstalled];
     [self refresh];
     // Back from Sileo: what was just installed moves to Installed
@@ -69,13 +68,33 @@ static NSString *const kRCStoreURL = @"https://raw.githubusercontent.com/saihgup
     return addOns.count ? addOns : nil;
 }
 
+// The last downloaded list. iOS may clear it to free space, and the app's own list is used again
++ (NSString *)savedListPath {
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    return [caches stringByAppendingPathComponent:@"com.saihgupr.remotecompanion/addon-store.json"];
+}
+
+// What to show before the refresh: the saved list, or the app's own when an update made that newer
++ (NSArray<NSDictionary *> *)storedAddOns {
+    NSString *saved = [self savedListPath], *bundled = [[NSBundle mainBundle] pathForResource:@"addon-store" ofType:@"json"];
+    NSDate *(^date)(NSString *) = ^NSDate *(NSString *path) {
+        return (path ? [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate : nil) ?: [NSDate distantPast];
+    };
+    NSArray *addOns = nil;
+    if ([date(saved) compare:date(bundled)] == NSOrderedDescending) addOns = [self addOnsFromData:[NSData dataWithContentsOfFile:saved]];
+    return addOns ?: [self addOnsFromData:bundled ? [NSData dataWithContentsOfFile:bundled] : nil] ?: @[];
+}
+
 - (void)refresh {
     __weak typeof(self) weakSelf = self;
     NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:kRCStoreURL] cachePolicy:NSURLRequestReloadRevalidatingCacheData timeoutInterval:10];
     [[self.session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         BOOL ok = [response isKindOfClass:[NSHTTPURLResponse class]] && ((NSHTTPURLResponse *)response).statusCode == 200;
         NSArray *addOns = ok ? [RCAddOnStoreViewController addOnsFromData:data] : nil;
-        if (!addOns) return; // the bundled list stays
+        if (!addOns) return; // the stored list stays
+        NSString *saved = [RCAddOnStoreViewController savedListPath];
+        [[NSFileManager defaultManager] createDirectoryAtPath:saved.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        [data writeToFile:saved atomically:YES];
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([addOns isEqualToArray:weakSelf.addOns]) return;
             weakSelf.addOns = addOns;
