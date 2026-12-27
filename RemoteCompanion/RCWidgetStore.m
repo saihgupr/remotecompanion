@@ -488,7 +488,15 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 
 // What the Add Widget screen shows of the button widgets: which ones, and their names
 + (NSArray *)addWidgetListingInSnapshot:(NSDictionary *)snapshot {
-    return @[[snapshot valueForKeyPath:@"slots.title"] ?: @[], [snapshot valueForKeyPath:@"slots.added"] ?: @[]];
+    // A file from an older version may lack values, and NSUserDefaults takes no NSNull in their place
+    NSMutableArray *titles = [NSMutableArray array], *added = [NSMutableArray array];
+    NSArray *slots = [snapshot[@"slots"] isKindOfClass:[NSArray class]] ? snapshot[@"slots"] : @[];
+    for (NSDictionary *slot in slots) {
+        if (![slot isKindOfClass:[NSDictionary class]]) continue;
+        [titles addObject:[slot[@"title"] isKindOfClass:[NSString class]] ? slot[@"title"] : @""];
+        [added addObject:@([slot[@"added"] respondsToSelector:@selector(boolValue)] && [slot[@"added"] boolValue])];
+    }
+    return @[titles, added];
 }
 
 + (BOOL)writeSnapshotFromConfig:(nullable NSDictionary *)config force:(BOOL)force {
