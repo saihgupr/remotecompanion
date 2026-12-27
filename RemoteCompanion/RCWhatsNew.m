@@ -535,6 +535,10 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
 @property (nonatomic, copy) NSArray<NSDictionary *> *versions;
 @end
 
+@interface RCVersionHistoryViewController () <UITableViewDataSource>
+@property (nonatomic, strong) NSArray<NSArray *> *rows; // each a version or a feature, and the space above it
+@end
+
 @implementation RCVersionHistoryViewController
 
 - (void)viewDidLoad {
@@ -545,45 +549,62 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
     CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
     self.view.backgroundColor = [cm tweakColorForKey:@"settingsBackground" defaultVal:mainBG];
 
-    UIScrollView *scroll = [[UIScrollView alloc] init];
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    scroll.alwaysBounceVertical = YES;
-    [self.view addSubview:scroll];
-    UIStackView *stack = [[UIStackView alloc] init];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 22;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [scroll addSubview:stack];
-
-    NSString *current = [RCWhatsNew currentRelease];
+    // A table, so only the rows on screen are made: making every version's at once held up the
+    // screen's slide in
+    NSMutableArray *rows = [NSMutableArray array];
     for (NSDictionary *version in self.versions) {
-        UILabel *heading = [[UILabel alloc] init];
-        heading.text = [@"Version " stringByAppendingString:version[@"version"]];
-        heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
-        heading.adjustsFontForContentSizeCategory = YES;
-        heading.accessibilityTraits = UIAccessibilityTraitHeader;
-        UILabel *when = [[UILabel alloc] init];
-        when.text = [version[@"version"] isEqualToString:current] ? @"This Version" : version[@"date"];
-        when.font = [UIFont systemFontOfSize:15];
-        when.textColor = [UIColor secondaryLabelColor];
-        UIStackView *head = [[UIStackView alloc] initWithArrangedSubviews:when.text.length ? @[heading, when] : @[heading]];
-        head.axis = UILayoutConstraintAxisVertical;
-        head.spacing = 2;
-        if (version != self.versions.firstObject) [stack setCustomSpacing:44 afterView:stack.arrangedSubviews.lastObject];
-        [stack addArrangedSubview:head];
-        for (NSDictionary *feature in version[@"features"]) [stack addArrangedSubview:RCWhatsNewFeatureRow(feature)];
+        [rows addObject:@[version, @(rows.count ? 44 : 16)]];
+        for (NSDictionary *feature in version[@"features"]) [rows addObject:@[feature, @22]];
     }
+    self.rows = rows;
+    UITableView *table = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    table.backgroundColor = [UIColor clearColor];
+    table.separatorStyle = UITableViewCellSeparatorStyleNone;
+    table.allowsSelection = NO;
+    table.rowHeight = UITableViewAutomaticDimension;
+    table.estimatedRowHeight = 70;
+    table.contentInset = UIEdgeInsetsMake(0, 0, 40, 0);
+    table.dataSource = self;
+    [self.view addSubview:table];
+}
 
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.rows.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"row"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"row"];
+    cell.backgroundColor = [UIColor clearColor];
+    for (UIView *view in [cell.contentView.subviews copy]) [view removeFromSuperview];
+    NSDictionary *item = self.rows[indexPath.row][0];
+    UIView *row = item[@"version"] ? [self headingFor:item] : RCWhatsNewFeatureRow(item);
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell.contentView addSubview:row];
+    UILayoutGuide *safe = cell.contentView.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
-        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-40],
-        [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:28],
-        [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-28],
+        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:[self.rows[indexPath.row][1] doubleValue]],
+        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:28],
+        [row.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-28],
     ]];
+    return cell;
+}
+
+- (UIView *)headingFor:(NSDictionary *)version {
+    UILabel *heading = [[UILabel alloc] init];
+    heading.text = [@"Version " stringByAppendingString:version[@"version"]];
+    heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+    heading.adjustsFontForContentSizeCategory = YES;
+    heading.accessibilityTraits = UIAccessibilityTraitHeader;
+    UILabel *when = [[UILabel alloc] init];
+    when.text = [version[@"version"] isEqualToString:[RCWhatsNew currentRelease]] ? @"This Version" : version[@"date"];
+    when.font = [UIFont systemFontOfSize:15];
+    when.textColor = [UIColor secondaryLabelColor];
+    UIStackView *head = [[UIStackView alloc] initWithArrangedSubviews:when.text.length ? @[heading, when] : @[heading]];
+    head.axis = UILayoutConstraintAxisVertical;
+    head.spacing = 2;
+    return head;
 }
 
 @end

@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - **AudioMix support removed**: the AudioMix action and built-in `audiomix` command are gone from the app, tweak, Web UI, add-on built-in list, and `rc-mcp` commands.
 
 ### Fixed
+- **Delay opening Version History**: the screen made every version's rows before it could slide in. It now makes only the ones on screen.
 - **`tap "Text"` taps visible text**: the older `tap` command took anything that wasn't two numbers as x=0, y=0 (so `rc tap "ECSTATIC DANCE"` sent a HID tap to the top-left corner and replied "Tap sent via IOHIDEvent"); a non-numeric `tap` now uses the same OCR text tap as `screen tap "Text"`, while coordinate taps work as before.
 - **Assistant commands on another device now run in order**: a multi-step remote command (`play jazz on ipad`) sent its steps to the other device at the same time, so the search could run before Music had even opened and nothing played. Remote steps from the assistant now wait for the other device to answer before the next one is sent, the same way they run locally.
 - **Assistant remote output is readable**: chat and the Web UI showed the raw client ID and the other device's JSON acknowledgement under each remote step. They now show the command with the device name (`play on iPad`) and stay quiet when the other device simply acknowledged.
