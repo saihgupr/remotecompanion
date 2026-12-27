@@ -29,4 +29,10 @@ CGSize RCSymbolTileSize(CGFloat gridWidth);
 // Shown first, as a Favorites category (set before it's shown); nil for none
 @property (nonatomic, copy) NSArray<NSString *> *favoriteSymbols;
 
+// Adds a Triggers category with RC's drawn trigger icons, picked by their names (RCDrawnIconNamed).
+// Only for something that can draw them: a widget button. Set before it's shown.
+@property (nonatomic, assign) BOOL listsTriggerIcons;
+// Shown first in All: the button's own trigger's icon, or nil
+@property (nonatomic, copy) NSString *suggestedIcon;
+
 @end

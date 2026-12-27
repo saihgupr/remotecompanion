@@ -8,6 +8,8 @@
 #import "RCSymbolPickerViewController.h"
 #import "RCTriggerPickerViewController.h"
 #import "RCTriggersViewController.h"
+#import "RCTriggerIcons.h"
+#import "RCRoutinePickerViewController.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 
@@ -485,7 +487,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     }
     if (row == RowIcon) {
         UITableViewCell *cell = [self cellWithText:@"Icon" detail:nil];
-        UIImageView *symbol = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+        UIImageView *symbol = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], 17) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
         symbol.tintColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
         symbol.contentMode = UIViewContentModeScaleAspectFit;
         symbol.frame = CGRectMake(0, 0, 26, 24);
@@ -611,7 +613,10 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 - (void)pickIcon {
-    RCSymbolPickerViewController *picker = [[RCSymbolPickerViewController alloc] initWithSelectedSymbol:[self selectedButton][@"icon"] allowsNone:NO];
+    NSDictionary *btn = [self selectedButton];
+    RCSymbolPickerViewController *picker = [[RCSymbolPickerViewController alloc] initWithSelectedSymbol:btn[@"icon"] allowsNone:NO];
+    picker.listsTriggerIcons = YES;
+    if ([btn[@"targetType"] isEqualToString:RCWidgetTargetTypeTrigger]) picker.suggestedIcon = RCDrawnIconNameForTrigger(btn[@"targetRef"]);
     __weak typeof(self) weakSelf = self;
     picker.onPick = ^(NSString *name) {
         [weakSelf selectedButton][@"icon"] = name.length ? name : @"bolt.fill";
@@ -682,7 +687,13 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         [weakSelf pickExistingTrigger];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickRoutineFrom:source];
+        if ([RCConfigManager sharedManager].assistantRoutines.count) {
+            [weakSelf pickRoutine];
+            return;
+        }
+        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RemoteCompanion Assistant first." preferredStyle:UIAlertControllerStyleAlert];
+        [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [weakSelf presentViewController:none animated:YES completion:nil];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Talk)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf appendButtonWithLabel:@"Talk" icon:@"mic.fill" tint:@"blue" targetType:RCWidgetTargetTypeAssistant targetRef:@"talk"];
@@ -731,29 +742,24 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     NSString *icon = [data[@"icon"] isKindOfClass:[NSString class]] ? data[@"icon"] : nil;
     NSString *tint = [data[@"tint"] isKindOfClass:[NSString class]] ? data[@"tint"] : nil;
     // The icon it has in the list, unless it has one of its own
-    if (!icon.length) icon = [RCTriggersViewController iconNameForTrigger:key];
+    if (!icon.length) icon = RCDrawnIconNameForTrigger(key) ?: [RCTriggersViewController iconNameForTrigger:key];
     NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
     [self appendButtonWithLabel:[cm displayNameForTrigger:key] icon:icon tint:tint targetType:type targetRef:key];
 }
 
-- (void)pickRoutineFrom:(id)source {
-    NSDictionary *routines = [RCConfigManager sharedManager].assistantRoutines;
-    NSArray<NSString *> *phrases = [routines.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
-    if (phrases.count == 0) {
-        UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RC Assistant first." preferredStyle:UIAlertControllerStyleAlert];
-        [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:none animated:YES completion:nil];
-        return;
-    }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Choose Routine" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *phrase in phrases) {
-        [sheet addAction:[UIAlertAction actionWithTitle:[phrase capitalizedString] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [self appendButtonWithLabel:[phrase capitalizedString] icon:@"sparkles" tint:@"purple" targetType:RCWidgetTargetTypeRoutine targetRef:phrase];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet from:source];
-    [self presentViewController:sheet animated:YES completion:nil];
+- (void)pickRoutine {
+    RCRoutinePickerViewController *picker = [[RCRoutinePickerViewController alloc] initWithTitle:@"Saved Assistant Routine"];
+    __weak typeof(self) weakSelf = self;
+    __weak RCRoutinePickerViewController *weakPicker = picker;
+    picker.onSelected = ^(NSString *phrase) {
+        // Closed by the screen that opened it, as in pickExistingTrigger
+        UIViewController *opener = weakPicker.navigationController.presentingViewController;
+        [opener dismissViewControllerAnimated:YES completion:^{
+            [weakSelf appendButtonWithLabel:[phrase capitalizedString] icon:@"sparkles" tint:@"purple" targetType:RCWidgetTargetTypeRoutine targetRef:phrase];
+        }];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 // source: the view or bar button the menu belongs to, for iPad

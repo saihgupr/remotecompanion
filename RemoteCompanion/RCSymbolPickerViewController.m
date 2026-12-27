@@ -2,6 +2,7 @@
 #import "RCConfigManager.h"
 #import "RCCategoryBar.h"
 #import "RCActionTile.h"
+#import "RCTriggerIcons.h"
 
 // Categories of symbols: title, names. Names a system doesn't have are left out when shown.
 static NSArray<NSArray *> *RCSymbolCategories(void) {
@@ -29,6 +30,11 @@ static NSArray<NSArray *> *RCSymbolCategories(void) {
     return list;
 }
 
+// A symbol, or one of RC's drawings
+static UIImage *RCPickerIcon(NSString *name, CGFloat pointSize) {
+    return RCDrawnIconNamed(name, pointSize) ?: [UIImage systemImageNamed:name];
+}
+
 #pragma mark - Tile
 
 @interface RCSymbolTileCell ()
@@ -39,7 +45,7 @@ static NSArray<NSArray *> *RCSymbolCategories(void) {
 UIImage *RCSymbolCategoryIcon(NSString *title) {
     NSDictionary *icons = @{ @"Favorites": @"star.fill", @"Common": @"sparkles", @"Media": @"music.note", @"Devices": @"iphone",
                              @"Connectivity": @"wifi", @"Home": @"house.fill", @"Weather & Time": @"cloud.sun.fill",
-                             @"Life": @"heart.fill", @"Symbols": @"number" };
+                             @"Life": @"heart.fill", @"Symbols": @"number", @"Triggers": @"bolt.fill" };
     NSString *name = icons[title ?: @""];
     UIImage *image = name ? [UIImage systemImageNamed:name] : nil;
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -159,8 +165,10 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
     for (NSString *name in self.favoriteSymbols ?: @[]) {
         if ([name isKindOfClass:[NSString class]] && [UIImage systemImageNamed:name] && ![favorites containsObject:name]) [favorites addObject:name];
     }
-    if (!favorites.count) return RCSymbolCategories();
-    return [@[@[@"Favorites", favorites]] arrayByAddingObjectsFromArray:RCSymbolCategories()];
+    NSMutableArray *categories = [RCSymbolCategories() mutableCopy];
+    if (favorites.count) [categories insertObject:@[@"Favorites", favorites] atIndex:0];
+    if (self.listsTriggerIcons) [categories addObject:@[@"Triggers", RCDrawnIconNames()]];
+    return categories;
 }
 
 - (void)viewDidLoad {
@@ -251,7 +259,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
         if (self.category >= 0 && i != self.category) continue;
         for (NSString *name in categories[i][1]) {
             if (!query.length) { [names addObject:name]; continue; }
-            NSString *words = [name stringByReplacingOccurrencesOfString:@"." withString:@" "];
+            NSString *words = RCDrawnIconTitle(name).lowercaseString ?: [name stringByReplacingOccurrencesOfString:@"." withString:@" "];
             for (NSString *term in [query componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]]) {
                 if (term.length && [words containsString:term]) { [names addObject:name]; break; }
             }
@@ -262,7 +270,12 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
     if (typed.length && ![names containsObject:typed] && [UIImage systemImageNamed:typed]) [shown addObject:typed];
     if (!query.length && self.category < 0 && self.allowsNone) [shown addObject:@""];
     // The current icon stays findable in All even when it isn't in the list
-    if (!query.length && self.category < 0 && self.selected.length && ![names containsObject:self.selected] && [UIImage systemImageNamed:self.selected]) [shown addObject:self.selected];
+    if (!query.length && self.category < 0 && self.selected.length && ![names containsObject:self.selected] && RCPickerIcon(self.selected, 22)) [shown addObject:self.selected];
+    if (!query.length && self.category < 0 && self.suggestedIcon.length && RCPickerIcon(self.suggestedIcon, 22)) {
+        [names removeObject:self.suggestedIcon];
+        [shown removeObject:self.suggestedIcon];
+        [shown insertObject:self.suggestedIcon atIndex:0];
+    }
     [shown addObjectsFromArray:names.array];
     self.shown = shown;
     [self.collectionView reloadData];
@@ -283,14 +296,14 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
     cell.iconOnly = RCLayoutNamesHidden(RCLayoutIcons);
     NSString *name = self.shown[indexPath.item];
     if (name.length) {
-        cell.iconView.image = [UIImage systemImageNamed:name];
-        cell.nameLabel.text = name;
+        cell.iconView.image = RCPickerIcon(name, cell.iconOnly ? 36 : 22);
+        cell.nameLabel.text = RCDrawnIconTitle(name) ?: name;
     } else {
         cell.iconView.image = [UIImage systemImageNamed:@"nosign"];
         cell.nameLabel.text = @"None";
     }
     cell.chosen = [name isEqualToString:self.selected];
-    cell.accessibilityLabel = name.length ? name : @"None";
+    cell.accessibilityLabel = cell.nameLabel.text;
     return cell;
 }
 

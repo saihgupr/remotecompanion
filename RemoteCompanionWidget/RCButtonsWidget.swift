@@ -24,6 +24,27 @@ struct RCButtonsProvider: TimelineProvider {
     }
 }
 
+// A button's icon: a symbol, or one of RC's drawings (RCTriggerIcons), which fills `side`
+struct RCButtonIcon: View {
+    let name: String
+    let size: CGFloat
+    let weight: Font.Weight
+    let side: CGFloat
+
+    var body: some View {
+        if let drawing = RCDrawnIconNamed(name, side / 1.45) {
+            Image(uiImage: drawing)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: side, height: side)
+        } else {
+            Image(systemName: name)
+                .font(.system(size: size, weight: weight))
+        }
+    }
+}
+
 struct RCButtonTileContent: View {
     let button: RCWidgetButton
     let tileStyle: String
@@ -63,8 +84,7 @@ struct RCButtonTileContent: View {
         let iconSize: CGFloat = tight ? 17 : (compact ? 20 : 22)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
         return VStack(spacing: tight ? 3 : (compact ? 4 : 5)) {
-            Image(systemName: button.icon)
-                .font(.system(size: iconSize, weight: .medium))
+            RCButtonIcon(name: button.icon, size: iconSize, weight: .medium, side: tight ? 20 : (compact ? 24 : 28))
                 .foregroundColor(Color.rcGlyphTint(button.tint))
                 .frame(height: tight ? 20 : (compact ? 24 : 28))
             Text(button.label)
@@ -90,8 +110,7 @@ struct RCButtonTileContent: View {
                 Circle()
                     .fill(Color.rcTint(button.tint))
                     .frame(width: discSize, height: discSize)
-                Image(systemName: button.icon)
-                    .font(.system(size: iconSize, weight: .semibold))
+                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 15 : (compact ? 18 : 20))
                     .foregroundColor(Color.rcBadgeGlyph(button.tint))
             }
             Text(button.label)

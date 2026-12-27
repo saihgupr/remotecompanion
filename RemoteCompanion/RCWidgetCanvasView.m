@@ -1,5 +1,6 @@
 #import "RCWidgetCanvasView.h"
 #import "RCWidgetStore.h"
+#import "RCTriggerIcons.h"
 #import "RCConfigManager.h"
 
 static const CGFloat kTileSpacing = 8.0;
@@ -25,7 +26,9 @@ static const CGFloat kHeaderHeight = 16.0;
     self.layer.cornerCurve = kCACornerCurveContinuous;
 
     CGFloat labelSize = tight ? 10.0 : (compact ? 10.5 : 11.5);
-    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+    // One of RC's drawings fills the icon's height, or two thirds of the badge, as in the widget
+    CGFloat drawnSide = badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
+    UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], drawnSide / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.translatesAutoresizingMaskIntoConstraints = NO;
 

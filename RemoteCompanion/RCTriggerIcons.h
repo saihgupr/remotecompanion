@@ -38,3 +38,13 @@ UIImage *RCConditionCategoryIcon(NSString *sectionTitle);
 UIImage *RCTriggerImageAddingLetter(UIImage *base, NSString *letter);
 // The same badge drawn into a context, in the bottom-right of a square (its icon's)
 void RCTriggerDrawLetterBadge(CGContextRef context, CGRect square, NSString *letter);
+
+// The drawn icons by name, kept where a symbol's name is (a widget button's icon):
+// "rc.trigger.<key>" for a trigger's drawing, or RCBluetoothIconName.
+// The name of a trigger's drawn icon; nil for a trigger that only has a symbol
+NSString *RCDrawnIconNameForTrigger(NSString *triggerKey);
+// The drawing for such a name, a template image; nil for any other name (a symbol's)
+UIImage *RCDrawnIconNamed(NSString *name, CGFloat pointSize);
+// The built-in triggers' drawn icons, and what one is called ("Status Bar Double Tap")
+NSArray<NSString *> *RCDrawnIconNames(void);
+NSString *RCDrawnIconTitle(NSString *name);
