@@ -745,6 +745,8 @@ static NSString *sr_hexStringFromData(NSData *data) {
         if (self.opening) self.endedWhileOpening = session;
         return;
     }
+    // It ended before nfcd's answer: the session in that answer is closed, not used
+    if (self.opening) self.scanRun++;
     self.isScanning = NO;
     // A session that ends again and again at once is left alone, so it can't loop
     self.endedEarly = lasted < 5.0 ? self.endedEarly + 1 : 0;
