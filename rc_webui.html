@@ -5192,6 +5192,7 @@ const CMD_NAMES = {
   'dance party':'Dance Party','dance party toggle':'Dance Party','dance party on':'Dance Party On','dance party off':'Dance Party Off',
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
   'appearance dark':'Appearance Dark','appearance light':'Appearance Light','appearance toggle':'Appearance Toggle',
+  'night shift on':'Night Shift On','night shift off':'Night Shift Off','night shift toggle':'Night Shift Toggle',
   'rotate lock':'Rotate Lock','rotate unlock':'Rotate Unlock','rotate toggle':'Rotate Toggle',
   'orientation set portrait':'Orientation: Portrait','orientation set portrait up':'Orientation: Portrait','orientation set landscape left':'Orientation: Landscape Left','orientation set landscape':'Orientation: Landscape Left','orientation set landscape right':'Orientation: Landscape Right','orientation set portrait upside down':'Orientation: Upside Down','orientation set upside down':'Orientation: Upside Down','orientation set auto':'Orientation: Auto','orientation rotate clockwise':'Rotate Screen Clockwise','orientation rotate cw':'Rotate Screen Clockwise','orientation rotate counterclockwise':'Rotate Screen Counterclockwise','orientation rotate ccw':'Rotate Screen Counterclockwise',
   'safari close-tabs':'Safari: Close All Tabs','safari close tabs':'Safari: Close All Tabs','safari close all tabs':'Safari: Close All Tabs','safari close-all-tabs':'Safari: Close All Tabs',
@@ -5681,6 +5682,7 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd.startsWith('night shift warmth ')) return `Set Night Shift Warmth ${cmd.slice(19)}%`;
   if (lowCmd === 'brightness up')         return 'Brightness Up';
   if (lowCmd === 'brightness down')       return 'Brightness Down';
   if (lowCmd.startsWith('brightness up ')) {
@@ -5891,6 +5893,7 @@ function iconForCmd(cmd) {
     'dance party':'bolt_fill','dance party toggle':'bolt_fill','dance party on':'bolt_fill','dance party off':'bolt_slash_fill',
     'button triggers pause 15':'pause_circle','button triggers pause 60':'pause_circle','button triggers pause':'pause_circle','button triggers resume':'play_circle',
     'appearance dark':'moon_fill','appearance light':'sun_max_fill','appearance toggle':'circle_lefthalf_fill',
+    'night shift on':'moon_stars_fill','night shift off':'moon_stars_fill','night shift toggle':'moon_stars_fill',
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
     'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
@@ -5959,6 +5962,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
+  if (lowCmd.startsWith('night shift warmth ')) return { icon:'thermometer_sun_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
@@ -6043,6 +6047,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Night Shift',       cmd:'night shift toggle', icon:'moon_stars_fill', is_toggle:true, keywords:'night shift blue light warm screen display' },
+    { name:'Set Night Shift Warmth…', cmd:'__SET_NIGHT_SHIFT_WARMTH__', icon:'thermometer_sun_fill', needs_input:true, keywords:'night shift blue light color temperature screen display' },
     { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
     { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
@@ -6138,6 +6144,7 @@ const CONDITION_DEFS = [
   { key:'island', title:'Dynamic Island', icon:'capsule_fill', section:'Device', values:[{value:'ACTIVE',title:'Live Activity Running'},{value:'NONE',title:'No Live Activity'},{value:'EXPANDED',title:'Expanded'},{value:'NOT_EXPANDED',title:'Not Expanded'}] },
   { key:'notification_center', title:'Notification Center', icon:'bell_fill', section:'Device', values:[{value:'OPEN',title:'Open'},{value:'CLOSED',title:'Closed'}] },
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
+  { key:'night_shift', title:'Night Shift', icon:'moon_stars_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
@@ -7601,6 +7608,7 @@ function parseToggleCmd(cmd) {
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
+    { key:'nightshift', name:'Night Shift', icon:'moon_stars_fill', prefixes:['night shift '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
@@ -8879,6 +8887,7 @@ const LEVEL_ACTIONS = {
   'set-vol ': ['Volume', 'The media volume to set, from 0 to 100.', 0],
   'ringer volume ': ['Ringer Volume', 'The ringer and alerts volume to set, from 0 to 100.', 0],
   'brightness ': ['Brightness', 'The screen brightness to set, from 0 to 100.', 0],
+  'night shift warmth ': ['Night Shift Warmth', 'The Night Shift warmth to set, from 0 to 100.', 0],
   'flashlight ': ['Flashlight Intensity', 'The flashlight brightness to set, from 1 to 100.', 1],
 };
 // A level command: the prefix, then a number or a variable
@@ -9811,6 +9820,8 @@ function editAction(idx) {
       promptLevelAction('set-vol ', idx);
     } else if (isLevelCommand(low, 'ringer volume ')) {
       promptLevelAction('ringer volume ', idx);
+    } else if (isLevelCommand(low, 'night shift warmth ')) {
+      promptLevelAction('night shift warmth ', idx);
     } else if (isLevelCommand(low, 'brightness ')) {
       promptLevelAction('brightness ', idx);
     } else if (low === 'unlock' || low.startsWith('unlock ')) {
@@ -10250,6 +10261,8 @@ function selectPickerAction(act) {
     promptLevelAction('set-vol ', null);
   } else if (c === '__SET_RINGER_VOLUME__') {
     promptLevelAction('ringer volume ', null);
+  } else if (c === '__SET_NIGHT_SHIFT_WARMTH__') {
+    promptLevelAction('night shift warmth ', null);
   } else if (c === '__SET_BRIGHTNESS__') {
     promptLevelAction('brightness ', null);
   } else if (c === '__SET_ORIENTATION__') {
@@ -11349,6 +11362,7 @@ const VALUE_COMMANDS = [
     ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'smallcircle_fill_circle_fill'],
     ['Timer', 'timer status', 'timer'], ['Proximity', 'proximity status', 'hand_raised_fill']]],
   ['Display', [['Orientation', 'orientation status', 'rotate_right_fill'], ['Appearance', 'appearance status', 'circle_lefthalf_fill'],
+    ['Night Shift', 'night shift status', 'moon_stars_fill'],
     ['Auto-Lock', 'autolock status', 'timer']]],
 ];
 let commandPickerAnswers = {};
@@ -13948,6 +13962,7 @@ const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'cam
 const BANNER_PLACEHOLDERS = {
   '__SET_VOLUME__': ['set-vol '],
   '__SET_BRIGHTNESS__': ['brightness '],
+  '__SET_NIGHT_SHIFT_WARMTH__': ['night shift warmth '],
   '__SET_ORIENTATION__': ['orientation set '],
   '__SAFARI_CLEAR_HISTORY__': ['safari clear-history ', 'safari clear history '],
   '__CAMERA_PICKER__': ['camera ', 'open camera ', 'camera', 'open camera'],
