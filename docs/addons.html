@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Add-ons — RemoteCompanion</title>
+    <meta name="description" content="Browse official and community add-ons for RemoteCompanion on jailbroken iOS.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://saihgupr.github.io/remotecompanion/addons.html">
+    <meta property="og:title" content="Add-ons — RemoteCompanion">
+    <meta property="og:description" content="Browse official and community add-ons that plug actions, triggers, conditions, and Assistant phrases into RemoteCompanion.">
+    <meta property="og:image" content="https://saihgupr.github.io/remotecompanion/Icon.png">
+    <link rel="icon" type="image/png" href="Icon.png">
+    <link rel="apple-touch-icon" href="Icon.png">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .directory-hero {
+            padding: 56px 0 32px;
+            text-align: center;
+        }
+        .directory-hero .section-title {
+            font-size: clamp(2rem, 4.5vw, 3rem);
+            margin-bottom: 12px;
+        }
+        .directory-hero .section-subtitle {
+            margin: 0 auto;
+            max-width: 620px;
+        }
+        .directory-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin: 12px 0 28px;
+            padding: 14px 18px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-sm);
+        }
+        .filter-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .filter-pill {
+            appearance: none;
+            border: 1px solid var(--border-light);
+            background: var(--bg-card-secondary);
+            color: var(--text-secondary);
+            font: inherit;
+            font-size: 0.85rem;
+            font-weight: 500;
+            padding: 7px 14px;
+            border-radius: var(--radius-pill);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .filter-pill:hover {
+            color: var(--text-primary);
+            border-color: var(--border-focus);
+        }
+        .filter-pill.is-active {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+            color: #ffffff;
+        }
+        .search-wrap {
+            position: relative;
+            flex: 1 1 220px;
+            max-width: 300px;
+        }
+        .search-wrap svg {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-tertiary);
+            pointer-events: none;
+        }
+        .search-input {
+            width: 100%;
+            padding: 8px 12px 8px 36px;
+            font: inherit;
+            font-size: 0.88rem;
+            color: var(--text-primary);
+            background: var(--bg-card-secondary);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-pill);
+            outline: none;
+            transition: border-color var(--transition-fast);
+        }
+        .search-input:focus {
+            border-color: var(--border-focus);
+        }
+        .directory-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            font-size: 0.85rem;
+            color: var(--text-tertiary);
+        }
+        .addon-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .source-badge {
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            padding: 3px 9px;
+            border-radius: var(--radius-pill);
+            background: var(--bg-badge-secondary);
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+        .source-badge.official {
+            background: var(--bg-badge);
+            color: var(--accent-blue);
+        }
+        .addon-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .addon-chip {
+            font-size: 0.75rem;
+            font-weight: 500;
+            padding: 3px 9px;
+            border-radius: var(--radius-pill);
+            background: var(--bg-card-secondary);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
+        }
+        .addon-card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-subtle);
+            font-size: 0.82rem;
+            color: var(--text-tertiary);
+        }
+        .addon-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .addon-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 48px 24px;
+            color: var(--text-secondary);
+            background: var(--bg-card);
+            border: 1px dashed var(--border-light);
+            border-radius: var(--radius-lg);
+        }
+        .submit-card {
+            margin-top: 40px;
+            padding: 28px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            box-shadow: var(--shadow-sm);
+        }
+        .submit-card p {
+            color: var(--text-secondary);
+            font-size: 0.92rem;
+            max-width: 560px;
+            margin-top: 6px;
+        }
+        .submit-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .btn-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 9px 16px;
+            border-radius: var(--radius-pill);
+            font-size: 0.88rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all var(--transition-fast);
+        }
+        .btn-pill.primary {
+            background: var(--accent-blue);
+            color: #ffffff;
+        }
+        .btn-pill.primary:hover {
+            background: var(--accent-blue-hover);
+        }
+        .btn-pill.secondary {
+            background: var(--bg-card-secondary);
+            border: 1px solid var(--border-light);
+            color: var(--text-primary);
+        }
+        .btn-pill.secondary:hover {
+            border-color: var(--border-focus);
+        }
+    </style>
+</head>
+<body>
+    <div class="ambient-glow"></div>
+
+    <header class="nav-header">
+        <div class="nav-container">
+            <a href="index.html" class="nav-brand">
+                <img src="Icon.png" alt="RemoteCompanion" class="nav-logo">
+                <span>RemoteCompanion</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="index.html#features" class="nav-link">Features</a></li>
+                <li><a href="addons.html" class="nav-link">Add-ons</a></li>
+                <li><a href="index.html#download" class="nav-link">Install</a></li>
+                <li><a href="https://github.com/saihgupr/remotecompanion/blob/master/ADDONS-GUIDE.md" class="nav-link" target="_blank" rel="noopener">Developer Guide</a></li>
+                <li><a href="https://saihgupr.github.io/" class="nav-link">All Tweaks</a></li>
+            </ul>
+            <div class="nav-actions">
+                <button id="themeToggleBtn" class="theme-toggle-btn" title="Toggle Theme" aria-label="Toggle Dark/Light Mode">
+                    <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-container">
+        <section class="directory-hero">
+            <div class="section-label">Add-on Directory</div>
+            <h1 class="section-title">RemoteCompanion Add-ons</h1>
+            <p class="section-subtitle">Official and community tweaks that ship a RemoteCompanion manifest. Install the tweak and its actions, conditions, triggers, and Assistant phrases appear automatically.</p>
+        </section>
+
+        <section aria-label="Filter add-ons">
+            <div class="directory-controls">
+                <div class="filter-pills" id="categoryPills" role="tablist" aria-label="Categories">
+                    <button type="button" class="filter-pill is-active" data-category="All" role="tab" aria-selected="true">All</button>
+                </div>
+                <div class="search-wrap">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="searchInput" class="search-input" placeholder="Search add-ons, apps, or features…" aria-label="Search add-ons">
+                </div>
+            </div>
+
+            <div class="directory-meta">
+                <span id="resultsCount">Loading add-ons…</span>
+                <a class="card-link" href="addons.json" target="_blank" rel="noopener">addons.json</a>
+            </div>
+
+            <div class="features-grid" id="addonsGrid"></div>
+
+            <div class="submit-card">
+                <div>
+                    <h2 class="feature-title">Build your own add-on</h2>
+                    <p>One JSON file adds actions, conditions, triggers, banners, settings, and Assistant phrases with no changes to RemoteCompanion. Validate with <code>tools/addon-lint.py</code> and open a PR against <code>docs/addons.json</code> to get listed here.</p>
+                </div>
+                <div class="submit-links">
+                    <a href="https://github.com/saihgupr/remotecompanion/blob/master/ADDONS-GUIDE.md" class="btn-pill primary" target="_blank" rel="noopener">Read ADDONS-GUIDE.md</a>
+                    <a href="https://github.com/saihgupr/remotecompanion/issues/new" class="btn-pill secondary" target="_blank" rel="noopener">Submit an Add-on</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="page-footer">
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="nav-brand">
+                    <img src="Icon.png" alt="RemoteCompanion" class="nav-logo">
+                    <span>RemoteCompanion</span>
+                </div>
+                <ul class="footer-links">
+                    <li><a href="index.html" class="footer-link">Overview</a></li>
+                    <li><a href="https://saihgupr.github.io/" class="footer-link">Saihgupr Repo</a></li>
+                    <li><a href="https://github.com/saihgupr/remotecompanion" class="footer-link" target="_blank" rel="noopener">GitHub</a></li>
+                    <li><a href="https://github.com/saihgupr/remotecompanion/issues" class="footer-link" target="_blank" rel="noopener">Issues</a></li>
+                </ul>
+            </div>
+            <div class="footer-bottom">
+                <span>RemoteCompanion is open source software released under the MIT License.</span>
+                <span>Single catalog powered by docs/addons.json</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const ICONS = {
+            music: '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>',
+            radio: '<circle cx="12" cy="12" r="2"></circle><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"></path>',
+            headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>',
+            tv: '<rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline>',
+            swap: '<polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path>',
+            home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>',
+            sliders: '<line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>',
+            puzzle: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line>'
+        };
+
+        const CAP_LABELS = {
+            actions: "Actions",
+            conditions: "Conditions",
+            triggers: "Triggers",
+            assistant: "Assistant",
+            settings: "Settings",
+            banners: "Banners"
+        };
+
+        const INSTALL_LABELS = {
+            apt: "Sileo / APT",
+            releases: "Releases",
+            github: "GitHub"
+        };
+
+        const state = {
+            addons: [],
+            category: "All",
+            query: ""
+        };
+
+        function esc(value) {
+            return String(value ?? "").replace(/[&<>"']/g, ch => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[ch]));
+        }
+
+        function iconBoxClass(accent) {
+            return ["purple", "green", "orange", "teal"].includes(accent) ? ` ${accent}` : "";
+        }
+
+        function formatSchemes(schemes) {
+            if (!Array.isArray(schemes) || schemes.length === 0) return "";
+            return schemes.map(s => ({
+                rootless: "Rootless",
+                rootful: "Rootful",
+                roothide: "RootHide"
+            }[s] || s)).join(" · ");
+        }
+
+        function renderCards() {
+            const grid = document.getElementById("addonsGrid");
+            const count = document.getElementById("resultsCount");
+            const q = state.query.trim().toLowerCase();
+
+            const filtered = state.addons.filter(addon => {
+                if (state.category !== "All" && addon.category !== state.category) return false;
+                if (!q) return true;
+                const haystack = [
+                    addon.name,
+                    addon.app,
+                    addon.author,
+                    addon.category,
+                    addon.summary,
+                    addon.package,
+                    ...(addon.features || []),
+                    ...(addon.capabilities || [])
+                ].join(" ").toLowerCase();
+                return haystack.includes(q);
+            });
+
+            count.textContent = filtered.length === 1
+                ? "1 add-on"
+                : `${filtered.length} add-ons`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="addon-empty">No add-ons match your filter.</div>`;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(addon => {
+                const svg = ICONS[addon.icon] || ICONS.puzzle;
+                const sourceLabel = addon.source === "community" ? "Community" : "Official";
+                const sourceClass = addon.source === "community" ? "" : " official";
+                const installLabel = INSTALL_LABELS[addon.install] || "Install";
+                const installUrl = addon.installUrl || addon.repo;
+                const features = (addon.features || []).map(f =>
+                    `<li class="feature-list-item"><span class="feature-check">✓</span> ${esc(f)}</li>`
+                ).join("");
+                const caps = (addon.capabilities || []).map(c =>
+                    `<span class="addon-chip">${esc(CAP_LABELS[c] || c)}</span>`
+                ).join("");
+                const meta = [addon.ios, formatSchemes(addon.schemes)].filter(Boolean).join(" • ");
+
+                return `
+                    <article class="feature-card">
+                        <div class="addon-card-top">
+                            <div class="feature-header">
+                                <div class="feature-icon-box${iconBoxClass(addon.accent)}">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>
+                                </div>
+                                <div>
+                                    <h2 class="feature-title">${esc(addon.app)}</h2>
+                                    <a class="card-link" href="${esc(addon.repo)}" target="_blank" rel="noopener">Add-on by ${esc(addon.name)}</a>
+                                </div>
+                            </div>
+                            <span class="source-badge${sourceClass}">${sourceLabel}</span>
+                        </div>
+                        <p class="feature-desc">${esc(addon.summary)}</p>
+                        <ul class="feature-list">${features}</ul>
+                        ${caps ? `<div class="addon-chips">${caps}</div>` : ""}
+                        <div class="addon-card-footer">
+                            <span>${esc(meta)}</span>
+                            <div class="addon-actions">
+                                ${installUrl && installUrl !== addon.repo ? `<a class="card-link" href="${esc(installUrl)}" target="_blank" rel="noopener">${esc(installLabel)}</a>` : ""}
+                                <a class="card-link" href="${esc(addon.repo)}" target="_blank" rel="noopener">GitHub →</a>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join("");
+        }
+
+        function buildCategoryPills(categories) {
+            const container = document.getElementById("categoryPills");
+            const activeSet = new Set(state.addons.map(a => a.category));
+            const ordered = ["All", ...categories.filter(c => activeSet.has(c))];
+            for (const c of activeSet) {
+                if (!ordered.includes(c)) ordered.push(c);
+            }
+
+            container.innerHTML = ordered.map(cat => `
+                <button type="button" class="filter-pill${cat === state.category ? " is-active" : ""}" data-category="${esc(cat)}" role="tab" aria-selected="${cat === state.category}">${esc(cat)}</button>
+            `).join("");
+
+            container.querySelectorAll(".filter-pill").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    state.category = btn.dataset.category;
+                    container.querySelectorAll(".filter-pill").forEach(b => {
+                        const active = b === btn;
+                        b.classList.toggle("is-active", active);
+                        b.setAttribute("aria-selected", String(active));
+                    });
+                    renderCards();
+                });
+            });
+        }
+
+        document.getElementById("searchInput").addEventListener("input", event => {
+            state.query = event.target.value;
+            renderCards();
+        });
+
+        fetch("addons.json")
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then(data => {
+                state.addons = Array.isArray(data.addons) ? data.addons : [];
+                buildCategoryPills(Array.isArray(data.categories) ? data.categories : []);
+                renderCards();
+            })
+            .catch(() => {
+                document.getElementById("resultsCount").textContent = "Could not load addons.json";
+                document.getElementById("addonsGrid").innerHTML = `<div class="addon-empty">Unable to load <code>addons.json</code>. Serve this folder over HTTP or visit the live site.</div>`;
+            });
+
+        // Theme Toggle (matches index.html)
+        const themeToggleBtn = document.getElementById("themeToggleBtn");
+        const themeIcon = document.getElementById("themeIcon");
+
+        function updateThemeIcon(isDark) {
+            if (isDark) {
+                themeIcon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
+            } else {
+                themeIcon.innerHTML = `
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                `;
+            }
+        }
+
+        const savedTheme = localStorage.getItem("rc_theme");
+        if (savedTheme) {
+            document.body.setAttribute("data-theme", savedTheme);
+            updateThemeIcon(savedTheme === "dark");
+        } else {
+            const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+            updateThemeIcon(prefersDark);
+        }
+
+        themeToggleBtn.addEventListener("click", () => {
+            const currentTheme = document.body.getAttribute("data-theme");
+            let newTheme;
+            if (currentTheme === "dark") {
+                newTheme = "light";
+            } else if (currentTheme === "light") {
+                newTheme = "dark";
+            } else {
+                const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+                newTheme = prefersDark ? "light" : "dark";
+            }
+            document.body.setAttribute("data-theme", newTheme);
+            localStorage.setItem("rc_theme", newTheme);
+            updateThemeIcon(newTheme === "dark");
+        });
+    </script>
+</body>
+</html>

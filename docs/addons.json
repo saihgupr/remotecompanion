@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "updated": "2026-12-27",
+  "categories": [
+    "Media",
+    "Audio",
+    "TV & Video",
+    "Smart Home",
+    "Utilities"
+  ],
+  "addons": [
+    {
+      "id": "music",
+      "name": "MusicRemote",
+      "app": "Music",
+      "package": "com.saihgupr.musicremote",
+      "author": "saihgupr",
+      "source": "official",
+      "category": "Media",
+      "featured": true,
+      "accent": "blue",
+      "icon": "music",
+      "repo": "https://github.com/saihgupr/musicremote",
+      "install": "apt",
+      "installUrl": "https://saihgupr.github.io/",
+      "ios": "iOS 15+",
+      "schemes": ["rootless"],
+      "summary": "Apple Music, driven from a trigger, the Web UI, or a shortcut.",
+      "readmeSummary": "Control playback, play by name, queue the album or artist, love songs, and hand off playback between devices",
+      "features": [
+        "Play by name and queue the album or artist that's playing",
+        "Toggle the loved flag and hand off playback between devices"
+      ],
+      "capabilities": ["actions", "conditions", "settings", "banners"]
+    },
+    {
+      "id": "zefy",
+      "name": "Zefy Reborn",
+      "app": "Spotify",
+      "package": "com.goldenappleguy.zefyreborn",
+      "author": "GoldenAppleGuy",
+      "source": "community",
+      "category": "Media",
+      "featured": true,
+      "accent": "purple",
+      "icon": "radio",
+      "repo": "https://github.com/GoldenAppleGuy/zefy-reborn",
+      "install": "releases",
+      "installUrl": "https://github.com/GoldenAppleGuy/zefy-reborn/releases",
+      "ios": "iOS 14+",
+      "schemes": ["rootless", "rootful", "roothide"],
+      "summary": "Spotify through Zefy Reborn, with playback, queue, radio, and library actions.",
+      "readmeSummary": "Control playback, shuffle, repeat, radio, queue the album or artist, and like the current song",
+      "features": [
+        "Play by name, radio, liked songs, shuffle, and repeat",
+        "Queue the album or artist and like the current song"
+      ],
+      "capabilities": ["actions", "conditions", "triggers", "settings", "banners"]
+    },
+    {
+      "id": "audiostream",
+      "name": "AudioStream",
+      "app": "AudioStream",
+      "package": "com.saihgupr.audiostream",
+      "author": "saihgupr",
+      "source": "official",
+      "category": "Media",
+      "featured": true,
+      "accent": "green",
+      "icon": "headphones",
+      "repo": "https://github.com/saihgupr/audiostream",
+      "install": "apt",
+      "installUrl": "https://saihgupr.github.io/",
+      "ios": "iOS 14.6+",
+      "schemes": ["rootless", "rootful"],
+      "summary": "Self-hosted music server and player, reachable from any trigger.",
+      "readmeSummary": "Queue the album or artist, start playlists, transfer playback, and control the streaming server",
+      "features": [
+        "Queue the album or artist and start playlists or shuffle",
+        "Start, stop, or check the streaming server and hand off playback"
+      ],
+      "capabilities": ["actions", "conditions", "settings", "banners"]
+    },
+    {
+      "id": "xfinity",
+      "name": "Xfinity Channels",
+      "app": "Xfinity Stream",
+      "package": "com.saihgupr.xfinitychannels",
+      "author": "saihgupr",
+      "source": "official",
+      "category": "TV & Video",
+      "featured": true,
+      "accent": "teal",
+      "icon": "tv",
+      "repo": "https://github.com/saihgupr/XfinityChannels",
+      "install": "github",
+      "installUrl": "https://github.com/saihgupr/XfinityChannels",
+      "ios": "iOS 15+",
+      "schemes": ["rootless"],
+      "summary": "Change channels in Xfinity Stream without backing out to the guide.",
+      "readmeSummary": "Step channels up or down (favorites or all) and tune by number or station name",
+      "features": [
+        "Channel up and down (favorites only or all channels)",
+        "Tune directly by channel number or station name"
+      ],
+      "capabilities": ["actions", "settings", "assistant"]
+    },
+    {
+      "id": "handoff",
+      "name": "AudioHandoff",
+      "app": "AudioHandoff",
+      "package": "com.saihgupr.audiohandoff",
+      "author": "saihgupr",
+      "source": "official",
+      "category": "Audio",
+      "featured": false,
+      "accent": "orange",
+      "icon": "swap",
+      "repo": "https://github.com/saihgupr/AudioHandoff",
+      "install": "apt",
+      "installUrl": "https://saihgupr.github.io/",
+      "ios": "iOS 14+",
+      "schemes": ["rootless", "rootful"],
+      "summary": "Automatic Bluetooth headphone switching across iOS, macOS, and Android.",
+      "readmeSummary": "Connect, disconnect, or summon headphones to a device and toggle automatic switching",
+      "features": [
+        "Connect, disconnect, or send headphones to a named device",
+        "Turn automatic switching on, off, or toggle it with RC Assistant"
+      ],
+      "capabilities": ["actions", "assistant", "banners"]
+    }
+  ]
+}
