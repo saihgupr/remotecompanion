@@ -9,12 +9,15 @@ All notable changes to this project will be documented in this file.
 - **Open Settings Page**: a new action that opens a page of the Settings app, such as Wi-Fi, Battery or Location Services, picked from a list. Also `rc open settings <page>`, and `rc open settings list` for the names.
 - **Any bundle ID in the app lists**: typing a full bundle ID in the search field of an app list offers that app, also when the list leaves it out, such as a hidden system app or one that isn't installed. In the app and the Web UI ([#249](https://github.com/saihgupr/RemoteCompanion/issues/249)).
 - **Any App**: the Front Application condition can be Any App: true while an app is open, and false on the Home Screen ([#249](https://github.com/saihgupr/RemoteCompanion/issues/249)).
+- **Run Mode in the Web UI**: the bolt button at the top left turns the triggers into buttons: a click runs one instead of opening it. Right-click still offers Edit Trigger. The browser remembers it ([#270](https://github.com/saihgupr/RemoteCompanion/issues/270)).
+- **Widget Button in the Web UI**: Add New Trigger offers a Widget Button, a trigger with no gesture, to run from the Web UI or a widget ([#270](https://github.com/saihgupr/RemoteCompanion/issues/270)).
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).
 
 ### Fixed
 - **MQTT triggers after a lost connection**: when the broker closed the connection, for example because it restarted, the listener could keep a processor core busy for up to 45 seconds before it connected again. It now notices at once and connects again after 5 seconds. With two or more topics, messages that the broker sends right after connecting are no longer lost, and saving a change that has nothing to do with MQTT no longer reconnects. The MQTT code is in its own file now (`Tweak/RCMQTT.m`), with a test that runs on a Mac (`tools/test_mqtt.py`).
+- **Triggers missing from the Web UI**: Control Center Buttons, Widget Buttons and Location triggers had no section in the Web UI's list, so they didn't show there.
 
 ## [5.2.0]
 
