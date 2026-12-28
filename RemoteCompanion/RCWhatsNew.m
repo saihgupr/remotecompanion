@@ -13,6 +13,26 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"5.2": @{
+            @"features": @[
+                @{ @"symbols": @[@"apps.iphone", @"square.grid.2x2.fill"], @"color": @"blue",
+                   @"title": @"Home Screen Widgets", @"text": @"Run triggers from buttons on the Home Screen." },
+                @{ @"symbols": @[@"sparkles"], @"color": @"purple",
+                   @"title": @"Assistant Overlay", @"text": @"Talk or type to RC Assistant over any app." },
+                @{ @"symbols": @[@"magnifyingglass.circle.fill", @"magnifyingglass"], @"color": @"teal",
+                   @"title": @"Trigger Search", @"text": @"Find triggers and their actions from the Triggers screen." },
+                @{ @"symbols": @[@"paperplane.fill"], @"color": @"green",
+                   @"title": @"Trigger Sharing", @"text": @"Send a trigger to another device over SSH." },
+                @{ @"symbols": @[@"rectangle.split.2x1.fill", @"rectangle.split.2x1"], @"color": @"orange",
+                   @"title": @"Landscape Split View", @"text": @"Edit a trigger beside the list in landscape." },
+                @{ @"symbols": @[@"iphone.radiowaves.left.and.right", @"waveform"], @"color": @"indigo",
+                   @"title": @"Haptic Patterns", @"text": @"Choose how each trigger vibrates, or tap out your own." },
+                @{ @"symbols": @[@"text.bubble.fill"], @"color": @"teal",
+                   @"title": @"Custom Banner Text", @"text": @"Change the title, message and icon of an action's banner." },
+            ],
+            @"triggers": @[@"Widget Button"],
+            @"actions": @[@"assistant talk", @"assistant type"],
+        },
         @"5.1": @{
             @"features": @[
                 @{ @"symbols": @[@"text.viewfinder", @"doc.text.magnifyingglass"], @"color": @"blue",
@@ -117,6 +137,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
 static NSArray<NSDictionary *> *RCVersionHistory(void) {
     NSDictionary *releases = RCWhatsNewReleases();
     return @[
+        @{ @"version": @"5.2", @"features": releases[@"5.2"][@"features"] },
         @{ @"version": @"5.1", @"features": releases[@"5.1"][@"features"] },
         @{ @"version": @"5.0", @"features": releases[@"5.0"][@"features"] },
         @{ @"version": @"4.9", @"features": releases[@"4.9"][@"features"] },
