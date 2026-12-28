@@ -60,6 +60,7 @@
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCFocusPickerViewController.h"
+#import "RCWidgetLookViewController.h"
 #import "RCTriggerPickerViewController.h"
 #import "RCKMMacroPickerViewController.h"
 #import "RCHAEntityPickerViewController.h"
@@ -6238,6 +6239,15 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:YES];
     } else if ([currentAction hasPrefix:@"focus on "] || [currentAction hasPrefix:@"focus toggle "] || [currentAction isEqualToString:@"focus off"]) {
         [self editFocusAtIndex:indexPath.row];
+    } else if (!remoteParts && [RCWidgetLookViewController canEditCommand:currentAction]) {
+        RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:currentAction];
+        __weak typeof(self) weakSelf = self;
+        NSInteger row = indexPath.row;
+        editor.onSave = ^(NSString *command) {
+            [weakSelf storeCommand:command atIndex:row];
+            [weakSelf dismissViewControllerAnimated:YES completion:nil];
+        };
+        [self presentViewController:[[UINavigationController alloc] initWithRootViewController:editor] animated:YES completion:nil];
     } else if ([[currentAction lowercaseString] hasPrefix:@"safari clear-history "] || [[currentAction lowercaseString] hasPrefix:@"safari clear history "]) {
         NSArray<NSArray<NSString *> *> *choices = @[
             @[ @"Last Hour", @"last-hour" ],

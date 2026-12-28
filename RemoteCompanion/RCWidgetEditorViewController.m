@@ -486,6 +486,11 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     [self applyCardStyleToCell:cell];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    [RCWidgetEditorViewController addColorGridToCell:cell tint:btn[@"tint"] target:self action:@selector(colorTapped:)];
+    return cell;
+}
+
++ (void)addColorGridToCell:(UITableViewCell *)cell tint:(NSString *)tint target:(id)target action:(SEL)action {
     UIStackView *grid = [[UIStackView alloc] init];
     grid.axis = UILayoutConstraintAxisVertical;
     grid.spacing = 4;
@@ -498,7 +503,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
             row.distribution = UIStackViewDistributionFillEqually;
             [grid addArrangedSubview:row];
         }
-        BOOL chosen = [tints[i] isEqualToString:btn[@"tint"]];
+        BOOL chosen = [tints[i] isEqualToString:tint];
         UIButton *dot = [UIButton buttonWithType:UIButtonTypeSystem];
         [dot setImage:[UIImage systemImageNamed:chosen ? @"checkmark.circle.fill" : @"circle.fill"
                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]]
@@ -508,7 +513,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         dot.accessibilityLabel = [RCWidgetStore displayNameForTintName:tints[i]];
         if (chosen) dot.accessibilityTraits |= UIAccessibilityTraitSelected;
         [dot.heightAnchor constraintEqualToConstant:44].active = YES;
-        [dot addTarget:self action:@selector(colorTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [dot addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
         [row addArrangedSubview:dot];
     }
     [cell.contentView addSubview:grid];
@@ -518,7 +523,6 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         [grid.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:6],
         [grid.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-6],
     ]];
-    return cell;
 }
 
 - (NSInteger)gridNumberForColumns:(BOOL)columns {

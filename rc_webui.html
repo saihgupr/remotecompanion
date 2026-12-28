@@ -5716,6 +5716,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('root '))         return `[root] ${cmd.slice(5)}`;
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
+  if (parseWidgetLook(cmd)) return widgetLookName(cmd);
   if (lowCmd.startsWith('focus on '))     return `Turn On ${cmd.slice(9)}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${cmd.slice(13)}`;
   if (lowCmd.startsWith('airplay connect ')) return `AirPlay Connect ${cmd.slice(16)}`;
@@ -6002,6 +6003,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
+  if (parseWidgetLook(cmd))               return { icon:'paintbrush_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
@@ -6140,6 +6142,7 @@ const ACTION_SECTIONS = [
     { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'speaker_2_fill' },
   ]},
   { title:'System', actions:[
+    { name:'Widget Icon and Color…', cmd:'__WIDGET_LOOK__', icon:'paintbrush_fill', needs_input:true },
     { name:'Refresh Widgets',   cmd:'widget refresh', icon:'arrow_2_circlepath' },
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
     { name:'Safe Mode',         cmd:'safemode',      icon:'shield_slash_fill' },
@@ -9956,6 +9959,11 @@ function editAction(idx) {
         actions[idx] = buildShortcutAction(val, sc.silent, sc.input); // keeps -i and -p
         saveConfig(); renderActionList();
       });
+    } else if (parseWidgetLook(act) && !act.includes('{')) {
+      promptWidgetLook(cmd => {
+        actions[idx] = cmd;
+        saveConfig(); renderActionList();
+      });
     } else if (low.startsWith('uiopen ')) {
       showDialog('Edit Open App', 'Bundle ID:', act.slice(7), 'Save', val => {
         if (!val) return;
@@ -10353,6 +10361,8 @@ function selectPickerAction(act) {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
+  } else if (c === '__WIDGET_LOOK__') {
+    promptWidgetLook(cmd => addActionToCurrent(cmd));
   } else if (c === '__KILL_APP__') {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`kill ${bid}`);
@@ -13701,6 +13711,7 @@ const BANNER_PLACEHOLDERS = {
   '__FOCUS__': ['focus on ', 'focus toggle ', 'focus off'],
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
+  '__WIDGET_LOOK__': ['widget icon ', 'widget color ', 'widget reset '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
   '__KM_TRIGGER__': ['km '],
@@ -16675,6 +16686,48 @@ async function tkDownloadReport(id) {
 }
 
 // ── Generic Sheet System ──────────────────────────────────────────────────────
+// ── A widget button's icon and color: "widget icon|color|reset <button> ..." ──
+const WIDGET_TINTS = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'mint', 'teal', 'cyan', 'gray'];
+function widgetSlots() {
+  const slots = config.widgets && Array.isArray(config.widgets.slots) ? config.widgets.slots : [];
+  return slots.filter(s => s && s.added && Array.isArray(s.buttons) && s.buttons.length);
+}
+// { button, icon, tint }, the last two when it sets them, or null for other commands
+function parseWidgetLook(cmd) {
+  const m = /^widget (icon|color|reset) +(?:"([^"]+)"|(\S+))(?: +(\S+))?(?: +(\S+))? *$/i.exec(String(cmd || ''));
+  if (!m) return null;
+  const verb = m[1].toLowerCase(), button = m[2] || m[3];
+  if (verb === 'reset') return m[4] ? null : { button };
+  if (!m[4] || (verb === 'color' && m[5])) return null;
+  return verb === 'color' ? { button, tint: m[4] } : { button, icon: m[4], tint: m[5] };
+}
+function widgetLookName(cmd) {
+  const look = parseWidgetLook(cmd);
+  if (!look) return null;
+  const all = widgetSlots().flatMap(s => s.buttons);
+  const button = all.find(b => b.id === look.button || String(b.label || '').toLowerCase() === look.button.toLowerCase());
+  const what = look.icon && look.tint ? 'Widget Icon and Color' : look.icon ? 'Widget Icon' : look.tint ? 'Widget Color' : 'Reset Widget Button';
+  return `${what}: ${button ? button.label : look.button}`;
+}
+function promptWidgetLook(done) {
+  const slots = widgetSlots();
+  if (!slots.length) { showToast('Add a button to a widget first'); return; }
+  const pickColor = (title, picked) => showSheet(title, WIDGET_TINTS.map(t => ({ label: t[0].toUpperCase() + t.slice(1), action() { picked(t); } })));
+  const pickIcon = (current, picked) => openSymbolPicker({ current, onPick(name) { if (name) picked(name); } });
+  showSheet('Widget Button', slots.flatMap(slot => [
+    { header: slot.title || (slot.slot === 1 ? 'RC Buttons' : `RC Buttons ${slot.slot}`) },
+    ...slot.buttons.map(b => ({ label: b.label, action() {
+      const id = /\s/.test(b.id) ? `"${b.id}"` : b.id;
+      showSheet(b.label, [
+        { label: 'Change Icon and Color', action() { pickIcon(b.icon, icon => pickColor(b.label, tint => done(`widget icon ${id} ${icon} ${tint}`))); } },
+        { label: 'Change Icon', action() { pickIcon(b.icon, icon => done(`widget icon ${id} ${icon}`)); } },
+        { label: 'Change Color', action() { pickColor(b.label, tint => done(`widget color ${id} ${tint}`)); } },
+        { label: 'Original Look', action() { done(`widget reset ${id}`); } },
+      ]);
+    } })),
+  ]));
+}
+
 function showSheet(title, buttons) {
   document.getElementById('sheet-title').textContent = title;
   const container = document.getElementById('sheet-buttons');
