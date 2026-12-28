@@ -353,6 +353,8 @@
 
     /* Chevron */
     .row-chevron { color: var(--rc-glyph); font-size: 14px; margin-left: 8px; flex-shrink: 0; }
+    .row-chevron.row-run { color: var(--rc-blue); font-size: 18px; }
+    .trigger-row-inner.ran { background: var(--rc-fill); }
 
     /* ── Icon gradients ── */
     .icon-blue   { background: linear-gradient(180deg, #5ac8fa 0%, #007aff 100%); }
@@ -2590,6 +2592,9 @@
   <div class="rc-navbar-inner">
     <div class="rc-navbar-left">
       <button class="nav-btn text-btn" id="edit-btn" onclick="toggleEditMode()" style="display: none;">Edit</button>
+      <button class="nav-btn" id="run-mode-btn" onclick="toggleRunMode()" title="Run Mode" aria-label="Run Mode" aria-pressed="false">
+        <i class="f7-icons">bolt</i>
+      </button>
     </div>
     <div class="rc-navbar-center" id="navbar-small-title">RemoteCompanion</div>
     <div class="rc-navbar-right">
@@ -4780,9 +4785,12 @@ const TRIGGER_SECTIONS = [
   { title: 'Apple Watch',            id: 'watch',     keys: ['trigger_watch_ping','trigger_watch_ping_hold','trigger_watch_connect','trigger_watch_disconnect','trigger_watch_charging_start','trigger_watch_charging_stop','trigger_watch_face'] },
   { title: 'Device State',           id: 'status',    keys: [], prefix: 'trigger_device_', prefix2: 'trigger_media_', deletable: true },
   { title: 'Physical Orientation',   id: 'orientation', keys: ['trigger_device_orientation_portrait_up','trigger_device_orientation_landscape_left','trigger_device_orientation_landscape_right','trigger_device_orientation_portrait_upside_down'] },
+  { title: 'Control Center Buttons', id: 'ccbutton',  keys: [], dynamic: true, prefix: 'trigger_cc_button_', deletable: true },
+  { title: 'Widget Buttons',         id: 'widgetbutton', keys: [], dynamic: true, prefix: 'trigger_widget_button_', deletable: true },
   { title: 'Motion Gestures',        id: 'motion',    keys: ['shake'] },
   { title: 'NFC Tags',               id: 'nfc',       keys: [], dynamic: true, prefix: 'nfc_',        deletable: true },
   { title: 'WiFi Network Triggers',  id: 'wifi',      keys: [], dynamic: true, prefix: 'wifi_',       deletable: true },
+  { title: 'Location Triggers',      id: 'location',  keys: [], dynamic: true, prefix: 'loc_arrive_', prefix2: 'loc_leave_', deletable: true },
   { title: 'Bluetooth Device Triggers', id: 'bt',     keys: [], dynamic: true, prefix: 'bt_',         deletable: true },
   { title: 'Audio Output Triggers',   id: 'output',  keys: [], dynamic: true, prefix: 'output_',     deletable: true },
   { title: 'Notification Triggers',  id: 'notif',     keys: [], dynamic: true, prefix: 'notif_', prefix2: 'notify_', deletable: true },
@@ -5139,6 +5147,10 @@ function offIntegrationForCmd(action) {
 function iconForKey(key) {
   if (TRIGGER_ICONS[key]) return TRIGGER_ICONS[key];
   if (key.startsWith('trigger_cc_button_')) return { icon:'slider_horizontal_3', cls:'icon-blue' };
+  if (key.startsWith('trigger_widget_button_')) {
+    const { icon, tint } = triggerData(key);
+    return { icon: symbolId(icon || 'bolt.fill'), cls: tint === 'mint' ? 'icon-teal' : `icon-${String(tint || 'blue').replace(/[^a-z]/gi, '')}` };
+  }
   if (key.startsWith('trigger_watch_face_')) return { icon:'timer', cls:'icon-blue' };
   if (key.startsWith('trigger_watch_battery_above_')) return { icon:'battery_100', cls:'icon-green' };
   if (key.startsWith('trigger_watch_battery_below_')) return { icon:'battery_25', cls:'icon-orange' };
@@ -5176,7 +5188,7 @@ function iconForKey(key) {
 // Created triggers (a tag, a network, a device, an app, a notification, a time, a topic) can
 // have a name of their own ("customName"); the built-in ones keep theirs, so they always say
 // what they are. As in the app.
-const RENAMEABLE_PREFIXES = ['nfc_', 'wifi_', 'bt_', 'output_', 'app_launch_', 'app_exit_', 'app_hold_', 'notif_', 'notify_', 'sched_', 'mqtt_', 'trigger_cc_button_', 'trigger_watch_face_', 'chain_'];
+const RENAMEABLE_PREFIXES = ['nfc_', 'wifi_', 'bt_', 'output_', 'app_launch_', 'app_exit_', 'app_hold_', 'notif_', 'notify_', 'sched_', 'mqtt_', 'trigger_cc_button_', 'trigger_widget_button_', 'trigger_watch_face_', 'chain_'];
 function isCCHoldKey(key) {
   return typeof key === 'string' && key.startsWith('trigger_cc_button_hold_');
 }
@@ -5250,7 +5262,7 @@ function promptRenameTrigger(key) {
   showDialog('Rename Trigger', `Leave empty for its default name, “${defaultNameForKey(key)}”.`, customNameForKey(key) || '', 'Save', val => {
     const name = String(val || '').trim();
     if (name) t.customName = name; else delete t.customName;
-    if (key.startsWith('trigger_cc_button_')) t.name = name || defaultNameForKey(key);
+    if (key.startsWith('trigger_cc_button_') || key.startsWith('trigger_widget_button_')) t.name = name || defaultNameForKey(key);
     saveConfig(); renderAll();
     openActionsPanel(key);
   });
@@ -5271,6 +5283,7 @@ function defaultNameForKey(key) {
     return `${base} (Long Press)`;
   }
   if (key.startsWith('trigger_cc_button_')) return `Control Center Button ${key.slice(18)}`;
+  if (key.startsWith('trigger_widget_button_')) return `Widget Button ${key.slice(22)}`;
   const t = config.triggers[key];
   if (t && t.name) return t.name;
   if (key.startsWith('trigger_watch_face_')) return 'Watch Face Changed';
@@ -6734,6 +6747,7 @@ function computeVisibleSections() {
         return aHold === bHold ? 0 : (aHold ? 1 : -1);
       });
     }
+    if (sec.id === 'widgetbutton') keys = keys.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     out.push({ sec, keys });
   });
   return out;
@@ -6831,9 +6845,12 @@ const TRIGGER_CATEGORY_ICONS = {
   'Apple Watch': 'clock',
   'Device State': 'device_phone_portrait',
   'Physical Orientation': 'rotate_right',
+  'Control Center Buttons': 'slider_horizontal_3',
+  'Widget Buttons': 'square_grid_2x2_fill',
   'Motion Gestures': 'waveform_path',
   'NFC Tags': 'dot_radiowaves_right',
   'WiFi Network Triggers': 'wifi',
+  'Location Triggers': 'location_fill',
   'Bluetooth Device Triggers': 'dot_radiowaves_left_right',
   'Audio Output Triggers': 'speaker_2_fill',
   'Notification Triggers': 'bell_circle_fill',
@@ -6853,6 +6870,34 @@ function closeOpenRow() {
   if (inner) inner.style.transform = '';
   _openRow.classList.remove('swiped-open');
   _openRow = null;
+}
+
+// ── Run Mode: the triggers are buttons, a click runs one instead of opening it (#270) ──
+let g_runMode = false;
+try { g_runMode = localStorage.getItem('rc_run_mode') === '1'; } catch (e) {}
+
+function showRunModeButton() {
+  const btn = document.getElementById('run-mode-btn');
+  btn.classList.toggle('active', g_runMode);
+  btn.setAttribute('aria-pressed', String(g_runMode));
+  btn.querySelector('i').textContent = g_runMode ? 'bolt_fill' : 'bolt';
+}
+
+function toggleRunMode() {
+  g_runMode = !g_runMode;
+  try { localStorage.setItem('rc_run_mode', g_runMode ? '1' : '0'); } catch (e) {}
+  showRunModeButton();
+  closeOpenRow();
+  renderAll();
+  showToast(g_runMode ? 'Run Mode On: click a trigger to run it' : 'Run Mode Off');
+}
+
+function runTriggerRow(key, inner) {
+  if (!(triggerData(key).actions || []).length) { showToast('No actions to run'); return; }
+  if (!triggerData(key).enabled) { showToast('Trigger is disabled'); return; }
+  inner.classList.add('ran');
+  setTimeout(() => inner.classList.remove('ran'), 250);
+  runTrigger(key);
 }
 
 function renderTriggerRow(key, deletable) {
@@ -6918,7 +6963,7 @@ function renderTriggerRow(key, deletable) {
       </div>
       <div class="row-subtitle">${escapeHtml(subtitle)}</div>
     </div>
-    <i class="f7-icons row-chevron">chevron_right</i>
+    <i class="f7-icons row-chevron${g_runMode ? ' row-run' : ''}">${g_runMode ? 'play_circle_fill' : 'chevron_right'}</i>
   `;
   row.appendChild(inner);
 
@@ -7001,6 +7046,7 @@ function renderTriggerRow(key, deletable) {
       { label: 'Copy API Link', icon: 'doc_on_doc', action: () => copyTriggerUrl(key) }
     ];
     
+    if (g_runMode) items.unshift({ label: 'Edit Trigger', icon: 'pencil', action: () => openActionsPanel(key) });
     if (deletable) {
       items.push({ label: 'Delete', icon: 'trash_fill', destructive: true, action: () => deleteTrigger(key) });
     }
@@ -7016,6 +7062,7 @@ function renderTriggerRow(key, deletable) {
       closeOpenRow();
       return;
     }
+    if (g_runMode) { runTriggerRow(key, inner); return; }
     openActionsPanel(key);
   });
 
@@ -15951,6 +15998,21 @@ function promptControlCenterTrigger() {
   });
 }
 
+// A trigger with no gesture: placed in an RC Buttons widget, or run from here. The app has its icon and color.
+function promptWidgetButtonTrigger() {
+  const prefix = 'trigger_widget_button_';
+  const numbers = Object.keys(config.triggers || {}).filter(k => k.startsWith(prefix)).map(k => parseInt(k.slice(prefix.length), 10) || 0);
+  const key = prefix + (Math.max(0, ...numbers) + 1);
+  showDialog('Widget Button', 'Name:', '', 'Add', rawName => {
+    const name = String(rawName || '').trim();
+    config.triggers[key] = { enabled: true, actions: [], name: name || defaultNameForKey(key), icon: 'bolt.fill', tint: 'blue' };
+    if (name) config.triggers[key].customName = name;
+    saveConfig();
+    renderAll();
+    openActionsPanel(key);
+  });
+}
+
 async function promptWatchFaceTrigger() {
   if (!watchAvailable()) return;
   const buttons = [
@@ -16116,6 +16178,7 @@ function showAddTriggerSheet() {
     { label: 'Bluetooth Device Trigger', action: () => promptComplexTrigger('bt') },
     { label: 'Audio Output Trigger', action: () => promptAudioOutputTrigger() },
     { label: 'Control Center Button', action: () => promptControlCenterTrigger() },
+    { label: 'Widget Button', action: () => promptWidgetButtonTrigger() },
     { label: 'Focus Trigger', action: () => promptFocusTrigger() },
     ...(watchAvailable() ? [
       { label: 'Watch Face Trigger', action: () => promptWatchFaceTrigger() },
@@ -17918,6 +17981,7 @@ function showToast(msg) {
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────
+showRunModeButton();
 document.addEventListener('DOMContentLoaded', () => {
   try {
     const urlParams = new URLSearchParams(window.location.search);

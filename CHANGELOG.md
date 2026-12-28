@@ -5,8 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Run Mode in the Web UI**: the bolt button at the top left turns the triggers into buttons: a click runs one instead of opening it. Right-click still offers Edit Trigger. The browser remembers it ([#270](https://github.com/saihgupr/RemoteCompanion/issues/270)).
+- **Widget Button in the Web UI**: Add New Trigger offers a Widget Button, a trigger with no gesture, to run from the Web UI or a widget ([#270](https://github.com/saihgupr/RemoteCompanion/issues/270)).
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
+
+### Fixed
+- **Triggers missing from the Web UI**: Control Center Buttons, Widget Buttons and Location triggers had no section in the Web UI's list, so they didn't show there.
 
 ## [5.2.0]
 
