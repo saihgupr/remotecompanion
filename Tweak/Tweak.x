@@ -27610,6 +27610,18 @@ static unsigned g_rcFreezeGen = 0;
 
 static void RC_UnfreezeGestureScrolling(void);
 
+// The state of the scroll-begin notification says whether a gesture holds the lists right now (1).
+// A suspended app gets begin and end only when it's opened again, in any order (end came first on
+// iOS 15), and froze for the failsafe's 2 seconds (#271).
+static int rc_gesture_scroll_token(void) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (notify_register_check("com.saihgupr.remotecompanion.gesture-scroll-begin", &token) != NOTIFY_STATUS_OK) token = NOTIFY_TOKEN_INVALID;
+    });
+    return token;
+}
+
 // Snapshot of list positions at touch-down, restored on release so drift that
 // happened before the freeze engaged is reverted and the list ends where the
 // finger found it. Weak keys: dead views vanish on their own. The generation
@@ -27740,6 +27752,7 @@ static void RC_FreezeGestureScrolling(void) {
                 RC_ClearStuckHighlightsInView(w);
             }
         } @catch (__unused NSException *e) { }
+        notify_set_state(rc_gesture_scroll_token(), 1);
         notify_post("com.saihgupr.remotecompanion.gesture-scroll-begin");
         // Failsafe: a missed touch-end must never leave the UI untouchable.
         // Gestures finish in well under a second.
@@ -27793,6 +27806,7 @@ static void RC_UnfreezeGestureScrolling(void) {
         [g_rcFrozenGestureRecognizers removeAllObjects];
         [g_rcFrozenInteractionWindows removeAllObjects];
         [g_rcBeganOffsets removeAllObjects];
+        notify_set_state(rc_gesture_scroll_token(), 0);
         notify_post("com.saihgupr.remotecompanion.gesture-scroll-end");
     };
     if ([NSThread isMainThread]) work();
@@ -30734,6 +30748,9 @@ static void RCApp_TouchBeganCallback(CFNotificationCenterRef center, void *obser
 }
 
 static void RCApp_ScrollBeginCallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    uint64_t held = 1; // unreadable: as before
+    notify_get_state(rc_gesture_scroll_token(), &held);
+    if (!held) return; // delivered late, the gesture is over
     RCApp_SetScrollFrozen(YES);
 }
 
