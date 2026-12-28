@@ -72,8 +72,8 @@ static BOOL get_system_vibration(BOOL silentMode);
 static void toggle_location_services(BOOL state);
 static BOOL get_location_services_state(void);
 
-static NSString *g_currentAppBundleId = nil;
-static NSString *g_previousAppBundleId = nil;
+static void rc_note_front_app(NSString *bundleId);
+static NSString *rc_previous_app(void);
 static SBProximitySensorManager *g_proximitySensorManager = nil;
 static BOOL g_forceProximityDetection = NO;
 static int g_latestHIDProximityState = -1;
@@ -1051,6 +1051,63 @@ static id rc_axsettings_shared(void) {
     Class cls = rc_axsettings_class();
     if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return nil;
     return ((id (*)(id, SEL))objc_msgSend)(cls, @selector(sharedInstance));
+}
+
+// Night Shift: CoreBrightness's client, the one Settings and Control Center use
+typedef struct {
+    BOOL active;
+    BOOL enabled;
+    BOOL sunSchedulePermitted;
+    int mode;
+    struct { struct { int hour, minute; } from, to; } schedule;
+    unsigned long long disableFlags;
+    BOOL available;
+    char spare[32]; // room for fields a newer iOS adds
+} RCNightShiftStatus;
+
+static id rc_night_shift_client(void) {
+    static id client;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW);
+        Class cls = objc_getClass("CBBlueLightClient");
+        SEL supported = NSSelectorFromString(@"supportsBlueLightReduction");
+        if (cls && (![cls respondsToSelector:supported] || ((BOOL (*)(id, SEL))objc_msgSend)(cls, supported))) client = [[cls alloc] init];
+    });
+    return client;
+}
+
+// 1 on, 0 off, -1 unknown
+static int rc_night_shift_state(void) {
+    id client = rc_night_shift_client();
+    SEL get = NSSelectorFromString(@"getBlueLightStatus:");
+    if (![client respondsToSelector:get]) return -1;
+    RCNightShiftStatus status;
+    memset(&status, 0, sizeof(status));
+    if (!((BOOL (*)(id, SEL, RCNightShiftStatus *))objc_msgSend)(client, get, &status)) return -1;
+    return status.enabled ? 1 : 0;
+}
+
+static BOOL rc_night_shift_set(BOOL on) {
+    id client = rc_night_shift_client();
+    SEL set = NSSelectorFromString(@"setEnabled:");
+    return [client respondsToSelector:set] && ((BOOL (*)(id, SEL, BOOL))objc_msgSend)(client, set, on);
+}
+
+// The color temperature in Settings, 0 (Less Warm) to 100 (More Warm); -1 unknown
+static float rc_night_shift_warmth(void) {
+    id client = rc_night_shift_client();
+    SEL get = NSSelectorFromString(@"getStrength:");
+    float strength = 0;
+    if (![client respondsToSelector:get] || !((BOOL (*)(id, SEL, float *))objc_msgSend)(client, get, &strength)) return -1;
+    return strength * 100.0f;
+}
+
+static BOOL rc_night_shift_set_warmth(float percent) {
+    id client = rc_night_shift_client();
+    SEL set = NSSelectorFromString(@"setStrength:commit:");
+    return [client respondsToSelector:set] &&
+           ((BOOL (*)(id, SEL, float, BOOL))objc_msgSend)(client, set, fmaxf(0, fminf(100, percent)) / 100.0f, YES);
 }
 
 static BOOL rc_assistive_touch_is_on(void) {
@@ -5157,6 +5214,9 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
         return NO;
     } else if ([key isEqualToString:@"lpm"]) {
         actual = [[NSProcessInfo processInfo] isLowPowerModeEnabled] ? @"ON" : @"OFF";
+    } else if ([key isEqualToString:@"night_shift"]) {
+        int on = rc_night_shift_state();
+        if (on >= 0) actual = on ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"flashlight"]) {
         actual = rc_flashlight_is_on() ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"carplay"]) {
@@ -5772,6 +5832,7 @@ static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString
             @{ @"key": @"location", @"prefixes": @[@"location services ", @"locationservices ", @"location ", @"gps "], @"status": @"location status" },
             @{ @"key": @"rotate", @"prefixes": @[@"rotate "] },
             @{ @"key": @"appearance", @"prefixes": @[@"appearance "] },
+            @{ @"key": @"nightshift", @"prefixes": @[@"night shift "], @"status": @"night shift status" },
             @{ @"key": @"flashlight", @"prefixes": @[@"flashlight ", @"flash "] },
             @{ @"key": @"screenrecord", @"prefixes": @[@"screenrecord "], @"status": @"screenrecord status", @"cond": @"screenrecord" },
             @{ @"key": @"silent_vibration", @"prefixes": @[@"vibration silent-"], @"status": @"vibration silent-status" },
@@ -6033,14 +6094,15 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"]) {
         subtitle = rc_brightness_percent_text();
     }
-    else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "]) {
+    else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "] || [cmd hasPrefix:@"night shift warmth "]) {
         // All take 0-100
         float level = [[cmd substringFromIndex:[cmd rangeOfString:@" " options:NSBackwardsSearch].location + 1] floatValue];
         subtitle = [NSString stringWithFormat:@"%.0f%%", fmaxf(0, fminf(100, level))];
     }
     else if ([cmd isEqualToString:@"previous app"] || [cmd isEqualToString:@"last app"]) {
         // Still the app being switched to: the switch itself lands asynchronously
-        if (g_previousAppBundleId.length) subtitle = rc_banner_app_name(g_previousAppBundleId);
+        NSString *previous = rc_previous_app();
+        if (previous) subtitle = rc_banner_app_name(previous);
     }
     else {
         // Connect / Disconnect Bluetooth and Connect AirPlay: the device name as entered
@@ -14102,6 +14164,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"orientation set <mode>", @"Rotate screen (portrait, landscape left/right, upside down, auto)"],
             @[@"orientation rotate <direction>", @"Turn the screen a quarter turn (clockwise, counterclockwise)"],
             @[@"appearance [dark|light|toggle]", @"Light or dark appearance"],
+            @[@"night shift [on|off|toggle|status]", @"Night Shift"],
+            @[@"night shift warmth [0-100]", @"Print or set how warm Night Shift is"],
             @[@"dnd [on|off|toggle|status]", @"Do Not Disturb"],
             @[@"assistive touch [on|off|toggle|status]", @"AssistiveTouch on-screen button"],
             @[@"low power mode [on|off|toggle|status]", @"Low Power Mode"],
@@ -19184,16 +19248,19 @@ static NSString *handle_command(NSString *cmd) {
         else dispatch_sync(dispatch_get_main_queue(), ncBlock);
         return result;
     } else if ([cleanCmd isEqualToString:@"previous app"] || [cleanCmd isEqualToString:@"last app"]) {
-        if (g_previousAppBundleId) {
-            SRLog(@"[RemoteCommand] Returning to previous app: %@", g_previousAppBundleId);
+        NSString *previous = rc_previous_app();
+        if (previous) {
+            SRLog(@"[RemoteCommand] Returning to previous app: %@", previous);
             dispatch_async(dispatch_get_main_queue(), ^{
                 Class fbsClass = objc_getClass("FBSOpenApplicationService");
                 if (fbsClass) {
-                    id service = [fbsClass serviceWithDefaultShellEndpoint];
-                    [service openApplication:g_previousAppBundleId withOptions:nil completion:nil];
+                    FBSOpenApplicationService *service = [fbsClass serviceWithDefaultShellEndpoint];
+                    [service openApplication:previous withOptions:nil completion:^(__unused id response, NSError *error) {
+                        if (error) SRLog(@"[RemoteCommand] Previous app %@ not opened: %@", previous, error);
+                    }];
                 }
             });
-            return [NSString stringWithFormat:@"Switched to previous app: %@", g_previousAppBundleId];
+            return [NSString stringWithFormat:@"Switched to previous app: %@", previous];
         } else {
             return @"No previous app available.";
         }
@@ -20637,6 +20704,30 @@ static NSString *handle_command(NSString *cmd) {
             }
         }
         return @"Error: Device not found. Pair it in Settings > Bluetooth first.\n";
+    } else if ([cleanCmd isEqualToString:@"night shift"] || [cleanCmd hasPrefix:@"night shift "] ||
+               [cleanCmd isEqualToString:@"nightshift"] || [cleanCmd hasPrefix:@"nightshift "]) {
+        NSString *sub = [cleanCmd substringFromIndex:[cleanCmd hasPrefix:@"nightshift"] ? 10 : 11];
+        sub = [sub stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!rc_night_shift_client()) return @"Error: Night Shift isn't available on this device\n";
+        if ([sub isEqualToString:@"warmth"] || [sub hasPrefix:@"warmth "]) {
+            NSString *value = [[sub substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            if (value.length && ![value isEqualToString:@"status"]) {
+                NSScanner *scanner = [NSScanner scannerWithString:value];
+                float percent = 0;
+                if (![scanner scanFloat:&percent]) return @"Usage: night shift warmth [0-100]\n";
+                if (!rc_night_shift_set_warmth(percent)) return @"Error: couldn't set the Night Shift warmth\n";
+            }
+            float warmth = rc_night_shift_warmth();
+            return warmth < 0 ? @"Night Shift warmth: UNKNOWN\n" : [NSString stringWithFormat:@"Night Shift warmth: %.0f%%\n", warmth];
+        }
+        int state = rc_night_shift_state();
+        if ([sub isEqualToString:@"on"] || [sub isEqualToString:@"off"] || [sub isEqualToString:@"toggle"] || !sub.length) {
+            BOOL want = [sub isEqualToString:@"on"] ? YES : [sub isEqualToString:@"off"] ? NO : state != 1;
+            if (!rc_night_shift_set(want)) return @"Error: couldn't change Night Shift\n";
+            return want ? @"Night Shift ON\n" : @"Night Shift OFF\n";
+        }
+        if ([sub isEqualToString:@"status"]) return state < 0 ? @"Night Shift UNKNOWN\n" : state ? @"Night Shift ON\n" : @"Night Shift OFF\n";
+        return @"Usage: night shift [on|off|toggle|status] or night shift warmth [0-100]\n";
     } else if ([cleanCmd hasPrefix:@"appearance "]) {
         NSString *arg = [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         
@@ -22490,7 +22581,7 @@ static void start_web_server() {
                                                       @"haptics status", @"is-playing", @"lock status", @"low power status", @"flashlight status",
                                                       @"dnd status", @"focus status", @"screenrecord status", @"timer status", @"proximity status",
                                                       @"assistive touch status",
-                                                      @"orientation status", @"appearance status", @"autolock status"];
+                                                      @"orientation status", @"appearance status", @"night shift status", @"autolock status"];
                                 NSMutableDictionary *answers = [NSMutableDictionary dictionary];
                                 for (NSString *command in commands) {
                                     NSString *output = [handle_command(command) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -23280,6 +23371,7 @@ static void start_web_server() {
                                     @{@"command": @"location on/off/toggle/status", @"desc": @"Toggles: Location Services (GPS)"},
                                     @{@"command": @"airplane on/off", @"desc": @"Toggles: Airplane Mode power"},
                                     @{@"command": @"dnd on/off", @"desc": @"Toggles: Do Not Disturb Mode"},
+                                    @{@"command": @"night shift on/off/toggle", @"desc": @"Toggles: Night Shift"},
                                     @{@"command": @"assistive touch on/off/toggle", @"desc": @"Toggles: AssistiveTouch on-screen button"},
                                     @{@"command": @"focus on/toggle <name>, focus off", @"desc": @"Focus: turns a Focus on or off (iOS 15+)"},
                                     @{@"command": @"focus status/list", @"desc": @"Focus: the active Focus, or the Focus modes"},
@@ -29504,6 +29596,63 @@ static BOOL RC_AppMenuRun(id item) {
 %end
 %end
 
+// Previous App. The last two different apps in front; the Home Screen and the lock screen don't count,
+// so going Home and back to the same app keeps the one before it. Main thread.
+static NSString *g_rcLastApp = nil;
+static NSString *g_rcAppBeforeLast = nil;
+
+static NSString *rc_front_app(void) {
+    SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+    if (![sb respondsToSelector:@selector(_accessibilityFrontMostApplication)]) return nil;
+    NSString *bundleId = [[sb _accessibilityFrontMostApplication] bundleIdentifier];
+    return bundleId.length && ![bundleId isEqualToString:@"com.apple.springboard"] ? bundleId : nil;
+}
+
+// An app to go back to: still installed, and not the call screen, which is only there during a call
+static BOOL rc_can_go_back_to(NSString *bundleId) {
+    if (!bundleId.length || [bundleId isEqualToString:@"com.apple.InCallService"]) return NO;
+    id controller = rc_shared_instance("SBApplicationController");
+    SEL find = NSSelectorFromString(@"applicationWithBundleIdentifier:");
+    if (![controller respondsToSelector:find]) return YES;
+    return ((id (*)(id, SEL, id))objc_msgSend)(controller, find, bundleId) != nil;
+}
+
+static void rc_note_front_app(NSString *bundleId) {
+    if ([bundleId isEqualToString:g_rcLastApp] || [bundleId isEqualToString:@"com.apple.springboard"] || !rc_can_go_back_to(bundleId)) return;
+    g_rcAppBeforeLast = g_rcLastApp;
+    g_rcLastApp = [bundleId copy];
+}
+
+// The app Previous App goes to: from an app, the one used before it; from the Home Screen, the
+// last one used. After a respring nothing has been noted yet, so the app switcher's order is used.
+static NSString *rc_previous_app(void) {
+    __block NSString *previous = nil;
+    rc_dispatch_sync_main_safe(^{
+        NSString *front = rc_front_app();
+        rc_note_front_app(front);
+        for (NSString *candidate in @[g_rcLastApp ?: @"", g_rcAppBeforeLast ?: @""]) {
+            if ([candidate isEqualToString:front] || !rc_can_go_back_to(candidate)) continue;
+            previous = candidate;
+            return;
+        }
+        id switcher = rc_shared_instance("SBMainSwitcherControllerCoordinator") ?: rc_shared_instance("SBMainSwitcherViewController");
+        SEL recents = NSSelectorFromString(@"recentAppLayouts"), items = NSSelectorFromString(@"allItems"), identifier = @selector(bundleIdentifier);
+        NSArray *layouts = [switcher respondsToSelector:recents] ? ((id (*)(id, SEL))objc_msgSend)(switcher, recents) : nil;
+        if (![layouts isKindOfClass:[NSArray class]]) return;
+        for (id layout in layouts) {
+            NSArray *displayItems = [layout respondsToSelector:items] ? ((id (*)(id, SEL))objc_msgSend)(layout, items) : nil;
+            if (![displayItems isKindOfClass:[NSArray class]]) continue;
+            for (id item in displayItems) {
+                NSString *bundleId = [item respondsToSelector:identifier] ? ((id (*)(id, SEL))objc_msgSend)(item, identifier) : nil;
+                if (![bundleId isKindOfClass:[NSString class]] || [bundleId isEqualToString:front] || !rc_can_go_back_to(bundleId)) continue;
+                previous = bundleId;
+                return;
+            }
+        }
+    });
+    return previous;
+}
+
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -29511,7 +29660,6 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
         if (now - s_last_camera_app_trigger > 2.0) {
             s_last_camera_app_trigger = now;
-            g_currentAppBundleId = @"com.apple.camera";
             SRLog(@"[AppLaunch] Camera App Launched event received (lockscreen or unlocked), triggering app_launch_com.apple.camera");
             RC_FireAppTriggers(@"app_launch_", @"com.apple.camera");
         }
@@ -29546,19 +29694,15 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (void)frontDisplayDidChange:(id)arg1 {
     %orig;
+    // At once, for Previous App: by the time the triggers below look, another app may be in front
+    rc_note_front_app(rc_front_app());
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if ([self respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
             SBApplication *frontApp = [self _accessibilityFrontMostApplication];
             NSString *bundleId = [frontApp bundleIdentifier];
             
-            // Track previous app for the 'previous app' action
-            if ((bundleId && ![bundleId isEqualToString:g_currentAppBundleId]) || (!bundleId && g_currentAppBundleId)) {
-                if (g_currentAppBundleId && ![g_currentAppBundleId isEqualToString:@"com.apple.springboard"]) {
-                    g_previousAppBundleId = g_currentAppBundleId;
-                }
-                g_currentAppBundleId = bundleId;
-            }
-            
+            rc_note_front_app(bundleId);
+
             static NSString *lastApp = nil;
             NSString *effectiveBundleId = bundleId ?: @"com.apple.springboard";
             if (![effectiveBundleId isEqualToString:lastApp]) {

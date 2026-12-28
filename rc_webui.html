@@ -4653,7 +4653,7 @@ MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => 
 }));
 const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
 
-// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap ripples for every count
 function multiFingerPhoneIcons() {
   const gestureByKind = {
     0: 'tap',
@@ -4907,8 +4907,20 @@ function svgArrow(x, y, dir, len, width) {
   return `<path d="M${fx} ${fy} L${tx} ${ty} M${tx - d[0] * head + px * head} ${ty - d[1] * head + py * head} L${tx} ${ty} L${tx - d[0] * head - px * head} ${ty - d[1] * head - py * head}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
+// Where the fingertips go (as RCFingertipCentres in the app): a row for two and three fingers, two
+// rows for four (2 + 2) and five (3 + 2). raise lifts the middle finger of three.
+function fingertipCentres(count, y, raise) {
+  if (count <= 2) return [[15.5, y], [24.5, y]];
+  if (count === 3) return [[14, y], [20, y - raise], [26, y]];
+  const upper = count === 4 ? [16.5, 23.5] : [14, 20, 26], lower = count === 4 ? [16.5, 23.5] : [17, 23];
+  return [...upper.map(x => [x, y - 2.9]), ...lower.map(x => [x, y + 2.9])];
+}
+
 function phoneIconSVG(spec) {
   const parts = [];
+  const fingerCount = Math.max(2, spec.count || 2), twoRows = fingerCount > 3;
+  const fingertips = (y, r, raise) => fingertipCentres(fingerCount, y, raise).forEach(([x, cy]) =>
+    parts.push(`<circle cx="${x}" cy="${cy.toFixed(1)}" r="${r}" fill="currentColor"/>`));
   const rect = (x, y, w, h, r, extra = 'fill="currentColor"') => parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${extra}/>`);
   if (spec.shake) {
     rect(9, 1, 22, 38, 5, 'fill="none" stroke="currentColor" stroke-width="2.4"');
@@ -4921,7 +4933,8 @@ function phoneIconSVG(spec) {
     const buttons = { ringer: [5, 5, 3.4, 5], volUp: [5, 12, 3.4, 7], volDown: [5, 21, 3.4, 7], power: [31.6, 11, 3.4, 10] };
     (spec.buttons || []).forEach(b => { const r = buttons[b]; if (r) rect(r[0], r[1], r[2], r[3], 1.4); });
     if (spec.home) parts.push('<circle cx="20" cy="33.5" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/>');
-    const zones = { top: [11, 3, 18, 8], bottom: [11, 29, 18, 8], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
+    const barHeight = twoRows ? 13 : 8;
+    const zones = { top: [11, 3, 18, barHeight], bottom: [11, 37 - barHeight, 18, barHeight], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
     const zone = zones[spec.zone];
     if (zone) rect(zone[0], zone[1], zone[2], zone[3], 3, 'fill="currentColor" fill-opacity="0.42"');
     if (spec.dot) parts.push(`<circle cx="${{ L: 15, C: 20, R: 25 }[spec.dot]}" cy="7" r="3" fill="currentColor"/>`);
@@ -4944,41 +4957,33 @@ function phoneIconSVG(spec) {
     if (spec.fingers) {
       // A fingertip per finger in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
-      const fy = down ? 7 : 33;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 4.8 : 9;
-      const r = n > 2 ? 2.2 : 3;
-      const start = 20 - (n - 1) * spacing / 2;
-      parts.push(Array.from({ length: n }, (_, i) => `<circle cx="${(start + i * spacing).toFixed(1)}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
+      fingertips(zone[1] + zone[3] / 2, fingerCount === 2 ? 3 : 2.2, 0);
+      parts.push(svgArrow(20, down ? (twoRows ? 26.5 : 23) : (twoRows ? 13.5 : 17), spec.fingers, twoRows ? 13 : 14, 2.6));
     }
     if (spec.twoFingers) {
       const tf = spec.twoFingers;
       const isUp = tf === 'up', isTap = tf === 'tap';
-      const fy = isTap ? 22 : isUp ? 28 : 12.5;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 6.2 : 9;
-      const r = n > 2 ? 2.3 : 2.6;
-      const start = 20 - (n - 1) * spacing / 2;
-      const centres = Array.from({ length: n }, (_, i) => +(start + i * spacing).toFixed(1));
-      parts.push(centres.map(cx => `<circle cx="${cx}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      if (isTap && n === 2) {
-        centres.forEach(cx => {
-          parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
+      const isTurn = tf === 'cw' || tf === 'ccw';
+      const fy = isTurn ? 20 : isTap ? 25 : isUp ? (twoRows ? 28.8 : 28) : (twoRows ? 11.2 : 12.5);
+      fingertips(fy, fingerCount === 2 ? 2.6 : 2.4, 1.8);
+      if (isTap) {
+        // One tap by all of them: two ripples above the fingertips
+        [0, 3.8].forEach(ripple => {
+          const r = (twoRows ? 10.2 : 8.2) + ripple, dx = r * Math.cos(53 * Math.PI / 180), dy = r * Math.sin(53 * Math.PI / 180);
+          parts.push(`<path d="M${(20 - dx).toFixed(1)} ${(fy - dy).toFixed(1)} A${r} ${r} 0 0 1 ${(20 + dx).toFixed(1)} ${(fy - dy).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`);
         });
-      } else if (tf === 'cw' || tf === 'ccw') {
-        const cw = tf === 'cw', cx = 20, cy = 25, r = 4.8;
-        const sRad = (cw ? 55 : 125) * Math.PI / 180;
-        const eRad = (cw ? -35 : -145) * Math.PI / 180;
-        const sx = cx + r * Math.cos(sRad), sy = cy + r * Math.sin(sRad);
-        const ex = cx + r * Math.cos(eRad), ey = cy + r * Math.sin(eRad);
-        const tx = cw ? -Math.sin(eRad) : Math.sin(eRad), ty = cw ? Math.cos(eRad) : -Math.cos(eRad);
-        const nx = -ty, ny = tx, head = 3.2;
-        const x1 = ex - tx * head + nx * head * 0.85, y1 = ey - ty * head + ny * head * 0.85;
-        const x2 = ex - tx * head - nx * head * 0.85, y2 = ey - ty * head - ny * head * 0.85;
-        parts.push(`<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 1 ${cw ? 1 : 0} ${ex.toFixed(1)} ${ey.toFixed(1)} M${x1.toFixed(1)} ${y1.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      } else if (isTurn) {
+        // Two curved arrows around the fingertips, above and below, the way the hand turns
+        const way = tf === 'cw' ? 1 : -1, r = twoRows ? 12 : 9.8, reach = (twoRows ? 38 : 43) * Math.PI / 180, head = 3;
+        const point = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+        [-Math.PI / 2, Math.PI / 2].forEach(middle => {
+          const from = middle - way * reach, to = middle + way * reach;
+          const x = 20 + r * Math.cos(to), y = fy + r * Math.sin(to);
+          const ax = -Math.sin(to) * way, ay = Math.cos(to) * way; // the way the arc is going at its tip
+          parts.push(`<path d="M${point(20 + r * Math.cos(from), fy + r * Math.sin(from))} A${r} ${r} 0 0 ${way > 0 ? 1 : 0} ${point(x, y)} M${point(x - (ax + ay * 0.85) * head, y - (ay - ax * 0.85) * head)} L${point(x, y)} L${point(x - (ax - ay * 0.85) * head, y - (ay + ax * 0.85) * head)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+        });
       } else {
-        parts.push(svgArrow(20, isUp ? 15 : 25, tf, 12, 2.6));
+        parts.push(svgArrow(20, isUp ? (twoRows ? 13 : 15) : (twoRows ? 26.5 : 25), tf, 12, 2.6));
       }
     }
     const mark = spec.mark;
@@ -5227,6 +5232,7 @@ const CMD_NAMES = {
   'dance party':'Dance Party','dance party toggle':'Dance Party','dance party on':'Dance Party On','dance party off':'Dance Party Off',
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
   'appearance dark':'Appearance Dark','appearance light':'Appearance Light','appearance toggle':'Appearance Toggle',
+  'night shift on':'Night Shift On','night shift off':'Night Shift Off','night shift toggle':'Night Shift Toggle',
   'rotate lock':'Rotate Lock','rotate unlock':'Rotate Unlock','rotate toggle':'Rotate Toggle',
   'orientation set portrait':'Orientation: Portrait','orientation set portrait up':'Orientation: Portrait','orientation set landscape left':'Orientation: Landscape Left','orientation set landscape':'Orientation: Landscape Left','orientation set landscape right':'Orientation: Landscape Right','orientation set portrait upside down':'Orientation: Upside Down','orientation set upside down':'Orientation: Upside Down','orientation set auto':'Orientation: Auto','orientation rotate clockwise':'Rotate Screen Clockwise','orientation rotate cw':'Rotate Screen Clockwise','orientation rotate counterclockwise':'Rotate Screen Counterclockwise','orientation rotate ccw':'Rotate Screen Counterclockwise',
   'safari close-tabs':'Safari: Close All Tabs','safari close tabs':'Safari: Close All Tabs','safari close all tabs':'Safari: Close All Tabs','safari close-all-tabs':'Safari: Close All Tabs',
@@ -5716,6 +5722,7 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd.startsWith('night shift warmth ')) return `Set Night Shift Warmth ${cmd.slice(19)}%`;
   if (lowCmd === 'brightness up')         return 'Brightness Up';
   if (lowCmd === 'brightness down')       return 'Brightness Down';
   if (lowCmd.startsWith('brightness up ')) {
@@ -5926,6 +5933,7 @@ function iconForCmd(cmd) {
     'dance party':'bolt_fill','dance party toggle':'bolt_fill','dance party on':'bolt_fill','dance party off':'bolt_slash_fill',
     'button triggers pause 15':'pause_circle','button triggers pause 60':'pause_circle','button triggers pause':'pause_circle','button triggers resume':'play_circle',
     'appearance dark':'moon_fill','appearance light':'sun_max_fill','appearance toggle':'circle_lefthalf_fill',
+    'night shift on':'moon_stars_fill','night shift off':'moon_stars_fill','night shift toggle':'moon_stars_fill',
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
     'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
@@ -5994,6 +6002,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
+  if (lowCmd.startsWith('night shift warmth ')) return { icon:'thermometer_sun_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
@@ -6078,6 +6087,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Night Shift',       cmd:'night shift toggle', icon:'moon_stars_fill', is_toggle:true, keywords:'night shift blue light warm screen display' },
+    { name:'Set Night Shift Warmth…', cmd:'__SET_NIGHT_SHIFT_WARMTH__', icon:'thermometer_sun_fill', needs_input:true, keywords:'night shift blue light color temperature screen display' },
     { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
     { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
@@ -6173,6 +6184,7 @@ const CONDITION_DEFS = [
   { key:'island', title:'Dynamic Island', icon:'capsule_fill', section:'Device', values:[{value:'ACTIVE',title:'Live Activity Running'},{value:'NONE',title:'No Live Activity'},{value:'EXPANDED',title:'Expanded'},{value:'NOT_EXPANDED',title:'Not Expanded'}] },
   { key:'notification_center', title:'Notification Center', icon:'bell_fill', section:'Device', values:[{value:'OPEN',title:'Open'},{value:'CLOSED',title:'Closed'}] },
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
+  { key:'night_shift', title:'Night Shift', icon:'moon_stars_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
@@ -7672,6 +7684,7 @@ function parseToggleCmd(cmd) {
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
+    { key:'nightshift', name:'Night Shift', icon:'moon_stars_fill', prefixes:['night shift '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
@@ -8950,6 +8963,7 @@ const LEVEL_ACTIONS = {
   'set-vol ': ['Volume', 'The media volume to set, from 0 to 100.', 0],
   'ringer volume ': ['Ringer Volume', 'The ringer and alerts volume to set, from 0 to 100.', 0],
   'brightness ': ['Brightness', 'The screen brightness to set, from 0 to 100.', 0],
+  'night shift warmth ': ['Night Shift Warmth', 'The Night Shift warmth to set, from 0 to 100.', 0],
   'flashlight ': ['Flashlight Intensity', 'The flashlight brightness to set, from 1 to 100.', 1],
 };
 // A level command: the prefix, then a number or a variable
@@ -9882,6 +9896,8 @@ function editAction(idx) {
       promptLevelAction('set-vol ', idx);
     } else if (isLevelCommand(low, 'ringer volume ')) {
       promptLevelAction('ringer volume ', idx);
+    } else if (isLevelCommand(low, 'night shift warmth ')) {
+      promptLevelAction('night shift warmth ', idx);
     } else if (isLevelCommand(low, 'brightness ')) {
       promptLevelAction('brightness ', idx);
     } else if (low === 'unlock' || low.startsWith('unlock ')) {
@@ -10321,6 +10337,8 @@ function selectPickerAction(act) {
     promptLevelAction('set-vol ', null);
   } else if (c === '__SET_RINGER_VOLUME__') {
     promptLevelAction('ringer volume ', null);
+  } else if (c === '__SET_NIGHT_SHIFT_WARMTH__') {
+    promptLevelAction('night shift warmth ', null);
   } else if (c === '__SET_BRIGHTNESS__') {
     promptLevelAction('brightness ', null);
   } else if (c === '__SET_ORIENTATION__') {
@@ -11420,6 +11438,7 @@ const VALUE_COMMANDS = [
     ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'smallcircle_fill_circle_fill'],
     ['Timer', 'timer status', 'timer'], ['Proximity', 'proximity status', 'hand_raised_fill']]],
   ['Display', [['Orientation', 'orientation status', 'rotate_right_fill'], ['Appearance', 'appearance status', 'circle_lefthalf_fill'],
+    ['Night Shift', 'night shift status', 'moon_stars_fill'],
     ['Auto-Lock', 'autolock status', 'timer']]],
 ];
 let commandPickerAnswers = {};
@@ -13592,6 +13611,7 @@ const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'cam
 const BANNER_PLACEHOLDERS = {
   '__SET_VOLUME__': ['set-vol '],
   '__SET_BRIGHTNESS__': ['brightness '],
+  '__SET_NIGHT_SHIFT_WARMTH__': ['night shift warmth '],
   '__SET_ORIENTATION__': ['orientation set '],
   '__SAFARI_CLEAR_HISTORY__': ['safari clear-history ', 'safari clear history '],
   '__CAMERA_PICKER__': ['camera ', 'open camera ', 'camera', 'open camera'],

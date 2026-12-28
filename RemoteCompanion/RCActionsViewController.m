@@ -1467,6 +1467,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"ringer volume "]) {
         baseText = @"Set Ringer Volume ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:14]];
+    } else if ([lower hasPrefix:@"night shift warmth "]) {
+        baseText = @"Set Night Shift Warmth ";
+        paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:19]];
     } else if ([lower isEqualToString:@"brightness"] || [lower isEqualToString:@"brightness status"]) {
         baseText = @"Brightness";
     } else if (isBrightnessStep) {
@@ -1989,6 +1992,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
 }
 
+- (void)refreshFingersButton {
+    NSInteger fingers = 0;
+    if (!self.fingersButton || !RCMultiFingerParseKey(self.triggerKey, NULL, &fingers)) return;
+    self.fingersButton.menu = [self fingersMenu];
+    self.fingersButton.accessibilityLabel = @"Fingers";
+    self.fingersButton.accessibilityValue = [NSString stringWithFormat:@"%ld", (long)fingers];
+}
+
 // Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
 // excluded apps, run history), and chain steps and favorites follow it.
 - (void)changeFingers:(NSInteger)fingers {
@@ -2017,10 +2028,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
     self.title = [cm displayNameForTrigger:newKey];
-    if (self.fingersButton) {
-        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
-        self.fingersButton.menu = [self fingersMenu];
-    }
+    [self refreshFingersButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];
 }
@@ -2633,15 +2641,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
-    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
-    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
-        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
-                                                                         menu:[self fingersMenu]];
-        self.fingersButton = fingersButton;
-        [rightItems insertObject:fingersButton atIndex:0];
+    // A multi-finger gesture's count, in the navigation bar so it is found without a menu: the nine
+    // gestures stay nine, and the count changes here, carrying the whole trigger. Leftmost of the icons.
+    if (RCMultiFingerParseKey(_triggerKey, NULL, NULL)) {
+        UIImage *hand = [UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"];
+        self.fingersButton = [[UIBarButtonItem alloc] initWithImage:hand menu:nil];
+        [self refreshFingersButton];
+        [rightItems addObject:self.fingersButton];
     }
 
     self.navigationItem.rightBarButtonItems = rightItems;
@@ -3263,6 +3269,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             @"__SET_VOLUME__": @"set-vol 50",
             @"__SET_RINGER_VOLUME__": @"ringer volume 50",
             @"__SET_BRIGHTNESS__": @"brightness 50",
+            @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth 50",
             @"__DELAY__": @"delay 1",
             @"__CAMERA_PICKER__": @"camera photo",
             @"__CAMERA_VIDEO_PICKER__": @"camera video 2x",
@@ -4224,6 +4231,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"night_shift",
+            @"title": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF", @"title": @"Off" }
+            ]
+        },
+        @{
             @"key": @"flashlight",
             @"title": @"Flashlight",
             @"icon": @"flashlight.on.fill",
@@ -4784,10 +4801,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self.tableView reloadData];
 }
 
-// Volume, Ringer Volume and Brightness: their command's prefix, for the picker's item or a stored command
+// Volume, Ringer Volume, Brightness and Night Shift warmth: their command's prefix, for the picker's item or a stored command
 - (NSString *)levelPrefixForCommand:(NSString *)command {
     if (![command isKindOfClass:[NSString class]]) return nil;
-    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness " };
+    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness ", @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth " };
     if (placeholders[command]) return placeholders[command];
     // A stored command: the prefix, then a number or a variable
     static NSRegularExpression *value;
@@ -5074,7 +5091,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
     item.kind = RCInlineRowKindNumber;
     item.name = delay ? @"Wait" : [prefix isEqualToString:@"set-vol "] ? @"Set Volume"
-             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume" : @"Set Brightness";
+             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume"
+             : [prefix isEqualToString:@"night shift warmth "] ? @"Set Night Shift Warmth" : @"Set Brightness";
     item.caption = delay ? @"Duration" : @"Percent";
     item.unit = delay ? @"s" : @"%";
     item.unitNeedsSpace = delay;
@@ -5237,9 +5255,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (!prefix) return;
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
     NSString *current = [command hasPrefix:prefix] ? [[command substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : nil;
-    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume" : @"Brightness";
+    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume"
+                    : [prefix isEqualToString:@"night shift warmth "] ? @"Night Shift Warmth" : @"Brightness";
     NSString *note = [prefix isEqualToString:@"set-vol "] ? @"The media volume to set, from 0 to 100."
                    : [prefix isEqualToString:@"ringer volume "] ? @"The ringer and alerts volume to set, from 0 to 100."
+                   : [prefix isEqualToString:@"night shift warmth "] ? @"The Night Shift warmth to set, from 0 to 100."
                    : @"The screen brightness to set, from 0 to 100.";
     RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:@"Percent" value:current otherActions:self.actions];
     editor.placeholder = @"50";
@@ -5782,9 +5802,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
     UIBarButtonItem *paste = self.pasteButton;
     if (show) {
-        if (![items containsObject:paste]) [items addObject:paste]; // leftmost, so left of Play
+        if (![items containsObject:paste]) [items addObject:paste]; // left of Play
     } else {
         [items removeObject:paste];
+    }
+    // Fingers stays leftmost
+    if (self.fingersButton && [items containsObject:self.fingersButton]) {
+        [items removeObject:self.fingersButton];
+        [items addObject:self.fingersButton];
     }
     self.navigationItem.rightBarButtonItems = items;
 }

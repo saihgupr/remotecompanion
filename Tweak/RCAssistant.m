@@ -398,7 +398,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"volume", @"vol ", @"mute", @"ringer",
         @"brightness", @"timer", @"autolock",
         @"wifi", @"bluetooth", @"bt ", @"cellular", @"cell ", @"location", @"airplane",
-        @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance",
+        @"dnd", @"low power", @"lpm", @"rotate", @"orientation", @"appearance", @"night shift",
         @"assistive touch", @"assistive-touch", @"assistivetouch",
         @"anc", @"haptics", @"focus", @"airplay", @"ha", @"toast",
         @"spotlight", @"reachability", @"screenrecord", @"camera",
@@ -1264,6 +1264,13 @@ static RCAssistantStep * _Nullable RCTryToggleFeatureRegistry(RCAssistantVerb ve
                 @"synonyms": @[@"dark mode", @"night mode", @"dark theme", @"dark appearance"]
             },
             @{
+                @"id": @"night_shift",
+                @"name": @"Night Shift",
+                @"cmd": @"night shift",
+                @"on": @"on", @"off": @"off", @"toggle": @"toggle", @"status": @"status",
+                @"synonyms": @[@"night shift", @"nightshift", @"blue light filter", @"warm screen"]
+            },
+            @{
                 @"id": @"light_mode",
                 @"name": @"Light Mode",
                 @"cmd": @"appearance",
@@ -2034,6 +2041,8 @@ static RCAssistantStep * _Nullable RCTryUniversalStatusQuery(NSString *clause) {
               @"syns": @[@"reachability"]},
             @{@"id": @"appearance_status", @"cmd": @"appearance status", @"name": @"appearance",
               @"syns": @[@"appearance", @"dark mode", @"light mode", @"theme"]},
+            @{@"id": @"night_shift_status", @"cmd": @"night shift status", @"name": @"Night Shift",
+              @"syns": @[@"night shift", @"nightshift"]},
             @{@"id": @"ringer_status", @"cmd": @"ringer status", @"name": @"ringer",
               @"syns": @[@"ringer", @"silent mode", @"ring mode"]},
             @{@"id": @"volume_status", @"cmd": @"volume", @"name": @"volume",

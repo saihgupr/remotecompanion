@@ -8,12 +8,13 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = RemoteCompanion
 
-RemoteCompanion_FILES = main.m RCAppDelegate.m RCConfigManager.m RCTriggersViewController.m RCActionsViewController.m RCActionPickerViewController.m RCSettingsViewController.m RCBackup.m RCBannersViewController.m RCIntegrationsViewController.m RCHASettingsViewController.m RCKMSettingsViewController.m RCMQTTSettingsViewController.m RCAudioStreamSettingsViewController.m RCMQTTClient.m RCMQTTTriggerViewController.m RCNFCTriggerViewController.m RCShortcutPickerViewController.m RCTextInputViewController.m RCAppPickerViewController.m RCServerClient.m RCWiFiTriggerViewController.m RCLocationTriggerViewController.m RCBluetoothTriggerViewController.m RCAudioOutputTriggerViewController.m RCUITweaker.m RCNotificationTriggerViewController.m RCScheduledTriggerViewController.m RCChainTriggerViewController.m RCHAEntityPickerViewController.m RCKMMacroPickerViewController.m
+RemoteCompanion_FILES = main.m RCAppDelegate.m RCBackSwipeGuard.m RCConfigManager.m RCTriggersViewController.m RCActionsViewController.m RCActionPickerViewController.m RCSettingsViewController.m RCBackup.m RCBannersViewController.m RCIntegrationsViewController.m RCHASettingsViewController.m RCKMSettingsViewController.m RCMQTTSettingsViewController.m RCAudioStreamSettingsViewController.m RCMQTTClient.m RCMQTTTriggerViewController.m RCNFCTriggerViewController.m RCShortcutPickerViewController.m RCTextInputViewController.m RCAppPickerViewController.m RCServerClient.m RCWiFiTriggerViewController.m RCLocationTriggerViewController.m RCBluetoothTriggerViewController.m RCAudioOutputTriggerViewController.m RCUITweaker.m RCNotificationTriggerViewController.m RCScheduledTriggerViewController.m RCChainTriggerViewController.m RCHAEntityPickerViewController.m RCKMMacroPickerViewController.m
 RemoteCompanion_FRAMEWORKS = UIKit Foundation UserNotifications CoreNFC MobileCoreServices LocalAuthentication JavaScriptCore CoreLocation MapKit AVFoundation Vision PhotosUI CoreMedia CoreVideo ImageIO
 RemoteCompanion_CFLAGS = -fobjc-arc -I../Tweak
 RemoteCompanion_FILES += RCNewTriggerViewController.m RCNotificationTapTriggerViewController.m RCNotificationEditorViewController.m RCNotifyCommand.m
 RemoteCompanion_FILES += RCIAmLazySettingsViewController.m
 RemoteCompanion_FILES += RCWhatsNew.m
+RemoteCompanion_FILES += RCAddOnStoreViewController.m
 RemoteCompanion_FILES += RCTriggerPickerViewController.m RCConditionComposer.m RCRulesViewController.m RCRuleEditorViewController.m
 RemoteCompanion_FILES += RCTriggerCatalog.m
 RemoteCompanion_LDFLAGS = -lc++
@@ -23,7 +24,7 @@ RemoteCompanion_FILES += RCGesturesViewController.m RCPlayGestureViewController.
 RemoteCompanion_FILES += RCMenuEditorViewController.m
 RemoteCompanion_FILES += RCScreenActions.m
 RemoteCompanion_FILES += RCScanOCR.m RCScanViewController.m
-RemoteCompanion_RESOURCE_FILES = Info.plist Icon.png AppIcon60x60@2x.png AppIcon60x60@3x.png Entitlements.plist
+RemoteCompanion_RESOURCE_FILES = Info.plist Icon.png AppIcon60x60@2x.png AppIcon60x60@3x.png Entitlements.plist ../docs/addons.json
 RemoteCompanion_INSTALL_PATH = /Applications
 RemoteCompanion_FILES += RCDevicePickerViewController.m
 RemoteCompanion_FILES += RCBatteryTriggerViewController.m
