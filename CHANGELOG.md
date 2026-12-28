@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Delay going back to All on New Trigger and Select Action**: tapping the chosen category again took a moment to show the full list.
 - **Quick back swipes no longer lock up the app**: a second back swipe made while the last screen was still sliding away could leave the app ignoring every tap until it was left and reopened. A back swipe now waits until the screen has finished moving.
 - **`tap "Text"` taps visible text**: the older `tap` command took anything that wasn't two numbers as x=0, y=0 (so `rc tap "ECSTATIC DANCE"` sent a HID tap to the top-left corner and replied "Tap sent via IOHIDEvent"); a non-numeric `tap` now uses the same OCR text tap as `screen tap "Text"`, while coordinate taps work as before.
 - **Assistant commands on another device now run in order**: a multi-step remote command (`play jazz on ipad`) sent its steps to the other device at the same time, so the search could run before Music had even opened and nothing played. Remote steps from the assistant now wait for the other device to answer before the next one is sent, the same way they run locally.
