@@ -7,6 +7,9 @@
 // here), and whoever opened the picker closes it once the action is added
 @property (nonatomic, copy) BOOL (^staysOpenFor)(NSString *action);
 
+// Leaves out what only makes sense among other actions, like If or Delay
+@property (nonatomic, assign) BOOL singleAction;
+
 // The action catalog this picker shows (sections of @{name, command, icon}), for other screens
 - (NSArray<NSArray<NSDictionary *> *> *)catalogSections;
 - (NSArray<NSString *> *)catalogSectionTitles;

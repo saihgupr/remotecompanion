@@ -500,11 +500,14 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 
     // The vibration settings as this iOS version's Settings shows them: iOS 17's one Haptics
     // menu in place of the two switches, or the switches by their name for this version
+    NSSet *onlyInSequence = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__CHOOSE_MENU__",
+                                                  @"__WAIT_UNTIL__", @"__AUTHENTICATE__", @"__DELAY__"]];
     NSMutableArray *sections = [NSMutableArray array];
     for (NSArray *section in _sections) {
         NSMutableArray *items = [NSMutableArray array];
         for (NSDictionary *item in section) {
             NSString *command = item[@"command"];
+            if (self.singleAction && [onlyInSequence containsObject:command]) continue;
             // Focus modes came with iOS 15
             if ([command isEqualToString:@"__FOCUS__"] && ![RCConfigManager supportsFocus]) continue;
             BOOL silent = [command isEqualToString:@"vibration silent-toggle"], ring = [command isEqualToString:@"vibration ring-toggle"];
@@ -579,6 +582,11 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 
     _browseSections = RCPickerGroupedSections(_sections, _sectionTitles);
     self.cachedNewActions = nil;
+}
+
+- (void)setSingleAction:(BOOL)singleAction {
+    _singleAction = singleAction;
+    [self rebuildSections];
 }
 
 - (NSArray<NSArray<NSDictionary *> *> *)catalogSections {
