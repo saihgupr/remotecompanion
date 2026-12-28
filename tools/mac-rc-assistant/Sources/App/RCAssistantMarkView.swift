@@ -12,20 +12,20 @@ final class RCAssistantMarkView: NSView {
     private static let outerRadiusMax: CGFloat = 44.5
     private static let outerStroke: CGFloat = 8.4
     private static let outerSweep: CGFloat = 0.24
-    private static let outerSpin: TimeInterval = 4.6
-    private static let outerBreath: TimeInterval = 5.8
+    private static let outerSpin: TimeInterval = 9.2
+    private static let outerBreath: TimeInterval = 11.6
 
     private static let innerRadiusMin: CGFloat = 23.5
     private static let innerRadiusMax: CGFloat = 27.5
     private static let innerStroke: CGFloat = 8.8
     private static let innerSweep: CGFloat = 0.20
-    private static let innerSpin: TimeInterval = 3.4
-    private static let innerBreath: TimeInterval = 4.6
-    private static let innerBreathDelay: TimeInterval = 2.3
+    private static let innerSpin: TimeInterval = 6.8
+    private static let innerBreath: TimeInterval = 9.2
+    private static let innerBreathDelay: TimeInterval = 4.6
 
     private static let coreRadiusMin: CGFloat = 11.2
     private static let coreRadiusMax: CGFloat = 11.75
-    private static let coreBreath: TimeInterval = 3.4
+    private static let coreBreath: TimeInterval = 6.8
 
     private static let tileFill = NSColor(hex: "#303031").cgColor
     private static let tileStroke = NSColor(white: 1, alpha: 0.14).cgColor
