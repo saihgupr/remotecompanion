@@ -723,6 +723,7 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
     if (front.length && ![front isEqualToString:@"com.apple.springboard"]) {
         expect(@"conditions.front_app.current", @"front_app", front, YES);
     }
+    expect(@"conditions.front_app.any", @"front_app", @"*", front.length && ![front isEqualToString:@"com.apple.springboard"]);
     expect(@"conditions.front_app.other", @"front_app", @"com.example.rctk.none", NO);
 }
 

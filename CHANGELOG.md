@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Any bundle ID in the app lists**: typing a full bundle ID in the search field of an app list offers that app, also when the list leaves it out, such as a hidden system app or one that isn't installed. In the app and the Web UI ([#249](https://github.com/saihgupr/RemoteCompanion/issues/249)).
+- **Any App**: the Front Application condition can be Any App: true while an app is open, and false on the Home Screen ([#249](https://github.com/saihgupr/RemoteCompanion/issues/249)).
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
 

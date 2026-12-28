@@ -20,7 +20,21 @@
 + (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleIdentifier format:(int)format scale:(CGFloat)scale;
 @end
 
+NSString *const RCAnyAppIdentifier = @"*";
+
+// A bundle ID the list doesn't have, typed in the search field or picked earlier. Has what the list
+// reads from an LSApplicationProxy. It goes by its ID: a hidden app's name can be another app's
+// (com.apple.mobilesms.compose is called Messages too).
+@interface RCPickerTypedApp : NSObject
+@property (nonatomic, copy) NSString *applicationIdentifier;
+@property (nonatomic, copy, nullable) NSString *localizedName;
+@end
+
+@implementation RCPickerTypedApp
+@end
+
 @interface RCAppPickerViewController () <UISearchResultsUpdating>
+@property (nonatomic, strong) NSDictionary<NSString *, NSString *> *hiddenIds; // apps left out of the list: lowercase id -> as the system writes it
 @property (nonatomic, strong) NSArray<LSApplicationProxy *> *allApps;
 @property (nonatomic, strong) NSArray<LSApplicationProxy *> *filteredApps;
 @property (nonatomic, strong) UISearchController *searchController;
@@ -66,7 +80,9 @@
     self.searchController.obscuresBackgroundDuringPresentation = NO;
     // Keep the navigation bar visible while searching so Done stays in reach after ticking an app.
     self.searchController.hidesNavigationBarDuringPresentation = NO;
-    self.searchController.searchBar.placeholder = @"Search Apps";
+    self.searchController.searchBar.placeholder = @"App Name or Bundle ID";
+    self.searchController.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.searchController.searchBar.autocorrectionType = UITextAutocorrectionTypeNo;
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -123,8 +139,11 @@
         // template icon and a raw id. Those live outside the app folders,
         // aren't .app bundles, or have no display name.
         NSMutableArray *visible = [NSMutableArray array];
+        NSMutableDictionary *hiddenIds = [NSMutableDictionary dictionary];
         for (LSApplicationProxy *app in apps) {
             NSString *path = app.bundleURL.path;
+            NSString *key = app.applicationIdentifier.lowercaseString;
+            if (key.length) hiddenIds[key] = app.applicationIdentifier;
             if (!path.length) continue;
             if (![[path pathExtension] isEqualToString:@"app"]) continue;
             if ([path hasPrefix:@"/System/"]) continue;
@@ -135,17 +154,58 @@
         
         // Let's sort by name.
         NSSortDescriptor *sort = [NSSortDescriptor sortDescriptorWithKey:@"localizedName" ascending:YES selector:@selector(localizedCaseInsensitiveCompare:)];
-        self.allApps = [visible sortedArrayUsingDescriptors:@[sort]];
-        self.filteredApps = self.allApps;
+        NSArray *sorted = [visible sortedArrayUsingDescriptors:@[sort]];
+        for (LSApplicationProxy *app in visible) [hiddenIds removeObjectForKey:app.applicationIdentifier.lowercaseString];
         
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self.tableView reloadData];
+            self.hiddenIds = hiddenIds;
+            self.allApps = sorted;
+            // Ticked before and not in the list: shown too, so they can be unticked
+            for (NSString *bundleId in self.chosen) {
+                if (![bundleId isEqualToString:RCAnyAppIdentifier] && ![self listsBundleID:bundleId]) [self addToList:[self typedAppWithID:bundleId]];
+            }
+            [self updateSearchResultsForSearchController:self.searchController];
             self.navigationItem.rightBarButtonItem = self.doneItem; // nil unless several apps can be ticked
         });
     });
 }
 
+#pragma mark - Typed Bundle IDs
+
+- (BOOL)listsBundleID:(NSString *)bundleId {
+    for (LSApplicationProxy *app in self.allApps) {
+        if ([app.applicationIdentifier caseInsensitiveCompare:bundleId] == NSOrderedSame) return YES;
+    }
+    return NO;
+}
+
+- (LSApplicationProxy *)typedAppWithID:(NSString *)bundleId {
+    RCPickerTypedApp *app = [[RCPickerTypedApp alloc] init];
+    app.applicationIdentifier = self.hiddenIds[bundleId.lowercaseString] ?: bundleId;
+    return (LSApplicationProxy *)app;
+}
+
+- (void)addToList:(LSApplicationProxy *)app {
+    self.allApps = [@[app] arrayByAddingObjectsFromArray:self.allApps ?: @[]];
+}
+
+// The row for a bundle ID typed in the search field, when no listed app has it
+- (LSApplicationProxy *)typedAppForSearch:(NSString *)text {
+    NSString *bundleId = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!self.allApps || [bundleId rangeOfString:@"^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+$" options:NSRegularExpressionSearch].location == NSNotFound) return nil;
+    return [self listsBundleID:bundleId] ? nil : [self typedAppWithID:bundleId];
+}
+
 #pragma mark - Table View
+
+// Any App is a section of its own, first, while nothing is searched
+- (BOOL)showsAnyApp {
+    return self.allowsAnyApp && self.searchController.searchBar.text.length == 0;
+}
+
+- (NSInteger)firstListSection {
+    return [self showsAnyApp] ? 1 : 0;
+}
 
 - (NSUInteger)chosenIndexForBundleID:(NSString *)bundleID {
     // Exclusions are normalized case-insensitively, whereas Launch Services may
@@ -180,30 +240,32 @@
 }
 
 - (LSApplicationProxy *)appAtIndexPath:(NSIndexPath *)indexPath {
-    BOOL selectedSection = [self hasSelectedSection] && indexPath.section == 0;
+    if (indexPath.section < [self firstListSection]) return nil;
+    BOOL selectedSection = [self hasSelectedSection] && indexPath.section == [self firstListSection];
     NSArray *rows = selectedSection ? [self selectedRows] : [self otherRows];
     return indexPath.row < (NSInteger)rows.count ? rows[indexPath.row] : nil;
 }
 
 - (NSIndexPath *)indexPathForApp:(LSApplicationProxy *)app {
     NSUInteger row = [[self selectedRows] indexOfObjectIdenticalTo:app];
-    if (row != NSNotFound) return [NSIndexPath indexPathForRow:row inSection:0];
+    if (row != NSNotFound) return [NSIndexPath indexPathForRow:row inSection:[self firstListSection]];
     row = [[self otherRows] indexOfObjectIdenticalTo:app];
     if (row == NSNotFound) return nil;
-    return [NSIndexPath indexPathForRow:row inSection:[self hasSelectedSection] ? 1 : 0];
+    return [NSIndexPath indexPathForRow:row inSection:[self firstListSection] + ([self hasSelectedSection] ? 1 : 0)];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return [self hasSelectedSection] ? 2 : 1;
+    return [self firstListSection] + ([self hasSelectedSection] ? 2 : 1);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (![self hasSelectedSection]) return nil;
-    return section == 0 ? @"Selected" : @"Apps";
+    if (![self hasSelectedSection] || section < [self firstListSection]) return nil;
+    return section == [self firstListSection] ? @"Selected" : @"Apps";
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if ([self hasSelectedSection] && section == 0) return [self selectedRows].count;
+    if (section < [self firstListSection]) return 1;
+    if ([self hasSelectedSection] && section == [self firstListSection]) return [self selectedRows].count;
     return [self otherRows].count;
 }
 
@@ -214,6 +276,14 @@
     UIView *selBg = [[UIView alloc] init];
     selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
     cell.selectedBackgroundView = selBg;
+    
+    if (indexPath.section < [self firstListSection]) {
+        cell.textLabel.text = @"Any App";
+        cell.detailTextLabel.text = nil;
+        cell.imageView.image = nil;
+        cell.accessoryType = [self.chosen containsObject:RCAnyAppIdentifier] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        return cell;
+    }
     
     LSApplicationProxy *app = [self appAtIndexPath:indexPath];
     cell.textLabel.text = app.localizedName ?: app.applicationIdentifier;
@@ -232,6 +302,13 @@
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     
+    if (indexPath.section < [self firstListSection]) {
+        // Nothing else can be meant along with it, so it's done
+        [self.chosen setArray:@[RCAnyAppIdentifier]];
+        [self donePressed];
+        return;
+    }
+    
     LSApplicationProxy *app = [self appAtIndexPath:indexPath];
     if (!app) return;
     NSString *bundleId = app.applicationIdentifier;
@@ -242,6 +319,14 @@
         NSUInteger selectedIndex = [self chosenIndexForBundleID:bundleId];
         if (selectedIndex != NSNotFound) [self.chosen removeObjectAtIndex:selectedIndex];
         else [self.chosen addObject:bundleId];
+        if ([self.chosen containsObject:RCAnyAppIdentifier]) {
+            // Certain apps instead of any
+            [self.chosen removeObject:RCAnyAppIdentifier];
+            self.doneItem.enabled = YES;
+            [tableView reloadData];
+            return;
+        }
+        if (![self.allApps containsObject:app]) [self addToList:app]; // a typed one stays in the list
         self.doneItem.enabled = self.allowsEmptySelection || self.chosen.count > 0;
         BOOL hasSelected = [self hasSelectedSection];
         NSIndexPath *to = [self indexPathForApp:app];
@@ -289,7 +374,7 @@
 - (void)donePressed {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSString *bundleId in self.chosen) {
-        NSString *name = bundleId; // an app that is no longer installed keeps its id
+        NSString *name = [bundleId isEqualToString:RCAnyAppIdentifier] ? @"Any App" : bundleId; // an app that is no longer installed keeps its id
         for (LSApplicationProxy *app in self.allApps) {
             if ([app.applicationIdentifier caseInsensitiveCompare:bundleId] == NSOrderedSame) { name = app.localizedName ?: bundleId; break; }
         }
@@ -320,7 +405,12 @@
         self.filteredApps = self.allApps;
     } else {
         NSPredicate *pred = [NSPredicate predicateWithFormat:@"localizedName CONTAINS[cd] %@ OR applicationIdentifier CONTAINS[cd] %@", text, text];
-        self.filteredApps = [self.allApps filteredArrayUsingPredicate:pred];
+        NSArray *found = [self.allApps filteredArrayUsingPredicate:pred];
+        LSApplicationProxy *typed = [self typedAppForSearch:text];
+        // First when there is such an app; else it may only be the start of a listed one's ID
+        if (typed && self.hiddenIds[typed.applicationIdentifier.lowercaseString]) found = [@[typed] arrayByAddingObjectsFromArray:found];
+        else if (typed) found = [found arrayByAddingObject:typed];
+        self.filteredApps = found;
     }
     [self.tableView reloadData];
 }

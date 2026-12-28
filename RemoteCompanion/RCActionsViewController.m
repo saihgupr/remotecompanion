@@ -4591,6 +4591,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
         RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
         appPicker.allowsMultipleApps = YES;
+        appPicker.allowsAnyApp = YES;
         if (existingIndex != NSNotFound && existingIndex >= 0 && existingIndex < (NSInteger)self.actions.count) {
             id old = self.actions[existingIndex];
             if ([old isKindOfClass:[NSDictionary class]] && [old[@"conditionKey"] isEqual:@"front_app"]) {
