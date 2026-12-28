@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Check for the action lists**: `tools/action-lists.py` compares the app's action picker, names, icons and editors with the Web UI's and with the commands the tweak knows, and says where an action is missing. `build.sh` runs it and shows a warning. The differences there were already are listed in the script.
 
+### Fixed
+- **Missing action names and icons**: in a trigger's list, the two Ask RC Assistant actions and IAmLazy: Back Up Tweaks now have their name and icon in the app and the Web UI. In the Web UI, so do Copy Text on Screen, Copy All Text on Screen and NFC Scanner, and App Switcher, Previous App, Soft Reboot, Userspace Reboot, Refresh Icon Cache and Disconnect AirPlay have their icon.
+
 ## [5.2.0]
 
 ### Added

@@ -7,7 +7,7 @@
 An action is written in several places: the app's picker, names and icons, and the Web UI's. This reads
 them all and compares them:
 - every action in the app's picker is in the Web UI's and the other way round, with the same name
-- a plain command has a name and an icon in both, and handle_command knows it
+- a plain command has a name and an icon in both, even when only one offers it, and handle_command knows it
 - an action that asks for something ("__TIMER__") is handled when it's added, and opens its own editor
   when it's tapped in a trigger, in both
 
@@ -63,14 +63,6 @@ KNOWN = {
     ("__MQTT_PUBLISH__", "has no editor of its own in the app"), ("__MQTT_PUBLISH__", "has no editor of its own in the Web UI"),
     ("__SET_ORIENTATION__", "has no editor of its own in the app"),
     ("__WATCH_FACE__", "has no editor of its own in the Web UI"),
-    # Shown with a plain name or icon
-    ("airplay disconnect", "no icon in the Web UI"),
-    ("assistant talk", "no name in the app"), ("assistant talk", "no icon in the app"),
-    ("assistant type", "no name in the app"), ("assistant type", "no icon in the app"),
-    ("ialazy backup", "no name in the app"), ("ialazy backup", "no icon in the app"),
-    ("ldrestart", "no icon in the Web UI"),
-    ("previous app", "no icon in the Web UI"),
-    ("switcher", "no icon in the Web UI"),
     # Moved to the AudioHandoff add-on, so it does nothing without that
     ("handoff switch toggle", "handle_command doesn't know it"),
 }
@@ -195,9 +187,10 @@ def problems():
                 if c in listed and commands and not any(knows(edits, command) or knows(edits, command.strip() + " x") for command in commands):
                     found.append((c, "has no editor of its own in the %s" % where))
             continue
-        for where, listed, literals, what in (("app", app, app_names, "name"), ("app", app, app_icons, "icon"),
-                                              ("Web UI", page, web_names, "name"), ("Web UI", page, web_icons, "icon")):
-            if c in listed and not knows(literals, ids[c] if listed is page else c):
+        # In both, also when only one offers it: a trigger made in one is shown in the other
+        for where, literals, what in (("app", app_names, "name"), ("app", app_icons, "icon"),
+                                      ("Web UI", web_names, "name"), ("Web UI", web_icons, "icon")):
+            if not any(knows(literals, i) for i in {c, ids.get(c, c)}):
                 found.append((c, "no %s in the %s" % (what, where)))
         if not knows(handled, c):
             found.append((c, "handle_command doesn't know it"))
