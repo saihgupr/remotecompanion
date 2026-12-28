@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
 
+### Fixed
+- **MQTT triggers after a lost connection**: when the broker closed the connection, for example because it restarted, the listener could keep a processor core busy for up to 45 seconds before it connected again. It now notices at once and connects again after 5 seconds. With two or more topics, messages that the broker sends right after connecting are no longer lost, and saving a change that has nothing to do with MQTT no longer reconnects. The MQTT code is in its own file now (`Tweak/RCMQTT.m`), with a test that runs on a Mac (`tools/test_mqtt.py`).
+
 ## [5.2.0]
 
 ### Added
