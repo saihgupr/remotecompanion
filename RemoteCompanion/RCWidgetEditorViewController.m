@@ -25,6 +25,7 @@ static NSString *const RowColumns = @"columns";
 static NSString *const RowRows = @"rows";
 static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
+static NSString *const RowControlCenter = @"controlCenter";
 static NSString *const RowName = @"name";
 static NSString *const RowIcon = @"icon";
 static NSString *const RowColor = @"color";
@@ -337,7 +338,8 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (!btn) {
         // Without names there's nothing to put the icon above or beside
         NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
-        return @[@[RowColumns, RowRows], look, @[RowRemoveWidget]];
+        return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows], look, @[RowControlCenter], @[RowRemoveWidget]]
+                                                              : @[@[RowColumns, RowRows], look, @[RowRemoveWidget]];
     }
     return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions], @[RowRemove]];
 }
@@ -361,7 +363,13 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (self.selectedId || section > 1) return nil;
+    if (self.selectedId) return nil;
+    if (section == 2 && [RCConfigManager supportsControlCenterButtons]) {
+        return [RCConfigManager controlCenterSupportInstalled]
+            ? @"Shows this widget in Control Center too. Choose a size, then add it under its title in Settings > Control Center."
+            : @"Shows this widget in Control Center too, which needs CCSupport. Install it from Havoc or your package manager, choose a size here, then add the widget in Settings > Control Center.";
+    }
+    if (section > 1) return nil;
     if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them.";
     return @"The header applies to medium and large widgets, and the icon position to wide buttons. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle. Plain shows icons without a background.";
 }
@@ -529,6 +537,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]];
         return [self choiceCellWithText:@"Tile Style" choices:@[@"Neutral", @"Badge", @"Plain"] selected:(NSInteger)style action:@selector(tileStyleChanged:)];
     }
+    if (row == RowControlCenter) return [self controlCenterCell];
     if (row == RowIconPosition) {
         return [self choiceCellWithText:@"Icon Position" choices:@[@"Top", @"Left"] selected:[self.slotDict[@"iconLeft"] boolValue] ? 1 : 0 action:@selector(iconPositionChanged:)];
     }
@@ -668,6 +677,35 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
     else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
     [self persistSlotState];
+}
+
+- (UITableViewCell *)controlCenterCell {
+    UITableViewCell *cell = [self cellWithText:@"Control Center" detail:nil];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    NSArray<NSString *> *sizes = @[@"Off", @"Small", @"Medium", @"Large"];
+    NSInteger current = [self.slotDict[@"controlCenter"] integerValue];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    [button setTitle:sizes[(NSUInteger)current] forState:UIControlStateNormal];
+    [button sizeToFit];
+    NSMutableArray<UIAction *> *choices = [NSMutableArray array];
+    __weak typeof(self) weakSelf = self;
+    [sizes enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, __unused BOOL *stop) {
+        UIAction *choice = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__unused UIAction *action) { [weakSelf setControlCenterSize:(NSInteger)i]; }];
+        choice.state = (NSInteger)i == current ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [choices addObject:choice];
+    }];
+    button.menu = [UIMenu menuWithTitle:@"" children:choices];
+    button.showsMenuAsPrimaryAction = YES;
+    button.accessibilityLabel = [@"Control Center, " stringByAppendingString:sizes[(NSUInteger)current]];
+    cell.accessoryView = button;
+    return cell;
+}
+
+- (void)setControlCenterSize:(NSInteger)size {
+    self.slotDict[@"controlCenter"] = @(size);
+    [self persistSlotState];
+    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:0 inSection:2]] withRowAnimation:UITableViewRowAnimationNone];
 }
 
 - (void)iconPositionChanged:(UISegmentedControl *)sender {

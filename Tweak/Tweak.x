@@ -58,6 +58,7 @@
 #import "RCAssistant.h"
 #import "RCAssistantOverlay.h"
 #import "RCWidgetStore.h"
+#import "RCControlCenterWidget.h"
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -2879,8 +2880,9 @@ static void rc_note_action_sequence_edit(NSDictionary *config) {
 
 static NSDictionary *g_ccButtonsSnapshot = nil;
 
-// Captures the Control Center button triggers (name, customName, icon) so any add, remove,
-// rename, or icon edit tells CCSupport and active RCCCButton instances to refresh live.
+// Captures the Control Center button triggers (name, customName, icon) and the widgets shown there
+// (title, size) so any add, remove, rename, resize, or icon edit tells CCSupport and active modules
+// to refresh live.
 static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
     NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
     NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
@@ -2895,6 +2897,10 @@ static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
         NSString *icon = [trigger[@"icon"] isKindOfClass:[NSString class]] ? trigger[@"icon"] : @"";
         snapshot[key] = @{ @"name": name, @"customName": customName, @"icon": icon };
     }
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]][@"slots"]) {
+        if (![slot[@"added"] boolValue] || [slot[@"controlCenter"] integerValue] == 0) continue;
+        snapshot[[NSString stringWithFormat:@"widget_%@", slot[@"slot"]]] = @{ @"name": slot[@"title"], @"size": slot[@"controlCenter"] };
+    }
     return [snapshot copy];
 }
 
@@ -2908,6 +2914,7 @@ static void rc_note_cc_buttons_change(NSDictionary *config) {
     if (!changed) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         notify_post("com.opa334.ccsupport/ReloadProviders");
+        notify_post("com.opa334.ccsupport/ReloadSizes");
         [[NSNotificationCenter defaultCenter] postNotificationName:@"com.saihgupr.remotecompanion.ccbutton.refresh" object:nil];
     });
 }
@@ -31301,6 +31308,17 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     }
 
     return NO;
+}
+
+NSDictionary *RCControlCenterWidgetSettings(NSInteger slot) {
+    load_trigger_config();
+    return [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
+}
+
+void RCControlCenterWidgetTapped(NSInteger slot, NSString *buttonId) {
+    NSURLComponents *url = [NSURLComponents componentsWithString:@"remotecompanion://widget/run"];
+    url.queryItems = @[[NSURLQueryItem queryItemWithName:@"slot" value:@(slot).stringValue], [NSURLQueryItem queryItemWithName:@"btn" value:buttonId]];
+    rc_handle_widget_url(url.URL);
 }
 
 static NSTimeInterval s_lastSmallWidgetTapTime = 0;
