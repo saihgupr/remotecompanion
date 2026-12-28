@@ -70,7 +70,7 @@
   {"command": "ldrestart", "args": "", "description": "Soft reboot, keeping the jailbreak", "category": "System", "example": "ldrestart", "status": ""},
   {"command": "userspace-reboot", "args": "", "description": "Userspace reboot", "category": "System", "example": "userspace-reboot", "status": ""},
   {"command": "uicache", "args": "", "description": "Refresh the icon cache", "category": "System", "example": "uicache", "status": ""},
-  {"command": "haptic", "args": "", "description": "Play a short haptic tap", "category": "System", "example": "haptic", "status": ""},
+  {"command": "haptic", "args": "light|medium|heavy|double|triple|success|warning|error|long|pattern <steps>", "description": "Play a haptic pattern", "category": "System", "example": "haptic", "status": ""},
   {"command": "siri", "args": "", "description": "Activate Siri", "category": "System", "example": "siri", "status": ""},
   {"command": "ping", "args": "", "description": "Play the alert sound", "category": "System", "example": "ping", "status": ""},
   {"command": "accessibility shortcut", "args": "", "description": "Run the Accessibility Shortcut", "category": "System", "example": "accessibility shortcut", "status": ""},

@@ -3717,6 +3717,25 @@
   </div>
 </div>
 
+<!-- ══ HAPTIC PATTERN DIALOG ═══════════════════════════════════════════ -->
+<div class="dialog-backdrop" id="haptic-dialog-backdrop">
+  <div class="dialog-box">
+    <div class="dialog-title">Haptic Feedback</div>
+    <div style="margin: 0 16px 12px; text-align:left;">
+      <select class="dialog-input" id="haptic-pattern" aria-label="Pattern" onchange="onHapticPatternChange()" style="width:100%; margin:8px 0 0; height:40px; padding:0 8px; text-align:left;"></select>
+      <div id="haptic-steps-box" style="display:none; margin-top:10px;">
+        <input class="dialog-input" id="haptic-steps" type="text" aria-label="Steps" placeholder="tap 120 tap 300 hold:400" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="width:100%; margin:0; height:40px; box-sizing:border-box; text-align:left; font-size:13px;">
+        <div style="font-size:12px; color:var(--rc-label-2); margin:6px 2px 0;">light, tap, heavy or hold:ms, with pauses in milliseconds between them.</div>
+      </div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeHapticDialog()" style="color: var(--rc-red);">Cancel</button>
+      <button onclick="playHapticDialog()">Play</button>
+      <button onclick="saveHapticDialog()" style="font-weight: 600;">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ TOAST ACTION DIALOG ═════════════════════════════════════════════ -->
 <div class="dialog-backdrop" id="toast-dialog-backdrop">
   <div class="dialog-box toast-dialog">
@@ -5761,6 +5780,7 @@ function nameForCmd(cmd) {
   if (isDevAnnotateCmd(lowCmd)) return formatDevAnnotateName(cmd);
   if (isClearNotifCmd(lowCmd)) return formatClearNotifName(cmd);
   if (isTimerCmd(lowCmd)) return formatTimerName(cmd);
+  if (isHapticCmd(lowCmd)) return `Haptic Feedback ${hapticName(hapticFromCmd(cmd))}`;
   // Recorded gestures
   if (lowCmd === 'gesture record-toggle' || lowCmd.startsWith('gesture record-toggle ')) return 'Record Gesture';
   const played = parseGestureCommand(cmd);
@@ -5986,6 +6006,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('flashlight ')) return { icon:'bolt_fill',       cls:'icon-orange' };
   if (lowCmd.startsWith('toast'))         return { icon:'text_bubble',     cls:'icon-orange' };
   if (isClearNotifCmd(lowCmd))            return { icon:'bell_slash_fill', cls:'icon-red' };
+  if (isHapticCmd(lowCmd))                return { icon:'hand_raised_fill', cls:'icon-gray' };
   if (isTimerCmd(lowCmd))                 return { icon:'timer',           cls:'icon-orange' };
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
@@ -6163,7 +6184,7 @@ const ACTION_SECTIONS = [
     { name:'Lua Script…',       cmd:'__LUA_SCRIPT__',icon:'doc_text_fill', needs_input:true },
     { name:'Notification Banner…', cmd:'__TOAST__',     icon:'text_bubble', needs_input:true, keywords:'toast hud banner' },
     { name:'Clear Notifications…', cmd:'__CLEAR_NOTIFICATIONS__', icon:'bell_slash_fill', needs_input:true },
-    { name:'Haptic Feedback',   cmd:'haptic',        icon:'hand_raised_fill' },
+    { name:'Haptic Feedback…',  cmd:'haptic',        icon:'hand_raised_fill', needs_input:true, keywords:'vibrate vibration pattern' },
     { name:'Set Volume…',       cmd:'__SET_VOLUME__',icon:'slider_horizontal_3', needs_input:true },
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
   ]},
@@ -8947,6 +8968,78 @@ function saveClearNotifDialog() {
   renderActionList();
 }
 
+// ── Haptic patterns: the same names and steps as RCHapticPattern in the app ──
+const HAPTIC_NAMES = ['light', 'medium', 'heavy', 'double', 'triple', 'success', 'warning', 'error', 'long'];
+let g_hapticDialogSave = null;
+
+// The pattern as it's stored, or null when it isn't one
+function normalizedHaptic(pattern) {
+  const text = String(pattern || '').trim().toLowerCase();
+  if (text === 'none' || HAPTIC_NAMES.includes(text)) return text;
+  if (!text.startsWith('pattern ')) return null;
+  const out = [];
+  let played = 0;
+  for (const word of text.slice(8).split(/[ ,\t\n]+/).filter(Boolean)) {
+    const hold = /^hold:(\d{1,6})$/.exec(word);
+    if (hold) { out.push(`hold:${Math.min(Math.max(+hold[1], 50), 3000)}`); played++; }
+    else if (/^\d{1,6}$/.test(word)) { if (played) out.push(String(Math.min(+word, 5000))); }
+    else if (['light', 'tap', 'heavy'].includes(word)) { out.push(word); played++; }
+    else return null;
+    if (played >= 64) break;
+  }
+  while (out.length && /^\d+$/.test(out[out.length - 1])) out.pop();
+  return played ? `pattern ${out.join(' ')}` : null;
+}
+function isHapticCmd(low) { return low === 'haptic' || low.startsWith('haptic '); }
+function hapticFromCmd(cmd) { return normalizedHaptic(String(cmd || '').trim().slice(6)) || 'medium'; }
+function hapticName(pattern) { return pattern.startsWith('pattern ') ? 'Custom' : pattern[0].toUpperCase() + pattern.slice(1); }
+function hapticCmd(pattern) { return pattern === 'medium' ? 'haptic' : `haptic ${pattern}`; }
+
+function openHapticDialog(pattern, allowsNone, onSave) {
+  const custom = pattern.startsWith('pattern ');
+  const names = allowsNone ? ['none', ...HAPTIC_NAMES] : HAPTIC_NAMES;
+  const select = document.getElementById('haptic-pattern');
+  select.innerHTML = [...names, 'custom'].map(n => `<option value="${n}">${hapticName(n)}</option>`).join('');
+  select.value = custom ? 'custom' : pattern;
+  document.getElementById('haptic-steps').value = custom ? pattern.slice(8) : '';
+  g_hapticDialogSave = onSave;
+  onHapticPatternChange();
+  document.getElementById('haptic-dialog-backdrop').classList.add('visible');
+}
+function onHapticPatternChange() {
+  document.getElementById('haptic-steps-box').style.display = document.getElementById('haptic-pattern').value === 'custom' ? '' : 'none';
+}
+function closeHapticDialog() {
+  document.getElementById('haptic-dialog-backdrop').classList.remove('visible');
+  g_hapticDialogSave = null;
+}
+// The pattern in the dialog; says so when the steps can't be read
+function hapticDialogPattern() {
+  const picked = document.getElementById('haptic-pattern').value;
+  const pattern = normalizedHaptic(picked === 'custom' ? `pattern ${document.getElementById('haptic-steps').value}` : picked);
+  if (!pattern) showToast('Invalid steps');
+  return pattern;
+}
+function playHapticDialog() {
+  const pattern = hapticDialogPattern();
+  if (pattern && pattern !== 'none') sendCommand(hapticCmd(pattern));
+}
+function saveHapticDialog() {
+  const pattern = hapticDialogPattern();
+  if (!pattern) return;
+  const save = g_hapticDialogSave;
+  closeHapticDialog();
+  if (save) save(pattern);
+}
+function openHapticActionDialog(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  openHapticDialog(idx === null ? 'medium' : hapticFromCmd(actionCommand(actions[idx])), false, pattern => {
+    if (idx === null) { addActionToCurrent(hapticCmd(pattern)); return; }
+    storeCommandAt(actions, idx, hapticCmd(pattern));
+    saveConfig(); renderActionList();
+  });
+}
+
 // An action's command: actions are stored as the command itself, or as an object carrying one
 function actionCommand(action) {
   if (typeof action === 'string') return action;
@@ -9980,6 +10073,8 @@ function editAction(idx) {
       openDevAnnotateDialog(idx);
     } else if (isClearNotifCmd(low)) {
       openClearNotifDialog(idx);
+    } else if (isHapticCmd(low)) {
+      openHapticActionDialog(idx);
     } else if (isTimerCmd(low)) {
       openTimerDialog(idx);
     } else {
@@ -10431,6 +10526,8 @@ function selectPickerAction(act) {
     openDevAnnotateDialog(null);
   } else if (c === '__CLEAR_NOTIFICATIONS__') {
     openClearNotifDialog(null);
+  } else if (c === 'haptic') {
+    openHapticActionDialog(null);
   } else if (c === '__TIMER__') {
     openTimerDialog(null);
   } else if (c === 'unlock') {
@@ -11877,14 +11974,13 @@ function isToastsEnabledForTrigger(key) {
 // ── Ellipsis Menu ─────────────────────────────────────────────────────────────
 function showEllipsisMenu(e) {
   const isRule = isRuleKey(currentKey);
-  const hapticsEnabled = isHapticsEnabledForTrigger(currentKey);
   const toastsEnabled = isToastsEnabledForTrigger(currentKey);
   const items = [
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     ...(!isRule ? [{
-      label: hapticsEnabled ? 'Disable Haptics' : 'Enable Haptics',
-      icon: hapticsEnabled ? 'waveform_path_badge_minus' : 'waveform_path_ecg',
-      action: () => toggleCurrentTriggerHaptics()
+      label: `Haptic Feedback: ${hapticName(hapticForTrigger(currentKey))}`,
+      icon: 'waveform_path_ecg',
+      action: () => openHapticDialog(hapticForTrigger(currentKey), true, setCurrentTriggerHaptic)
     }] : []),
     {
       label: toastsEnabled ? 'Disable Notification Banners' : 'Enable Notification Banners',
@@ -11910,18 +12006,18 @@ function showEllipsisMenu(e) {
   showContextMenu(e, items);
 }
 
-function toggleCurrentTriggerHaptics() {
+// The trigger's pattern, "none" when its haptics are off
+function hapticForTrigger(key) {
+  if (!isHapticsEnabledForTrigger(key)) return 'none';
+  return normalizedHaptic((triggerData(key) || {}).hapticPattern) || 'medium';
+}
+
+function setCurrentTriggerHaptic(pattern) {
   const t = triggerData(currentKey);
   if (!t) return;
-  const current = isHapticsEnabledForTrigger(currentKey);
-  const next = !current;
-  const def = defaultHapticsForTrigger(currentKey);
-  if (next === def) {
-    delete t.haptics;
-  } else {
-    t.haptics = next;
-  }
-  showToast(next ? '✓ Haptics Enabled' : '✓ Haptics Disabled');
+  const on = pattern !== 'none';
+  if (on === defaultHapticsForTrigger(currentKey)) delete t.haptics; else t.haptics = on;
+  if (on && pattern !== 'medium') t.hapticPattern = pattern; else delete t.hapticPattern;
   saveConfig();
 }
 
@@ -13692,6 +13788,7 @@ const BANNER_PLACEHOLDERS = {
   '__HTTP_REQUEST__': ['http-request '],
   '__CLEAR_NOTIFICATIONS__': ['notify clear ', 'notify clear', 'clear notification ', 'clear notification', 'clear notifications ', 'clear notifications', 'clear-notification ', 'clear-notification', 'clear-notifications ', 'clear-notifications'],
   '__TIMER__': ['timer ', 'timer'],
+  'haptic': ['haptic', 'haptic '],
   '__CUSTOM__': ['exec ', 'root ', 'sudo ']
 };
 

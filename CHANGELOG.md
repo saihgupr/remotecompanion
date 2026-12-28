@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Haptic patterns**: Haptic Feedback now has patterns: Light, Medium, Heavy, Double, Triple, Success, Warning, Error and Long, or your own, recorded by tapping a rhythm. They work as an action, as `rc haptic <name>` or `rc haptic pattern <steps>`, as `haptic("<name>")` in Lua, and as a trigger's own feedback (the trigger's `...` menu) in place of on or off. The Web UI has the same choices, with steps typed in. Existing actions and trigger settings keep working.
+- **Widget button feedback**: each widget button has a Haptic Feedback setting, and a tapped button shrinks and dims for a moment. Settings > Widgets has a Tap Effect switch for each widget, on by default.
 - **Custom notification banner text**: Settings > Notification Banners can change the title, message and icon of any enabled action's banner, in the app and the Web UI. `{status}` in the text stands for what the banner would have said (On, an app's name), saved variables fill in too, and Reset to Default brings back the original.
 - **iPad Portrait Top**: Swipe Triggers adds an iPad-only buffer below the top edge where status bar gestures and Top Swipe Down start in portrait, where a swipe that starts off the screen at the top right lands lower than on a phone (and iOS reads it as a centre Search). Adjust on Screen gains a Screen tab on iPad with a top edge to drag and − and + buttons, and the app and Web UI have the same row. It starts at 0, so phones and landscape are unchanged.
 - **Hide Multitasking Button**: Settings > iOS Tweaks has an iPad-only Multitasking switch, off by default, that hides the ••• multitasking button iPadOS 15 draws at the top center of the screen while the iPad is in landscape, so it no longer sits over the split view. The button comes back in portrait or when the switch is turned off; the Web UI and `rc tweaks hide-multitasking [on|off|toggle]` control the same switch.
@@ -45,6 +47,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
+- **Widget titles on the Add Widget screen**: a button widget with a title of its own shows it there instead of RC Buttons and a number.
+- **Widgets update when their settings change**: changes made in Settings > Widgets were saved but not drawn, because the app lacked the permission iOS needs to redraw widgets.
+- **Badge tiles on small widgets are centered**: the icon and name sit in the middle of the tile, as in the Neutral style, instead of along its left edge.
 - **Widget buttons run without opening the app on iOS 17 and later**: a tap on a widget in Today View or on the Home Screen could open RemoteCompanion first. iOS 17 renamed the methods the tweak uses to catch the tap.
 - **Widgets fit on iOS 17 and later**: built with a current SDK, the widgets got extra margins from the system and did not declare their background, which squeezed them and cut off their text. Names of several words can take two lines on small widgets.
 - **Widgets are back after a restart**: iOS removed RC's widgets from the Home Screen and Today View when the device restarted, as they don't exist until it is jailbroken again. They now return to their places, also in stacks, once the jailbreak is running.

@@ -45,6 +45,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"gps ",
     @"gps-",
     @"ha ",
+    @"haptic ",
     @"haptics ",
     @"help ",
     @"hold ",

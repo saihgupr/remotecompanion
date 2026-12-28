@@ -67,6 +67,16 @@ struct RCWidgetsSnapshot: Codable {
         )
     }
 
+    // The widget's name on the Add Widget screen: its title, once it has one of its own.
+    // The app asks iOS to read it again when a title changes (RCWidgetStore requestNameReload).
+    static func galleryName(slot number: Int) -> String {
+        let title = load().slot(number: number).title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if title.isEmpty || title == RCWidgetsSnapshot.empty.slot(number: number).title {
+            return number == 1 ? "RC Buttons" : "RC Buttons \(number)"
+        }
+        return title
+    }
+
     static func load() -> RCWidgetsSnapshot {
         guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID) else {
             return .empty

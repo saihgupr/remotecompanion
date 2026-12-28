@@ -16,6 +16,7 @@ extern const NSInteger RCWidgetSlotCount;
 extern const NSInteger RCWidgetMaxButtonsSmall;
 extern const NSInteger RCWidgetMaxButtonsMedium;
 extern const NSInteger RCWidgetMaxButtonsLarge;
+extern const NSInteger RCWidgetColumns; // in every size
 
 extern NSString *const RCWidgetTargetTypeWidgetButton;
 extern NSString *const RCWidgetTargetTypeTrigger;
@@ -33,6 +34,10 @@ extern NSString *const RCWidgetTileStyleBadge;
 
 /// Full path to the secret-free rc_widgets.json snapshot file.
 + (nullable NSString *)snapshotFilePath;
+
+/// Rows of the widget's grid, as in RCButtonsWidgetView: medium and large keep theirs however many
+/// buttons there are. size: 0 small, 1 medium, 2 large.
++ (NSInteger)rowsForButtonCount:(NSInteger)count size:(NSInteger)size;
 
 /// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).
 + (NSString *)widgetKindForSlot:(NSInteger)slot;
