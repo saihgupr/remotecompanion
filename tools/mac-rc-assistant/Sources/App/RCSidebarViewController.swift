@@ -85,9 +85,7 @@ final class RCSidebarViewController: NSViewController, NSTableViewDataSource, NS
         brandRow.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(brandRow)
 
-        let iconView = NSImageView()
-        iconView.image = RCTheme.loadBrandMark()
-        iconView.imageScaling = .scaleProportionallyUpOrDown
+        let iconView = RCAssistantMarkView(frame: .zero)
         iconView.translatesAutoresizingMaskIntoConstraints = false
 
         let brandLabel = NSTextField(labelWithString: "RC Assistant")
