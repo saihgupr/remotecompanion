@@ -121,6 +121,17 @@ static NSString *const RCWidgetsRowSlots = @"slots";
     cell.layer.masksToBounds = YES;
 }
 
+- (NSArray<NSDictionary<NSString *, id> *> *)addedSlots {
+    return [RCWidgetStore addedSlotsInWidgets:[self editableWidgetsConfig]];
+}
+
+- (NSInteger)addWidget {
+    NSMutableDictionary *widgets = [self editableWidgetsConfig];
+    NSInteger slot = [RCWidgetStore addSlotToWidgets:widgets];
+    if (slot) [RCConfigManager sharedManager].widgetsConfig = widgets;
+    return slot;
+}
+
 #pragma mark - Table Data Source
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -129,7 +140,10 @@ static NSString *const RCWidgetsRowSlots = @"slots";
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == RCWidgetsSettingsSectionAssistant) return 4;
-    if (section == RCWidgetsSettingsSectionSlots) return RCWidgetSlotCount;
+    if (section == RCWidgetsSettingsSectionSlots) {
+        NSInteger added = (NSInteger)[self addedSlots].count;
+        return added + (added < RCWidgetSlotCount ? 1 : 0); // Add Widget
+    }
     return 1;
 }
 
@@ -144,7 +158,7 @@ static NSString *const RCWidgetsRowSlots = @"slots";
         return @"Talk opens live speech recognition right over the Home Screen, apps, or Lock Screen. Type opens a focused command bar above the keyboard.";
     }
     if (section == RCWidgetsSettingsSectionSlots) {
-        return @"Long-press the Home Screen, tap +, and search RC to place RC Assistant or RC Buttons (Slots 1–4).";
+        return [NSString stringWithFormat:@"Long-press the Home Screen, tap +, and search RC to place a widget. Up to %ld button widgets can be added here.", (long)RCWidgetSlotCount];
     }
     return @"Changes sync automatically to WidgetKit through a secret-free snapshot. Use Reload Widgets Now if iOS hasn't refreshed a widget yet.";
 }
@@ -187,19 +201,29 @@ static NSString *const RCWidgetsRowSlots = @"slots";
     }
 
     if (indexPath.section == RCWidgetsSettingsSectionSlots) {
-        NSArray *slots = widgets[@"slots"];
+        NSArray *slots = [self addedSlots];
+        if (indexPath.row >= (NSInteger)slots.count) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+            [self applyCardStyleToCell:cell];
+            cell.textLabel.text = @"Add Widget";
+            cell.textLabel.textColor = [UIColor systemBlueColor];
+            cell.imageView.image = RCSettingsIcon(@"plus", [UIColor systemBlueColor]);
+            return cell;
+        }
         NSDictionary *slotDict = slots[(NSUInteger)indexPath.row];
         NSInteger slotNum = [slotDict[@"slot"] integerValue];
         NSString *title = [slotDict[@"title"] description];
         NSArray *buttons = slotDict[@"buttons"];
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         [self applyCardStyleToCell:cell];
-        cell.textLabel.text = title.length ? title : [NSString stringWithFormat:@"Buttons %ld", (long)slotNum];
+        NSString *slotLabel = [RCWidgetStore defaultTitleForSlot:slotNum];
+        cell.textLabel.text = title.length ? title : slotLabel;
         cell.textLabel.textColor = [UIColor labelColor];
-        NSString *slotLabel = (slotNum == 1) ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)slotNum];
         NSString *countText = buttons.count == 1 ? @"1 button" : [NSString stringWithFormat:@"%lu buttons", (unsigned long)buttons.count];
         NSString *styleText = [RCWidgetStore displayNameForTileStyle:slotDict[@"tileStyle"]];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %@", slotLabel, countText, styleText];
+        NSString *detail = [NSString stringWithFormat:@"%@ · %@", countText, styleText];
+        if (![cell.textLabel.text isEqualToString:slotLabel]) detail = [NSString stringWithFormat:@"%@ · %@", slotLabel, detail];
+        cell.detailTextLabel.text = detail;
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
         cell.imageView.image = RCSettingsIcon(@"square.grid.2x2.fill", buttons.count > 0 ? [UIColor systemBlueColor] : [UIColor systemGrayColor]);
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -212,6 +236,22 @@ static NSString *const RCWidgetsRowSlots = @"slots";
     cell.textLabel.textColor = [UIColor systemBlueColor];
     cell.imageView.image = RCSettingsIcon(@"arrow.clockwise", [UIColor systemBlueColor]);
     return cell;
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    NSArray<NSDictionary *> *slots = [self addedSlots];
+    if (indexPath.section != RCWidgetsSettingsSectionSlots || indexPath.row >= (NSInteger)slots.count) return nil;
+    NSInteger slot = [slots[(NSUInteger)indexPath.row][@"slot"] integerValue];
+    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Remove"
+                                                                       handler:^(__unused UIContextualAction *action, __unused UIView *view, void (^done)(BOOL)) {
+        [RCWidgetEditorViewController confirmRemovingSlot:slot from:self completion:^(BOOL removed) {
+            done(NO); // the rows are loaded again, as Add Widget can come back
+            if (removed) [self.tableView reloadData];
+        }];
+    }];
+    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[remove]];
+    configuration.performsFirstActionWithFullSwipe = NO;
+    return configuration;
 }
 
 #pragma mark - Table Delegate
@@ -229,7 +269,10 @@ static NSString *const RCWidgetsRowSlots = @"slots";
     }
 
     if (indexPath.section == RCWidgetsSettingsSectionSlots) {
-        NSInteger slot = indexPath.row + 1;
+        NSArray<NSDictionary *> *slots = [self addedSlots];
+        BOOL adding = indexPath.row >= (NSInteger)slots.count;
+        NSInteger slot = adding ? [self addWidget] : [slots[(NSUInteger)indexPath.row][@"slot"] integerValue];
+        if (slot == 0) return;
         RCWidgetEditorViewController *editor = [[RCWidgetEditorViewController alloc] initWithSlot:slot];
         [self.navigationController pushViewController:editor animated:YES];
         return;

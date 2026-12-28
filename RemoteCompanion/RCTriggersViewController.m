@@ -3509,6 +3509,11 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
     return icon;
 }
 
++ (UIImage *)listIconForTrigger:(NSString *)triggerKey size:(CGFloat)size {
+    UIImage *addOnImage = [RCAddOnCatalog isAddOnTriggerKey:triggerKey] ? [RCAddOnCatalog imageForTriggerKey:triggerKey] : nil;
+    return addOnImage ?: [RCTriggersViewController iconImageForTrigger:triggerKey size:size];
+}
+
 + (UIImage *)iconImageForTrigger:(NSString *)triggerKey size:(CGFloat)size {
     UIImage *custom = [RCTriggersViewController chainIconForTrigger:triggerKey size:size];
     if (custom) return custom;

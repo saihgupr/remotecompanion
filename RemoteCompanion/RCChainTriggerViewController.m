@@ -225,13 +225,13 @@ static const NSInteger kStepsSection = 0;
     UICollectionViewCell *cell;
     if (![self compact]) {
         RCActionRowCell *row = [collectionView dequeueReusableCellWithReuseIdentifier:@"Row" forIndexPath:indexPath];
-        [row setName:name icon:nil image:[RCTriggersViewController iconImageForTrigger:key size:22]];
+        [row setName:name icon:nil image:[RCTriggersViewController listIconForTrigger:key size:22]];
         [row setFirst:indexPath.item == 0 last:indexPath.item == count - 1];
         cell = row;
     } else {
         RCActionTileCell *tile = [collectionView dequeueReusableCellWithReuseIdentifier:@"Tile" forIndexPath:indexPath];
         tile.iconOnly = RCLayoutNamesHidden(RCLayoutChainSteps);
-        [tile setName:name icon:nil image:[RCTriggersViewController iconImageForTrigger:key size:tile.iconOnly ? 52 : 26]];
+        [tile setName:name icon:nil image:[RCTriggersViewController listIconForTrigger:key size:tile.iconOnly ? 52 : 26]];
         cell = tile;
     }
     cell.alpha = 1;
@@ -540,7 +540,7 @@ static const NSInteger kStepsSection = 0;
         NSString *key = self.steps[indexPath.row];
         cell.textLabel.text = [NSString stringWithFormat:@"%ld. %@", (long)indexPath.row + 1, [[RCConfigManager sharedManager] displayNameForTrigger:key]];
         cell.textLabel.numberOfLines = 0;
-        cell.imageView.image = [RCTriggersViewController iconImageForTrigger:key size:22];
+        cell.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
         cell.imageView.tintColor = [UIColor labelColor];
         return cell;
     }
@@ -556,7 +556,7 @@ static const NSInteger kStepsSection = 0;
         BOOL enabled = [self.alwaysRun[indexPath.row] boolValue];
         row.detailTextLabel.text = enabled ? @"Existing Trigger: Enabled" : @"Existing Trigger: Disabled";
         row.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-        row.imageView.image = [RCTriggersViewController iconImageForTrigger:key size:22];
+        row.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
         row.imageView.tintColor = [UIColor labelColor];
         UISwitch *toggle = [[UISwitch alloc] init];
         toggle.on = enabled;

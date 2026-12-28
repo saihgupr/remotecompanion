@@ -650,3 +650,48 @@ UIImage *RCTriggerImageAddingLetter(UIImage *base, NSString *letter) {
     }];
     return [tagged imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
+
+#pragma mark - Drawn icons by name
+
+static NSString *const kRCDrawnIconPrefix = @"rc.trigger.";
+
+NSString *RCDrawnIconNameForTrigger(NSString *triggerKey) {
+    if ([triggerKey hasPrefix:@"bt_"]) return RCBluetoothIconName;
+    // Drawn alike whatever follows
+    for (NSString *prefix in @[@"notiftap_", @"trigger_watch_battery_above_", @"trigger_watch_battery_below_"]) {
+        if ([triggerKey hasPrefix:prefix]) triggerKey = prefix;
+    }
+    return RCTriggerIconImage(triggerKey, 22) ? [kRCDrawnIconPrefix stringByAppendingString:triggerKey] : nil;
+}
+
+UIImage *RCDrawnIconNamed(NSString *name, CGFloat pointSize) {
+    if ([name isEqualToString:RCBluetoothIconName]) return RCTriggerSymbolImage(name, pointSize);
+    if (![name hasPrefix:kRCDrawnIconPrefix]) return nil;
+    return RCTriggerIconImage([name substringFromIndex:kRCDrawnIconPrefix.length], pointSize);
+}
+
+NSArray<NSString *> *RCDrawnIconNames(void) {
+    static NSArray *names;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableArray *all = [NSMutableArray array];
+        for (NSString *section in RCTriggerSectionTitles()) {
+            for (NSString *key in RCTriggerKeysForSection(section)) {
+                NSString *name = RCDrawnIconNameForTrigger(key);
+                if (name && ![all containsObject:name]) [all addObject:name];
+            }
+        }
+        [all addObject:RCBluetoothIconName];
+        names = [all copy];
+    });
+    return names;
+}
+
+NSString *RCDrawnIconTitle(NSString *name) {
+    if ([name isEqualToString:RCBluetoothIconName]) return @"Bluetooth";
+    if (![name hasPrefix:kRCDrawnIconPrefix]) return nil;
+    NSString *key = [name substringFromIndex:kRCDrawnIconPrefix.length];
+    if ([key isEqualToString:@"notiftap_"]) return @"Notification Tap";
+    if ([key hasPrefix:@"trigger_watch_battery_"]) return @"Watch Battery Level";
+    return RCTriggerBuiltInTitle(key) ?: @"Trigger";
+}

@@ -10,17 +10,38 @@ struct RCButtonsProvider: TimelineProvider {
     let slotNumber: Int
 
     func placeholder(in context: Context) -> RCButtonsEntry {
-        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.placeholder.slot(number: 1))
+        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (RCButtonsEntry) -> Void) {
-        let snapshot = context.isPreview ? RCWidgetsSnapshot.placeholder : RCWidgetsSnapshot.load()
-        completion(RCButtonsEntry(date: Date(), slot: snapshot.slot(number: slotNumber)))
+        // Also on the Add Widget screen, so its widgets can be told apart
+        completion(RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<RCButtonsEntry>) -> Void) {
         let slot = RCWidgetsSnapshot.load().slot(number: slotNumber)
         completion(Timeline(entries: [RCButtonsEntry(date: Date(), slot: slot)], policy: .never))
+    }
+}
+
+// A button's icon: a symbol, or one of RC's drawings (RCTriggerIcons), which fills `side`
+struct RCButtonIcon: View {
+    let name: String
+    let size: CGFloat
+    let weight: Font.Weight
+    let side: CGFloat
+
+    var body: some View {
+        if let drawing = RCDrawnIconNamed(name, side / 1.45) {
+            Image(uiImage: drawing)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: side, height: side)
+        } else {
+            Image(systemName: name)
+                .font(.system(size: size, weight: weight))
+        }
     }
 }
 
@@ -63,8 +84,7 @@ struct RCButtonTileContent: View {
         let iconSize: CGFloat = tight ? 17 : (compact ? 20 : 22)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
         return VStack(spacing: tight ? 3 : (compact ? 4 : 5)) {
-            Image(systemName: button.icon)
-                .font(.system(size: iconSize, weight: .medium))
+            RCButtonIcon(name: button.icon, size: iconSize, weight: .medium, side: tight ? 20 : (compact ? 24 : 28))
                 .foregroundColor(Color.rcGlyphTint(button.tint))
                 .frame(height: tight ? 20 : (compact ? 24 : 28))
             Text(button.label)
@@ -90,8 +110,7 @@ struct RCButtonTileContent: View {
                 Circle()
                     .fill(Color.rcTint(button.tint))
                     .frame(width: discSize, height: discSize)
-                Image(systemName: button.icon)
-                    .font(.system(size: iconSize, weight: .semibold))
+                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 15 : (compact ? 18 : 20))
                     .foregroundColor(Color.rcBadgeGlyph(button.tint))
             }
             Text(button.label)
@@ -117,14 +136,12 @@ struct RCButtonTileContent: View {
                 if tileStyle == "badge" {
                     Circle()
                         .fill(Color.rcTint(button.tint))
-                    Image(systemName: button.icon)
-                        .font(.system(size: iconSize, weight: .semibold))
+                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
                         .foregroundColor(Color.rcBadgeGlyph(button.tint))
                 } else {
                     RoundedRectangle(cornerRadius: wellSize * 0.3, style: .continuous)
                         .fill(Color.rcWellBackground())
-                    Image(systemName: button.icon)
-                        .font(.system(size: iconSize, weight: .semibold))
+                    RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 13 : (compact ? 16 : 20))
                         .foregroundColor(Color.rcGlyphTint(button.tint))
                 }
             }
@@ -142,6 +159,13 @@ struct RCButtonTileContent: View {
     }
 }
 
+// A pressed link fades with its icon and name. Where the tap effect shows the press, it doesn't.
+struct RCSteadyLinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
 struct RCButtonTileView: View {
     let slotNumber: Int
     let button: RCWidgetButton
@@ -150,13 +174,20 @@ struct RCButtonTileView: View {
     let tight: Bool
     let wide: Bool
     let usesLink: Bool
+    let tapEffect: Bool
 
     var body: some View {
-        if usesLink {
-            Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-                RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
-            }
+        if usesLink && tapEffect {
+            link.buttonStyle(RCSteadyLinkStyle())
+        } else if usesLink {
+            link
         } else {
+            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
+        }
+    }
+
+    private var link: some View {
+        Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
             RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide)
         }
     }
@@ -175,7 +206,7 @@ struct RCButtonsEmptyView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.accentColor)
             }
-            Text(title.isEmpty ? "RC Buttons" : title)
+            Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.primary)
                 .lineLimit(1)
@@ -216,7 +247,7 @@ struct RCButtonsWidgetView: View {
         let buttons = Array(entry.slot.buttons.prefix(maxButtons))
         Group {
             if buttons.isEmpty {
-                RCButtonsEmptyView(title: entry.slot.title)
+                RCButtonsEmptyView(title: RCWidgetsSnapshot.galleryName(slot: entry.slot.slot))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     if showsHeader {
@@ -245,7 +276,7 @@ struct RCButtonsWidgetView: View {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, usesLink: family != .systemSmall)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -268,54 +299,41 @@ struct RCButtonsWidgetView: View {
     }
 }
 
-struct RCButtonsWidgetSlot1: Widget {
-    let kind = RCWidgetConstants.buttonsKindPrefix + "1"
+// iOS needs every widget declared when the app is built. The ones not added in Settings > Widgets stay
+// hidden (RCWidgetsSnapshot.families). As many as RCWidgetSlotCount, and listed in RCWidgetBundle.
+protocol RCButtonsSlotWidget: Widget {
+    static var number: Int { get }
+}
+
+extension RCButtonsSlotWidget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 1)) { entry in
+        StaticConfiguration(kind: RCWidgetConstants.buttonsKindPrefix + String(Self.number), provider: RCButtonsProvider(slotNumber: Self.number)) { entry in
             RCButtonsWidgetView(entry: entry)
         }
-        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 1))
-        .description("Run triggers, routines, or custom actions with one tap.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: Self.number))
+        .description("Run triggers, routines, or custom actions with one tap. Set up in RC › Settings › Widgets.")
+        .supportedFamilies(RCWidgetsSnapshot.families(slot: Self.number))
         .rcWithoutSystemMargins()
     }
 }
 
-struct RCButtonsWidgetSlot2: Widget {
-    let kind = RCWidgetConstants.buttonsKindPrefix + "2"
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 2)) { entry in
-            RCButtonsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 2))
-        .description("Second customizable RemoteCompanion button grid.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        .rcWithoutSystemMargins()
-    }
-}
-
-struct RCButtonsWidgetSlot3: Widget {
-    let kind = RCWidgetConstants.buttonsKindPrefix + "3"
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 3)) { entry in
-            RCButtonsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 3))
-        .description("Third customizable RemoteCompanion button grid.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        .rcWithoutSystemMargins()
-    }
-}
-
-struct RCButtonsWidgetSlot4: Widget {
-    let kind = RCWidgetConstants.buttonsKindPrefix + "4"
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: RCButtonsProvider(slotNumber: 4)) { entry in
-            RCButtonsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(RCWidgetsSnapshot.galleryName(slot: 4))
-        .description("Fourth customizable RemoteCompanion button grid.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        .rcWithoutSystemMargins()
-    }
-}
+struct RCButtonsWidgetSlot1: RCButtonsSlotWidget { static let number = 1 }
+struct RCButtonsWidgetSlot2: RCButtonsSlotWidget { static let number = 2 }
+struct RCButtonsWidgetSlot3: RCButtonsSlotWidget { static let number = 3 }
+struct RCButtonsWidgetSlot4: RCButtonsSlotWidget { static let number = 4 }
+struct RCButtonsWidgetSlot5: RCButtonsSlotWidget { static let number = 5 }
+struct RCButtonsWidgetSlot6: RCButtonsSlotWidget { static let number = 6 }
+struct RCButtonsWidgetSlot7: RCButtonsSlotWidget { static let number = 7 }
+struct RCButtonsWidgetSlot8: RCButtonsSlotWidget { static let number = 8 }
+struct RCButtonsWidgetSlot9: RCButtonsSlotWidget { static let number = 9 }
+struct RCButtonsWidgetSlot10: RCButtonsSlotWidget { static let number = 10 }
+struct RCButtonsWidgetSlot11: RCButtonsSlotWidget { static let number = 11 }
+struct RCButtonsWidgetSlot12: RCButtonsSlotWidget { static let number = 12 }
+struct RCButtonsWidgetSlot13: RCButtonsSlotWidget { static let number = 13 }
+struct RCButtonsWidgetSlot14: RCButtonsSlotWidget { static let number = 14 }
+struct RCButtonsWidgetSlot15: RCButtonsSlotWidget { static let number = 15 }
+struct RCButtonsWidgetSlot16: RCButtonsSlotWidget { static let number = 16 }
+struct RCButtonsWidgetSlot17: RCButtonsSlotWidget { static let number = 17 }
+struct RCButtonsWidgetSlot18: RCButtonsSlotWidget { static let number = 18 }
+struct RCButtonsWidgetSlot19: RCButtonsSlotWidget { static let number = 19 }
+struct RCButtonsWidgetSlot20: RCButtonsSlotWidget { static let number = 20 }

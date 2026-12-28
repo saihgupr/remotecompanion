@@ -3,6 +3,8 @@
 #import "RCTriggerCatalog.h"
 #import <sys/sysctl.h>
 #import <signal.h>
+#import <spawn.h>
+#import <sys/wait.h>
 #import <dlfcn.h>
 #import <notify.h>
 #import <objc/message.h>
@@ -12,12 +14,13 @@ NSString *const RCWidgetAppGroupID = @"group.com.saihgupr.remotecompanion";
 NSString *const RCWidgetExtensionBundleID = @"com.saihgupr.remotecompanion.widget";
 NSString *const RCWidgetSnapshotFileName = @"rc_widgets.json";
 NSString *const RCWidgetReloadDarwinNotification = @"com.saihgupr.remotecompanion.widgets.reload";
+NSString *const RCWidgetRemovedDarwinNotification = @"com.saihgupr.remotecompanion.widgets.removed";
 NSString *const RCWidgetButtonKeyPrefix = @"trigger_widget_button_";
 
 NSString *const RCWidgetKindAssistant = @"com.saihgupr.remotecompanion.widget.assistant";
 NSString *const RCWidgetKindButtonsPrefix = @"com.saihgupr.remotecompanion.widget.buttons.";
 
-const NSInteger RCWidgetSlotCount = 4;
+const NSInteger RCWidgetSlotCount = 20; // as many as RemoteCompanionWidget declares
 const NSInteger RCWidgetMaxButtonsSmall = 4;
 const NSInteger RCWidgetMaxButtonsMedium = 4;
 const NSInteger RCWidgetMaxButtonsLarge = 8;
@@ -203,15 +206,25 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     } mutableCopy];
 }
 
++ (NSString *)defaultTitleForSlot:(NSInteger)slot {
+    return slot == 1 ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)slot];
+}
+
+// The default titles before RC Buttons (as in RCWidgetSlot in the widget)
++ (BOOL)isFormerDefaultTitle:(NSString *)title forSlot:(NSInteger)slot {
+    return [title isEqualToString:slot == 1 ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)slot]];
+}
+
 + (NSMutableDictionary<NSString *, id> *)defaultSlotDictionary:(NSInteger)slot {
     NSInteger clamped = MAX(1, MIN(RCWidgetSlotCount, slot));
     return [@{
         @"slot": @(clamped),
         @"id": [NSString stringWithFormat:@"slot-%ld", (long)clamped],
-        @"title": (clamped == 1) ? @"Quick Actions" : [NSString stringWithFormat:@"Buttons %ld", (long)clamped],
+        @"title": [self defaultTitleForSlot:clamped],
         @"showHeader": @YES,
         @"tileStyle": RCWidgetTileStyleNeutral,
         @"tapEffect": @YES,
+        @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
 }
@@ -251,8 +264,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         NSDictionary *src = existingBySlot[@(slot)];
         if (src) {
             NSString *title = [self trimmedString:src[@"title"] maxLength:40];
-            if (title.length) entry[@"title"] = title;
-            else entry[@"title"] = @"";
+            if (![self isFormerDefaultTitle:title forSlot:slot]) entry[@"title"] = title ?: @"";
             if ([src[@"showHeader"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"showHeader"] = @([src[@"showHeader"] boolValue]);
             }
@@ -296,6 +308,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
+            // From before widgets were added one by one: the ones that were set up
+            BOOL setUp = buttons.count > 0 || ![entry[@"title"] isEqualToString:[self defaultSlotDictionary:slot][@"title"]];
+            entry[@"added"] = [src[@"added"] respondsToSelector:@selector(boolValue)] ? @([src[@"added"] boolValue]) : @(setUp);
         }
         [slots addObject:entry];
     }
@@ -314,6 +329,27 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         return @"sparkles";
     }
     return @"bolt.fill";
+}
+
++ (NSArray<NSMutableDictionary<NSString *, id> *> *)addedSlotsInWidgets:(NSDictionary<NSString *, id> *)widgets {
+    return [widgets[@"slots"] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *slot, __unused NSDictionary *bindings) {
+        return [slot[@"added"] boolValue];
+    }]];
+}
+
++ (NSInteger)addSlotToWidgets:(NSMutableDictionary<NSString *, id> *)widgets {
+    for (NSMutableDictionary *slot in widgets[@"slots"]) {
+        if ([slot[@"added"] boolValue]) continue;
+        slot[@"added"] = @YES;
+        return [slot[@"slot"] integerValue];
+    }
+    return 0;
+}
+
++ (void)removeSlot:(NSInteger)slot fromWidgets:(NSMutableDictionary<NSString *, id> *)widgets {
+    for (NSMutableDictionary *entry in widgets[@"slots"]) {
+        if ([entry[@"slot"] integerValue] == slot) [entry setDictionary:[self defaultSlotDictionary:slot]];
+    }
 }
 
 + (nullable NSDictionary<NSString *, id> *)slotDictionaryForSlot:(NSInteger)slot inConfig:(nullable NSDictionary *)config {
@@ -437,6 +473,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"title": slotDict[@"title"] ?: @"",
             @"showHeader": @([slotDict[@"showHeader"] boolValue]),
             @"tileStyle": [self sanitizedTileStyle:slotDict[@"tileStyle"]],
+            @"tapEffect": @([slotDict[@"tapEffect"] boolValue]),
+            @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];
     }
@@ -446,6 +484,19 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"assistant": assistantSnapshot,
         @"slots": slotsSnapshot,
     };
+}
+
+// What the Add Widget screen shows of the button widgets: which ones, and their names
++ (NSArray *)addWidgetListingInSnapshot:(NSDictionary *)snapshot {
+    // A file from an older version may lack values, and NSUserDefaults takes no NSNull in their place
+    NSMutableArray *titles = [NSMutableArray array], *added = [NSMutableArray array];
+    NSArray *slots = [snapshot[@"slots"] isKindOfClass:[NSArray class]] ? snapshot[@"slots"] : @[];
+    for (NSDictionary *slot in slots) {
+        if (![slot isKindOfClass:[NSDictionary class]]) continue;
+        [titles addObject:[slot[@"title"] isKindOfClass:[NSString class]] ? slot[@"title"] : @""];
+        [added addObject:@([slot[@"added"] respondsToSelector:@selector(boolValue)] && [slot[@"added"] boolValue])];
+    }
+    return @[titles, added];
 }
 
 + (BOOL)writeSnapshotFromConfig:(nullable NSDictionary *)config force:(BOOL)force {
@@ -464,7 +515,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     NSData *existing = [NSData dataWithContentsOfFile:path];
     if (!force && existing && [existing isEqualToData:newData]) return NO;
     id previous = existing ? [NSJSONSerialization JSONObjectWithData:existing options:0 error:nil] : nil;
-    NSArray *previousTitles = [previous isKindOfClass:[NSDictionary class]] ? [previous valueForKeyPath:@"slots.title"] : nil;
+    NSArray *previousListing = [previous isKindOfClass:[NSDictionary class]] ? [self addWidgetListingInSnapshot:previous] : nil;
 
     NSString *dir = [path stringByDeletingLastPathComponent];
     [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -472,13 +523,13 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     BOOL wrote = [newData writeToFile:path atomically:YES];
     if (wrote) {
         chmod(path.fileSystemRepresentation, 0644);
-        if ([previousTitles isEqual:[payload valueForKeyPath:@"slots.title"]]) {
+        if ([previousListing isEqual:[self addWidgetListingInSnapshot:payload]]) {
             [self requestTimelineReload];
         } else {
             // Asked too soon, iOS turns to the process that just ended and keeps the old names
             [self endWidgetProcess];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                [self requestNameReload];
+                [self requestListingReload];
                 [self requestTimelineReload];
             });
         }
@@ -486,7 +537,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return wrote;
 }
 
-// The widget reads its names once, when its process starts. iOS starts it again when it next needs it.
+// The widget reads its names and sizes once, when its process starts. iOS starts it again when it next needs it.
 + (void)endWidgetProcess {
     int mib[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
     size_t length = 0;
@@ -501,8 +552,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     }
 }
 
-// iOS keeps the names on the Add Widget screen, so it has to be asked to read them again
-+ (void)requestNameReload {
+// iOS keeps the list on the Add Widget screen, so it has to be asked to read it again
++ (void)requestListingReload {
     dlopen("/System/Library/PrivateFrameworks/ChronoServices.framework/ChronoServices", RTLD_LAZY);
     NSString *app = [RCWidgetExtensionBundleID stringByDeletingPathExtension];
     void (^done)(id) = ^(__unused id result) {};
@@ -521,9 +572,72 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         static dispatch_once_t once;
         dispatch_once(&once, ^{ provider = [[NSClassFromString(@"CHSWidgetDescriptorProvider") alloc] init]; });
         reload = NSSelectorFromString(@"reloadDescriptorsForContainerIdentifier:completion:");
-        if ([provider respondsToSelector:reload]) ((void (*)(id, SEL, id, id))objc_msgSend)(provider, reload, app, done);
+        if ([provider respondsToSelector:reload]) {
+            ((void (*)(id, SEL, id, id))objc_msgSend)(provider, reload, app, done);
+        }
+        // iOS 14 and 15 have no such call: registerAppIfListingChanged
     } @catch (__unused NSException *e) {
     }
+}
+
++ (void)registerAppIfListingChanged {
+    if (@available(iOS 16.0, *)) return;
+    static NSString *const key = @"RCRegisteredWidgetListing";
+    NSData *data = [NSData dataWithContentsOfFile:[self snapshotFilePath] ?: @""];
+    NSDictionary *snapshot = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![snapshot isKindOfClass:[NSDictionary class]]) return;
+    NSArray *listing = [self addWidgetListingInSnapshot:snapshot];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([[defaults arrayForKey:key] isEqual:listing]) return;
+
+    // Beside the app in the jailbreak's folder, which differs by jailbreak
+    NSString *app = [NSBundle mainBundle].bundlePath;
+    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/Applications/RemoteCompanion.app"]) app = @"/var/jb/Applications/RemoteCompanion.app";
+    NSString *tool = [app.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"usr/bin/uicache"];
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:tool]) return;
+
+    UIApplication *application = [UIApplication sharedApplication];
+    __block UIBackgroundTaskIdentifier task = [application beginBackgroundTaskWithExpirationHandler:^{
+        [application endBackgroundTask:task];
+        task = UIBackgroundTaskInvalid;
+    }];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [self endWidgetProcess];
+        const char *arguments[] = { tool.fileSystemRepresentation, "-p", app.fileSystemRepresentation, NULL };
+        extern char **environ;
+        pid_t pid = 0;
+        int status = -1;
+        [defaults setObject:listing forKey:key]; // before, as registering can end the app
+        if (posix_spawn(&pid, arguments[0], NULL, NULL, (char *const *)arguments, environ) == 0) waitpid(pid, &status, 0);
+        if (status != 0) [defaults removeObjectForKey:key];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (task != UIBackgroundTaskInvalid) [application endBackgroundTask:task];
+            task = UIBackgroundTaskInvalid;
+        });
+    });
+}
+
++ (void)removePlacedWidgetsForSlot:(NSInteger)slot {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ notify_register_check(RCWidgetRemovedDarwinNotification.UTF8String, &token); });
+    if (token == NOTIFY_TOKEN_INVALID) return;
+    notify_set_state(token, (uint64_t)slot);
+    notify_post(RCWidgetRemovedDarwinNotification.UTF8String);
+}
+
+// The assistant and the button widgets that are added, or the empty first one (see
+// RCWidgetsSnapshot.isShown in the widget)
++ (NSArray<NSString *> *)shownWidgetKinds {
+    NSData *data = [NSData dataWithContentsOfFile:[self snapshotFilePath] ?: @""];
+    NSDictionary *snapshot = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![snapshot isKindOfClass:[NSDictionary class]]) return [self allWidgetKinds];
+    NSMutableArray *kinds = [NSMutableArray arrayWithObject:RCWidgetKindAssistant];
+    for (NSDictionary *slot in snapshot[@"slots"]) {
+        if ([slot[@"added"] boolValue]) [kinds addObject:[self widgetKindForSlot:[slot[@"slot"] integerValue]]];
+    }
+    if (kinds.count == 1) [kinds addObject:[self widgetKindForSlot:1]];
+    return kinds;
 }
 
 + (void)requestTimelineReload {
@@ -543,7 +657,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         SEL reloadSel = NSSelectorFromString(@"reloadTimeline");
         if (![controllerClass instancesRespondToSelector:initSel]) return;
 
-        for (NSString *kind in [self allWidgetKinds]) {
+        for (NSString *kind in [self shownWidgetKinds]) {
             @try {
                 id obj = [controllerClass alloc];
                 id controller = ((id (*)(id, SEL, id, id))objc_msgSend)(obj, initSel, kind, RCWidgetExtensionBundleID);
