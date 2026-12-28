@@ -44,6 +44,9 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
+- **Widget buttons run without opening the app on iOS 17 and later**: a tap on a widget in Today View or on the Home Screen could open RemoteCompanion first. iOS 17 renamed the methods the tweak uses to catch the tap.
+- **Widgets fit on iOS 17 and later**: built with a current SDK, the widgets got extra margins from the system and did not declare their background, which squeezed them and cut off their text. Names of several words can take two lines on small widgets.
 - **Widgets are back after a restart**: iOS removed RC's widgets from the Home Screen and Today View when the device restarted, as they don't exist until it is jailbroken again. They now return to their places, also in stacks, once the jailbreak is running.
 - **Multi-select app picker keeps `Done` visible while searching**: searching in multi-select app pickers (such as Front Application's **Choose Apps…**) no longer hides the navigation bar and its `Done` button, and tapping `Done` dismisses search cleanly before returning the selected apps.
 - **Choose Apps… from a searched Front Application condition**: with the condition list's search open, tapping Choose Apps… closed the search and opened the app list in the same step, and the push was dropped, leaving the If Condition list showing again; the search now stays up under the app list, so the apps open and the chosen ones are added as the condition.

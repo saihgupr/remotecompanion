@@ -54,7 +54,6 @@ struct RCAssistantWidgetView: View {
 
     private var smallBody: some View {
         ZStack {
-            backgroundGradient
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
@@ -101,12 +100,13 @@ struct RCAssistantWidgetView: View {
             }
             .padding(14)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .rcWidgetBackground(backgroundGradient)
         .widgetURL(RCWidgetURL.assistant(mode: "talk"))
     }
 
     private var mediumBody: some View {
         ZStack {
-            backgroundGradient
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
@@ -184,6 +184,8 @@ struct RCAssistantWidgetView: View {
             }
             .padding(14)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .rcWidgetBackground(backgroundGradient)
     }
 
     @available(iOS 16.0, *)
@@ -196,6 +198,7 @@ struct RCAssistantWidgetView: View {
                 Image(systemName: "mic.fill")
                     .font(.system(size: 22, weight: .semibold))
             }
+            .rcWidgetBackground(Color.clear)
             .widgetURL(RCWidgetURL.assistant(mode: "talk"))
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 4) {
@@ -217,6 +220,7 @@ struct RCAssistantWidgetView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .rcWidgetBackground(Color.clear)
         case .accessoryInline:
             Label("Ask RC", systemImage: "mic.fill")
                 .widgetURL(RCWidgetURL.assistant(mode: "talk"))
@@ -244,5 +248,6 @@ struct RCAssistantWidget: Widget {
         .configurationDisplayName("RC Assistant")
         .description("Talk or type to RemoteCompanion right from your Home Screen or Lock Screen.")
         .supportedFamilies(families)
+        .rcWithoutSystemMargins()
     }
 }

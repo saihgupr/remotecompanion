@@ -31262,6 +31262,15 @@ static BOOL rc_handle_widget_url(NSURL *url) {
 
 static NSTimeInterval s_lastSmallWidgetTapTime = 0;
 
+static BOOL rc_widget_is_small_card_size(CGSize size);
+
+// A small widget's tap is handled by RCWidgetSmallTapObserver, and the launch iOS still asks for
+// just after it is dropped. Larger widgets have no such observer, so their launches always count.
+static BOOL rc_widget_launch_repeats_small_tap(UIView *cardView) {
+    if ([NSDate timeIntervalSinceReferenceDate] - s_lastSmallWidgetTapTime >= 1.2) return NO;
+    return !cardView || rc_widget_is_small_card_size(cardView.bounds.size);
+}
+
 static NSURL *rc_extract_open_url_from_actions(id actionsObj) {
     if (![actionsObj conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
     Class openURLActionClass = objc_getClass("UIOpenURLAction");
@@ -31646,8 +31655,7 @@ static void rc_invoke_fbs_completion(id completion) {
 static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSString *source) {
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return NO;
-    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-    if (now - s_lastSmallWidgetTapTime < 1.2) {
+    if (rc_widget_launch_repeats_small_tap(rc_widget_card_view_for_icon_view(iconView))) {
         SRLogMin(@"[RCWidget] Suppressed %@ launch after small tap (kind=%@)", source, kind);
         return YES;
     }
@@ -31672,6 +31680,64 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 %hook SBIconController
 - (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions {
     if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
+    %orig;
+}
+%end
+%end
+
+// iOS 17 added modifierFlags: to both methods above, so there the hooks above never bind
+%group RCWidgetLaunchHookIconManager17
+%hook SBHIconManager
+- (void)launchFromIconView:(UIView *)iconView withActions:(id)actions modifierFlags:(NSInteger)modifierFlags {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBHIconManager")) return;
+    %orig;
+}
+%end
+%end
+
+%group RCWidgetLaunchHookIconController17
+%hook SBIconController
+- (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions modifierFlags:(NSInteger)modifierFlags {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
+    %orig;
+}
+%end
+%end
+
+// iOS 17 and later: a tap on a widget's link or its own URL, on the Home Screen or in Today View,
+// arrives here as a launch request that carries the URL
+%group RCWidgetLaunchHookRequest
+%hook SBHIconManager
+- (void)widgetHostViewController:(id)host requestsLaunch:(id)request {
+    SEL urlSel = sel_registerName("url");
+    id url = [request respondsToSelector:urlSel] ? ((id (*)(id, SEL))objc_msgSend)(request, urlSel) : nil;
+    if ([url isKindOfClass:[NSURL class]] && [[(NSURL *)url scheme].lowercaseString isEqualToString:@"remotecompanion"]) {
+        UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
+        if (rc_widget_launch_repeats_small_tap(hostView)) {
+            SRLogMin(@"[RCWidget] Suppressed launch request after small tap");
+            return;
+        }
+        // A small widget's taps belong to RCWidgetSmallTapObserver, which knows which button was
+        // tapped. The two can arrive in either order, so this only steps in when it stays silent.
+        NSString *target = [(NSURL *)url host].lowercaseString ?: @"";
+        BOOL runsSomething = [target isEqualToString:@"widget"] || [target isEqualToString:@"assistant"];
+        if (runsSomething && hostView && rc_widget_is_small_card_size(hostView.bounds.size)) {
+            NSTimeInterval requested = [NSDate timeIntervalSinceReferenceDate];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (s_lastSmallWidgetTapTime >= requested) {
+                    SRLogMin(@"[RCWidget] Left launch request to small tap");
+                    return;
+                }
+                rc_handle_widget_url(url);
+                SRLogMin(@"[RCWidget] Handled via delayed launch request: %@", [(NSURL *)url absoluteString]);
+            });
+            return;
+        }
+        if (rc_handle_widget_url(url)) {
+            SRLogMin(@"[RCWidget] Handled via launch request: %@", [(NSURL *)url absoluteString]);
+            return;
+        }
+    }
     %orig;
 }
 %end
@@ -31824,6 +31890,18 @@ static void rc_top_affordance_refresh(void) {
         if (iconCtrlClass && class_getInstanceMethod(iconCtrlClass, sel_registerName("iconManager:launchIconForIconView:withActions:"))) {
             %init(RCWidgetLaunchHookIconController);
             SRLogMin(@"[RCWidget] Hooked SBIconController iconManager:launchIconForIconView:withActions:");
+        }
+        if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("launchFromIconView:withActions:modifierFlags:"))) {
+            %init(RCWidgetLaunchHookIconManager17);
+            SRLogMin(@"[RCWidget] Hooked SBHIconManager launchFromIconView:withActions:modifierFlags:");
+        }
+        if (iconCtrlClass && class_getInstanceMethod(iconCtrlClass, sel_registerName("iconManager:launchIconForIconView:withActions:modifierFlags:"))) {
+            %init(RCWidgetLaunchHookIconController17);
+            SRLogMin(@"[RCWidget] Hooked SBIconController iconManager:launchIconForIconView:withActions:modifierFlags:");
+        }
+        if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("widgetHostViewController:requestsLaunch:"))) {
+            %init(RCWidgetLaunchHookRequest);
+            SRLogMin(@"[RCWidget] Hooked SBHIconManager widgetHostViewController:requestsLaunch:");
         }
         Class sbClass = objc_getClass("SpringBoard");
         if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {
