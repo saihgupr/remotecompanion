@@ -321,6 +321,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": @"Night Shift", @"command": @"night shift toggle", @"icon": @"moon.stars.fill", @"keywords": @"night shift blue light warm screen display" },
+            @{ @"name": @"Set Night Shift Warmth", @"command": @"__SET_NIGHT_SHIFT_WARMTH__", @"icon": @"thermometer.sun.fill", @"keywords": @"night shift blue light color temperature screen display" },
             @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
             @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
             @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
@@ -746,7 +748,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     static NSSet *inlineDirect;
     static dispatch_once_t inlineOnce;
     dispatch_once(&inlineOnce, ^{
-        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__",
+        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__", @"__SET_NIGHT_SHIFT_WARMTH__",
                                              @"__DELAY__", @"__EXIT_REPEAT__"]];
     });
     if ([inlineDirect containsObject:command]) return NO;
@@ -1189,6 +1191,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         @"__SET_VOLUME__": @[@"Set Volume", @"set-vol"],
         @"__SET_RINGER_VOLUME__": @[@"Set Ringer Volume", @"ringer volume"],
         @"__SET_BRIGHTNESS__": @[@"Set Brightness", @"brightness"],
+        @"__SET_NIGHT_SHIFT_WARMTH__": @[@"Set Night Shift Warmth", @"night shift warmth"],
         @"__SET_FLASHLIGHT__": @[@"Set Flashlight", @"flashlight"],
     };
     NSString *title = inputs[commandPlaceholder][0] ?: @"Set Flashlight";

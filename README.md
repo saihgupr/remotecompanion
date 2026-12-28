@@ -177,6 +177,7 @@ On macOS 14+, [`tools/mac-rc-assistant/`](tools/mac-rc-assistant/README.md) prov
 - `rc orientation rotate <clockwise|counterclockwise>` - Turn the screen a quarter turn from where it is now, in the direction you choose. It holds the same way `orientation set` does.
 - `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved. *(First done on iOS by ichitaso's UIRotation for Activator.)*
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
+- `rc night shift [on|off|toggle|status]` - Turn Night Shift on or off; `rc night shift warmth [0-100]` sets how warm it is.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.

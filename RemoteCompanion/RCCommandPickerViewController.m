@@ -53,6 +53,7 @@ static NSArray<NSArray *> *RCValueCommandSections(void) {
             @[@"Display", @[
                 @{ @"title": @"Orientation", @"command": @"orientation status", @"icon": @"rectangle.portrait.rotate", @"fallbackIcon": @"rotate.right.fill" },
                 @{ @"title": @"Appearance", @"command": @"appearance status", @"icon": @"circle.lefthalf.filled", @"fallbackIcon": @"circle.lefthalf.fill" },
+                @{ @"title": @"Night Shift", @"command": @"night shift status", @"icon": @"moon.stars.fill" },
                 @{ @"title": @"Auto-Lock", @"command": @"autolock status", @"icon": @"timer" },
             ]],
         ];

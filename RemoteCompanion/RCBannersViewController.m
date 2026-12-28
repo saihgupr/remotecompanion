@@ -425,6 +425,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__SET_VOLUME__": @[@"set-vol "],
             @"__SET_RINGER_VOLUME__": @[@"ringer volume "],
             @"__SET_BRIGHTNESS__": @[@"brightness "],
+            @"__SET_NIGHT_SHIFT_WARMTH__": @[@"night shift warmth "],
             @"__SET_ORIENTATION__": @[@"orientation set "],
             @"__SAFARI_CLEAR_HISTORY__": @[@"safari clear-history ", @"safari clear history "],
             @"__CAMERA_PICKER__": @[@"camera ", @"open camera ", @"camera", @"open camera"],

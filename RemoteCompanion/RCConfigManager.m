@@ -2267,6 +2267,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"Appearance Dark",
         @"appearance light": @"Appearance Light",
         @"appearance toggle": @"Appearance Toggle",
+        @"night shift on": @"Night Shift On",
+        @"night shift off": @"Night Shift Off",
+        @"night shift toggle": @"Night Shift Toggle",
         @"rotate lock": @"Rotate Lock",
         @"rotate unlock": @"Rotate Unlock",
         @"rotate toggle": @"Rotate Toggle",
@@ -2609,6 +2612,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }
         } else if ([cmd hasPrefix:@"set-vol "]) {
             result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
+        } else if ([cmd hasPrefix:@"night shift warmth "]) {
+            result = [NSString stringWithFormat:@"Set Night Shift Warmth %@", [cmd substringFromIndex:19]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
             result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
         } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
@@ -2985,6 +2990,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
+    if ([cmd hasPrefix:@"night shift warmth"]) return @"thermometer.sun.fill";
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness down"]) return ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill");
@@ -3049,6 +3055,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"moon.fill",
         @"appearance light": @"sun.max.fill",
         @"appearance toggle": @"circle.lefthalf.fill",
+        @"night shift on": @"moon.stars.fill",
+        @"night shift off": @"moon.stars.fill",
+        @"night shift toggle": @"moon.stars.fill",
         @"rotate lock": @"lock.rotation",
         @"rotate unlock": @"lock.rotation.open",
         @"rotate toggle": @"lock.rotation",
@@ -3562,6 +3571,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"prefixes": @[@"appearance "],
             @"suffixes": @[@"dark", @"light", @"toggle"],
             @"displaySuffixes": @[@"Dark", @"Light", @"Toggle"]
+        },
+        @{
+            @"key": @"nightshift",
+            @"name": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"prefixes": @[@"night shift "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
         },
         @{
             @"key": @"handoff_switch",
