@@ -33,6 +33,7 @@ NSString *const RCWidgetTargetTypeAssistant = @"assistant";
 
 NSString *const RCWidgetTileStyleNeutral = @"neutral";
 NSString *const RCWidgetTileStyleBadge = @"badge";
+NSString *const RCWidgetTileStylePlain = @"plain";
 
 static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGroup";
 
@@ -131,19 +132,21 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (NSArray<NSString *> *)availableTileStyles {
-    return @[RCWidgetTileStyleNeutral, RCWidgetTileStyleBadge];
+    return @[RCWidgetTileStyleNeutral, RCWidgetTileStyleBadge, RCWidgetTileStylePlain];
 }
 
 + (NSString *)sanitizedTileStyle:(nullable id)raw {
     if ([raw isKindOfClass:[NSString class]]) {
         NSString *lower = [(NSString *)raw lowercaseString];
         if ([lower isEqualToString:RCWidgetTileStyleBadge]) return RCWidgetTileStyleBadge;
+        if ([lower isEqualToString:RCWidgetTileStylePlain]) return RCWidgetTileStylePlain;
     }
     return RCWidgetTileStyleNeutral;
 }
 
 + (NSString *)displayNameForTileStyle:(nullable NSString *)style {
     NSString *key = [self sanitizedTileStyle:style];
+    if ([key isEqualToString:RCWidgetTileStylePlain]) return @"Plain";
     return [key isEqualToString:RCWidgetTileStyleBadge] ? @"Badge Well" : @"Neutral Slate";
 }
 
@@ -224,6 +227,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"showHeader": @YES,
         @"tileStyle": RCWidgetTileStyleNeutral,
         @"tapEffect": @YES,
+        @"iconLeft": @NO,
+        @"showNames": @YES,
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -271,6 +276,12 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             entry[@"tileStyle"] = [self sanitizedTileStyle:src[@"tileStyle"]];
             if ([src[@"tapEffect"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"tapEffect"] = @([src[@"tapEffect"] boolValue]);
+            }
+            if ([src[@"iconLeft"] respondsToSelector:@selector(boolValue)]) {
+                entry[@"iconLeft"] = @([src[@"iconLeft"] boolValue]);
+            }
+            if ([src[@"showNames"] respondsToSelector:@selector(boolValue)]) {
+                entry[@"showNames"] = @([src[@"showNames"] boolValue]);
             }
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
@@ -474,6 +485,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"showHeader": @([slotDict[@"showHeader"] boolValue]),
             @"tileStyle": [self sanitizedTileStyle:slotDict[@"tileStyle"]],
             @"tapEffect": @([slotDict[@"tapEffect"] boolValue]),
+            @"iconLeft": @([slotDict[@"iconLeft"] boolValue]),
+            @"showNames": @([slotDict[@"showNames"] boolValue]),
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];

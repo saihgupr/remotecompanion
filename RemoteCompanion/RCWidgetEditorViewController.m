@@ -20,6 +20,8 @@ static const NSUInteger kMaxTitleLength = 40;
 static NSString *const RowTitle = @"title";
 static NSString *const RowHeader = @"header";
 static NSString *const RowStyle = @"style";
+static NSString *const RowIconPosition = @"iconPosition";
+static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowName = @"name";
 static NSString *const RowIcon = @"icon";
@@ -324,7 +326,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 
 - (NSArray<NSArray<NSString *> *> *)rows {
     NSDictionary *btn = [self selectedButton];
-    if (!btn) return @[@[RowTitle, RowHeader, RowStyle, RowTapEffect], @[RowRemoveWidget]];
+    if (!btn) {
+        // Without names there's nothing to put the icon above or beside
+        NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
+        return @[look, @[RowRemoveWidget]];
+    }
     return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions], @[RowRemove]];
 }
 
@@ -347,7 +353,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (self.selectedId || section > 0) return nil;
-    return @"The header shows on medium and large widgets. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle.";
+    return @"The header and the icon position apply to medium and large widgets. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle. Plain shows icons without a background.";
 }
 
 - (NSString *)subtitleForButton:(NSDictionary *)btn {
@@ -464,6 +470,18 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     return cell;
 }
 
+- (UITableViewCell *)choiceCellWithText:(NSString *)text choices:(NSArray<NSString *> *)choices selected:(NSInteger)selected action:(SEL)action {
+    UITableViewCell *cell = [self cellWithText:text detail:nil];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:choices];
+    control.selectedSegmentIndex = selected;
+    for (NSUInteger i = 0; i < choices.count; i++) [control setWidth:choices.count > 2 ? 64.0 : 76.0 forSegmentAtIndex:i];
+    [control sizeToFit];
+    [control addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = control;
+    return cell;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *row = [self rowAtIndexPath:indexPath];
     NSDictionary *btn = [self selectedButton];
@@ -471,19 +489,15 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (row == RowTitle) return [self fieldCellWithText:@"Title" value:[self.slotDict[@"title"] description] placeholder:[RCWidgetStore defaultTitleForSlot:self.slotNumber]];
     if (row == RowName) return [self fieldCellWithText:@"Name" value:btn[@"label"] placeholder:btn[@"label"]];
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
+    if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
-        UITableViewCell *cell = [self cellWithText:@"Tile Style" detail:nil];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        UISegmentedControl *styleControl = [[UISegmentedControl alloc] initWithItems:@[@"Neutral", @"Badge"]];
-        styleControl.selectedSegmentIndex = [[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge] ? 1 : 0;
-        [styleControl setWidth:76.0 forSegmentAtIndex:0];
-        [styleControl setWidth:76.0 forSegmentAtIndex:1];
-        [styleControl sizeToFit];
-        [styleControl addTarget:self action:@selector(tileStyleChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = styleControl;
-        return cell;
+        NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]];
+        return [self choiceCellWithText:@"Tile Style" choices:@[@"Neutral", @"Badge", @"Plain"] selected:(NSInteger)style action:@selector(tileStyleChanged:)];
+    }
+    if (row == RowIconPosition) {
+        return [self choiceCellWithText:@"Icon Position" choices:@[@"Top", @"Left"] selected:[self.slotDict[@"iconLeft"] boolValue] ? 1 : 0 action:@selector(iconPositionChanged:)];
     }
     if (row == RowIcon) {
         UITableViewCell *cell = [self cellWithText:@"Icon" detail:nil];
@@ -589,8 +603,23 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     return [pattern isEqualToString:@"none"] ? @"light" : pattern;
 }
 
+- (void)showNamesChanged:(UISwitch *)sender {
+    if ([self.slotDict[@"showNames"] boolValue] == sender.on) return;
+    NSArray *place = @[[NSIndexPath indexPathForRow:4 inSection:0]]; // Icon Position
+    self.slotDict[@"showNames"] = @(sender.on);
+    if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    [self persistSlotState];
+}
+
+- (void)iconPositionChanged:(UISegmentedControl *)sender {
+    self.slotDict[@"iconLeft"] = @(sender.selectedSegmentIndex == 1);
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [self persistSlotState];
+}
+
 - (void)tileStyleChanged:(UISegmentedControl *)sender {
-    self.slotDict[@"tileStyle"] = (sender.selectedSegmentIndex == 1) ? RCWidgetTileStyleBadge : RCWidgetTileStyleNeutral;
+    self.slotDict[@"tileStyle"] = [RCWidgetStore availableTileStyles][(NSUInteger)sender.selectedSegmentIndex];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
 }

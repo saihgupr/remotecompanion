@@ -18,7 +18,7 @@ static const CGFloat kHeaderHeight = 16.0;
 
 @implementation RCWidgetCanvasTile
 
-- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide {
+- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide iconLeft:(BOOL)iconLeft showNames:(BOOL)showNames {
     self = [super initWithFrame:CGRectZero];
     if (!self) return nil;
     _buttonId = [btn[@"id"] copy];
@@ -28,7 +28,9 @@ static const CGFloat kHeaderHeight = 16.0;
 
     CGFloat labelSize = tight ? 10.0 : (compact ? 10.5 : 11.5);
     // One of RC's drawings fills the icon's height, or two thirds of the badge, as in the widget
-    CGFloat drawnSide = wide ? (tight ? 13.0 : (compact ? 16.0 : 20.0)) : badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
+    CGFloat drawnSide = !showNames ? (tight ? 24.0 : (compact ? 29.0 : 32.0)) : wide && iconLeft ? (tight ? 21.0 : (compact ? 24.0 : 27.0)) : wide ? (tight ? 13.0 : (compact ? 16.0 : 20.0)) : badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
+    if (!wide && !showNames && !badge) plain = YES; // small widgets have no background behind neutral icons
+    if ((wide || !showNames) && plain) drawnSide *= 1.35;
     UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], drawnSide / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.translatesAutoresizingMaskIntoConstraints = NO;
@@ -49,8 +51,18 @@ static const CGFloat kHeaderHeight = 16.0;
         [[UIAccessibilityCustomAction alloc] initWithName:@"Move Earlier" target:self selector:@selector(moveEarlier:)],
         [[UIAccessibilityCustomAction alloc] initWithName:@"Move Later" target:self selector:@selector(moveLater:)],
     ];
+    if (!showNames) {
+        CGFloat wellSize = tight ? 36.0 : (compact ? 44.0 : 48.0);
+        UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:wellSize iconSize:tight ? 20.0 : (compact ? 24.0 : 27.0)];
+        [NSLayoutConstraint activateConstraints:@[
+            [well.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [well.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [icon.centerXAnchor constraintEqualToAnchor:well.centerXAnchor],
+        ]];
+        return self;
+    }
     if (wide) {
-        [self layOutWideIcon:icon label:label button:btn badge:badge compact:compact tight:tight];
+        [self layOutWideIcon:icon label:label button:btn badge:badge plain:plain compact:compact tight:tight iconLeft:iconLeft];
         return self;
     }
 
@@ -102,40 +114,49 @@ static const CGFloat kHeaderHeight = 16.0;
     return self;
 }
 
-// The icon at the top left and the name at the bottom, as in the widget's wideBody
-- (void)layOutWideIcon:(UIImageView *)icon label:(UILabel *)label button:(NSDictionary *)btn badge:(BOOL)badge compact:(BOOL)compact tight:(BOOL)tight {
-    CGFloat wellSize = tight ? 20.0 : (compact ? 24.0 : 30.0);
-    CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0), padH = tight ? 8.0 : (compact ? 10.0 : 12.0);
+// The icon in its background, as in the widget's well. Its place across is left to the caller.
+- (UIView *)addWellWithIcon:(UIImageView *)icon button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain size:(CGFloat)size iconSize:(CGFloat)iconSize {
     icon.tintColor = badge ? [RCWidgetStore badgeGlyphColorForTintName:btn[@"tint"]] : [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
-    icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:tight ? 11.0 : (compact ? 12.5 : 15.0) weight:UIImageSymbolWeightSemibold];
+    icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:plain ? iconSize * 1.35 : iconSize weight:UIImageSymbolWeightSemibold];
     UIView *well = [[UIView alloc] init];
     well.userInteractionEnabled = NO;
     well.translatesAutoresizingMaskIntoConstraints = NO;
-    well.layer.cornerRadius = wellSize * (badge ? 0.5 : 0.3);
+    well.layer.cornerRadius = size * (badge ? 0.5 : 0.3);
     well.layer.cornerCurve = kCACornerCurveContinuous;
-    well.backgroundColor = badge ? [RCWidgetStore uiColorForTintName:btn[@"tint"]] : [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+    well.backgroundColor = plain ? nil : badge ? [RCWidgetStore uiColorForTintName:btn[@"tint"]] : [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
         return traits.userInterfaceStyle == UIUserInterfaceStyleLight ? [UIColor colorWithWhite:0.0 alpha:0.06] : [UIColor colorWithWhite:1.0 alpha:0.09];
     }];
-    label.font = [UIFont systemFontOfSize:tight ? 12.5 : (compact ? 13.5 : 14.0) weight:UIFontWeightSemibold];
-    label.textAlignment = NSTextAlignmentNatural;
-    label.minimumScaleFactor = 0.8;
-    label.numberOfLines = 1;
-    label.translatesAutoresizingMaskIntoConstraints = NO;
     [well addSubview:icon];
     [self addSubview:well];
+    [NSLayoutConstraint activateConstraints:@[
+        [well.widthAnchor constraintEqualToConstant:size],
+        [well.heightAnchor constraintEqualToConstant:size],
+        [icon.centerYAnchor constraintEqualToAnchor:well.centerYAnchor],
+    ]];
+    return well;
+}
+
+// The icon at the top left and the name at the bottom, or beside it, as in the widget's wideBody and wideLeftBody
+- (void)layOutWideIcon:(UIImageView *)icon label:(UILabel *)label button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight iconLeft:(BOOL)iconLeft {
+    CGFloat wellSize = iconLeft ? (tight ? 32.0 : (compact ? 36.0 : 40.0)) : (tight ? 20.0 : (compact ? 24.0 : 30.0));
+    CGFloat padV = tight ? 5.0 : (compact ? 7.0 : 8.0), padH = tight ? 8.0 : (compact || iconLeft ? 10.0 : 12.0);
+    CGFloat iconSize = iconLeft ? (tight ? 17.0 : (compact ? 19.0 : 21.0)) : (tight ? 11.0 : (compact ? 12.5 : 15.0));
+    UIView *well = [self addWellWithIcon:icon button:btn badge:badge plain:plain size:wellSize iconSize:iconSize];
+    label.font = [UIFont systemFontOfSize:tight ? 12.5 : (compact ? 13.5 : 14.0) weight:UIFontWeightSemibold];
+    label.textAlignment = NSTextAlignmentNatural;
+    label.minimumScaleFactor = iconLeft ? 0.7 : 0.8;
+    label.numberOfLines = iconLeft && [label.text containsString:@" "] ? 2 : 1;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:label];
     // The tile is sized by its frame, which is still empty here
     NSLayoutConstraint *trailing = [label.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-padH];
     trailing.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
-        [well.topAnchor constraintEqualToAnchor:self.topAnchor constant:padV],
+        iconLeft ? [well.centerYAnchor constraintEqualToAnchor:self.centerYAnchor] : [well.topAnchor constraintEqualToAnchor:self.topAnchor constant:padV],
         [well.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:padH],
-        [well.widthAnchor constraintEqualToConstant:wellSize],
-        [well.heightAnchor constraintEqualToConstant:wellSize],
-        [icon.centerXAnchor constraintEqualToAnchor:well.centerXAnchor],
-        [icon.centerYAnchor constraintEqualToAnchor:well.centerYAnchor],
-        [label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:padH],
-        [label.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-padV],
+        plain && !iconLeft ? [icon.leadingAnchor constraintEqualToAnchor:well.leadingAnchor] : [icon.centerXAnchor constraintEqualToAnchor:well.centerXAnchor],
+        iconLeft ? [label.leadingAnchor constraintEqualToAnchor:well.trailingAnchor constant:8.0] : [label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:padH],
+        iconLeft ? [label.centerYAnchor constraintEqualToAnchor:self.centerYAnchor] : [label.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-padV],
         trailing,
     ]];
 }
@@ -304,10 +325,11 @@ static const CGFloat kHeaderHeight = 16.0;
     if (self.headerShown) [self addHeader:title];
 
     BOOL compact = size != 2, tight = size == 1 && self.headerShown;
-    BOOL badge = [[RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]] isEqualToString:RCWidgetTileStyleBadge];
+    NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
+    BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];
     __weak typeof(self) weakSelf = self;
     for (NSInteger i = 0; i < count; i++) {
-        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[(NSUInteger)i] badge:badge compact:compact tight:tight wide:size != 0];
+        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[(NSUInteger)i] badge:badge plain:plain compact:compact tight:tight wide:size != 0 iconLeft:[slot[@"iconLeft"] boolValue] showNames:[slot[@"showNames"] boolValue]];
         tile.frame = [self frameForIndex:i count:count];
         tile.chosen = selectedId && [tile.buttonId isEqualToString:selectedId];
         [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
