@@ -155,7 +155,8 @@
     .nav-btn svg { width: 22px; height: 22px; display: block; }
     .nav-btn.text-btn { font-size: 17px; }
     .nav-btn.active { color: var(--rc-blue); }
-    #nav-assistant-btn.active { background: rgba(var(--rc-blue-rgb), 0.14); border-radius: 10px; }
+    #nav-assistant-btn { color: var(--rc-label); }
+    #nav-assistant-btn.active { color: var(--rc-label); background: var(--rc-fill); border-radius: 10px; }
 
     /* ── Page content ── */
     .page-content {
@@ -2430,6 +2431,38 @@
     }
     .assistant-send-btn i { font-size: 17px; font-weight: 700; }
 
+    /* ── RC Assistant icon motion (Twin Comets) ──
+       Animates the icon inside the open assistant panel only. Each ring is a
+       closed circle spun by dash offset, with its radius animated on the
+       circle itself, so the rings stay concentric with the centre dot. */
+    @media (prefers-reduced-motion: no-preference) {
+      #assistant-panel.active .assistant-title-icon .rc-as-u-outer,
+      #assistant-panel.active .assistant-empty-badge .rc-as-u-outer {
+        animation: rcAsOuterR 5.8s ease-in-out infinite alternate;
+      }
+      #assistant-panel.active .assistant-title-icon .rc-as-comet.rc-as-u-outer,
+      #assistant-panel.active .assistant-empty-badge .rc-as-comet.rc-as-u-outer {
+        animation: rcAsOuterR 5.8s ease-in-out infinite alternate, rcAsSpinFwd 4.6s linear infinite;
+      }
+      #assistant-panel.active .assistant-title-icon .rc-as-u-inner,
+      #assistant-panel.active .assistant-empty-badge .rc-as-u-inner {
+        animation: rcAsInnerR 4.6s ease-in-out infinite alternate -2.3s;
+      }
+      #assistant-panel.active .assistant-title-icon .rc-as-comet.rc-as-u-inner,
+      #assistant-panel.active .assistant-empty-badge .rc-as-comet.rc-as-u-inner {
+        animation: rcAsInnerR 4.6s ease-in-out infinite alternate -2.3s, rcAsSpinRev 3.4s linear infinite;
+      }
+      #assistant-panel.active .assistant-title-icon .rc-as-core,
+      #assistant-panel.active .assistant-empty-badge .rc-as-core {
+        animation: rcAsCore 3.4s ease-in-out infinite alternate;
+      }
+      @keyframes rcAsSpinFwd { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+      @keyframes rcAsSpinRev { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 100; } }
+      @keyframes rcAsOuterR { from { r: 39.5px; } to { r: 44.5px; } }
+      @keyframes rcAsInnerR { from { r: 23.5px; } to { r: 27.5px; } }
+      @keyframes rcAsCore { from { r: 11.2px; } to { r: 11.75px; } }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .assistant-msg { animation: none; }
       .assistant-example-chip,
@@ -2562,9 +2595,11 @@
     <div class="rc-navbar-right">
       <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RC Assistant" aria-label="RC Assistant" aria-pressed="false">
         <svg viewBox="0 0 120 120" aria-hidden="true">
-          <path d="M 56.43 19.16 A 41 41 0 1 1 32.57 90.47" fill="none" stroke="currentColor" stroke-width="9.2" stroke-linecap="round"/>
-          <path d="M 63.62 85.75 A 26 26 0 0 1 60.91 34.02" fill="none" stroke="currentColor" stroke-opacity="0.58" stroke-width="8.8" stroke-linecap="round"/>
-          <circle cx="60" cy="60" r="11.2" fill="currentColor"/>
+          <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="currentColor" stroke-opacity="0.15" stroke-width="8.4"/>
+          <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="8.8"/>
+          <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="currentColor" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>
+          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="currentColor" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>
+          <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="currentColor"/>
         </svg>
       </button>
       <button class="nav-btn" id="nav-logs-btn" onclick="toggleLogPanel()" title="Live System Logs">
@@ -2827,25 +2862,11 @@
       <div class="action-list-row" onclick="openSettingsPage('assistant')">
         <div class="action-row-icon icon-rc-assistant">
           <svg viewBox="0 0 120 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="rc-as-sr-set" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
-                <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
-                <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
-                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-              </linearGradient>
-              <linearGradient id="rc-as-sh-set" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
-                <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
-                <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
-                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-set)"/>
-            <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
-            <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
-            <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
-            <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
-            <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-set)"/>
-            <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
+            <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#535357" stroke-width="8.4"/>
+            <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.8"/>
+            <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>
+            <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>
+            <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>
           </svg>
         </div>
         <div class="action-row-text" style="flex:1">RC Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
@@ -4590,25 +4611,11 @@
     <div class="assistant-title-wrap">
       <span class="assistant-title-icon" aria-hidden="true">
         <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs>
-            <linearGradient id="rc-as-sr-hdr" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
-              <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
-              <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
-              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-            </linearGradient>
-            <linearGradient id="rc-as-sh-hdr" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
-              <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
-              <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
-              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-hdr)"/>
-          <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
-          <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
-          <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
-          <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
-          <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-hdr)"/>
-          <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
+          <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#535357" stroke-width="8.4"/>
+          <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.8"/>
+          <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>
+          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>
+          <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>
         </svg>
       </span>
       <span class="assistant-title-text">
@@ -17351,29 +17358,13 @@ function scrollAssistantToBottom() {
   });
 }
 
-let rcAssistantIconSeq = 0;
 function createAssistantIconSVG() {
-  const id = ++rcAssistantIconSeq;
   return `<svg viewBox="0 0 120 120" aria-hidden="true">` +
-    `<defs>` +
-    `<linearGradient id="rc-as-sr-${id}" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">` +
-    `<stop offset="0%" stop-color="#000" stop-opacity="0.30"/>` +
-    `<stop offset="65%" stop-color="#000" stop-opacity="0.10"/>` +
-    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
-    `</linearGradient>` +
-    `<linearGradient id="rc-as-sh-${id}" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">` +
-    `<stop offset="0%" stop-color="#000" stop-opacity="0.42"/>` +
-    `<stop offset="55%" stop-color="#000" stop-opacity="0.18"/>` +
-    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
-    `</linearGradient>` +
-    `</defs>` +
-    `<polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-${id})"/>` +
-    `<circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>` +
-    `<path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>` +
-    `<circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>` +
-    `<path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>` +
-    `<polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-${id})"/>` +
-    `<circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>` +
+    `<circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#535357" stroke-width="8.4"/>` +
+    `<circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.8"/>` +
+    `<circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>` +
+    `<circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>` +
+    `<circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>` +
     `</svg>`;
 }
 
