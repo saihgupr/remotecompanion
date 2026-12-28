@@ -139,6 +139,7 @@
         // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
         RCAppPickerViewController *appPicker = [[RCAppPickerViewController alloc] init];
         appPicker.allowsMultipleApps = YES;
+        appPicker.allowsAnyApp = YES;
         if ([[existing[@"conditionKey"] description] isEqualToString:@"front_app"]) {
             NSArray *oldIds = [existing[@"expectedValues"] isKindOfClass:[NSArray class]] ? existing[@"expectedValues"]
                 : ([existing[@"expectedValue"] isKindOfClass:[NSString class]] ? @[existing[@"expectedValue"]] : nil);

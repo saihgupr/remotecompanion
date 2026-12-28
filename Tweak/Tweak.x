@@ -6151,6 +6151,8 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
         if ([NSThread isMainThread]) getBlock();
         else dispatch_sync(dispatch_get_main_queue(), getBlock);
         
+        // Any App ("*", RCAnyAppIdentifier in the app): whatever is open, but not the Home Screen
+        if ([expectedIds containsObject:@"*"]) return actualBundleId.length && ![actualBundleId isEqualToString:@"com.apple.springboard"];
         return actualBundleId && [expectedIds containsObject:actualBundleId];
     }
     
