@@ -5778,6 +5778,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('root '))         return `[root] ${cmd.slice(5)}`;
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
+  if (lowCmd.startsWith('open settings ')) return `Open Settings: ${settingsPageName(cmd.slice(14))}`;
   if (lowCmd.startsWith('focus on '))     return `Turn On ${cmd.slice(9)}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${cmd.slice(13)}`;
   if (lowCmd.startsWith('airplay connect ')) return `AirPlay Connect ${cmd.slice(16)}`;
@@ -6066,6 +6067,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
+  if (lowCmd.startsWith('open settings ')) return { icon:'gear', cls:'icon-gray' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
@@ -6146,6 +6148,7 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Apps & Navigation', actions:[
     { name:'Open App…',         cmd:'__OPEN_APP__',  icon:'square_grid_2x2_fill', needs_input:true },
+    { name:'Open Settings Page…', cmd:'__SETTINGS_PAGE__', icon:'gear', needs_input:true },
     { name:'Kill App…',         cmd:'__KILL_APP__',  icon:'xmark_circle_fill', needs_input:true },
     { name:'Kill Current App',  cmd:'kill current',  icon:'xmark_circle_fill' },
     { name:'Home Button',       cmd:'home',          icon:'house_fill' },
@@ -10673,6 +10676,10 @@ function selectPickerAction(act) {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
+  } else if (c === '__SETTINGS_PAGE__') {
+    showSheet('Settings Page', RC_SETTINGS_PAGES.flatMap(([title, pages]) => [
+      { header: title }, ...pages.map(([name, word]) => ({ label: name, action() { addActionToCurrent(`open settings ${word}`); } })),
+    ]));
   } else if (c === '__KILL_APP__') {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`kill ${bid}`);
@@ -14024,6 +14031,7 @@ const BANNER_PLACEHOLDERS = {
   '__FOCUS__': ['focus on ', 'focus toggle ', 'focus off'],
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
+  '__SETTINGS_PAGE__': ['open settings '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
   '__KM_TRIGGER__': ['km '],
@@ -16999,6 +17007,21 @@ async function tkDownloadReport(id) {
 }
 
 // ── Generic Sheet System ──────────────────────────────────────────────────────
+// Pages of the Settings app, as in RCSettingsPages.m: [title, [[name, word in the command]]]
+const RC_SETTINGS_PAGES = [
+  ['Connections', [['Wi-Fi', 'wifi'], ['Bluetooth', 'bluetooth'], ['Cellular', 'cellular'], ['AirDrop', 'airdrop'], ['CarPlay', 'carplay'], ['VPN & Device Management', 'vpn']]],
+  ['Notifications & Sounds', [['Notifications', 'notifications'], ['Sounds & Haptics', 'sounds'], ['Focus', 'focus'], ['Screen Time', 'screen time']]],
+  ['Display', [['Display & Brightness', 'display'], ['Auto-Lock', 'auto-lock'], ['Text Size', 'text size'], ['Home Screen', 'home screen'], ['Wallpaper', 'wallpaper'], ['Control Center', 'control center']]],
+  ['General', [['General', 'general'], ['About', 'about'], ['Software Update', 'software update'], ['Storage', 'storage'], ['Background App Refresh', 'background app refresh'], ['Keyboards', 'keyboards'], ['Date & Time', 'date and time'], ['Language & Region', 'language'], ['Transfer or Reset', 'reset']]],
+  ['Accessibility & Siri', [['Accessibility', 'accessibility'], ['Touch', 'touch'], ['Siri', 'siri']]],
+  ['Security & Battery', [['Passcode', 'passcode'], ['Privacy', 'privacy'], ['Location Services', 'location'], ['Emergency SOS', 'emergency sos'], ['Battery', 'battery']]],
+];
+function settingsPageName(page) {
+  const wanted = String(page || '').trim().toLowerCase();
+  for (const [, pages] of RC_SETTINGS_PAGES) for (const [name, word] of pages) if (word === wanted || name.toLowerCase() === wanted) return name;
+  return String(page || '').trim();
+}
+
 function showSheet(title, buttons) {
   document.getElementById('sheet-title').textContent = title;
   const container = document.getElementById('sheet-buttons');

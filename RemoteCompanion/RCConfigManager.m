@@ -9,6 +9,7 @@
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
+#import "RCSettingsPages.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
 #import "RCAddOnCatalog.h"
@@ -2661,6 +2662,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
             result = [NSString stringWithFormat:@"Disconnect %@", val];
+        } else if ([RCSettingsPages pageNameInCommand:originalCmd]) {
+            NSString *page = [RCSettingsPages pageNameInCommand:originalCmd];
+            result = [@"Open Settings: " stringByAppendingString:[RCSettingsPages pageNamed:page][@"name"] ?: page];
         } else if ([cmd hasPrefix:@"focus on "]) {
             result = [NSString stringWithFormat:@"Turn On %@", [cmd substringFromIndex:9]];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
@@ -3067,6 +3071,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     }
     if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
+    if ([cmd hasPrefix:@"open settings "]) return @"gear";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";

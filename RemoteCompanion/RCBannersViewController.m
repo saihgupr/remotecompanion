@@ -435,6 +435,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__WATCH_FACE__": @[@"watch face "],
             @"__FOCUS__": @[@"focus on ", @"focus toggle ", @"focus off"],
             @"__OPEN_APP__": @[@"uiopen "],
+            @"__SETTINGS_PAGE__": @[@"open settings "],
             @"__KILL_APP__": @[@"kill "],
             @"__SCREEN_TAP__": @[@"screen tap "],
             @"__SCREEN_WAIT__": @[@"screen wait "],

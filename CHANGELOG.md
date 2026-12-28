@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Open Settings Page**: a new action that opens a page of the Settings app, such as Wi-Fi, Battery or Location Services, picked from a list. Also `rc open settings <page>`, and `rc open settings list` for the names.
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
 

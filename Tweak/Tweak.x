@@ -43,6 +43,7 @@
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
 #import "RCTimerCommand.h"
+#import "RCSettingsPages.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import <CoreFoundation/CoreFoundation.h>
@@ -14515,6 +14516,7 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"Apps & Input", @"rows": @[
             @[@"open <alias|bundleID>", @"Launch an app"],
+            @[@"open settings <page|list>", @"Open a page of the Settings app"],
             @[@"uiopen <bundleID>", @"Launch an app by bundle ID"],
             @[@"kill <alias|bundleID>", @"Force close an app"],
             @[@"kill current", @"Force close the front app"],
@@ -20838,6 +20840,18 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:bundleId withOptions:nil completion:nil];
         });
         return [NSString stringWithFormat:@"Opened %@", bundleId];
+    } else if ([cleanCmd hasPrefix:@"open settings "] || [RCSettingsPages pageNameInCommand:cleanCmd]) {
+        NSString *name = [rc_fill_placeholders([RCSettingsPages pageNameInCommand:cleanCmd]) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSDictionary *page = [RCSettingsPages pageNamed:name];
+        if (!page) {
+            NSMutableArray *names = [NSMutableArray array];
+            for (NSArray *section in [RCSettingsPages sections]) [names addObjectsFromArray:[section[1] valueForKey:@"page"]];
+            NSString *list = [names componentsJoinedByString:@"\n"];
+            if ([name.lowercaseString isEqualToString:@"list"]) return [list stringByAppendingString:@"\n"];
+            return [NSString stringWithFormat:@"Error: no Settings page named '%@'. Use one of:\n%@\n", name, list];
+        }
+        handle_command([@"url App-prefs:" stringByAppendingString:page[@"path"]]); // unlocks first when it has to
+        return [NSString stringWithFormat:@"Opened Settings: %@\n", page[@"name"]];
     } else if ([cleanCmd hasPrefix:@"open "]) {
         // Open app by name, Bundle ID, or URL scheme
         NSString *appName = [[cleanCmd substringFromIndex:5] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

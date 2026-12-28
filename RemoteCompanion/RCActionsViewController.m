@@ -62,6 +62,8 @@
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCFocusPickerViewController.h"
+#import "RCSettingsPagePickerViewController.h"
+#import "RCSettingsPages.h"
 #import "RCTriggerPickerViewController.h"
 #import "RCKMMacroPickerViewController.h"
 #import "RCHAEntityPickerViewController.h"
@@ -1558,6 +1560,10 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"bt disconnect "] || [lower hasPrefix:@"bluetooth disconnect "]) {
         baseText = @"Disconnect ";
         paramText = [cmd substringFromIndex:[lower hasPrefix:@"bt disconnect "] ? 14 : 21];
+    } else if ([RCSettingsPages pageNameInCommand:cmd]) {
+        NSString *page = [RCSettingsPages pageNameInCommand:cmd];
+        baseText = @"Open Settings: ";
+        paramText = [RCSettingsPages pageNamed:page][@"name"] ?: page;
     } else if ([lower hasPrefix:@"focus on "]) {
         baseText = @"Turn On ";
         paramText = [cmd substringFromIndex:9];
@@ -6195,6 +6201,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:YES];
     } else if ([currentAction hasPrefix:@"focus on "] || [currentAction hasPrefix:@"focus toggle "] || [currentAction isEqualToString:@"focus off"]) {
         [self editFocusAtIndex:indexPath.row];
+    } else if ([RCSettingsPages pageNameInCommand:currentAction]) {
+        [self editSettingsPageAtIndex:indexPath.row];
     } else if ([[currentAction lowercaseString] hasPrefix:@"safari clear-history "] || [[currentAction lowercaseString] hasPrefix:@"safari clear history "]) {
         NSArray<NSArray<NSString *> *> *choices = @[
             @[ @"Last Hour", @"last-hour" ],
@@ -6900,6 +6908,22 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
     [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)editSettingsPageAtIndex:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)self.actions.count || ![self.actions[index] isKindOfClass:[NSString class]]) return;
+    RCSettingsPagePickerViewController *picker = [[RCSettingsPagePickerViewController alloc] init];
+    picker.currentPage = [RCSettingsPages pageNameInCommand:self.actions[index]];
+    __weak typeof(self) weakSelf = self;
+    picker.onSelected = ^(NSString *command) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || index >= (NSInteger)strongSelf.actions.count) return;
+        strongSelf.actions[index] = command;
+        [strongSelf saveActions];
+        [strongSelf.tableView reloadData];
+        [strongSelf dismissViewControllerAnimated:YES completion:nil];
+    };
+    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:picker] animated:YES completion:nil];
 }
 
 - (void)editAirPlayConnectAtIndex:(NSInteger)index {
