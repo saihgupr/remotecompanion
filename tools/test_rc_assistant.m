@@ -283,6 +283,10 @@ int main(void) {
 
         // 10. Focus, Bluetooth, AirPlay, Triggers, Shortcuts
         assertStepCmd(@"turn on work focus", ctx, pol, @"focus on Work", @"focus_work_on");
+        assertStepCmd(@"turn on work focus for 1 hour", ctx, pol, @"focus on Work for 1 hour", @"focus_work_one_hour");
+        assertStepCmd(@"turn on work focus for 90 minutes", ctx, pol, @"focus on Work for 90 minutes", @"focus_work_minutes");
+        assertStepCmd(@"turn on work focus until i leave", ctx, pol, @"focus on Work until leave", @"focus_work_until_leave");
+        assertStepCmd(@"turn on work focus until this evening", ctx, pol, @"focus on Work until evening", @"focus_work_until_evening");
         assertStepCmd(@"focus off", ctx, pol, @"focus off", @"focus_off");
         assertStepCmd(@"connect airpods", ctx, pol, @"bluetooth connect AirPods Pro", @"bt_connect_airpods");
         assertStepCmd(@"disconnect xm3 headphones", ctx, pol, @"bluetooth disconnect XM3 Headphones", @"bt_disconnect_xm3");

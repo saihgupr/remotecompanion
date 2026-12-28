@@ -1,4 +1,5 @@
 #import "RCAssistant.h"
+#import "RCFocusDuration.h"
 
 static RCAssistantAddOnActionChecker sAddOnAssistantActionChecker;
 void RCAssistantSetAddOnAssistantActionChecker(RCAssistantAddOnActionChecker checker) {
@@ -5044,7 +5045,8 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
         if ([clause isEqualToString:@"focus off"]) {
             return RCPlanFromStep(RCStep(@"focus_off", @"focus off", @"Turn off Focus", 0.98), clause, @"Turned off Focus");
         }
-        NSString *focusQuery = target;
+        // "turn on work focus for 1 hour"
+        NSString *focusQuery = target, *focusDuration = target.length ? RCFocusSplitDuration(target, &focusQuery) : nil;
         focusQuery = [focusQuery stringByReplacingOccurrencesOfString:@" focus mode" withString:@""];
         focusQuery = [focusQuery stringByReplacingOccurrencesOfString:@" focus" withString:@""];
         focusQuery = RCStripLeadingArticle(focusQuery);
@@ -5053,6 +5055,12 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
             NSString *verbLabel = (verb == RCAssistantVerbToggle) ? @"Toggle Focus" : @"Turn on Focus";
             RCAssistantPlan *focusPlan = RCTryNamedDeviceList(focusQuery, [memo focusModes], policy.minDeviceScore,
                                                               @"focus_set", cmdPrefix, verbLabel, clause);
+            if (focusDuration && focusPlan.ok) {
+                RCAssistantStep *step = focusPlan.steps.firstObject;
+                step.command = [NSString stringWithFormat:@"%@ %@", step.command, focusDuration];
+                step.summary = [NSString stringWithFormat:@"%@ %@", step.summary, RCFocusDurationTitle(focusDuration)];
+                focusPlan.spokenReply = step.summary;
+            }
             if (focusPlan) return focusPlan;
         }
     }

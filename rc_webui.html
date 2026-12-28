@@ -5596,6 +5596,17 @@ function buildShortcutAction(name, silent, input) {
   return action;
 }
 
+// "Work for 1h" as "Work for 1 Hour" (RCFocusDuration.h)
+function focusTitle(text) {
+  const until = /^(.+?)\s+until\s+(evening|morning|leave)$/i.exec(text);
+  if (until) return `${until[1]} ${{ evening: 'Until This Evening', morning: 'Until Morning', leave: 'Until I Leave' }[until[2].toLowerCase()]}`;
+  const time = /^(.+)\s+for\s+(?:(\d+)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:ute)?s?)?)?$/i.exec(text);
+  if (!time || !(time[2] || time[3])) return text;
+  const minutes = +(time[2] || 0) * 60 + +(time[3] || 0);
+  const part = (n, unit) => n ? ` ${n} ${unit}${n === 1 ? '' : 's'}` : '';
+  return minutes ? `${time[1]} for${part(Math.floor(minutes / 60), 'Hour')}${part(minutes % 60, 'Minute')}` : text;
+}
+
 // The Variable condition's comparisons: code, menu title, words in an action's name
 const VARIABLE_COMPARISONS = [
   ['is', 'Is', 'is'], ['is_not', 'Is Not', 'is not'], ['contains', 'Contains', 'contains'],
@@ -5812,8 +5823,8 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
   if (parseWidgetLook(cmd)) return widgetLookName(cmd);
-  if (lowCmd.startsWith('focus on '))     return `Turn On ${cmd.slice(9)}`;
-  if (lowCmd.startsWith('focus toggle ')) return `Toggle ${cmd.slice(13)}`;
+  if (lowCmd.startsWith('focus on '))     return `Turn On ${focusTitle(cmd.slice(9))}`;
+  if (lowCmd.startsWith('focus toggle ')) return `Toggle ${focusTitle(cmd.slice(13))}`;
   if (lowCmd.startsWith('airplay connect ')) return `AirPlay Connect ${cmd.slice(16)}`;
   if (lowCmd.startsWith('watch face ')) {
     let val = cmd.slice(11).trim();
@@ -10878,9 +10889,14 @@ function selectPickerAction(act) {
       const name = (val || '').trim();
       if (!name) return;
       if (name.toLowerCase() === 'off') { addActionToCurrent('focus off'); return; }
+      // Then how long, with the choices iOS has in Control Center
+      const howLong = verb => showSheet(name, [
+        ['Until Turned Off', ''], ['For 1 Hour', ' for 1h'], ['Until This Evening', ' until evening'],
+        ['Until Morning', ' until morning'], ['Until I Leave This Location', ' until leave'],
+      ].map(([label, duration]) => ({ label, action() { addActionToCurrent(`focus ${verb} ${name}${duration}`); } })));
       showSheet(name, [
-        { label: 'Turn On', action() { addActionToCurrent(`focus on ${name}`); } },
-        { label: 'Toggle', action() { addActionToCurrent(`focus toggle ${name}`); } },
+        { label: 'Turn On', action() { howLong('on'); } },
+        { label: 'Toggle', action() { howLong('toggle'); } },
       ]);
     });
   } else if (c === '__BT_DISCONNECT__') {
