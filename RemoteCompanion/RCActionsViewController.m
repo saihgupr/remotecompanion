@@ -1,5 +1,6 @@
 #import "RCTriggerCatalog.h"
 #import "RCActionsViewController.h"
+#import "RCToastEditorViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCConfigManager+AppExclusions.h"
@@ -974,12 +975,6 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
                          onSave:(void (^)(NSString *cmd))onSave;
 @end
 
-@interface RCToastEditorViewController : UITableViewController <UITextFieldDelegate>
-- (instancetype)initWithToastTitle:(NSString *)title message:(NSString *)message icon:(NSString *)icon isNew:(BOOL)isNew;
-@property (nonatomic, copy) void (^onSave)(NSString *title, NSString *message, NSString *icon);
-// The trigger's actions: their Set Variable names go in the + menus on Title and Message
-@property (nonatomic, copy) NSArray *variableActions;
-@end
 
 @implementation RCToastEditorViewController {
     NSArray<NSString *> *_runNames;          // This Run Only variables set by the trigger
@@ -1013,7 +1008,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification Banner" : @"Edit Notification Banner";
+    self.title = self.defaultTitle ? @"Edit Banner" : (_isNew ? @"New Notification Banner" : @"Edit Notification Banner");
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
@@ -1031,13 +1026,13 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     _titleCell = nil; _messageCell = nil;
     UITextField *titleField = nil, *messageField = nil;
     _titleCell = [self toastFieldCellWithLabel:@"Title"
-                                  placeholder:@"Required"
+                                  placeholder:self.defaultTitle ?: @"Required"
                                          text:_initialTitle
                                   returnKey:UIReturnKeyNext
                                      fieldOut:&titleField];
     _titleField = titleField;
     _messageCell = [self toastFieldCellWithLabel:@"Message"
-                                    placeholder:@"Optional"
+                                    placeholder:self.defaultTitle ? @"None" : @"Optional"
                                            text:_initialMessage
                                     returnKey:UIReturnKeyDone
                                        fieldOut:&messageField];
@@ -1098,13 +1093,22 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
         if (![field.rightView isKindOfClass:[UIButton class]]) continue;
         __weak UITextField *weakField = field;
         __weak typeof(self) weakSelf = self;
-        ((UIButton *)field.rightView).menu = RCVariableInsertMenu(_runNames, _savedNames, ^(NSString *name) {
+        void (^insert)(NSString *) = ^(NSString *name) {
             UITextField *f = weakField;
             if (!f) return;
             UITextRange *range = f.selectedTextRange ?: [f textRangeFromPosition:f.endOfDocument toPosition:f.endOfDocument];
             [f replaceRange:range withText:[NSString stringWithFormat:@"{%@}", name]];
             [weakSelf toastFieldChanged:f];
-        });
+        };
+        UIMenu *menu = RCVariableInsertMenu(_runNames, _savedNames, insert);
+        if (self.defaultTitle) {
+            // Status, then the saved variables; a Repeat's round isn't known here
+            NSArray *saved = _savedNames.count ? RCVariableInsertMenuWithRound(nil, _savedNames, NO, insert).children : @[];
+            UIAction *status = [UIAction actionWithTitle:@"Status" image:[UIImage systemImageNamed:@"info.circle"] identifier:nil
+                                                 handler:^(__kindof UIAction *action) { insert(@"status"); }];
+            menu = [UIMenu menuWithTitle:@"" children:@[status, [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:saved]]];
+        }
+        ((UIButton *)field.rightView).menu = menu;
     }
 }
 
@@ -1190,6 +1194,15 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     NSString *t = _titleField.text ?: @"";
     NSString *m = _messageField.text ?: @"";
     NSString *symbol = _selectedIcon ?: @"";
+    if (self.defaultTitle) {
+        // As it will show: the banner's own title and icon where nothing was entered
+        NSString *status = self.previewStatus ?: @"";
+        NSCharacterSet *spaces = [NSCharacterSet whitespaceCharacterSet];
+        t = [[t stringByReplacingOccurrencesOfString:@"{status}" withString:status] stringByTrimmingCharactersInSet:spaces];
+        m = [[m stringByReplacingOccurrencesOfString:@"{status}" withString:status] stringByTrimmingCharactersInSet:spaces];
+        if (!t.length) t = self.defaultTitle;
+        if (!symbol.length) symbol = self.defaultIcon ?: @"";
+    }
 
     // Same sizing rule as the fired toast; an empty title measures the
     // "Title" placeholder the pill displays in that state.
@@ -1260,7 +1273,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)saveToast {
     NSString *title = _titleField.text ?: @"";
-    if (title.length == 0) return;
+    if (title.length == 0 && !self.defaultTitle) return;
     NSString *message = _messageField.text ?: @"";
     NSString *icon = _selectedIcon ?: @"";
     if (self.onSave) self.onSave(title, message, icon);
@@ -1286,7 +1299,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 3;
+    return self.onReset ? 4 : 3;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -1302,6 +1315,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 1 && self.defaultTitle) return @"{status} shows the result of the action, such as On or Off.";
+    if (section == 2 && self.defaultTitle) return nil;
     if (section == 1) return @"Shows as a notification banner on this device.";
     if (section == 2) return @"Optional. Adds a small picture to the notification banner.";
     return nil;
@@ -1310,12 +1325,18 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) return _previewCell;
     if (indexPath.section == 1) return indexPath.row == 0 ? _titleCell : _messageCell;
+    if (indexPath.section == 3) {
+        UITableViewCell *reset = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        reset.textLabel.text = @"Reset to Default";
+        reset.textLabel.textColor = [UIColor systemRedColor];
+        return reset;
+    }
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"RCToastIconPickerCell"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"RCToastIconPickerCell"];
     cell.textLabel.text = @"Icon";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (_selectedIcon.length == 0) {
-        cell.detailTextLabel.text = @"None";
+        cell.detailTextLabel.text = self.defaultTitle ? @"Default" : @"None";
         cell.imageView.image = nil;
     } else {
         cell.detailTextLabel.text = RCToastIconNameForString(_selectedIcon);
@@ -1328,6 +1349,11 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 3) {
+        if (self.onReset) self.onReset();
+        [self closeEditor];
+        return;
+    }
     if (indexPath.section != 2) return;
     [self openIconPicker];
 }

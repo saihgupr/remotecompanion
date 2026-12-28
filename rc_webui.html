@@ -3721,7 +3721,7 @@
 <div class="dialog-backdrop" id="toast-dialog-backdrop">
   <div class="dialog-box toast-dialog">
     <div class="dialog-title" id="toast-dialog-title">Notification Banner</div>
-    <div class="dialog-msg">Shows a notification banner on the device.</div>
+    <div class="dialog-msg" id="toast-dialog-msg">Shows a notification banner on the device.</div>
 
     <div class="toast-dialog-body">
       <div class="toast-section-header">Content</div>
@@ -3773,6 +3773,7 @@
 
     <div class="dialog-btns">
       <button onclick="closeToastDialog()">Cancel</button>
+      <button id="toast-dialog-reset" style="display:none;color:var(--rc-red,#ff453a)" onclick="bannerTextReset()">Reset</button>
       <button onclick="toastDialogOk()">Save</button>
     </div>
   </div>
@@ -8988,6 +8989,7 @@ function promptLevelAction(prefix, idx) {
 // ── Toast Action Modal ──
 function promptToastModal(initialCmd = '', editIdx = null) {
   g_editingToastIdx = editIdx;
+  setBannerTextMode(null);
   varEdStart({ mode: 'toast', typed: {}, nameText: '', picked: null, typingNew: false }, null); // names for the + menus
   const title = (editIdx !== null) ? 'Edit Notification Banner' : 'Notification Banner';
   document.getElementById('toast-dialog-title').textContent = title;
@@ -9017,15 +9019,61 @@ function promptToastModal(initialCmd = '', editIdx = null) {
   setTimeout(() => document.getElementById('toast-title-input').focus(), 100);
 }
 
+// Settings > Notification Banners: the same dialog edits an action's banner. What was changed is
+// kept in config.bannerTexts by banner id, { title, message, icon }, each only when changed.
+let bannerTextEdit = null; // { id, title, icon, status } while it's open for one
+const TOAST_DIALOG_DEFAULTS = {};
+function setBannerTextMode(edit) {
+  bannerTextEdit = edit;
+  const el = id => document.getElementById(id);
+  const title = el('toast-title-input'), sub = el('toast-subtitle-input'), icon = el('toast-icon-input');
+  if (!TOAST_DIALOG_DEFAULTS.title) Object.assign(TOAST_DIALOG_DEFAULTS, { title: title.placeholder, sub: sub.placeholder, icon: icon.placeholder, msg: el('toast-dialog-msg').textContent });
+  title.placeholder = edit ? edit.title : TOAST_DIALOG_DEFAULTS.title;
+  sub.placeholder = edit ? 'None' : TOAST_DIALOG_DEFAULTS.sub;
+  icon.placeholder = edit ? 'Default' : TOAST_DIALOG_DEFAULTS.icon;
+  el('toast-dialog-msg').textContent = edit ? '{status} shows the result of the action, such as On or Off.' : TOAST_DIALOG_DEFAULTS.msg;
+  el('toast-dialog-reset').style.display = edit && (config.bannerTexts || {})[edit.id] ? '' : 'none';
+}
+
+function openBannerTextEditor(action) {
+  const id = bannerId(action.cmd);
+  const own = { '__CAMERA_PICKER__': 'Camera', '__CAMERA_VIDEO_PICKER__': 'Camera', 'camera record': 'Camera', '__HA_PICKER__': 'Home Assistant',
+    '__KM_TRIGGER__': 'Keyboard Maestro', '__MQTT_PUBLISH__': 'MQTT Published', 'sneakycam photo': 'SneakyCam', 'sneakycam video': 'SneakyCam',
+    'queue album': 'Album Queued', 'queue artist': 'Artist Queued', 'player queue album': 'Album Queued', 'player queue artist': 'Artist Queued',
+    'delete current song': 'Song Deleted', 'player like': 'Liked' };
+  const mine = (config.bannerTexts || {})[id] || {};
+  promptToastModal();
+  setBannerTextMode({ id, title: own[id] || action.name.replace(/(\.\.\.|…)$/, ''), icon: action.icon || 'text_bubble', status: bannerPatterns(action.cmd).toggle ? 'On' : 'Status' });
+  document.getElementById('toast-dialog-title').textContent = 'Edit Banner';
+  document.getElementById('toast-title-input').value = mine.title || '';
+  document.getElementById('toast-subtitle-input').value = mine.message ?? '{status}';
+  document.getElementById('toast-icon-input').value = mine.icon || '';
+  updateToastPreview();
+}
+
+function storeBannerText(id, texts) {
+  const all = { ...(config.bannerTexts || {}) };
+  if (texts && Object.keys(texts).length) all[id] = texts; else delete all[id];
+  config.bannerTexts = all;
+  closeToastDialog();
+  saveConfig();
+}
+
+function bannerTextReset() {
+  if (bannerTextEdit) storeBannerText(bannerTextEdit.id, null);
+}
+
 function setToastIconPreset(iconName) {
   document.getElementById('toast-icon-input').value = iconName;
   updateToastPreview();
 }
 
 function updateToastPreview() {
-  const tTitle = document.getElementById('toast-title-input').value.trim() || 'Notification Banner';
-  const tSub = document.getElementById('toast-subtitle-input').value.trim();
-  const tIcon = document.getElementById('toast-icon-input').value.trim() || 'text_bubble';
+  const edit = bannerTextEdit;
+  const shown = id => { const v = document.getElementById(id).value; return (edit ? v.replaceAll('{status}', edit.status) : v).trim(); };
+  const tTitle = shown('toast-title-input') || (edit ? edit.title : 'Notification Banner');
+  const tSub = shown('toast-subtitle-input');
+  const tIcon = document.getElementById('toast-icon-input').value.trim() || (edit ? edit.icon : 'text_bubble');
   
   document.getElementById('toast-preview-title').textContent = tTitle;
   const subEl = document.getElementById('toast-preview-subtitle');
@@ -9149,9 +9197,19 @@ function closeToastDialog() {
   if (varEd && varEd.mode === 'toast') varEd = null;
   document.getElementById('toast-dialog-backdrop').classList.remove('visible');
   g_editingToastIdx = null;
+  setBannerTextMode(null);
 }
 
 function toastDialogOk() {
+  if (bannerTextEdit) {
+    const value = id => document.getElementById(id).value.trim();
+    const texts = {};
+    if (value('toast-title-input')) texts.title = value('toast-title-input');
+    if (value('toast-subtitle-input') !== '{status}') texts.message = value('toast-subtitle-input');
+    if (value('toast-icon-input')) texts.icon = value('toast-icon-input');
+    storeBannerText(bannerTextEdit.id, texts);
+    return;
+  }
   const tTitle = document.getElementById('toast-title-input').value.trim();
   if (!tTitle) {
     closeToastDialog();
@@ -11510,10 +11568,11 @@ function varEdOpenMenu(anchor, onPick, only) {
   };
   if (only) section(escapeHtml(only[0]), only[1]);
   else {
+    if (bannerTextEdit) section('Banner', ['status']);
     section('This Run', varEd.runNames);
     savedVariableGroups(varEd.savedNames).forEach(([title, names]) => section(escapeHtml(title), names));
   }
-  const withRound = !only && !(varEd.mode === 'number' && varEd.opts.allowsRound === false); // {round} has a value only inside a Repeat
+  const withRound = !only && !bannerTextEdit && !(varEd.mode === 'number' && varEd.opts.allowsRound === false); // {round} has a value only inside a Repeat
   if (withRound) {
     if (menu.childElementCount) menu.insertAdjacentHTML('beforeend', '<div class="var-ed-menu-gap"></div>');
     const round = document.createElement('div');
@@ -13729,7 +13788,9 @@ function renderBannersList() {
           <i class="f7-icons" style="font-size:18px;color:var(--rc-label-2);width:22px;text-align:center">${a.icon || 'circle'}</i>
           <span>${escapeHtml(a.name)}</span>
         </span>
-        <div class="settings-btn">${bannerIsSelected(a.cmd) ? '<i class="f7-icons" style="color:var(--rc-blue);font-size:18px">checkmark_alt</i>' : ''}</div>`;
+        <div class="settings-btn">${bannerIsSelected(a.cmd) ? '<button type="button" class="banner-edit" title="Edit Banner" aria-label="Edit Banner" style="background:none;border:0;padding:6px 12px;color:var(--rc-label-2);cursor:pointer"><i class="f7-icons" style="font-size:18px">pencil</i></button><i class="f7-icons" style="color:var(--rc-blue);font-size:18px">checkmark_alt</i>' : ''}</div>`;
+      const edit = row.querySelector('.banner-edit');
+      if (edit) edit.addEventListener('click', e => { e.stopPropagation(); openBannerTextEditor(a); });
       row.addEventListener('click', () => toggleBannerSelection(a.cmd));
       card.appendChild(row);
     });

@@ -24,7 +24,9 @@ static const CGFloat RCTileMinWidth = 80;
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *iconOnlyConstraints;
 @end
 
-@implementation RCActionTileCell
+@implementation RCActionTileCell {
+    UIButton *_editButton;
+}
 
 - (void)setShowsNew:(BOOL)showsNew {
     _showsNew = showsNew;
@@ -219,6 +221,27 @@ static const CGFloat RCTileMinWidth = 80;
     [self applyLook];
 }
 
+- (void)setOnEdit:(void (^)(void))onEdit {
+    _onEdit = [onEdit copy];
+    if (onEdit && !_editButton) {
+        _editButton = [self makeBadgeButton:@"pencil" action:@selector(editTapped) label:@"Edit Banner"];
+        [_editButton setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightMedium] forImageInState:UIControlStateNormal];
+        _editButton.tintColor = [UIColor secondaryLabelColor];
+        // The pencil sits level with the checkmark; the button reaches the tile's corner
+        [NSLayoutConstraint activateConstraints:@[
+            [_editButton.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:-4],
+            [_editButton.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:-4],
+            [_editButton.widthAnchor constraintEqualToConstant:36],
+            [_editButton.heightAnchor constraintEqualToConstant:36],
+        ]];
+    }
+    _editButton.hidden = !onEdit;
+}
+
+- (void)editTapped {
+    if (self.onEdit) self.onEdit();
+}
+
 - (void)favoriteTapped {
     if (self.onFavorite) self.onFavorite();
 }
@@ -229,6 +252,7 @@ static const CGFloat RCTileMinWidth = 80;
 
 // The tile's own buttons get their taps, not the tile
 - (NSArray *)accessibilityCustomActions {
+    if (self.onEdit) return @[[[UIAccessibilityCustomAction alloc] initWithName:@"Edit Banner" target:self selector:@selector(editTapped)]];
     if (!self.editing) return nil;
     NSMutableArray *actions = [NSMutableArray array];
     if (!self.favoriteButton.hidden) [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:self.favoriteButton.accessibilityLabel target:self selector:@selector(favoriteTapped)]];
@@ -277,6 +301,7 @@ static const CGFloat RCTileMinWidth = 80;
 - (void)prepareForReuse {
     [super prepareForReuse];
     self.showsNew = NO;
+    self.onEdit = nil;
     _opensMore = NO;
     _checked = NO;
     _plainChecked = NO;
@@ -426,7 +451,41 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
 @property (nonatomic, strong) NSLayoutConstraint *iconHeight;
 @end
 
-@implementation RCActionRowCell
+@implementation RCActionRowCell {
+    UIButton *_editButton;
+    NSLayoutConstraint *_nameToEdit;
+}
+
+- (void)setOnEdit:(void (^)(void))onEdit {
+    _onEdit = [onEdit copy];
+    if (onEdit && !_editButton) {
+        _editButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_editButton setImage:[UIImage systemImageNamed:@"pencil"] forState:UIControlStateNormal];
+        _editButton.tintColor = [UIColor secondaryLabelColor];
+        _editButton.translatesAutoresizingMaskIntoConstraints = NO;
+        [_editButton addTarget:self action:@selector(editTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentView addSubview:_editButton];
+        _nameToEdit = [self.nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_editButton.leadingAnchor];
+        [NSLayoutConstraint activateConstraints:@[
+            [_editButton.trailingAnchor constraintEqualToAnchor:self.accessoryImage.leadingAnchor],
+            [_editButton.topAnchor constraintEqualToAnchor:self.contentView.topAnchor],
+            [_editButton.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
+            [_editButton.widthAnchor constraintEqualToConstant:44],
+        ]];
+    }
+    _editButton.hidden = !onEdit;
+    _nameToEdit.active = onEdit != nil;
+    // The row is one element for VoiceOver, so the pencil is an action on it
+    __weak typeof(self) weakSelf = self;
+    self.accessibilityCustomActions = !onEdit ? nil : @[[[UIAccessibilityCustomAction alloc] initWithName:@"Edit Banner" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+        [weakSelf editTapped];
+        return YES;
+    }]];
+}
+
+- (void)editTapped {
+    if (self.onEdit) self.onEdit();
+}
 
 - (void)setShowsNew:(BOOL)showsNew {
     _showsNew = showsNew;
@@ -552,6 +611,7 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     self.showsNew = NO;
+    self.onEdit = nil;
     _opensMore = NO;
     _checked = NO;
     [self applyLook];

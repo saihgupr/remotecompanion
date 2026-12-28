@@ -13,6 +13,8 @@
 @property (nonatomic, assign) BOOL checked;
 // Checked without tinting the whole tile: the check stays, the background and icon do not change
 @property (nonatomic, assign) BOOL plainChecked;
+// Notification Banners: a pencil at the top left (nil: none)
+@property (nonatomic, copy) void (^onEdit)(void);
 - (void)setName:(NSString *)name icon:(NSString *)icon;
 // image: a picture of its own (an add-on's), shown instead of the symbol
 - (void)setName:(NSString *)name icon:(NSString *)icon image:(UIImage *)image;
@@ -57,6 +59,8 @@ CGFloat RCActionGridNoteHeight(NSString *note, CGFloat gridWidth);
 @property (nonatomic, assign) BOOL showsNew;
 @property (nonatomic, assign) BOOL opensMore;
 @property (nonatomic, assign) BOOL checked;
+// Notification Banners: a pencil before the checkmark (nil: none)
+@property (nonatomic, copy) void (^onEdit)(void);
 - (void)setName:(NSString *)name icon:(NSString *)icon image:(UIImage *)image;
 // Its place in its section: the first and last rows round their corners, the others get a separator
 - (void)setFirst:(BOOL)first last:(BOOL)last;

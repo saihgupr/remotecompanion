@@ -8,6 +8,10 @@
 // when no add-on has that id. Called after the built-in commands, so they always come first.
 NSString *RCAddOnsHandleCommand(NSString *cmd);
 
+// The same for a built-in action that an add-on carries out (Like Song): text set for that action's
+// banner (bannerId) is used on the add-on's banner in place of the add-on's own
+NSString *RCAddOnsHandleCommandForAction(NSString *cmd, NSString *bannerId);
+
 // Whether a command runs an add-on action that shows a banner of its own (so no generic banner)
 BOOL RCAddOnsCommandShowsOwnBanner(NSString *cmd);
 
