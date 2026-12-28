@@ -34,7 +34,7 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
 
     CGFloat labelSize = tight ? 10.0 : (compact ? 10.5 : 11.5);
     CGFloat full = !showNames ? (tight ? 36.0 : (compact ? 44.0 : 48.0)) : (tight ? 32.0 : (compact ? 36.0 : 40.0));
-    CGFloat scale = !showNames || (wide && iconLeft) ? MIN(1.0, (side - 8.0) / full) : 1.0; // for a low or narrow button
+    CGFloat scale = !showNames || (wide && iconLeft) ? MAX(0.25, MIN(1.0, (side - 8.0) / full)) : 1.0; // for a low or narrow button
     // One of RC's drawings fills the icon's height, or two thirds of the badge, as in the widget
     CGFloat drawnSide = !showNames ? (tight ? 24.0 : (compact ? 29.0 : 32.0)) : wide && iconLeft ? (tight ? 21.0 : (compact ? 24.0 : 27.0)) : wide ? (tight ? 13.0 : (compact ? 16.0 : 20.0)) : badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
     if (!wide && !showNames && !badge) plain = YES; // small widgets have no background behind neutral icons

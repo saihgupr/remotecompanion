@@ -699,18 +699,26 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (void)registerAppIfListingChanged {
     if (@available(iOS 16.0, *)) return;
     static NSString *const key = @"RCRegisteredWidgetListing";
+    static BOOL registering = NO;
+    @synchronized (self) {
+        if (registering) return;
+        registering = YES;
+    }
+    void (^finish)(void) = ^{
+        @synchronized (self) { registering = NO; }
+    };
     NSData *data = [NSData dataWithContentsOfFile:[self snapshotFilePath] ?: @""];
     NSDictionary *snapshot = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if (![snapshot isKindOfClass:[NSDictionary class]]) return;
+    if (![snapshot isKindOfClass:[NSDictionary class]]) { finish(); return; }
     NSArray *listing = [self addWidgetListingInSnapshot:snapshot];
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if ([[defaults arrayForKey:key] isEqual:listing]) return;
+    if ([[defaults arrayForKey:key] isEqual:listing]) { finish(); return; }
 
     // Beside the app in the jailbreak's folder, which differs by jailbreak
     NSString *app = [NSBundle mainBundle].bundlePath;
     if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/Applications/RemoteCompanion.app"]) app = @"/var/jb/Applications/RemoteCompanion.app";
     NSString *tool = [app.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"usr/bin/uicache"];
-    if (![[NSFileManager defaultManager] isExecutableFileAtPath:tool]) return;
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:tool]) { finish(); return; }
 
     UIApplication *application = [UIApplication sharedApplication];
     __block UIBackgroundTaskIdentifier task = [application beginBackgroundTaskWithExpirationHandler:^{
@@ -724,9 +732,11 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         pid_t pid = 0;
         int status = -1;
         [defaults setObject:listing forKey:key]; // before, as registering can end the app
+        [defaults synchronize];
         if (posix_spawn(&pid, arguments[0], NULL, NULL, (char *const *)arguments, environ) == 0) waitpid(pid, &status, 0);
         if (status != 0) [defaults removeObjectForKey:key];
         dispatch_async(dispatch_get_main_queue(), ^{
+            finish();
             if (task != UIBackgroundTaskInvalid) [application endBackgroundTask:task];
             task = UIBackgroundTaskInvalid;
         });

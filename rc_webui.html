@@ -9973,6 +9973,14 @@ function editAction(idx) {
       editKMAction(idx);
       return;
     }
+    if (parseWidgetLook(commandText) && !commandText.includes('{')) {
+      promptWidgetLook(cmd => {
+        storeCommandAt(actions, idx, cmd);
+        saveConfig();
+        renderActionList();
+      });
+      return;
+    }
   }
   if (typeof act === 'object') {
     const type = (act.type||'').toLowerCase();
@@ -10029,11 +10037,6 @@ function editAction(idx) {
       showDialog('Edit Shortcut', 'Name:', sc.name, 'Save', val => {
         if (!val) return;
         actions[idx] = buildShortcutAction(val, sc.silent, sc.input); // keeps -i and -p
-        saveConfig(); renderActionList();
-      });
-    } else if (parseWidgetLook(act) && !act.includes('{')) {
-      promptWidgetLook(cmd => {
-        actions[idx] = cmd;
         saveConfig(); renderActionList();
       });
     } else if (low.startsWith('uiopen ')) {

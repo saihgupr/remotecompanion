@@ -5407,7 +5407,7 @@ static void rc_variables_save_soon(void) {
         }
         [data writeToFile:kRCVariablesPath atomically:YES];
         notify_post(kRCVariablesChangedNotification);
-        rc_widget_values_refresh(0, NO);
+        rc_widget_values_changed(@[@"var "], 0);
     });
 }
 
@@ -5566,8 +5566,8 @@ static NSString *rc_fill_action(NSString *text) {
         }
         return rc_fill_placeholders_mode(text, RCFillQuoted);
     }
-    // Parts in double quotes: a " in a value would end one early
-    if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "] || [lower hasPrefix:@"widget "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
+    // Parts in double quotes: a " in a value would end one early (`widget` fills word-by-word later)
+    if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
     return rc_fill_placeholders_mode(text, RCFillPlain);
 }
 
@@ -6281,6 +6281,8 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"unlock-passcode"] ||
            // Variables go into Terminal commands, and can hold anything (names, codes, output)
            [trimmed isEqualToString:@"var"] || [trimmed hasPrefix:@"var "] ||
+           // Web UI API token read/write commands
+           ([trimmed hasPrefix:@"webui "] && [[[trimmed substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix:@"token"]) ||
            // Add-on changes: Run as Root lets an add-on's programs run with full access, and
            // settings and on/off change what installed tweaks do
            rc_addons_command_changes_something(trimmed);
@@ -10256,7 +10258,7 @@ static void rc_focus_maybe_changed(void) {
         NSString *before = g_rcFocusActive;
         if ((!now && !before) || (now && before && [rc_normalized_name(now) isEqualToString:rc_normalized_name(before)])) return;
         g_rcFocusActive = now;
-        rc_widget_values_refresh(0, NO);
+        rc_widget_values_changed(@[@"focus", @"dnd"], 0);
         if (before) rc_focus_fire(NO, before, now == nil);
         if (now) rc_focus_fire(YES, now, YES);
     });
@@ -10408,7 +10410,7 @@ static void handle_media_state_change() {
                 
                 if (isPlayingNow != g_lastMediaPlayingState || ![title isEqualToString:g_lastMediaTitle ?: @""]) {
                     g_mediaPausedSince = isPlayingNow ? 0 : CFAbsoluteTimeGetCurrent();
-                    rc_widget_values_refresh(0, NO);
+                    rc_widget_values_changed(@[@"now-playing", @"is-playing", @"player"], 0);
                 }
                 if (isPlayingNow != g_lastMediaPlayingState) {
                     playingChanged = YES;
@@ -10462,7 +10464,7 @@ static void rc_battery_level_changed(void) {
     int before = g_rcBatteryPercent;
     if (now < 0 || now == before) return;
     g_rcBatteryPercent = now;
-    rc_widget_values_refresh(0, NO);
+    rc_widget_values_changed(@[@"battery"], 0);
     if (before < 0) return; // the first reading: nothing crossed yet
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
     if (![triggers isKindOfClass:[NSDictionary class]]) return;
@@ -10584,7 +10586,7 @@ static void register_system_event_observers() {
                      queue:[NSOperationQueue mainQueue] 
                 usingBlock:^(NSNotification *note) {
         handle_power_state_transition(is_device_power_connected(), @"UIDeviceBatteryStateDidChangeNotification");
-        rc_widget_values_refresh(0, NO);
+        rc_widget_values_changed(@[@"battery"], 0);
     }];
     [nc addObserverForName:UIDeviceBatteryLevelDidChangeNotification 
                     object:nil 
@@ -18908,21 +18910,31 @@ static NSString *handle_command(NSString *cmd) {
         return [NSString stringWithFormat:@"%@\n", status];
     } else if ([cleanCmd isEqualToString:@"now-playing"]) {
         // "Title - Artist", also while paused, but not for long: iOS keeps the last song for hours
-        __block BOOL plays = NO;
-        __block NSString *playing = nil;
+        NSMutableDictionary *result = [NSMutableDictionary dictionary];
         dispatch_semaphore_t sema = dispatch_semaphore_create(0);
-        MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
+        dispatch_queue_t q = [NSThread isMainThread] ? dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0) : dispatch_get_main_queue();
+        MRMediaRemoteGetNowPlayingInfo(q, ^(CFDictionaryRef information) {
             NSDictionary *info = (__bridge NSDictionary *)information;
             NSString *title = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle], *artist = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
+            NSString *formatted = nil;
             if ([title isKindOfClass:[NSString class]] && title.length) {
-                playing = [artist isKindOfClass:[NSString class]] && artist.length ? [NSString stringWithFormat:@"%@ - %@", title, artist] : [title copy];
+                formatted = [artist isKindOfClass:[NSString class]] && artist.length ? [NSString stringWithFormat:@"%@ - %@", title, artist] : [title copy];
             }
-            MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
-                plays = isPlayingNow;
+            MRMediaRemoteGetNowPlayingApplicationIsPlaying(q, ^(Boolean isPlayingNow) {
+                @synchronized (result) {
+                    if (formatted) result[@"playing"] = formatted;
+                    result[@"plays"] = @(isPlayingNow);
+                }
                 dispatch_semaphore_signal(sema);
             });
         });
         dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+        BOOL plays = NO;
+        NSString *playing = nil;
+        @synchronized (result) {
+            plays = [result[@"plays"] boolValue];
+            playing = result[@"playing"];
+        }
         if (!plays && g_mediaPausedSince > 0 && CFAbsoluteTimeGetCurrent() - g_mediaPausedSince > kRCPausedMediaShownFor) playing = nil;
         return playing ? [playing stringByAppendingString:@"\n"] : @"Nothing Playing\n";
     } else if ([cleanCmd isEqualToString:@"player"] || [cleanCmd hasPrefix:@"player "]) {
@@ -24643,6 +24655,7 @@ static NSString *RC_HapticPatternForTrigger(NSString *triggerKey) {
 // A pattern, unless haptics are off in Settings or for the app in front
 static void RC_PlayHapticPattern(NSString *pattern) {
     if (!RC_HapticsAllowed()) return;
+    if ([pattern isEqualToString:@"none"]) return;
     if (!pattern || [pattern isEqualToString:@"medium"]) {
         AudioServicesPlaySystemSound(1520);
         return;
@@ -24654,10 +24667,19 @@ static void RC_PlayHapticPattern(NSString *pattern) {
 static CFAbsoluteTime g_lastHapticTime = 0;
 static NSString *g_lastHapticKey = nil;
 
+static id RC_HapticLock(void) {
+    static id lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    return lock;
+}
+
 // Counts the trigger's haptic as played, so firing it right after stays silent
 static void RC_NoteTriggerHaptic(NSString *triggerKey) {
-    g_lastHapticTime = CFAbsoluteTimeGetCurrent();
-    g_lastHapticKey = [triggerKey copy];
+    @synchronized (RC_HapticLock()) {
+        g_lastHapticTime = CFAbsoluteTimeGetCurrent();
+        g_lastHapticKey = [triggerKey copy];
+    }
 }
 
 // Helper to trigger haptic feedback
@@ -24665,8 +24687,11 @@ void RCTriggerHapticFor(NSString *triggerKey) {
     if (!RC_HapticsAllowed()) return;
     if (triggerKey.length > 0) {
         if (!RC_IsHapticsEnabledForTrigger(triggerKey)) return;
-        if ([g_lastHapticKey isEqualToString:triggerKey] && CFAbsoluteTimeGetCurrent() - g_lastHapticTime < 0.35) return;
-        RC_NoteTriggerHaptic(triggerKey);
+        @synchronized (RC_HapticLock()) {
+            if ([g_lastHapticKey isEqualToString:triggerKey] && CFAbsoluteTimeGetCurrent() - g_lastHapticTime < 0.35) return;
+            g_lastHapticTime = CFAbsoluteTimeGetCurrent();
+            g_lastHapticKey = [triggerKey copy];
+        }
     }
     RC_PlayHapticPattern(RC_HapticPatternForTrigger(triggerKey));
 }
@@ -31621,7 +31646,9 @@ static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAg
                 continue;
             }
             NSNumber *time = g_widgetAnswerTimes[command];
-            BOOL patient = rc_widget_value_is_custom(command) && !(forced && rc_widget_value_may_hurry(command));
+            BOOL custom = rc_widget_value_is_custom(command);
+            if (!forced && custom && rc_screen_is_blanked()) continue;
+            BOOL patient = custom && !(forced && rc_widget_value_may_hurry(command));
             NSTimeInterval wait = patient ? MAX(minAge, 10.0) : minAge;
             if (time && CFAbsoluteTimeGetCurrent() - time.doubleValue < wait) continue;
             [g_widgetAnswering addObject:command];
@@ -32520,7 +32547,7 @@ static id RC_WidgetSettingsItem(UIView *iconView) {
 - (double)effectiveBrightness {
     double brightness = %orig;
     UIView *iconView = (UIView *)self;
-    if (brightness >= 1.0 || ![(UIControl *)self isHighlighted]) return brightness;
+    if (brightness >= 1.0 || ![iconView respondsToSelector:@selector(isHighlighted)] || ![(UIControl *)self isHighlighted]) return brightness;
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (![kind hasPrefix:RCWidgetKindButtonsPrefix]) return brightness;
     NSInteger slot = [kind substringFromIndex:RCWidgetKindButtonsPrefix.length].integerValue;

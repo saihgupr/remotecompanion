@@ -93,10 +93,12 @@ static NSDictionary *RCVariableRow(NSString *name) {
 }
 
 + (NSDictionary *)rowForCommand:(NSString *)command {
-    for (NSArray *section in [RCWidgetValueSections() arrayByAddingObjectsFromArray:RCValueCommandSections()]) {
-        for (NSDictionary *row in section[1]) if ([row[@"command"] caseInsensitiveCompare:command] == NSOrderedSame) return row;
+    if ([command isKindOfClass:[NSString class]] && command.length) {
+        for (NSArray *section in [RCWidgetValueSections() arrayByAddingObjectsFromArray:RCValueCommandSections()]) {
+            for (NSDictionary *row in section[1]) if ([row[@"command"] caseInsensitiveCompare:command] == NSOrderedSame) return row;
+        }
+        if ([command hasPrefix:@"var get "]) return RCVariableRow([command substringFromIndex:8]);
     }
-    if ([command hasPrefix:@"var get "]) return RCVariableRow([command substringFromIndex:8]);
     return @{ @"title": command ?: @"", @"command": command ?: @"", @"icon": @"terminal" };
 }
 

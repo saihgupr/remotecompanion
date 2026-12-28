@@ -65,6 +65,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     self = [super init];
     if (self) {
         _slotNumber = MAX(1, MIN(RCWidgetSlotCount, slot));
+        _valuesToken = NOTIFY_TOKEN_INVALID;
     }
     return self;
 }
@@ -182,7 +183,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 // The preview shows the values the tweak has, and new ones as they come
 - (void)watchValues {
-    if (_valuesToken) return;
+    if (_valuesToken != NOTIFY_TOKEN_INVALID) return;
     __weak typeof(self) weakSelf = self;
     notify_register_dispatch(RCWidgetValuesDarwinNotification.UTF8String, &_valuesToken, dispatch_get_main_queue(), ^(__unused int token) {
         if (weakSelf.view.window) [weakSelf updateCanvas];
@@ -224,7 +225,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (void)dealloc {
-    if (_valuesToken) notify_cancel(_valuesToken);
+    if (_valuesToken != NOTIFY_TOKEN_INVALID) notify_cancel(_valuesToken);
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -419,7 +420,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 // What a tap does while a value has nothing else to run
 - (NSString *)nameOfValueTapForButton:(NSDictionary *)btn {
-    return [btn[@"value"] caseInsensitiveCompare:@"now-playing"] == NSOrderedSame ? @"Open Playing App" : @"Update Value";
+    return [btn[@"value"] isKindOfClass:[NSString class]] && [btn[@"value"] caseInsensitiveCompare:@"now-playing"] == NSOrderedSame ? @"Open Playing App" : @"Update Value";
 }
 
 - (BOOL)buttonHasActions:(NSDictionary *)btn {
@@ -962,7 +963,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (void)addValue {
-    RCCommandPickerViewController *picker = [[RCCommandPickerViewController alloc] initWithSelectedCommand:@"-"];
+    RCCommandPickerViewController *picker = [[RCCommandPickerViewController alloc] initWithSelectedCommand:@""];
     picker.forWidget = YES;
     __weak typeof(self) weakSelf = self;
     picker.onPick = ^(NSString *command, __unused BOOL number) {
