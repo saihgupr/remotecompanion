@@ -66,6 +66,7 @@
   {"command": "kill <bundleId>", "args": "bundle id or app name", "description": "Force-close an app", "category": "System", "example": "kill com.apple.mobilesafari", "status": ""},
   {"command": "open control center", "args": "", "description": "Open Control Center", "category": "System", "example": "open control center", "status": ""},
   {"command": "screenshot", "args": "", "description": "Take a screenshot into Photos", "category": "System", "example": "screenshot", "status": ""},
+  {"command": "widget refresh", "args": "", "description": "Read the values on widgets again now", "category": "System", "example": "widget refresh", "status": ""},
   {"command": "respring", "args": "", "description": "Restart SpringBoard", "category": "System", "example": "respring", "status": ""},
   {"command": "safemode", "args": "", "description": "Restart SpringBoard with tweaks off", "category": "System", "example": "safemode", "status": ""},
   {"command": "ldrestart", "args": "", "description": "Soft reboot, keeping the jailbreak", "category": "System", "example": "ldrestart", "status": ""},

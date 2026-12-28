@@ -91,6 +91,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `accessibility shortcut` | Run the Accessibility Shortcut |
 | `assistive touch [on|off|toggle|status]` | AssistiveTouch on-screen button |
 | `tweaks hide-assistive-touch [on|off|toggle]` | Hide the AssistiveTouch floating button while AssistiveTouch stays on |
+| `widget refresh` | Read the values on widgets again now |
 | `respring` | Respring (restart SpringBoard) |
 | `safemode` | Enter Safe Mode (restart SpringBoard with tweaks disabled) |
 | `ldrestart` | Soft reboot |

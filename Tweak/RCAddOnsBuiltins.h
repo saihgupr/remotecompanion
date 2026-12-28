@@ -256,6 +256,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"watch wake",
     @"watch water",
     @"wi status",
+    @"widget refresh",
     @"wifi off",
     @"wifi on",
     @"wifi status",

@@ -194,7 +194,7 @@ static NSDictionary *RCVariableRow(NSString *name) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (self.forWidget) return section == 0 ? @"The first line of the answer is shown. The command runs again every minute while the screen is on." : nil;
+    if (self.forWidget) return section == 0 ? @"The first line of the answer is shown. The command runs again every minute while the screen is on, or right away with the Refresh Widgets action." : nil;
     if (section == 0) return @"Levels are stored as a number, such as 85.";
     if (section == (NSInteger)self.sections.count - 1) return @"Each row shows the answer this phone gives now; the variable stores the answer at run time.";
     return nil;

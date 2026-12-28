@@ -62,7 +62,10 @@
 // What widgets show as values (at the end, by the widget taps)
 static void rc_widget_values_config_changed(NSDictionary *config);
 static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced);
+static void rc_widget_values_refresh_now(void);
 static void rc_widget_values_start(void);
+static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay);
+static BOOL rc_widget_values_include(NSArray<NSString *> *commands);
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -4298,6 +4301,8 @@ static BOOL rc_mt_stop_and_dismiss(id mgr, id timer, NSError **outError) {
     return !(outError && *outError);
 }
 
+static CFAbsoluteTime g_rcTimerEndsAt = 0; // of the running timer last told about, for the widgets
+
 static NSString *rc_mt_format_status_line(id timer) {
     NSUInteger st = rc_mt_timer_state(timer);
     NSString *stateStr = @"Stopped";
@@ -4307,6 +4312,7 @@ static NSString *rc_mt_format_status_line(id timer) {
 
     double rem = rc_mt_timer_double(timer, @"remainingTime");
     double dur = rc_mt_timer_double(timer, @"duration");
+    g_rcTimerEndsAt = st == RCMTTimerStateRunning ? CFAbsoluteTimeGetCurrent() + MAX(0, rem) : 0;
     NSString *durStr = [RCTimerCommand displayDurationForSeconds:dur];
     NSString *labelTag = rc_mt_has_custom_label(timer)
         ? [NSString stringWithFormat:@" [%@]", rc_mt_timer_string(timer, @"title")]
@@ -8710,6 +8716,7 @@ static BOOL rc_carplay_connected(void) {
 static void rc_carplay_state_changed(BOOL connected, NSString *source) {
     if (connected == g_carPlayConnected) return;
     g_carPlayConnected = connected;
+    rc_widget_values_changed(@[@"carplay"], 0);
     // Until the first session update has landed, a session that was already connected
     // (e.g. after a respring) isn't a new connection
     if (!g_carPlayReady) return;
@@ -8901,6 +8908,7 @@ static void rc_watch_schedule_update(NSString *source) {
         BOOL connected = rc_watch_connected();
         if (connected == g_watchConnected) return;
         g_watchConnected = connected;
+        rc_widget_values_changed(@[@"watch"], 0);
         SRLogMin(@"⌚ [RCWatch] Transition detected (%@): WATCH %@", source, connected ? @"CONNECTED" : @"DISCONNECTED");
         RCExecuteTrigger(connected ? @"trigger_watch_connect" : @"trigger_watch_disconnect");
     });
@@ -9146,7 +9154,9 @@ static void rc_watch_battery_handle_devices(NSArray *devices, BOOL seedOnly, NSS
 @implementation RCWatchBatteryObserver
 - (void)connectedDevicesDidChange:(NSArray *)devices {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (g_watchBatteryObserving) rc_watch_battery_handle_devices(devices, NO, @"connectedDevicesDidChange");
+        if (!g_watchBatteryObserving) return;
+        rc_watch_battery_handle_devices(devices, NO, @"connectedDevicesDidChange");
+        rc_widget_values_changed(@[@"watch"], 1.0);
     });
 }
 @end
@@ -9164,7 +9174,7 @@ static BOOL rc_watch_battery_has_configured_trigger(NSDictionary *config) {
 }
 
 static void rc_watch_battery_refresh_observer(NSDictionary *config) {
-    BOOL shouldObserve = rc_watch_features_available() && rc_watch_battery_has_configured_trigger(config);
+    BOOL shouldObserve = rc_watch_features_available() && (rc_watch_battery_has_configured_trigger(config) || rc_widget_values_include(@[@"watch"]));
     dispatch_async(dispatch_get_main_queue(), ^{
         if (shouldObserve == g_watchBatteryObserving) return;
         if (shouldObserve) {
@@ -9213,6 +9223,7 @@ static void rc_orientation_maybe_changed(void) {
         BOOL landscape = rc_screen_is_landscape();
         if (landscape == g_rcLandscape) return;
         g_rcLandscape = landscape;
+        rc_widget_values_changed(@[@"orientation"], 0);
         SRLogMin(@"🔄 [RCSystem] Screen turned to %@.", landscape ? @"LANDSCAPE" : @"PORTRAIT");
         RCExecuteTrigger(landscape ? @"trigger_device_rotated_landscape" : @"trigger_device_rotated_portrait");
     });
@@ -10246,6 +10257,8 @@ static void handle_lock_state_notification(CFNotificationCenterRef center, void 
 
 static BOOL g_mediaStateInitialized = NO;
 static BOOL g_lastMediaPlayingState = NO;
+static CFAbsoluteTime g_mediaPausedSince = 0; // since when what's loaded is paused, 0 while it plays
+static const NSTimeInterval kRCPausedMediaShownFor = 10 * 60;
 static NSString *g_lastMediaTitle = nil;
 static NSString *g_lastMediaArtist = nil;
 static NSString *g_lastMediaBundleID = nil;
@@ -10271,6 +10284,11 @@ static void handle_media_state_change() {
                 
                 if (!g_mediaStateInitialized) {
                     g_lastMediaPlayingState = isPlayingNow;
+                    if (!isPlayingNow) {
+                        // Paused before RC started: the app's last report is the best there is
+                        NSDate *reported = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
+                        g_mediaPausedSince = MIN(CFAbsoluteTimeGetCurrent(), [reported isKindOfClass:[NSDate class]] ? reported.timeIntervalSinceReferenceDate : INFINITY);
+                    }
                     g_lastMediaTitle = [title copy];
                     g_lastMediaArtist = [artist copy];
                     g_lastMediaBundleID = [bundleID copy];
@@ -10280,7 +10298,10 @@ static void handle_media_state_change() {
                     return;
                 }
                 
-                if (isPlayingNow != g_lastMediaPlayingState || ![title isEqualToString:g_lastMediaTitle ?: @""]) rc_widget_values_refresh(0, NO);
+                if (isPlayingNow != g_lastMediaPlayingState || ![title isEqualToString:g_lastMediaTitle ?: @""]) {
+                    g_mediaPausedSince = isPlayingNow ? 0 : CFAbsoluteTimeGetCurrent();
+                    rc_widget_values_refresh(0, NO);
+                }
                 if (isPlayingNow != g_lastMediaPlayingState) {
                     playingChanged = YES;
                     g_lastMediaPlayingState = isPlayingNow;
@@ -14223,6 +14244,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"rc-run <clientId> <command>", @"Run a command on another device's Web UI"],
         ]},
         @{@"title": @"System", @"rows": @[
+            @[@"widget refresh", @"Read the values on widgets again now"],
             @[@"respring", @"Restart SpringBoard"],
             @[@"safemode", @"Enter Safe Mode"],
             @[@"ldrestart", @"Soft reboot"],
@@ -17759,6 +17781,7 @@ static void rc_note_command_ran(NSString *command) {
     if (![command isKindOfClass:[NSString class]]) return;
     NSString *trimmed = [command stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!trimmed.length) return;
+    rc_widget_values_changed(nil, 1.0); // what it does may be shown on a widget
     NSDictionary *thread = [NSThread currentThread].threadDictionary;
     NSString *runKey = thread[@"rcRunKey"];
     if ([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]) return;
@@ -18755,7 +18778,8 @@ static NSString *handle_command(NSString *cmd) {
         }
         return [NSString stringWithFormat:@"%@\n", status];
     } else if ([cleanCmd isEqualToString:@"now-playing"]) {
-        // "Title - Artist", also while paused
+        // "Title - Artist", also while paused, but not for long: iOS keeps the last song for hours
+        __block BOOL plays = NO;
         __block NSString *playing = nil;
         dispatch_semaphore_t sema = dispatch_semaphore_create(0);
         MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
@@ -18764,9 +18788,13 @@ static NSString *handle_command(NSString *cmd) {
             if ([title isKindOfClass:[NSString class]] && title.length) {
                 playing = [artist isKindOfClass:[NSString class]] && artist.length ? [NSString stringWithFormat:@"%@ - %@", title, artist] : [title copy];
             }
-            dispatch_semaphore_signal(sema);
+            MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
+                plays = isPlayingNow;
+                dispatch_semaphore_signal(sema);
+            });
         });
         dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+        if (!plays && g_mediaPausedSince > 0 && CFAbsoluteTimeGetCurrent() - g_mediaPausedSince > kRCPausedMediaShownFor) playing = nil;
         return playing ? [playing stringByAppendingString:@"\n"] : @"Nothing Playing\n";
     } else if ([cleanCmd isEqualToString:@"player"] || [cleanCmd hasPrefix:@"player "]) {
         // player queue album|artist and player like|love: act on whichever music player is
@@ -21918,6 +21946,9 @@ static NSString *handle_command(NSString *cmd) {
             SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
         });
         return @"Authenticating\n";
+    } else if ([cleanCmd isEqualToString:@"widget refresh"]) {
+        rc_widget_values_refresh_now();
+        return @"Refreshing widgets\n";
     } else if ([cleanCmd isEqualToString:@"respring"]) {
         SRLog(@"Triggering Respring");
         
@@ -25642,6 +25673,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
         int detection = IOHIDEventGetIntegerValue(event, (14 << 16) | 0);
         int level = IOHIDEventGetIntegerValue(event, (14 << 16) | 1);
         SRLog(@"[HID Proximity] Event type 14 detected! detection=%d, level=%d", detection, level);
+        if (g_latestHIDProximityState != (detection != 0)) rc_widget_values_changed(@[@"proximity"], 0.5);
         g_latestHIDProximityState = (detection != 0) ? 1 : 0;
         g_latestHIDProximityAt = CFAbsoluteTimeGetCurrent();
         RCTKNoteProximity(detection != 0);
@@ -29643,6 +29675,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
                 SRLog(@"[AppLaunch] App became Active: %@", effectiveBundleId);
                 RCTKEvent(@"app.foreground", @{ @"bundle": effectiveBundleId ?: @"" });
                 RC_FireAppTriggers(@"app_launch_", effectiveBundleId);
+                if ([effectiveBundleId isEqualToString:@"com.apple.springboard"]) rc_widget_values_changed(nil, 0);
             }
         }
     });
@@ -31166,7 +31199,7 @@ static BOOL rc_handle_widget_url(NSURL *url) {
 static NSArray<NSDictionary *> *g_widgetValueButtons;
 static NSMutableDictionary<NSString *, NSString *> *g_widgetAnswers;
 static NSMutableDictionary<NSString *, NSNumber *> *g_widgetAnswerTimes;
-static NSMutableSet<NSString *> *g_widgetAnswering, *g_widgetAskAgain;
+static NSMutableSet<NSString *> *g_widgetAnswering, *g_widgetAskAgain, *g_widgetSecondRun;
 static BOOL g_widgetPublishing = NO;
 
 static NSObject *rc_widget_values_lock(void) {
@@ -31177,6 +31210,7 @@ static NSObject *rc_widget_values_lock(void) {
         g_widgetAnswerTimes = [NSMutableDictionary dictionary];
         g_widgetAnswering = [NSMutableSet set];
         g_widgetAskAgain = [NSMutableSet set];
+        g_widgetSecondRun = [NSMutableSet set];
         lock = [NSObject new];
     });
     return lock;
@@ -31202,11 +31236,19 @@ static NSString *rc_widget_value_answer(NSString *command) {
     if (!line.length || [line hasPrefix:@"Error"]) return @"—";
     if (line.length > 160) line = [line substringWithRange:[line rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 160)]];
     NSString *lower = command.lowercaseString;
+    // When a timer ends, not the time left, which would be out of date at once
+    if ([lower isEqualToString:@"timer status"]) {
+        if ([line hasPrefix:@"Paused"]) return @"Paused";
+        if ([line hasPrefix:@"Running"] && g_rcTimerEndsAt > 0) {
+            NSDate *end = [NSDate dateWithTimeIntervalSinceReferenceDate:g_rcTimerEndsAt];
+            return [@"Until " stringByAppendingString:[NSDateFormatter localizedStringFromDate:end dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]];
+        }
+    }
     // Names and texts, which could look like one of the forms below
     if (rc_widget_value_is_custom(command) || [lower hasPrefix:@"var "] || [@[@"focus status", @"now-playing", @"webui wifi"] containsObject:lower]) return line;
     NSRange label = [line rangeOfString:@"^[A-Za-z -]{1,24}: " options:NSRegularExpressionSearch];
     if (label.location != NSNotFound) line = [line substringFromIndex:NSMaxRange(label)];
-    if ([lower hasPrefix:@"battery"]) line = [line componentsSeparatedByString:@" ("].firstObject;
+    if ([lower hasPrefix:@"battery"] || [lower hasPrefix:@"flashlight"] || [lower hasPrefix:@"torch"]) line = [line componentsSeparatedByString:@" ("].firstObject;
     if ([line hasSuffix:@" ON"]) return @"On";
     if ([line hasSuffix:@" OFF"]) return @"Off";
     // NOT_CONNECTED, SILENT, unlocked
@@ -31270,9 +31312,30 @@ static void rc_widget_values_publish_soon(void) {
     });
 }
 
-// Asks for the values last read at least minAge seconds ago. The user's own commands wait half a minute,
-// unless forced. A few run at a time, so a slow one doesn't hold up the rest.
-static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
+static BOOL rc_widget_value_is_one_of(NSString *command, NSArray<NSString *> *commands) {
+    for (NSString *start in commands) if ([command.lowercaseString hasPrefix:start]) return YES;
+    return NO;
+}
+
+// Whether one of the user's own commands may still be asked at once: 20 times a minute, so commands or
+// scripts that keep asking for a refresh can't run it without end. Called with the lock held.
+static BOOL rc_widget_value_may_hurry(NSString *command) {
+    static NSMutableDictionary<NSString *, NSNumber *> *counts;
+    static CFAbsoluteTime since;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (!counts || now - since > 60 || now < since) {
+        counts = [NSMutableDictionary dictionary];
+        since = now;
+    }
+    int count = counts[command].intValue + 1;
+    counts[command] = @(count);
+    return count <= 20;
+}
+
+// Asks for the values last read at least minAge seconds ago: all, or only those whose command starts with
+// one of these. The user's own commands wait ten seconds, unless forced. A few run at a time, so a slow
+// one doesn't hold up the rest.
+static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAge, BOOL forced) {
     static NSOperationQueue *queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -31282,12 +31345,16 @@ static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
     });
     @synchronized (rc_widget_values_lock()) {
         for (NSString *command in [NSSet setWithArray:[g_widgetValueButtons valueForKey:@"value"] ?: @[]]) {
+            if (only && !rc_widget_value_is_one_of(command, only)) continue;
             if ([g_widgetAnswering containsObject:command]) {
-                if (minAge <= 0 && !rc_widget_value_is_custom(command)) [g_widgetAskAgain addObject:command];
+                // One of the user's own runs again only once, in case it asks for the refresh itself
+                BOOL custom = rc_widget_value_is_custom(command);
+                if (minAge <= 0 && (!custom || (forced && ![g_widgetSecondRun containsObject:command]))) [g_widgetAskAgain addObject:command];
                 continue;
             }
             NSNumber *time = g_widgetAnswerTimes[command];
-            NSTimeInterval wait = !forced && rc_widget_value_is_custom(command) ? MAX(minAge, 30.0) : minAge;
+            BOOL patient = rc_widget_value_is_custom(command) && !(forced && rc_widget_value_may_hurry(command));
+            NSTimeInterval wait = patient ? MAX(minAge, 10.0) : minAge;
             if (time && CFAbsoluteTimeGetCurrent() - time.doubleValue < wait) continue;
             [g_widgetAnswering addObject:command];
             [queue addOperationWithBlock:^{
@@ -31301,12 +31368,160 @@ static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
                         }
                         again = [g_widgetAskAgain containsObject:command];
                         [g_widgetAskAgain removeObject:command];
-                        if (!again) [g_widgetAnswering removeObject:command];
+                        if (again) {
+                            [g_widgetSecondRun addObject:command];
+                        } else {
+                            [g_widgetSecondRun removeObject:command];
+                            [g_widgetAnswering removeObject:command];
+                        }
                     }
                 } while (again);
                 rc_widget_values_publish_soon();
             }];
         }
+    }
+}
+
+static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
+    rc_widget_values_ask(nil, minAge, forced);
+}
+
+// `widget refresh`: all of them, the user's own commands too. Not delayed, so a command that asks for this
+// itself is still running and can be told apart (see rc_widget_values_ask).
+static void rc_widget_values_refresh_now(void) {
+    rc_widget_values_refresh(0, YES);
+}
+
+// Something these commands tell about (nil: anything) may have changed. Read after the delay, and once for
+// changes that come in a row, as while a slider moves.
+static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay) {
+    static NSMutableDictionary<NSString *, NSNumber *> *latest;
+    NSString *key = commands.firstObject ?: @"";
+    NSUInteger number;
+    @synchronized (rc_widget_values_lock()) {
+        if (!g_widgetValueButtons.count) return;
+        if (!latest) latest = [NSMutableDictionary dictionary];
+        number = latest[key].unsignedIntegerValue + 1;
+        latest[key] = @(number);
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @synchronized (rc_widget_values_lock()) {
+            if (latest[key].unsignedIntegerValue != number) return;
+        }
+        rc_widget_values_ask(commands, 0, NO);
+    });
+}
+
+static BOOL rc_widget_values_include(NSArray<NSString *> *commands) {
+    @synchronized (rc_widget_values_lock()) {
+        for (NSDictionary *button in g_widgetValueButtons) if (rc_widget_value_is_one_of(button[@"value"], commands)) return YES;
+    }
+    return NO;
+}
+
+// Every command something tells about when its answer changes. The others can only be asked.
+static BOOL rc_widget_value_is_announced(NSString *command) {
+    return rc_widget_value_is_one_of(command, @[@"battery", @"focus", @"dnd", @"now-playing", @"is-playing", @"player", @"var ", @"autolock", @"auto-lock",
+        @"display sleep", @"ringer", @"vibration", @"haptics", @"low power", @"low-power", @"location", @"wifi", @"wi-fi", @"webui wifi", @"lock", @"brightness",
+        @"volume", @"bt", @"bluetooth", @"airplane", @"orientation", @"appearance", @"carplay", @"watch", @"proximity", @"screenrecord", @"timer", @"flashlight",
+        @"torch", @"cell"]);
+}
+
+@interface RCWidgetFlashlightObserver : NSObject
+@end
+@implementation RCWidgetFlashlightObserver
+- (void)flashlightLevelDidChange:(__unused unsigned long long)level { rc_widget_values_changed(@[@"flashlight", @"torch"], 0.3); }
+- (void)flashlightAvailabilityDidChange:(__unused BOOL)available {}
+- (void)flashlightOverheatedDidChange:(__unused BOOL)overheated {}
+@end
+
+static void rc_widget_cellular_changed(__unused CFNotificationCenterRef center, __unused void *observer, __unused CFStringRef name, __unused const void *object, __unused CFDictionaryRef info) {
+    rc_widget_values_changed(@[@"cell"], 0.5);
+}
+
+// These two only tell those who sign up, so that waits until a widget shows them. Main thread.
+static void rc_widget_values_sign_up(void) {
+    static RCWidgetFlashlightObserver *flashlight;
+    if (!flashlight && rc_widget_values_include(@[@"flashlight", @"torch"])) {
+        id controller = rc_system_flashlight();
+        if ([controller respondsToSelector:@selector(addObserver:)]) {
+            flashlight = [RCWidgetFlashlightObserver new];
+            [controller performSelector:@selector(addObserver:) withObject:flashlight];
+        }
+    }
+    static BOOL cellular = NO;
+    if (!cellular && rc_widget_values_include(@[@"cell"])) {
+        cellular = YES;
+        dlopen("/System/Library/Frameworks/CoreTelephony.framework/CoreTelephony", RTLD_NOW);
+        CFNotificationCenterRef (*center)(void) = (CFNotificationCenterRef (*)(void))dlsym(RTLD_DEFAULT, "CTTelephonyCenterGetDefault");
+        void (*add)(CFNotificationCenterRef, const void *, CFNotificationCallback, CFStringRef, const void *, CFNotificationSuspensionBehavior) =
+            (void (*)(CFNotificationCenterRef, const void *, CFNotificationCallback, CFStringRef, const void *, CFNotificationSuspensionBehavior))dlsym(RTLD_DEFAULT, "CTTelephonyCenterAddObserver");
+        if (center && add) add(center(), &cellular, rc_widget_cellular_changed, CFSTR("kCTCellularDataSettingsChangeNotification"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+}
+
+// Only for commands nothing tells about, such as the user's own: asked every minute, while the screen is
+// on. Without one on a widget there is no timer. Main thread.
+static void rc_widget_values_update_timer(void) {
+    static NSTimer *timer;
+    NSMutableArray *commands = [NSMutableArray array];
+    @synchronized (rc_widget_values_lock()) {
+        for (NSDictionary *button in g_widgetValueButtons) {
+            if (!rc_widget_value_is_announced(button[@"value"])) [commands addObject:[button[@"value"] lowercaseString]];
+        }
+    }
+    [timer invalidate];
+    timer = nil;
+    if (!commands.count || rc_screen_is_blanked()) return;
+    timer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *fired) {
+        rc_widget_values_ask(commands, 50, NO);
+    }];
+    timer.tolerance = 10;
+}
+
+// What iOS posts when something a value shows changes, and the commands that tell about it
+static void rc_widget_values_observe_changes(void) {
+    NSArray *wifi = @[@"wifi", @"wi-fi", @"webui wifi"], *bluetooth = @[@"bt", @"bluetooth"], *lowPower = @[@"low power", @"low-power"], *vibration = @[@"vibration", @"haptics"];
+    NSDictionary<NSString *, NSArray *> *darwin = @{
+        @"com.apple.managedconfiguration.effectivesettingschanged": @[@"autolock", @"auto-lock", @"display sleep"],
+        @"com.apple.springboard.ringerstate": @[@"ringer"],
+        @"com.apple.springboard.silent-vibrate.changed": vibration,
+        @"com.apple.springboard.ring-vibrate.changed": vibration,
+        @"com.apple.system.lowpowermode": lowPower,
+        @"com.apple.locationd/Prefs": @[@"location"],
+        @"com.apple.system.config.network_change": wifi,
+        @"com.apple.springboard.lockstate": @[@"lock"],
+    };
+    for (NSString *name in darwin) {
+        int token;
+        NSArray *commands = darwin[name];
+        notify_register_dispatch(name.UTF8String, &token, dispatch_get_main_queue(), ^(__unused int fired) {
+            rc_widget_values_changed(commands, 0.5);
+        });
+    }
+    NSDictionary<NSString *, NSArray *> *local = @{
+        NSProcessInfoPowerStateDidChangeNotification: lowPower,
+        UIScreenBrightnessDidChangeNotification: @[@"brightness"],
+        @"AVSystemController_SystemVolumeDidChangeNotification": @[@"volume"],
+        @"SystemVolumeDidChange": @[@"volume"], // iOS 15 and later
+        @"BluetoothPowerChangedNotification": bluetooth,
+        @"BluetoothAvailabilityChangedNotification": bluetooth,
+        @"BluetoothDeviceConnectSuccessNotification": bluetooth,
+        @"BluetoothDeviceDisconnectSuccessNotification": bluetooth,
+        @"SBWifiManagerPowerStateDidChangeNotification": wifi,
+        @"SBWifiManagerLinkDidChangeNotification": wifi,
+        @"SBAirplaneModeControllerDidProcessAirplaneModeChangeNotification": @[@"airplane"],
+        @"UIUserInterfaceStyleArbiterStyleChangedNotification": @[@"appearance"],
+        UIScreenCapturedDidChangeNotification: @[@"screenrecord"],
+        @"MTTimerManagerTimersChanged": @[@"timer"],
+        @"MTTimerManagerTimerFired": @[@"timer"],
+        @"SBControlCenterControllerDidDismissNotification": @[], // anything may have been switched there
+    };
+    for (NSString *name in local) {
+        NSArray *commands = local[name].count ? local[name] : nil;
+        [[NSNotificationCenter defaultCenter] addObserverForName:name object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+            rc_widget_values_changed(commands, 0.5);
+        }];
     }
 }
 
@@ -31322,39 +31537,30 @@ static void rc_widget_values_config_changed(NSDictionary *config) {
         if ([buttons isEqualToArray:g_widgetValueButtons ?: @[]]) return;
         g_widgetValueButtons = buttons;
     }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        rc_widget_values_sign_up();
+        rc_widget_values_update_timer();
+    });
     rc_widget_values_refresh(2, NO); // the new ones, which have no answer yet
     rc_widget_values_publish_soon(); // one already known to another button
 }
 
-// Besides what tells RC about a change (battery, Focus, media, variables), values are read again when the
-// screen turns on, and every minute while it's on
+// Values are read again when something tells about a change (battery, Focus, media, variables, and what
+// iOS posts), when an action ran, on the way back to the Home Screen, and when the screen turns on
 static void rc_widget_values_start(void) {
+    rc_widget_values_observe_changes();
     static int token;
     notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &token, dispatch_get_main_queue(), ^(int state) {
         uint64_t blanked = 1;
         if (notify_get_state(state, &blanked) == NOTIFY_STATUS_OK && !blanked) rc_widget_values_refresh(5, NO);
+        rc_widget_values_update_timer();
     });
-    NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *fired) {
-        if (!rc_screen_is_blanked()) rc_widget_values_refresh(50, NO);
-    }];
-    timer.tolerance = 10;
     rc_widget_values_refresh(0, NO);
-}
-
-// While Control Center is open, they are read every three seconds
-static void rc_widget_values_control_center_opened(void) {
-    static NSTimer *timer;
-    rc_widget_values_refresh(1, NO);
-    if (timer.valid) return;
-    timer = [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *fired) {
-        if (rc_control_center_open()) rc_widget_values_refresh(2, NO);
-        else [fired invalidate];
-    }];
 }
 
 NSDictionary *RCControlCenterWidgetSettings(NSInteger slot, BOOL opened) {
     load_trigger_config();
-    if (opened) rc_widget_values_control_center_opened();
+    if (opened) rc_widget_values_refresh(1, NO);
     return [RCWidgetStore slot:[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig] withValues:[RCWidgetStore savedValues]];
 }
 
