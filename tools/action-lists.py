@@ -95,7 +95,7 @@ HELPERS = {
     "parseWidgetLook(": "widget icon ",
     "RCSettingsPages pageNameInCommand:": "open settings ",
 }
-LEVELS = {"set-vol ", "ringer volume ", "brightness ", "flashlight "}  # levelPrefixForCommand:
+LEVELS = {"set-vol ", "ringer volume ", "brightness ", "flashlight ", "night shift warmth "}  # levelPrefixForCommand:
 
 
 def helped(text):
