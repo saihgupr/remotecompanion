@@ -346,10 +346,14 @@ extern Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand command, NSDic
 + (id)sharedInstance;
 - (UIGestureRecognizer *)reachabilityGestureRecognizer;
 - (void)toggleReachability;
+- (void)_activateReachability:(id)sender;
 - (void)deactivateReachability;
 - (BOOL)reachabilityEnabled;
 - (BOOL)reachabilityModeActive;
 @end
+
+static double g_rcLastReachabilityTouch = 0;
+static BOOL g_rcRedirectingReachabilityToggle = NO;
 
 // Spotlight over an app is a transient overlay; SpringBoard hears when it shows and goes, which
 // is how "spotlight open" and "spotlight close" know it's up there (the home screen's own
@@ -2610,10 +2614,13 @@ static id rc_control_center_presenter(void) {
 }
 
 // Control Center on screen and staying there. While it animates closed (most of a second)
-// isVisible still answers YES; isDismissedOrDismissing says it is on its way out, so a trigger in
-// that moment opens it again instead of closing it a second time. Main thread.
+// isVisible still answers YES; isDismissedOrDismissing (SBControlCenterController) and
+// isPresented == NO (SBControlCenterCoordinator on iOS 18.6+) say it is on its way out, so a
+// trigger in that moment opens it again instead of closing it a second time. Main thread.
 static BOOL rc_control_center_showing(id object) {
     if (![object respondsToSelector:@selector(isVisible)] || !((BOOL (*)(id, SEL))objc_msgSend)(object, @selector(isVisible))) return NO;
+    SEL presented = NSSelectorFromString(@"isPresented");
+    if ([object respondsToSelector:presented] && !((BOOL (*)(id, SEL))objc_msgSend)(object, presented)) return NO;
     SEL leaving = NSSelectorFromString(@"isDismissedOrDismissing");
     for (id controlCenter in @[object, rc_shared_instance("SBControlCenterController") ?: [NSNull null]]) {
         if ([controlCenter respondsToSelector:leaving] && ((BOOL (*)(id, SEL))objc_msgSend)(controlCenter, leaving)) return NO;
@@ -5094,6 +5101,19 @@ static BOOL rc_control_center_open(void) {
     return NO;
 }
 
+// Cover Sheet / Notification Center on screen and staying there. While it animates closed
+// isVisible still answers YES, whereas isPresented is already NO, so a trigger in that moment
+// opens it again instead of closing it a second time. Main thread.
+static BOOL rc_cover_sheet_presented(id coverSheet) {
+    if (![coverSheet respondsToSelector:@selector(isVisible)] ||
+        !((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible))) return NO;
+    SEL presented = NSSelectorFromString(@"isPresented");
+    if ([coverSheet respondsToSelector:presented]) {
+        return ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, presented);
+    }
+    return YES;
+}
+
 // Notification Center showing: the cover sheet pulled down over the unlocked phone. While the
 // phone is locked the cover sheet is the lock screen, so that counts as closed. Main thread.
 static BOOL rc_notification_center_open(void) {
@@ -5101,7 +5121,7 @@ static BOOL rc_notification_center_open(void) {
     if ([lockScreen respondsToSelector:@selector(isUILocked)] && rc_device_locked(lockScreen)) return NO;
     Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
     id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
-    return [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+    return rc_cover_sheet_presented(coverSheet);
 }
 
 // "ABOVE 20" / "BELOW 80" against a 0-100 level
@@ -18335,7 +18355,7 @@ static NSString *handle_command(NSString *cmd) {
         void (^ccCloseBlock)(void) = ^{
             id controller = rc_control_center_presenter();
             if (!controller) return;
-            BOOL visible = [controller respondsToSelector:@selector(isVisible)] ? [controller isVisible] : NO;
+            BOOL visible = rc_control_center_showing(controller);
             if (visible && [controller respondsToSelector:@selector(dismissAnimated:)]) {
                 [controller dismissAnimated:YES];
                 result = @"Control Center closed\n";
@@ -18356,7 +18376,7 @@ static NSString *handle_command(NSString *cmd) {
             Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
             id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
             SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
-            BOOL visible = [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+            BOOL visible = rc_cover_sheet_presented(coverSheet);
             if (visible && [coverSheet respondsToSelector:setPresented]) {
                 ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(coverSheet, setPresented, NO, YES, nil);
                 result = @"Notification Center closed\n";
@@ -18387,10 +18407,10 @@ static NSString *handle_command(NSString *cmd) {
                 result = @"Failed to open Notification Center\n";
                 return;
             }
-            BOOL visible = [coverSheet respondsToSelector:@selector(isVisible)] && ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, @selector(isVisible));
+            BOOL visible = rc_cover_sheet_presented(coverSheet);
             // Control Center sits above the cover sheet; put it away first so Notification Center shows
             id controlCenter = visible ? nil : rc_control_center_presenter();
-            if ([controlCenter respondsToSelector:@selector(isVisible)] && [controlCenter isVisible] && [controlCenter respondsToSelector:@selector(dismissAnimated:)]) {
+            if (rc_control_center_showing(controlCenter) && [controlCenter respondsToSelector:@selector(dismissAnimated:)]) {
                 [controlCenter dismissAnimated:NO];
             }
             ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(coverSheet, setPresented, !visible, YES, nil);
@@ -18474,7 +18494,11 @@ static NSString *handle_command(NSString *cmd) {
             if ([mode isEqualToString:@"on"] && active) { result = @"Reachability is already on\n"; return; }
             if ([mode isEqualToString:@"off"] && !active) { result = @"Reachability is already off\n"; return; }
             if (active && [manager respondsToSelector:@selector(deactivateReachability)]) [manager deactivateReachability];
-            else [manager toggleReachability];
+            else {
+                g_rcRedirectingReachabilityToggle = YES;
+                [manager toggleReachability];
+                g_rcRedirectingReachabilityToggle = NO;
+            }
             result = active ? @"Reachability off\n" : @"Reachability on\n";
         });
         return result;
@@ -29189,6 +29213,30 @@ static inline NSString *RC_BottomSwipeDownTriggerForProgress(CGFloat progress) {
 // again when it ends, and both belong to that trigger
 static NSString *g_rcReachabilitySwipeKey = nil;
 
+%hook SBReachabilityGestureRecognizer
+
+- (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+    g_rcLastReachabilityTouch = CACurrentMediaTime();
+    %orig;
+}
+
+- (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
+    g_rcLastReachabilityTouch = CACurrentMediaTime();
+    %orig;
+}
+
+- (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
+    g_rcLastReachabilityTouch = CACurrentMediaTime();
+    %orig;
+}
+
+- (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+    g_rcLastReachabilityTouch = CACurrentMediaTime();
+    %orig;
+}
+
+%end
+
 %hook SBReachabilityManager
 
 - (void)_activateReachability:(id)sender {
@@ -29220,6 +29268,48 @@ static NSString *g_rcReachabilitySwipeKey = nil;
     // The rest of a swipe a trigger took: iOS only sees it with Keep Default Action
     if (RC_TriggerKeepsDefault(g_rcReachabilitySwipeKey)) %orig;
     if (state != UIGestureRecognizerStateChanged) g_rcReachabilitySwipeKey = nil;
+}
+
+// Low-start bottom swipes can fail SBReachabilityGestureRecognizer and invoke toggleReachability
+// directly instead of _activateReachability:. Route recent bottom-edge swipes through
+// _activateReachability: so the assigned trigger replaces native Reachability.
+- (void)toggleReachability {
+    if (g_rcRedirectingReachabilityToggle) {
+        %orig;
+        return;
+    }
+    UIGestureRecognizer *recognizer = [self respondsToSelector:@selector(reachabilityGestureRecognizer)]
+        ? [self reachabilityGestureRecognizer]
+        : nil;
+    double now = CACurrentMediaTime();
+    BOOL recentTouch = g_rcLastReachabilityTouch > 0 && (now - g_rcLastReachabilityTouch) <= 0.75;
+    BOOL active = [self respondsToSelector:@selector(reachabilityModeActive)] && [self reachabilityModeActive];
+    if (active || !recentTouch || ![recognizer isKindOfClass:[UIGestureRecognizer class]] || !recognizer.view) {
+        %orig;
+        return;
+    }
+    SEL initialSel = NSSelectorFromString(@"initialTouchLocation");
+    CGPoint start = [recognizer respondsToSelector:initialSel]
+        ? ((CGPoint (*)(id, SEL))objc_msgSend)(recognizer, initialSel)
+        : [recognizer locationInView:recognizer.view];
+    CGRect bounds = recognizer.view.bounds;
+    if (CGRectGetHeight(bounds) <= 0 || start.y < CGRectGetMaxY(bounds) - 80.0) {
+        %orig;
+        return;
+    }
+    CGFloat width = CGRectGetWidth(bounds);
+    NSString *key = RC_BottomSwipeDownTriggerForProgress(width > 0 ? start.x / width : 0.5);
+    BOOL actionable = RC_TriggerIsActionable(key);
+    BOOL keepsDefault = actionable && RC_TriggerKeepsDefault(key);
+
+    g_rcRedirectingReachabilityToggle = YES;
+    [self _activateReachability:recognizer];
+    g_rcRedirectingReachabilityToggle = NO;
+
+    BOOL nowActive = [self respondsToSelector:@selector(reachabilityModeActive)] && [self reachabilityModeActive];
+    if (!nowActive && (!actionable || keepsDefault)) {
+        %orig;
+    }
 }
 
 %end
