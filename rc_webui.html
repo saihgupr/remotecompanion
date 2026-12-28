@@ -17454,7 +17454,56 @@ function appendAssistantThinking() {
   return msg;
 }
 
-function createAssistantStepCard(step) {
+// "player info" answers as a JSON blob for machine consumers; the step card
+// speaks it in words the same way the Mac app and `rc ask` do.
+function humanizeAssistantPlayerOutput(raw) {
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text.startsWith('{')) return null;
+  let info = null;
+  try { info = JSON.parse(text); } catch (_) { return null; }
+  if (!info || typeof info !== 'object' || Array.isArray(info)) return null;
+  if (typeof info.state !== 'string' || typeof info.title !== 'string') return null;
+
+  const title = info.title.trim();
+  const state = info.state.trim();
+  const artist = typeof info.artist === 'string' ? info.artist.trim() : '';
+  const app = typeof info.app === 'string' ? info.app.trim() : '';
+  const hasApp = app.length > 0 && app !== 'Nothing';
+
+  if (title.length === 0) {
+    if (hasApp && state === 'Playing') return 'Playing on ' + app;
+    if (hasApp && state === 'Paused') return 'Paused on ' + app;
+    if (hasApp && state === 'Remote') return 'Playing remotely on ' + app;
+    return 'Nothing is playing';
+  }
+
+  let out;
+  if (state === 'Playing' || state === 'Paused' || state === 'Stopped') {
+    out = state + ': ' + title;
+  } else if (state === 'Remote') {
+    out = 'Playing remotely: ' + title;
+  } else {
+    out = title;
+  }
+  if (artist.length > 0) out += ' by ' + artist;
+  if (hasApp) out += ' on ' + app;
+  return out;
+}
+
+function assistantStepOutputToShow(step, reply) {
+  if (!step || step.output == null) return null;
+  const output = String(step.output);
+  const trimmed = output.trim();
+  if (trimmed === '') return null;
+  const failed = output.startsWith('Error:');
+  const shown = failed ? output : (humanizeAssistantPlayerOutput(output) || output);
+  // Same as the Mac app: drop the raw output when the reply already said it.
+  if (!failed && shown.trim().toLowerCase() === String(reply || '').trim().toLowerCase()) return null;
+  return shown;
+}
+
+function createAssistantStepCard(step, reply) {
   const card = document.createElement('div');
   card.className = 'assistant-step-card';
 
@@ -17489,10 +17538,11 @@ function createAssistantStepCard(step) {
     card.appendChild(cmd);
   }
 
-  if (step && step.output != null && String(step.output).trim() !== '') {
+  const shownOutput = assistantStepOutputToShow(step, reply);
+  if (shownOutput != null) {
     const out = document.createElement('div');
     out.className = 'assistant-step-output';
-    out.textContent = String(step.output);
+    out.textContent = shownOutput;
     card.appendChild(out);
   }
 
@@ -17519,14 +17569,15 @@ function appendAssistantReplyBubble(resp, retryFn) {
 
   const replyText = document.createElement('div');
   replyText.className = 'assistant-reply-text';
-  replyText.textContent = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
+  const reply = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
+  replyText.textContent = reply;
   body.appendChild(replyText);
 
   if (Array.isArray(data.steps) && data.steps.length > 0) {
     const stepsWrap = document.createElement('div');
     stepsWrap.className = 'assistant-steps';
     data.steps.forEach(step => {
-      stepsWrap.appendChild(createAssistantStepCard(step));
+      stepsWrap.appendChild(createAssistantStepCard(step, reply));
     });
     body.appendChild(stepsWrap);
   }
