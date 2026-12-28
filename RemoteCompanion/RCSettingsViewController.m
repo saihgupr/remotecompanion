@@ -1,5 +1,6 @@
 #import "RCSettingsViewController.h"
 #import "RCWhatsNew.h"
+#import "RCOnboarding.h"
 #import "RCConfigManager.h"
 #import "RCUITweaker.h"
 #import "RCIntegrationsViewController.h"
@@ -117,6 +118,7 @@ NSString *const RCSettingsSubpageBackup = @"backup";
     NSMutableArray<NSArray *> *items = [NSMutableArray array];
     if ([RCWhatsNew hasWhatsNew]) [items addObject:@[[RCWhatsNew whatsNewTitle], @"sparkles", [UIColor systemYellowColor], NSStringFromSelector(@selector(openWhatsNew))]];
     if ([RCWhatsNew hasVersionHistory]) [items addObject:@[@"Version History", @"clock.arrow.circlepath", [UIColor systemBlueColor], NSStringFromSelector(@selector(openVersionHistory))]];
+    [items addObject:@[@"Replay Onboarding", @"hand.tap.fill", [UIColor systemIndigoColor], NSStringFromSelector(@selector(openOnboarding))]];
     if (!items.count) return;
     RCConfigManager *cm = [RCConfigManager sharedManager];
     CGFloat rowHeight = 48;
@@ -781,6 +783,10 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
 
 - (void)openWhatsNew {
     [RCWhatsNew showWhatsNewFrom:self];
+}
+
+- (void)openOnboarding {
+    [self presentViewController:[RCOnboarding onboardingViewController] animated:YES completion:nil];
 }
 
 - (void)openVersionHistory {

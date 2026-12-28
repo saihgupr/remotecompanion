@@ -1,5 +1,6 @@
 #import "RCWhatsNew.h"
 #import "RCConfigManager.h"
+#import "RCOnboarding.h"
 
 NSString *const RCWhatsNewDismissedNotification = @"RCWhatsNewDismissedNotification";
 
@@ -657,6 +658,12 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
     // version before this card)
     BOOL firstInstall = !seen && [[RCConfigManager sharedManager] allConfiguredTriggerKeys].count == 0;
     if (firstInstall) {
+        // The onboarding carousel stands in for the welcome. This version already counts as
+        // seen, so neither comes back on the next launch.
+        if ([RCOnboarding needsToShow]) {
+            [RCOnboarding showFrom:host];
+            return;
+        }
         [self present:[[RCWhatsNewViewController alloc] initWithTitle:@"Welcome to RemoteCompanion"
                                                              subtitle:@"Make your iPhone's buttons, gestures and more do what you want."
                                                              features:RCWhatsNewWelcomeFeatures() button:@"Get Started"] from:host];
