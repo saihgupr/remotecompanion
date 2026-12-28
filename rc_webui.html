@@ -10277,6 +10277,11 @@ function editAction(idx) {
         actions[idx] = buildShortcutAction(val, sc.silent, sc.input); // keeps -i and -p
         saveConfig(); renderActionList();
       });
+    } else if (low.startsWith('open settings ') && !act.includes('{')) {
+      promptSettingsPage(cmd => {
+        actions[idx] = cmd;
+        saveConfig(); renderActionList();
+      });
     } else if (low.startsWith('uiopen ')) {
       showDialog('Edit Open App', 'Bundle ID:', act.slice(7), 'Save', val => {
         if (!val) return;
@@ -10677,9 +10682,7 @@ function selectPickerAction(act) {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
   } else if (c === '__SETTINGS_PAGE__') {
-    showSheet('Settings Page', RC_SETTINGS_PAGES.flatMap(([title, pages]) => [
-      { header: title }, ...pages.map(([name, word]) => ({ label: name, action() { addActionToCurrent(`open settings ${word}`); } })),
-    ]));
+    promptSettingsPage(cmd => addActionToCurrent(cmd));
   } else if (c === '__KILL_APP__') {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`kill ${bid}`);
@@ -17016,6 +17019,11 @@ const RC_SETTINGS_PAGES = [
   ['Accessibility & Siri', [['Accessibility', 'accessibility'], ['Touch', 'touch'], ['Siri', 'siri']]],
   ['Security & Battery', [['Passcode', 'passcode'], ['Privacy', 'privacy'], ['Location Services', 'location'], ['Emergency SOS', 'emergency sos'], ['Battery', 'battery']]],
 ];
+function promptSettingsPage(done) {
+  showSheet('Settings Page', RC_SETTINGS_PAGES.flatMap(([title, pages]) => [
+    { header: title }, ...pages.map(([name, word]) => ({ label: name, action() { done(`open settings ${word}`); } })),
+  ]));
+}
 function settingsPageName(page) {
   const wanted = String(page || '').trim().toLowerCase();
   for (const [, pages] of RC_SETTINGS_PAGES) for (const [name, word] of pages) if (word === wanted || name.toLowerCase() === wanted) return name;
