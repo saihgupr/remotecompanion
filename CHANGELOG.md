@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Reboot and Shut Down**: new System actions (`rc reboot`, `rc shutdown`) that reboot the device or turn it off. Ask First, the default, asks on the device before it does, since the jailbreak turns off; Right Away (`now`) doesn't ask, and is ignored for the first three minutes after SpringBoard starts, so a trigger can't reboot the device after every jailbreak. From another device, `now` needs the API token. The assistant can't run them.
 - **Play Tone / Ringtone**: new action (`tone play` / `tone stop` / `tone list`) to play built-in ringtones, alert tones, or imported custom audio files (`.m4r`, `.caf`, `.mp3`, `.wav`, `.m4a`, `.aiff`), with volume, repeat, and ignore-silent options, a searchable picker with preview, and Files import. Available in the app, Web UI, `rc tone`, and `GET /api/tones`.
 - **Mute App Notifications**: new action (`app-notifications mute|unmute|toggle|status|list`) to temporarily silence notifications for specific apps without changing iOS Settings or Focus modes, with an optional timer (like `30m`, `2h`, or `1d`) that restores them automatically. Available in the app, Web UI, `rc app-notifications`, and `GET /api/muted-notifications`.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).

@@ -379,6 +379,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Safe Mode", @"command": @"safemode", @"icon": @"shield.slash.fill" },
             @{ @"name": @"Soft Reboot (ldrestart)", @"command": @"ldrestart", @"icon": @"arrow.clockwise" },
             @{ @"name": @"Userspace Reboot", @"command": @"userspace-reboot", @"icon": @"arrow.clockwise.circle" },
+            @{ @"name": @"Reboot", @"command": @"reboot ask", @"icon": @"power", @"keywords": @"reboot restart device phone" },
+            @{ @"name": @"Shut Down", @"command": @"shutdown ask", @"icon": @"power", @"keywords": @"power off turn off device phone" },
             @{ @"name": @"Refresh Icon Cache (uicache)", @"command": @"uicache", @"icon": @"square.grid.2x2" }
         ],
         // Integrations

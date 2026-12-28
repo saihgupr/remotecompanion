@@ -36,6 +36,7 @@
 #import "RCTestKit.h"
 #import "RCSwipeZones.h"
 #import "RCMenuPrompt.h"
+#import <stdatomic.h>
 #import "RCAuthPrompt.h"
 #import "RCToastPill.h"
 #import "RCNotifyCommand.h"
@@ -6694,6 +6695,8 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"exec "] || [trimmed isEqualToString:@"exec"] ||
            [trimmed hasPrefix:@"backup config"] || [trimmed hasPrefix:@"restore backup"] ||
            [trimmed hasPrefix:@"read file "] ||
+           // These turn the jailbreak off without asking on the device ("reboot" and "shutdown" alone ask)
+           [trimmed isEqualToString:@"reboot now"] || [trimmed isEqualToString:@"shutdown now"] ||
            // A request from SpringBoard reaches this server over loopback, which is trusted
            [trimmed hasPrefix:@"http-request"] ||
            [trimmed hasPrefix:@"lua "] || [trimmed hasPrefix:@"lua_eval "] || [trimmed hasPrefix:@"Lua "] || [trimmed hasPrefix:@"lua:"] ||
@@ -14796,6 +14799,8 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"safemode", @"Enter Safe Mode"],
             @[@"ldrestart", @"Soft reboot"],
             @[@"userspace-reboot", @"Restart userspace"],
+            @[@"reboot [ask|now]", @"Reboot the device, which turns the jailbreak off"],
+            @[@"shutdown [ask|now]", @"Turn the device off"],
             @[@"uicache", @"Refresh the icon cache"],
             @[@"webui [on|off|status|...]", @"Web UI server, access, token, wifi"],
             @[@"blacklist list|add|remove|reset", @"App exclusion list"],
@@ -19011,6 +19016,50 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
     return @"Usage: rc assistant <status|talk|type|overlay|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
+// Turned on again, the phone has no tweaks until it's jailbroken, so a trigger that reboots it as soon
+// as SpringBoard starts would do so after every jailbreak. This leaves time to turn that trigger off.
+static const NSTimeInterval kRCPowerGuardSeconds = 180.0;
+static CFAbsoluteTime g_powerGuardStart = 0; // when SpringBoard loaded the tweak
+
+static NSString *rc_power_off(BOOL restart) {
+    id app = [UIApplication sharedApplication];
+    id manager = [app respondsToSelector:@selector(restartManager)] ? [app performSelector:@selector(restartManager)] : nil;
+    SEL managed = NSSelectorFromString(restart ? @"rebootForReason:" : @"shutdownForReason:");
+    id service = [objc_getClass("FBSystemService") respondsToSelector:@selector(sharedInstance)] ? [objc_getClass("FBSystemService") performSelector:@selector(sharedInstance)] : nil;
+    SEL direct = NSSelectorFromString(@"shutdownAndReboot:");
+    if (![manager respondsToSelector:managed] && ![service respondsToSelector:direct]) {
+        return restart ? @"Error: Reboot is not available on this iOS version\n" : @"Error: Shut Down is not available on this iOS version\n";
+    }
+    SRLogMin(@"[RCSystem] %@", restart ? @"Rebooting the device" : @"Shutting the device down");
+    // A moment for the reply and the log to get out
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if ([manager respondsToSelector:managed]) ((void (*)(id, SEL, id))objc_msgSend)(manager, managed, @"RemoteCompanion");
+        else ((void (*)(id, SEL, BOOL))objc_msgSend)(service, direct, restart);
+    });
+    return restart ? @"Rebooting...\n" : @"Shutting down...\n";
+}
+
+static NSString *rc_power_command(BOOL restart, BOOL ask) {
+    if (!ask) {
+        NSTimeInterval left = kRCPowerGuardSeconds - (CFAbsoluteTimeGetCurrent() - g_powerGuardStart);
+        if (g_powerGuardStart > 0 && left > 0 && left <= kRCPowerGuardSeconds) {
+            SRLogMin(@"[RCSystem] %@ ignored: SpringBoard started less than three minutes ago", restart ? @"Reboot" : @"Shut Down");
+            return [NSString stringWithFormat:@"Error: Ignored for the first three minutes after SpringBoard starts, %.0f seconds left\n", ceil(left)];
+        }
+        return rc_power_off(restart);
+    }
+    static atomic_bool asking = false;
+    if (atomic_exchange(&asking, true)) return @"Already asking\n";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *title = restart ? @"Reboot?\nThe jailbreak will turn off." : @"Shut Down?\nThe jailbreak will turn off.";
+        NSInteger picked = RCMenuPromptRun(title, @[@{ @"name": restart ? @"Reboot" : @"Shut Down", @"icon": @"power" }], 30, nil);
+        atomic_store(&asking, false);
+        if (picked == 0) rc_power_off(restart);
+        else SRLogMin(@"[RCSystem] %@ not confirmed", restart ? @"Reboot" : @"Shut Down");
+    });
+    return restart ? @"Asking to reboot...\n" : @"Asking to shut down...\n";
+}
+
 static NSString *handle_command(NSString *cmd) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) {
         SRLogMin(@"ERROR: handle_command received nil or invalid command string");
@@ -22651,6 +22700,9 @@ static NSString *handle_command(NSString *cmd) {
             rc_posix_spawn(&pid, [binPath UTF8String], NULL, NULL, (char* const*)args, NULL);
         });
         return @"Triggering uicache...\n";
+    } else if ([cleanCmd isEqualToString:@"reboot"] || [cleanCmd isEqualToString:@"reboot ask"] || [cleanCmd isEqualToString:@"reboot now"] ||
+               [cleanCmd isEqualToString:@"shutdown"] || [cleanCmd isEqualToString:@"shutdown ask"] || [cleanCmd isEqualToString:@"shutdown now"]) {
+        return rc_power_command([cleanCmd hasPrefix:@"reboot"], ![cleanCmd hasSuffix:@" now"]);
     } else if ([cleanCmd isEqualToString:@"userspace-reboot"]) {
         SRLog(@"Triggering userspace-reboot");
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -23952,6 +24004,8 @@ static void start_web_server() {
                                     @{@"command": @"respring", @"desc": @"System: Restart SpringBoard"},
                                     @{@"command": @"safemode", @"desc": @"System: Enter Safe Mode (restart SpringBoard with tweaks disabled)"},
                                     @{@"command": @"ldrestart", @"desc": @"System: Soft-reboot the device"},
+                                    @{@"command": @"reboot [ask|now]", @"desc": @"System: Reboot the device, which turns the jailbreak off. Asks on screen first unless it ends in now"},
+                                    @{@"command": @"shutdown [ask|now]", @"desc": @"System: Turn the device off. Asks on screen first unless it ends in now"},
 
                                     // Media & Volume
                                     @{@"command": @"play", @"desc": @"Media: Start playback"},
@@ -33206,6 +33260,7 @@ static void rc_top_affordance_refresh(void) {
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
+        g_powerGuardStart = CFAbsoluteTimeGetCurrent();
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });
         %init(_ungrouped);

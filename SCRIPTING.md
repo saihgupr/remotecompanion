@@ -101,6 +101,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `safemode` | Enter Safe Mode (restart SpringBoard with tweaks disabled) |
 | `ldrestart` | Soft reboot |
 | `userspace-reboot` | Userspace reboot |
+| `reboot [ask|now]` | Reboot the device, asking on screen first unless `now` is given |
+| `shutdown [ask|now]` | Turn the device off, asking on screen first unless `now` is given |
 | `uicache` | Refresh icon cache |
 | `low power toggle` | Toggle Low Power Mode |
 | `dnd toggle` | Toggle Do Not Disturb |

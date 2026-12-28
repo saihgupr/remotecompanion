@@ -338,7 +338,7 @@ int main(void) {
 
         // 13. Safety blocklist & validator
         NSArray<NSString *> *blockedInputs = @[
-            @"respring", @"safemode", @"safe mode", @"ldrestart", @"userspace reboot",
+            @"respring", @"safemode", @"safe mode", @"ldrestart", @"userspace reboot", @"reboot", @"reboot now", @"shutdown", @"shutdown now",
             @"exec ls -la", @"root id", @"sudo whoami", @"lua print(1)",
             @"unlock 1234", @"screen capture", @"tap 100 200", @"gesture tap 100 200"
         ];

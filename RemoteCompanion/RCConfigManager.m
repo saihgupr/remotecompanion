@@ -2524,6 +2524,12 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"notification center": @"Open Notification Center",
         @"ldrestart": @"Soft Reboot (ldrestart)",
         @"userspace-reboot": @"Userspace Reboot",
+        @"reboot": @"Reboot",
+        @"reboot ask": @"Reboot",
+        @"reboot now": @"Reboot Right Away",
+        @"shutdown": @"Shut Down",
+        @"shutdown ask": @"Shut Down",
+        @"shutdown now": @"Shut Down Right Away",
         @"uicache": @"Refresh Icon Cache",
         @"player status": @"Player Status",
         @"switcher": @"App Switcher",
@@ -3300,6 +3306,12 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"notification center": @"bell.badge",
         @"ldrestart": @"arrow.clockwise",
         @"userspace-reboot": @"arrow.clockwise.circle",
+        @"reboot": @"power",
+        @"reboot ask": @"power",
+        @"reboot now": @"power",
+        @"shutdown": @"power",
+        @"shutdown ask": @"power",
+        @"shutdown now": @"power",
         @"uicache": @"square.grid.2x2",
         @"player status": @"play.circle.fill",
         @"vibration silent-on": @"bell.slash",
@@ -3568,6 +3580,24 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
                 @"autolock off": @"never",
                 @"auto-lock off": @"never"
             }
+        },
+        @{
+            @"key": @"reboot",
+            @"name": @"Reboot",
+            @"icon": @"power",
+            @"prefixes": @[@"reboot "],
+            @"suffixes": @[@"ask", @"now"],
+            @"displaySuffixes": @[@"Ask First", @"Right Away"],
+            @"exactMatches": @{ @"reboot": @"ask" }
+        },
+        @{
+            @"key": @"shutdown",
+            @"name": @"Shut Down",
+            @"icon": @"power",
+            @"prefixes": @[@"shutdown "],
+            @"suffixes": @[@"ask", @"now"],
+            @"displaySuffixes": @[@"Ask First", @"Right Away"],
+            @"exactMatches": @{ @"shutdown": @"ask" }
         },
         @{
             @"key": @"watch_theater",

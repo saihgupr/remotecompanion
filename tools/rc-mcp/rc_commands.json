@@ -74,6 +74,8 @@
   {"command": "safemode", "args": "", "description": "Restart SpringBoard with tweaks off", "category": "System", "example": "safemode", "status": ""},
   {"command": "ldrestart", "args": "", "description": "Soft reboot, keeping the jailbreak", "category": "System", "example": "ldrestart", "status": ""},
   {"command": "userspace-reboot", "args": "", "description": "Userspace reboot", "category": "System", "example": "userspace-reboot", "status": ""},
+  {"command": "reboot", "args": "[ask|now]", "description": "Reboot the device, which turns the jailbreak off. Asks on screen first unless now is given", "category": "System", "example": "reboot ask", "status": ""},
+  {"command": "shutdown", "args": "[ask|now]", "description": "Turn the device off. Asks on screen first unless now is given", "category": "System", "example": "shutdown ask", "status": ""},
   {"command": "uicache", "args": "", "description": "Refresh the icon cache", "category": "System", "example": "uicache", "status": ""},
   {"command": "haptic", "args": "light|medium|heavy|double|triple|success|warning|error|long|pattern <steps>", "description": "Play a haptic pattern", "category": "System", "example": "haptic", "status": ""},
   {"command": "siri", "args": "", "description": "Activate Siri", "category": "System", "example": "siri", "status": ""},
