@@ -19,6 +19,12 @@ All notable changes to this project will be documented in this file.
 - **MQTT triggers after a lost connection**: when the broker closed the connection, for example because it restarted, the listener could keep a processor core busy for up to 45 seconds before it connected again. It now notices at once and connects again after 5 seconds. With two or more topics, messages that the broker sends right after connecting are no longer lost, and saving a change that has nothing to do with MQTT no longer reconnects. The MQTT code is in its own file now (`Tweak/RCMQTT.m`), with a test that runs on a Mac (`tools/test_mqtt.py`).
 - **Triggers missing from the Web UI**: Control Center Buttons, Widget Buttons and Location triggers had no section in the Web UI's list, so they didn't show there.
 
+### Changed
+- **Check for the action lists**: `tools/action-lists.py` compares the app's action picker, names, icons and editors with the Web UI's and with the commands the tweak knows, and says where an action is missing. `build.sh` runs it and shows a warning. The differences there were already are listed in the script.
+
+### Fixed
+- **Missing action names and icons**: in a trigger's list, the two Ask RC Assistant actions and IAmLazy: Back Up Tweaks now have their name and icon in the app and the Web UI. In the Web UI, so do Copy Text on Screen, Copy All Text on Screen and NFC Scanner, and App Switcher, Previous App, Soft Reboot, Userspace Reboot, Refresh Icon Cache and Disconnect AirPlay have their icon.
+
 ## [5.2.0]
 
 ### Added
