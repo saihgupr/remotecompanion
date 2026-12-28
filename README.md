@@ -213,6 +213,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc kill <alias|bundleID>` - Force close an app.
 - `rc kill current` - Force close the currently focused app.
 - `rc shortcut -r "Name" [-i] [-p "Input"]` - Run any Shortcut (`-i`: silently, without the Shortcuts progress on screen).
+- `rc open settings <page>` - Open a page of the Settings app, such as `wifi`, `battery` or `location`. `rc open settings list` lists them.
 - `rc url "https://google.com"` - Open any link (with smart unlock).
 - `rc safari close-tabs` - Close all Safari tabs.
 - `rc safari clear-history <last-hour|today|today-and-yesterday|all-time>` - Clear Safari browsing history for that range.
@@ -655,7 +656,7 @@ RemoteCompanion introduces a powerful Lua bridge that allows you to execute arbi
 | `log(msg)` | Writes to the system log (syslog). |
 | `delay(seconds)` | Pauses execution for `seconds`. |
 | `haptic([pattern])` | Plays a haptic pattern: `haptic()`, `haptic("double")` or `haptic("pattern tap 120 tap")`. |
-| `openURL(url)` | Opens a URL scheme (e.g. `prefs:root=General`). |
+| `openURL(url)` | Opens a URL scheme (e.g. `App-prefs:General`). |
 | `dlopen(path)` | Loads a dynamic library. Returns `true` on success. |
 | `objc_call(target, selector, args...)` | Calls an Objective-C method. `target` can be a class name string or an instance. |
 

@@ -5823,6 +5823,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
   if (parseWidgetLook(cmd)) return widgetLookName(cmd);
+  if (lowCmd.startsWith('open settings ')) return `Open Settings: ${settingsPageName(cmd.slice(14))}`;
   if (lowCmd.startsWith('focus on '))     return `Turn On ${focusTitle(cmd.slice(9))}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${focusTitle(cmd.slice(13))}`;
   if (lowCmd.startsWith('airplay connect ')) return `AirPlay Connect ${cmd.slice(16)}`;
@@ -6116,6 +6117,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
   if (parseWidgetLook(cmd))               return { icon:'paintbrush_fill', cls:'icon-indigo' };
+  if (lowCmd.startsWith('open settings ')) return { icon:'gear', cls:'icon-gray' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
@@ -6198,6 +6200,7 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Apps & Navigation', actions:[
     { name:'Open App…',         cmd:'__OPEN_APP__',  icon:'square_grid_2x2_fill', needs_input:true },
+    { name:'Open Settings Page…', cmd:'__SETTINGS_PAGE__', icon:'gear', needs_input:true },
     { name:'Kill App…',         cmd:'__KILL_APP__',  icon:'xmark_circle_fill', needs_input:true },
     { name:'Kill Current App',  cmd:'kill current',  icon:'xmark_circle_fill' },
     { name:'Home Button',       cmd:'home',          icon:'house_fill' },
@@ -10474,6 +10477,11 @@ function editAction(idx) {
         actions[idx] = buildShortcutAction(val, sc.silent, sc.input); // keeps -i and -p
         saveConfig(); renderActionList();
       });
+    } else if (low.startsWith('open settings ') && !act.includes('{')) {
+      promptSettingsPage(cmd => {
+        storeCommandAt(actions, idx, cmd);
+        saveConfig(); renderActionList();
+      });
     } else if (low.startsWith('uiopen ')) {
       showDialog('Edit Open App', 'Bundle ID:', act.slice(7), 'Save', val => {
         if (!val) return;
@@ -10879,6 +10887,8 @@ function selectPickerAction(act) {
     });
   } else if (c === '__WIDGET_LOOK__') {
     promptWidgetLook(cmd => addActionToCurrent(cmd));
+  } else if (c === '__SETTINGS_PAGE__') {
+    promptSettingsPage(cmd => addActionToCurrent(cmd));
   } else if (c === '__KILL_APP__') {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`kill ${bid}`);
@@ -14242,6 +14252,7 @@ const BANNER_PLACEHOLDERS = {
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
   '__WIDGET_LOOK__': ['widget icon ', 'widget color ', 'widget reset '],
+  '__SETTINGS_PAGE__': ['open settings '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
   '__KM_TRIGGER__': ['km '],
@@ -17260,6 +17271,25 @@ function promptWidgetLook(done) {
       ]);
     } })),
   ]));
+}
+// Pages of the Settings app, as in RCSettingsPages.m: [title, [[name, word in the command]]]
+const RC_SETTINGS_PAGES = [
+  ['Connections', [['Wi-Fi', 'wifi'], ['Bluetooth', 'bluetooth'], ['Cellular', 'cellular'], ['AirDrop', 'airdrop'], ['CarPlay', 'carplay'], ['VPN & Device Management', 'vpn']]],
+  ['Notifications & Sounds', [['Notifications', 'notifications'], ['Sounds & Haptics', 'sounds'], ['Focus', 'focus'], ['Screen Time', 'screen time']]],
+  ['Display', [['Display & Brightness', 'display'], ['Auto-Lock', 'auto-lock'], ['Text Size', 'text size'], ['Home Screen', 'home screen'], ['Wallpaper', 'wallpaper'], ['Control Center', 'control center']]],
+  ['General', [['General', 'general'], ['About', 'about'], ['Software Update', 'software update'], ['Storage', 'storage'], ['Background App Refresh', 'background app refresh'], ['Keyboards', 'keyboards'], ['Date & Time', 'date and time'], ['Language & Region', 'language'], ['Transfer or Reset', 'reset']]],
+  ['Accessibility & Siri', [['Accessibility', 'accessibility'], ['Touch', 'touch'], ['Siri', 'siri']]],
+  ['Security & Battery', [['Passcode', 'passcode'], ['Privacy', 'privacy'], ['Location Services', 'location'], ['Emergency SOS', 'emergency sos'], ['Battery', 'battery']]],
+];
+function promptSettingsPage(done) {
+  showSheet('Settings Page', RC_SETTINGS_PAGES.flatMap(([title, pages]) => [
+    { header: title }, ...pages.map(([name, word]) => ({ label: name, action() { done(`open settings ${word}`); } })),
+  ]));
+}
+function settingsPageName(page) {
+  const wanted = String(page || '').trim().toLowerCase();
+  for (const [, pages] of RC_SETTINGS_PAGES) for (const [name, word] of pages) if (word === wanted || name.toLowerCase() === wanted) return name;
+  return String(page || '').trim();
 }
 
 function showSheet(title, buttons) {

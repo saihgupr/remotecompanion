@@ -39,6 +39,7 @@ RemoteCompanion_FILES += RCToastPill.m
 RemoteCompanion_FILES += RCSectionCardView.m
 RemoteCompanion_FILES += RCActionsViewController+Selection.m
 RemoteCompanion_FILES += RCFocusPickerViewController.m
+RemoteCompanion_FILES += RCSettingsPages.m RCSettingsPagePickerViewController.m
 RemoteCompanion_FILES += RCWebUIAccessViewController.m
 RemoteCompanion_FILES += RCAssistantSettingsViewController.m
 RemoteCompanion_FILES += RCWidgetStore.m RCWidgetsSettingsViewController.m RCWidgetEditorViewController.m RCWidgetCanvasView.m RCWidgetTile.m RCWidgetButtonTriggerViewController.m RCRoutinePickerViewController.m

@@ -79,6 +79,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"notify confirm ",
     @"open ",
     @"open camera ",
+    @"open settings ",
     @"paste ",
     @"play playlist ",
     @"player ",

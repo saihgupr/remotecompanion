@@ -12,6 +12,7 @@
 #import "RCHapticPattern.h"
 #import "RCTimerCommand.h"
 #import "RCFocusDuration.h"
+#import "RCSettingsPages.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
 #import "RCAddOnCatalog.h"
@@ -2716,6 +2717,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [NSString stringWithFormat:@"Disconnect %@", val];
         } else if ([RCWidgetLookViewController titleForCommand:originalCmd]) {
             result = [RCWidgetLookViewController titleForCommand:originalCmd];
+        } else if ([RCSettingsPages pageNameInCommand:originalCmd]) {
+            NSString *page = [RCSettingsPages pageNameInCommand:originalCmd];
+            result = [@"Open Settings: " stringByAppendingString:[RCSettingsPages pageNamed:page][@"name"] ?: page];
         } else if ([cmd hasPrefix:@"focus on "]) {
             result = [NSString stringWithFormat:@"Turn On %@", RCFocusTitle([cmd substringFromIndex:9])];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
@@ -3125,6 +3129,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
     if ([cmd hasPrefix:@"widget icon "] || [cmd hasPrefix:@"widget color "] || [cmd hasPrefix:@"widget reset "]) return @"paintpalette.fill";
+    if ([cmd hasPrefix:@"open settings "]) return @"gear";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";

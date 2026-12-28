@@ -8,6 +8,7 @@
 #import "RCDevicePickerViewController.h"
 #import "RCFocusPickerViewController.h"
 #import "RCWidgetLookViewController.h"
+#import "RCSettingsPagePickerViewController.h"
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCConfigManager.h"
@@ -300,6 +301,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Apps & Navigation
         @[
             @{ @"name": @"Open App...", @"command": @"__OPEN_APP__", @"icon": @"square.grid.2x2.fill" },
+            @{ @"name": @"Open Settings Page...", @"command": @"__SETTINGS_PAGE__", @"icon": @"gear" },
             @{ @"name": @"App Quick Action", @"command": @"__APP_QUICK_SHORTCUT__", @"icon": @"bolt.fill" },
             @{ @"name": @"Kill App...", @"command": @"__KILL_APP__", @"icon": @"xmark.square.fill" },
             @{ @"name": @"Kill Current App", @"command": @"kill current", @"icon": @"xmark.square.fill" },
@@ -559,7 +561,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             remotePlaceholders = [NSSet setWithArray:@[
                 @"__UNLOCK_DEVICE__", @"__LOCK_TOGGLE__", @"__TAP__", @"__HOLD__", @"__SWIPE__",
                 @"__PLAY_GESTURE__", @"__RECORD_GESTURE__", @"__AIRPLAY_CONNECT__",
-                @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__WATCH_FACE__", @"__FOCUS__", @"__HA_PICKER__",
+                @"__BT_CONNECT__", @"__BT_DISCONNECT__", @"__WATCH_FACE__", @"__FOCUS__", @"__SETTINGS_PAGE__", @"__HA_PICKER__",
                 @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"__SET_ORIENTATION__", @"__SAFARI_CLEAR_HISTORY__",
                 @"__CHOOSE_MENU__"
             ]];
@@ -973,6 +975,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
     if ([command isEqualToString:@"__WIDGET_LOOK__"]) {
         [self handleWidgetLook];
+        return;
+    }
+
+    if ([command isEqualToString:@"__SETTINGS_PAGE__"]) {
+        [self handleSettingsPage];
         return;
     }
 
@@ -1394,6 +1401,13 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     __weak typeof(self) weakSelf = self;
     editor.onSave = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
     [self.navigationController pushViewController:editor animated:YES];
+}
+
+- (void)handleSettingsPage {
+    RCSettingsPagePickerViewController *picker = [[RCSettingsPagePickerViewController alloc] init];
+    __weak typeof(self) weakSelf = self;
+    picker.onSelected = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)

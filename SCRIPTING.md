@@ -107,6 +107,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `low power toggle` | Toggle Low Power Mode |
 | `dnd toggle` | Toggle Do Not Disturb |
 | `uiopen com.bundle.id` | Open an app by bundle ID |
+| `open settings <page>` | Open a page of the Settings app, such as `open settings battery`. `open settings list` lists them |
 | `shortcut:My Shortcut Name` | Run an Apple Shortcut by name |
 | `shortcut:My Shortcut Name -i` | Run it silently (no Shortcuts progress on screen) |
 | `shortcut:My Shortcut Name -p Some text` | Run it with text input (`-i` goes before `-p`) |
