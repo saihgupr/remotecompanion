@@ -57,7 +57,11 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 + (NSDictionary<NSString *, NSString *> *)savedValues;
 /// NO when they're the ones already there
 + (BOOL)saveValues:(NSDictionary<NSString *, NSString *> *)values;
-/// The slot with each value in its button's "valueText", for RCWidgetTile
+/// Icons and colors a command gave to buttons, by button id: "icon" and "tint", each with the one in the
+/// settings it stands in for ("iconFor", "tintFor"). Choosing another in the settings ends it.
++ (NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)savedLooks;
++ (BOOL)saveLooks:(NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)looks;
+/// The slot with each value in its button's "valueText" and the saved looks, for RCWidgetTile
 + (nullable NSDictionary<NSString *, id> *)slot:(nullable NSDictionary<NSString *, id> *)slot withValues:(NSDictionary<NSString *, NSString *> *)values;
 
 /// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).

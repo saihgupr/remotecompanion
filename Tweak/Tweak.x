@@ -63,6 +63,7 @@
 static void rc_widget_values_config_changed(NSDictionary *config);
 static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced);
 static void rc_widget_values_refresh_now(void);
+static NSString *rc_widget_look_command(NSString *command);
 static void rc_widget_values_start(void);
 static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay);
 static BOOL rc_widget_values_include(NSArray<NSString *> *commands);
@@ -5501,8 +5502,8 @@ static NSString *rc_fill_action(NSString *text) {
         }
         return rc_fill_placeholders_mode(text, RCFillQuoted);
     }
-    // A Toast's and a notification's parts are in double quotes: a " in a value would end one early
-    if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
+    // Parts in double quotes: a " in a value would end one early
+    if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "] || [lower hasPrefix:@"widget "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
     return rc_fill_placeholders_mode(text, RCFillPlain);
 }
 
@@ -14245,6 +14246,9 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"System", @"rows": @[
             @[@"widget refresh", @"Read the values on widgets again now"],
+            @[@"widget icon <button> <symbol> [color]", @"Change the icon of a widget button"],
+            @[@"widget color <button> <color>", @"Change the color of a widget button"],
+            @[@"widget reset <button>", @"Return to the icon and color from the settings"],
             @[@"respring", @"Restart SpringBoard"],
             @[@"safemode", @"Enter Safe Mode"],
             @[@"ldrestart", @"Soft reboot"],
@@ -21946,6 +21950,8 @@ static NSString *handle_command(NSString *cmd) {
             SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
         });
         return @"Authenticating\n";
+    } else if ([cleanCmd hasPrefix:@"widget icon "] || [cleanCmd hasPrefix:@"widget color "] || [cleanCmd hasPrefix:@"widget reset "]) {
+        return rc_widget_look_command(cleanCmd);
     } else if ([cleanCmd isEqualToString:@"widget refresh"]) {
         rc_widget_values_refresh_now();
         return @"Refreshing widgets\n";
@@ -31310,6 +31316,63 @@ static void rc_widget_values_publish_soon(void) {
             [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
         });
     });
+}
+
+// "widget icon <button> <symbol> [color]", "widget color <button> <color>" and "widget reset <button>".
+// The button by its name, in quotes when it has spaces, or by its id. Every one with that name changes.
+// The settings keep their own icon and color.
+static NSString *rc_widget_look_command(NSString *command) {
+    NSArray<NSString *> *parts = rc_parse_quoted_arguments(command);
+    NSMutableArray<NSString *> *words = [NSMutableArray array]; // variables filled in one by one, so one with spaces stays whole
+    // `rc var set name "Front Door"` keeps the quotes in the variable
+    NSCharacterSet *around = [NSCharacterSet characterSetWithCharactersInString:@"\"' \t\n"];
+    for (NSString *part in parts) [words addObject:[rc_fill_placeholders(part) stringByTrimmingCharactersInSet:around]];
+    NSString *verb = words[1].lowercaseString;
+    BOOL reset = [verb isEqualToString:@"reset"], color = [verb isEqualToString:@"color"];
+    if (reset ? words.count != 3 : color ? words.count != 4 : (words.count != 4 && words.count != 5)) {
+        return @"Error: use widget icon <button> <symbol> [color], widget color <button> <color> or widget reset <button>. Put a name with spaces in quotes.\n";
+    }
+    NSString *name = words[2], *icon = reset || color ? nil : words[3];
+    NSString *tint = (color ? words[3] : words.count == 5 ? words[4] : nil).lowercaseString;
+    if (icon && ![UIImage systemImageNamed:icon]) return [NSString stringWithFormat:@"Error: no symbol named '%@' on this iOS version\n", icon];
+    if (tint && ![[RCWidgetStore availableTintNames] containsObject:tint]) {
+        return [NSString stringWithFormat:@"Error: no color named '%@'. Use one of: %@\n", tint, [[RCWidgetStore availableTintNames] componentsJoinedByString:@", "]];
+    }
+    NSDictionary *config;
+    @synchronized (rc_trigger_config_lock()) { config = [g_triggerConfig[@"widgets"] copy]; }
+    NSMutableSet *known = [NSMutableSet set], *kinds = [NSMutableSet set];
+    NSUInteger found = 0;
+    @synchronized (rc_widget_values_lock()) {
+        NSDictionary *saved = [RCWidgetStore savedLooks];
+        NSMutableDictionary *looks = [saved mutableCopy];
+        for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config][@"slots"]) {
+            for (NSDictionary *button in slot[@"buttons"]) {
+                NSString *buttonId = button[@"id"];
+                [known addObject:buttonId];
+                if (![slot[@"added"] boolValue]) continue;
+                if ([button[@"label"] caseInsensitiveCompare:name] != NSOrderedSame && ![buttonId isEqualToString:name]) continue;
+                found++;
+                NSMutableDictionary *look = [looks[buttonId] isKindOfClass:[NSDictionary class]] ? [looks[buttonId] mutableCopy] : [NSMutableDictionary dictionary];
+                if (icon) [look addEntriesFromDictionary:@{ @"icon": icon, @"iconFor": button[@"icon"] }];
+                if (tint) [look addEntriesFromDictionary:@{ @"tint": tint, @"tintFor": button[@"tint"] }];
+                NSDictionary *next = reset ? nil : look;
+                if (looks[buttonId] == next || [looks[buttonId] isEqual:next]) continue;
+                looks[buttonId] = next;
+                [kinds addObject:[RCWidgetStore widgetKindForSlot:[slot[@"slot"] integerValue]]];
+            }
+        }
+        if (!found) return [NSString stringWithFormat:@"Error: no widget button named '%@'\n", name];
+        for (NSString *buttonId in saved) if (![known containsObject:buttonId]) [looks removeObjectForKey:buttonId];
+        if (kinds.count && ![RCWidgetStore saveLooks:looks]) return @"Error: could not save the change\n";
+    }
+    if (kinds.count) {
+        rc_widget_values_reload_kinds(kinds.allObjects);
+        notify_post(RCWidgetValuesDarwinNotification.UTF8String);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
+        });
+    }
+    return reset ? @"Widget button reset\n" : @"Widget button changed\n";
 }
 
 static BOOL rc_widget_value_is_one_of(NSString *command, NSArray<NSString *> *commands) {

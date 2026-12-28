@@ -117,6 +117,24 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return [[[self snapshotFilePath] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"rc_widget_values.json"];
 }
 
++ (NSString *)looksFilePath {
+    return [[[self snapshotFilePath] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"rc_widget_looks.json"];
+}
+
++ (NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)savedLooks {
+    NSData *data = [NSData dataWithContentsOfFile:[self looksFilePath] ?: @""];
+    id looks = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    return [looks isKindOfClass:[NSDictionary class]] ? looks : @{};
+}
+
++ (BOOL)saveLooks:(NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)looks {
+    NSString *path = [self looksFilePath];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:looks options:NSJSONWritingSortedKeys error:nil];
+    if (!path || ![data writeToFile:path atomically:YES]) return NO;
+    chmod(path.fileSystemRepresentation, 0644);
+    return YES;
+}
+
 + (NSDictionary<NSString *, NSString *> *)savedValues {
     NSData *data = [NSData dataWithContentsOfFile:[self valuesFilePath] ?: @""];
     id values = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -136,13 +154,15 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     if (!slot) return nil;
     NSMutableDictionary *filled = [slot mutableCopy];
     NSMutableArray *buttons = [NSMutableArray array];
+    NSDictionary *looks = [self savedLooks];
     for (NSDictionary *button in slot[@"buttons"]) {
-        if (![button[@"value"] length]) {
-            [buttons addObject:button];
-            continue;
-        }
         NSMutableDictionary *shown = [button mutableCopy];
-        shown[@"valueText"] = values[button[@"id"]] ?: @"…";
+        if ([button[@"value"] length]) shown[@"valueText"] = values[button[@"id"]] ?: @"…";
+        NSDictionary *look = looks[button[@"id"]];
+        if ([look isKindOfClass:[NSDictionary class]]) {
+            if ([look[@"icon"] length] && [look[@"iconFor"] isEqual:button[@"icon"]]) shown[@"icon"] = look[@"icon"];
+            if ([look[@"tint"] length] && [look[@"tintFor"] isEqual:button[@"tint"]]) shown[@"tint"] = look[@"tint"];
+        }
         [buttons addObject:shown];
     }
     filled[@"buttons"] = buttons;
