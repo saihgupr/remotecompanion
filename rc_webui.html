@@ -3819,11 +3819,30 @@
   </div>
 </div>
 
+<!-- ══ HAPTIC PATTERN DIALOG ═══════════════════════════════════════════ -->
+<div class="dialog-backdrop" id="haptic-dialog-backdrop">
+  <div class="dialog-box">
+    <div class="dialog-title">Haptic Feedback</div>
+    <div style="margin: 0 16px 12px; text-align:left;">
+      <select class="dialog-input" id="haptic-pattern" aria-label="Pattern" onchange="onHapticPatternChange()" style="width:100%; margin:8px 0 0; height:40px; padding:0 8px; text-align:left;"></select>
+      <div id="haptic-steps-box" style="display:none; margin-top:10px;">
+        <input class="dialog-input" id="haptic-steps" type="text" aria-label="Steps" placeholder="tap 120 tap 300 hold:400" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="width:100%; margin:0; height:40px; box-sizing:border-box; text-align:left; font-size:13px;">
+        <div style="font-size:12px; color:var(--rc-label-2); margin:6px 2px 0;">light, tap, heavy or hold:ms, with pauses in milliseconds between them.</div>
+      </div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeHapticDialog()" style="color: var(--rc-red);">Cancel</button>
+      <button onclick="playHapticDialog()">Play</button>
+      <button onclick="saveHapticDialog()" style="font-weight: 600;">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ TOAST ACTION DIALOG ═════════════════════════════════════════════ -->
 <div class="dialog-backdrop" id="toast-dialog-backdrop">
   <div class="dialog-box toast-dialog">
     <div class="dialog-title" id="toast-dialog-title">Notification Banner</div>
-    <div class="dialog-msg">Shows a notification banner on the device.</div>
+    <div class="dialog-msg" id="toast-dialog-msg">Shows a notification banner on the device.</div>
 
     <div class="toast-dialog-body">
       <div class="toast-section-header">Content</div>
@@ -3875,6 +3894,7 @@
 
     <div class="dialog-btns">
       <button onclick="closeToastDialog()">Cancel</button>
+      <button id="toast-dialog-reset" style="display:none;color:var(--rc-red,#ff453a)" onclick="bannerTextReset()">Reset</button>
       <button onclick="toastDialogOk()">Save</button>
     </div>
   </div>
@@ -4741,7 +4761,7 @@ MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => 
 }));
 const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
 
-// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap ripples for every count
 function multiFingerPhoneIcons() {
   const gestureByKind = {
     0: 'tap',
@@ -4995,8 +5015,20 @@ function svgArrow(x, y, dir, len, width) {
   return `<path d="M${fx} ${fy} L${tx} ${ty} M${tx - d[0] * head + px * head} ${ty - d[1] * head + py * head} L${tx} ${ty} L${tx - d[0] * head - px * head} ${ty - d[1] * head - py * head}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
+// Where the fingertips go (as RCFingertipCentres in the app): a row for two and three fingers, two
+// rows for four (2 + 2) and five (3 + 2). raise lifts the middle finger of three.
+function fingertipCentres(count, y, raise) {
+  if (count <= 2) return [[15.5, y], [24.5, y]];
+  if (count === 3) return [[14, y], [20, y - raise], [26, y]];
+  const upper = count === 4 ? [16.5, 23.5] : [14, 20, 26], lower = count === 4 ? [16.5, 23.5] : [17, 23];
+  return [...upper.map(x => [x, y - 2.9]), ...lower.map(x => [x, y + 2.9])];
+}
+
 function phoneIconSVG(spec) {
   const parts = [];
+  const fingerCount = Math.max(2, spec.count || 2), twoRows = fingerCount > 3;
+  const fingertips = (y, r, raise) => fingertipCentres(fingerCount, y, raise).forEach(([x, cy]) =>
+    parts.push(`<circle cx="${x}" cy="${cy.toFixed(1)}" r="${r}" fill="currentColor"/>`));
   const rect = (x, y, w, h, r, extra = 'fill="currentColor"') => parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${extra}/>`);
   if (spec.shake) {
     rect(9, 1, 22, 38, 5, 'fill="none" stroke="currentColor" stroke-width="2.4"');
@@ -5009,7 +5041,8 @@ function phoneIconSVG(spec) {
     const buttons = { ringer: [5, 5, 3.4, 5], volUp: [5, 12, 3.4, 7], volDown: [5, 21, 3.4, 7], power: [31.6, 11, 3.4, 10] };
     (spec.buttons || []).forEach(b => { const r = buttons[b]; if (r) rect(r[0], r[1], r[2], r[3], 1.4); });
     if (spec.home) parts.push('<circle cx="20" cy="33.5" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/>');
-    const zones = { top: [11, 3, 18, 8], bottom: [11, 29, 18, 8], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
+    const barHeight = twoRows ? 13 : 8;
+    const zones = { top: [11, 3, 18, barHeight], bottom: [11, 37 - barHeight, 18, barHeight], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
     const zone = zones[spec.zone];
     if (zone) rect(zone[0], zone[1], zone[2], zone[3], 3, 'fill="currentColor" fill-opacity="0.42"');
     if (spec.dot) parts.push(`<circle cx="${{ L: 15, C: 20, R: 25 }[spec.dot]}" cy="7" r="3" fill="currentColor"/>`);
@@ -5032,41 +5065,33 @@ function phoneIconSVG(spec) {
     if (spec.fingers) {
       // A fingertip per finger in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
-      const fy = down ? 7 : 33;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 4.8 : 9;
-      const r = n > 2 ? 2.2 : 3;
-      const start = 20 - (n - 1) * spacing / 2;
-      parts.push(Array.from({ length: n }, (_, i) => `<circle cx="${(start + i * spacing).toFixed(1)}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
+      fingertips(zone[1] + zone[3] / 2, fingerCount === 2 ? 3 : 2.2, 0);
+      parts.push(svgArrow(20, down ? (twoRows ? 26.5 : 23) : (twoRows ? 13.5 : 17), spec.fingers, twoRows ? 13 : 14, 2.6));
     }
     if (spec.twoFingers) {
       const tf = spec.twoFingers;
       const isUp = tf === 'up', isTap = tf === 'tap';
-      const fy = isTap ? 22 : isUp ? 28 : 12.5;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 6.2 : 9;
-      const r = n > 2 ? 2.3 : 2.6;
-      const start = 20 - (n - 1) * spacing / 2;
-      const centres = Array.from({ length: n }, (_, i) => +(start + i * spacing).toFixed(1));
-      parts.push(centres.map(cx => `<circle cx="${cx}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      if (isTap && n === 2) {
-        centres.forEach(cx => {
-          parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
+      const isTurn = tf === 'cw' || tf === 'ccw';
+      const fy = isTurn ? 20 : isTap ? 25 : isUp ? (twoRows ? 28.8 : 28) : (twoRows ? 11.2 : 12.5);
+      fingertips(fy, fingerCount === 2 ? 2.6 : 2.4, 1.8);
+      if (isTap) {
+        // One tap by all of them: two ripples above the fingertips
+        [0, 3.8].forEach(ripple => {
+          const r = (twoRows ? 10.2 : 8.2) + ripple, dx = r * Math.cos(53 * Math.PI / 180), dy = r * Math.sin(53 * Math.PI / 180);
+          parts.push(`<path d="M${(20 - dx).toFixed(1)} ${(fy - dy).toFixed(1)} A${r} ${r} 0 0 1 ${(20 + dx).toFixed(1)} ${(fy - dy).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`);
         });
-      } else if (tf === 'cw' || tf === 'ccw') {
-        const cw = tf === 'cw', cx = 20, cy = 25, r = 4.8;
-        const sRad = (cw ? 55 : 125) * Math.PI / 180;
-        const eRad = (cw ? -35 : -145) * Math.PI / 180;
-        const sx = cx + r * Math.cos(sRad), sy = cy + r * Math.sin(sRad);
-        const ex = cx + r * Math.cos(eRad), ey = cy + r * Math.sin(eRad);
-        const tx = cw ? -Math.sin(eRad) : Math.sin(eRad), ty = cw ? Math.cos(eRad) : -Math.cos(eRad);
-        const nx = -ty, ny = tx, head = 3.2;
-        const x1 = ex - tx * head + nx * head * 0.85, y1 = ey - ty * head + ny * head * 0.85;
-        const x2 = ex - tx * head - nx * head * 0.85, y2 = ey - ty * head - ny * head * 0.85;
-        parts.push(`<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 1 ${cw ? 1 : 0} ${ex.toFixed(1)} ${ey.toFixed(1)} M${x1.toFixed(1)} ${y1.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      } else if (isTurn) {
+        // Two curved arrows around the fingertips, above and below, the way the hand turns
+        const way = tf === 'cw' ? 1 : -1, r = twoRows ? 12 : 9.8, reach = (twoRows ? 38 : 43) * Math.PI / 180, head = 3;
+        const point = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+        [-Math.PI / 2, Math.PI / 2].forEach(middle => {
+          const from = middle - way * reach, to = middle + way * reach;
+          const x = 20 + r * Math.cos(to), y = fy + r * Math.sin(to);
+          const ax = -Math.sin(to) * way, ay = Math.cos(to) * way; // the way the arc is going at its tip
+          parts.push(`<path d="M${point(20 + r * Math.cos(from), fy + r * Math.sin(from))} A${r} ${r} 0 0 ${way > 0 ? 1 : 0} ${point(x, y)} M${point(x - (ax + ay * 0.85) * head, y - (ay - ax * 0.85) * head)} L${point(x, y)} L${point(x - (ax - ay * 0.85) * head, y - (ay + ax * 0.85) * head)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+        });
       } else {
-        parts.push(svgArrow(20, isUp ? 15 : 25, tf, 12, 2.6));
+        parts.push(svgArrow(20, isUp ? (twoRows ? 13 : 15) : (twoRows ? 26.5 : 25), tf, 12, 2.6));
       }
     }
     const mark = spec.mark;
@@ -5315,6 +5340,7 @@ const CMD_NAMES = {
   'dance party':'Dance Party','dance party toggle':'Dance Party','dance party on':'Dance Party On','dance party off':'Dance Party Off',
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
   'appearance dark':'Appearance Dark','appearance light':'Appearance Light','appearance toggle':'Appearance Toggle',
+  'night shift on':'Night Shift On','night shift off':'Night Shift Off','night shift toggle':'Night Shift Toggle',
   'rotate lock':'Rotate Lock','rotate unlock':'Rotate Unlock','rotate toggle':'Rotate Toggle',
   'orientation set portrait':'Orientation: Portrait','orientation set portrait up':'Orientation: Portrait','orientation set landscape left':'Orientation: Landscape Left','orientation set landscape':'Orientation: Landscape Left','orientation set landscape right':'Orientation: Landscape Right','orientation set portrait upside down':'Orientation: Upside Down','orientation set upside down':'Orientation: Upside Down','orientation set auto':'Orientation: Auto','orientation rotate clockwise':'Rotate Screen Clockwise','orientation rotate cw':'Rotate Screen Clockwise','orientation rotate counterclockwise':'Rotate Screen Counterclockwise','orientation rotate ccw':'Rotate Screen Counterclockwise',
   'safari close-tabs':'Safari: Close All Tabs','safari close tabs':'Safari: Close All Tabs','safari close all tabs':'Safari: Close All Tabs','safari close-all-tabs':'Safari: Close All Tabs',
@@ -5341,7 +5367,7 @@ const CMD_NAMES = {
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
   'focus off':'Focus Off',
   'handoff switch on':'Automatic Switching On','handoff switch off':'Automatic Switching Off','handoff switch toggle':'Automatic Switching','handoff switch':'Automatic Switching',
-  'respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
+  'widget refresh':'Refresh Widgets','respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
   'previous app':'Previous App',
   'kill current':'Kill Current App', 'kill front':'Kill Current App', 'kill foreground':'Kill Current App',
   'kill current app':'Kill Current App', 'kill front app':'Kill Current App',
@@ -5785,6 +5811,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('root '))         return `[root] ${cmd.slice(5)}`;
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
+  if (parseWidgetLook(cmd)) return widgetLookName(cmd);
   if (lowCmd.startsWith('focus on '))     return `Turn On ${cmd.slice(9)}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${cmd.slice(13)}`;
   if (lowCmd.startsWith('airplay connect ')) return `AirPlay Connect ${cmd.slice(16)}`;
@@ -5804,6 +5831,7 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd.startsWith('night shift warmth ')) return `Set Night Shift Warmth ${cmd.slice(19)}%`;
   if (lowCmd === 'brightness up')         return 'Brightness Up';
   if (lowCmd === 'brightness down')       return 'Brightness Down';
   if (lowCmd.startsWith('brightness up ')) {
@@ -5843,6 +5871,7 @@ function nameForCmd(cmd) {
   if (isToneCmd(lowCmd)) return formatToneName(cmd);
   if (isAppNotifCmd(lowCmd)) return formatAppNotifName(cmd);
   if (isTimerCmd(lowCmd)) return formatTimerName(cmd);
+  if (isHapticCmd(lowCmd)) return `Haptic Feedback ${hapticName(hapticFromCmd(cmd))}`;
   // Recorded gestures
   if (lowCmd === 'gesture record-toggle' || lowCmd.startsWith('gesture record-toggle ')) return 'Record Gesture';
   const played = parseGestureCommand(cmd);
@@ -6016,6 +6045,7 @@ function iconForCmd(cmd) {
     'dance party':'bolt_fill','dance party toggle':'bolt_fill','dance party on':'bolt_fill','dance party off':'bolt_slash_fill',
     'button triggers pause 15':'pause_circle','button triggers pause 60':'pause_circle','button triggers pause':'pause_circle','button triggers resume':'play_circle',
     'appearance dark':'moon_fill','appearance light':'sun_max_fill','appearance toggle':'circle_lefthalf_fill',
+    'night shift on':'moon_stars_fill','night shift off':'moon_stars_fill','night shift toggle':'moon_stars_fill',
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
     'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
@@ -6023,7 +6053,7 @@ function iconForCmd(cmd) {
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
     'handoff switch on':'headphones','handoff switch off':'headphones','handoff switch toggle':'headphones','handoff switch':'headphones',
-    'respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
+    'widget refresh':'arrow_2_circlepath','respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
     'spotlight':'search',
     'reachability':'arrow_down_to_line',
@@ -6069,10 +6099,12 @@ function iconForCmd(cmd) {
   if (isClearNotifCmd(lowCmd))            return { icon:'bell_slash_fill', cls:'icon-red' };
   if (isToneCmd(lowCmd))                  return { icon:'music_note',      cls:'icon-purple' };
   if (isAppNotifCmd(lowCmd))              return { icon:'bell_slash_fill', cls:'icon-orange' };
+  if (isHapticCmd(lowCmd))                return { icon:'hand_raised_fill', cls:'icon-gray' };
   if (isTimerCmd(lowCmd))                 return { icon:'timer',           cls:'icon-orange' };
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
+  if (parseWidgetLook(cmd))               return { icon:'paintbrush_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('airplay connect ')) return { icon:'tv',     cls:'icon-blue' };
   if (lowCmd.startsWith('airplay iphone') || lowCmd.startsWith('airplay speaker')) return { icon:'speaker_2_fill', cls:'icon-blue' };
@@ -6086,6 +6118,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
+  if (lowCmd.startsWith('night shift warmth ')) return { icon:'thermometer_sun_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
@@ -6171,6 +6204,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Night Shift',       cmd:'night shift toggle', icon:'moon_stars_fill', is_toggle:true, keywords:'night shift blue light warm screen display' },
+    { name:'Set Night Shift Warmth…', cmd:'__SET_NIGHT_SHIFT_WARMTH__', icon:'thermometer_sun_fill', needs_input:true, keywords:'night shift blue light color temperature screen display' },
     { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
     { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
@@ -6212,6 +6247,8 @@ const ACTION_SECTIONS = [
     { name:'Disconnect AirPlay',cmd:'airplay disconnect',icon:'speaker_2_fill' },
   ]},
   { title:'System', actions:[
+    { name:'Widget Icon and Color…', cmd:'__WIDGET_LOOK__', icon:'paintbrush_fill', needs_input:true },
+    { name:'Refresh Widgets',   cmd:'widget refresh', icon:'arrow_2_circlepath' },
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
     { name:'Safe Mode',         cmd:'safemode',      icon:'shield_slash_fill' },
     { name:'Soft Reboot',       cmd:'ldrestart',     icon:'arrow_clockwise' },
@@ -6245,7 +6282,7 @@ const ACTION_SECTIONS = [
     { name:'Notification Banner…', cmd:'__TOAST__',     icon:'text_bubble', needs_input:true, keywords:'toast hud banner' },
     { name:'Clear Notifications…', cmd:'__CLEAR_NOTIFICATIONS__', icon:'bell_slash_fill', needs_input:true },
     { name:'App Notifications…', cmd:'__APP_NOTIFICATIONS__', icon:'bell_slash_fill', needs_input:true, keywords:'mute disable enable silence quiet temporary app notifications' },
-    { name:'Haptic Feedback',   cmd:'haptic',        icon:'hand_raised_fill' },
+    { name:'Haptic Feedback…',  cmd:'haptic',        icon:'hand_raised_fill', needs_input:true, keywords:'vibrate vibration pattern' },
     { name:'Set Volume…',       cmd:'__SET_VOLUME__',icon:'slider_horizontal_3', needs_input:true },
     { name:'Set Ringer Volume…', cmd:'__SET_RINGER_VOLUME__',icon:'bell_fill', needs_input:true },
   ]},
@@ -6267,6 +6304,7 @@ const CONDITION_DEFS = [
   { key:'island', title:'Dynamic Island', icon:'capsule_fill', section:'Device', values:[{value:'ACTIVE',title:'Live Activity Running'},{value:'NONE',title:'No Live Activity'},{value:'EXPANDED',title:'Expanded'},{value:'NOT_EXPANDED',title:'Not Expanded'}] },
   { key:'notification_center', title:'Notification Center', icon:'bell_fill', section:'Device', values:[{value:'OPEN',title:'Open'},{value:'CLOSED',title:'Closed'}] },
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
+  { key:'night_shift', title:'Night Shift', icon:'moon_stars_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
@@ -6698,6 +6736,7 @@ function triggerIsAdded(key) {
   // Rules live in the same plist as private entries; they're not triggers on any screen
   if (key.startsWith('rule_')) return false;
   const t = config.triggers[key];
+  if (t && t.widgetAction) return false; // a widget button's own action
   return !!t && ((t.actions || []).length > 0 || t.enabled === true || t.added === true);
 }
 
@@ -7766,6 +7805,7 @@ function parseToggleCmd(cmd) {
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
+    { key:'nightshift', name:'Night Shift', icon:'moon_stars_fill', prefixes:['night shift '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
@@ -9353,6 +9393,77 @@ function saveAppNotifDialog() {
   renderActionList();
 }
 
+// ── Haptic patterns: the same names and steps as RCHapticPattern in the app ──
+const HAPTIC_NAMES = ['light', 'medium', 'heavy', 'double', 'triple', 'success', 'warning', 'error', 'long'];
+let g_hapticDialogSave = null;
+
+// The pattern as it's stored, or null when it isn't one
+function normalizedHaptic(pattern) {
+  const text = String(pattern || '').trim().toLowerCase();
+  if (text === 'none' || HAPTIC_NAMES.includes(text)) return text;
+  if (!text.startsWith('pattern ')) return null;
+  const out = [];
+  let played = 0;
+  for (const word of text.slice(8).split(/[ ,\t\n]+/).filter(Boolean)) {
+    const hold = /^hold:(\d{1,6})$/.exec(word);
+    if (hold) { out.push(`hold:${Math.min(Math.max(+hold[1], 50), 3000)}`); played++; }
+    else if (/^\d{1,6}$/.test(word)) { if (played) out.push(String(Math.min(+word, 5000))); }
+    else if (['light', 'tap', 'heavy'].includes(word)) { out.push(word); played++; }
+    else return null;
+    if (played >= 64) break;
+  }
+  while (out.length && /^\d+$/.test(out[out.length - 1])) out.pop();
+  return played ? `pattern ${out.join(' ')}` : null;
+}
+function isHapticCmd(low) { return low === 'haptic' || low.startsWith('haptic '); }
+function hapticFromCmd(cmd) { return normalizedHaptic(String(cmd || '').trim().slice(6)) || 'medium'; }
+function hapticName(pattern) { return pattern.startsWith('pattern ') ? 'Custom' : pattern[0].toUpperCase() + pattern.slice(1); }
+function hapticCmd(pattern) { return pattern === 'medium' ? 'haptic' : `haptic ${pattern}`; }
+
+function openHapticDialog(pattern, allowsNone, onSave) {
+  const custom = pattern.startsWith('pattern ');
+  const names = allowsNone ? ['none', ...HAPTIC_NAMES] : HAPTIC_NAMES;
+  const select = document.getElementById('haptic-pattern');
+  select.innerHTML = [...names, 'custom'].map(n => `<option value="${n}">${hapticName(n)}</option>`).join('');
+  select.value = custom ? 'custom' : pattern;
+  document.getElementById('haptic-steps').value = custom ? pattern.slice(8) : '';
+  g_hapticDialogSave = onSave;
+  onHapticPatternChange();
+  document.getElementById('haptic-dialog-backdrop').classList.add('visible');
+}
+function onHapticPatternChange() {
+  document.getElementById('haptic-steps-box').style.display = document.getElementById('haptic-pattern').value === 'custom' ? '' : 'none';
+}
+function closeHapticDialog() {
+  document.getElementById('haptic-dialog-backdrop').classList.remove('visible');
+  g_hapticDialogSave = null;
+}
+// The pattern in the dialog; says so when the steps can't be read
+function hapticDialogPattern() {
+  const picked = document.getElementById('haptic-pattern').value;
+  const pattern = normalizedHaptic(picked === 'custom' ? `pattern ${document.getElementById('haptic-steps').value}` : picked);
+  if (!pattern) showToast('Invalid steps');
+  return pattern;
+}
+function playHapticDialog() {
+  const pattern = hapticDialogPattern();
+  if (pattern && pattern !== 'none') sendCommand(hapticCmd(pattern));
+}
+function saveHapticDialog() {
+  const pattern = hapticDialogPattern();
+  if (!pattern) return;
+  const save = g_hapticDialogSave;
+  closeHapticDialog();
+  if (save) save(pattern);
+}
+function openHapticActionDialog(idx) {
+  const actions = triggerData(currentKey).actions || [];
+  openHapticDialog(idx === null ? 'medium' : hapticFromCmd(actionCommand(actions[idx])), false, pattern => {
+    if (idx === null) { addActionToCurrent(hapticCmd(pattern)); return; }
+    storeCommandAt(actions, idx, hapticCmd(pattern));
+    saveConfig(); renderActionList();
+  });
+}
 // An action's command: actions are stored as the command itself, or as an object carrying one
 function actionCommand(action) {
   if (typeof action === 'string') return action;
@@ -9370,6 +9481,7 @@ const LEVEL_ACTIONS = {
   'set-vol ': ['Volume', 'The media volume to set, from 0 to 100.', 0],
   'ringer volume ': ['Ringer Volume', 'The ringer and alerts volume to set, from 0 to 100.', 0],
   'brightness ': ['Brightness', 'The screen brightness to set, from 0 to 100.', 0],
+  'night shift warmth ': ['Night Shift Warmth', 'The Night Shift warmth to set, from 0 to 100.', 0],
   'flashlight ': ['Flashlight Intensity', 'The flashlight brightness to set, from 1 to 100.', 1],
 };
 // A level command: the prefix, then a number or a variable
@@ -9394,6 +9506,7 @@ function promptLevelAction(prefix, idx) {
 // ── Toast Action Modal ──
 function promptToastModal(initialCmd = '', editIdx = null) {
   g_editingToastIdx = editIdx;
+  setBannerTextMode(null);
   varEdStart({ mode: 'toast', typed: {}, nameText: '', picked: null, typingNew: false }, null); // names for the + menus
   const title = (editIdx !== null) ? 'Edit Notification Banner' : 'Notification Banner';
   document.getElementById('toast-dialog-title').textContent = title;
@@ -9423,15 +9536,61 @@ function promptToastModal(initialCmd = '', editIdx = null) {
   setTimeout(() => document.getElementById('toast-title-input').focus(), 100);
 }
 
+// Settings > Notification Banners: the same dialog edits an action's banner. What was changed is
+// kept in config.bannerTexts by banner id, { title, message, icon }, each only when changed.
+let bannerTextEdit = null; // { id, title, icon, status } while it's open for one
+const TOAST_DIALOG_DEFAULTS = {};
+function setBannerTextMode(edit) {
+  bannerTextEdit = edit;
+  const el = id => document.getElementById(id);
+  const title = el('toast-title-input'), sub = el('toast-subtitle-input'), icon = el('toast-icon-input');
+  if (!TOAST_DIALOG_DEFAULTS.title) Object.assign(TOAST_DIALOG_DEFAULTS, { title: title.placeholder, sub: sub.placeholder, icon: icon.placeholder, msg: el('toast-dialog-msg').textContent });
+  title.placeholder = edit ? edit.title : TOAST_DIALOG_DEFAULTS.title;
+  sub.placeholder = edit ? 'None' : TOAST_DIALOG_DEFAULTS.sub;
+  icon.placeholder = edit ? 'Default' : TOAST_DIALOG_DEFAULTS.icon;
+  el('toast-dialog-msg').textContent = edit ? '{status} shows the result of the action, such as On or Off.' : TOAST_DIALOG_DEFAULTS.msg;
+  el('toast-dialog-reset').style.display = edit && (config.bannerTexts || {})[edit.id] ? '' : 'none';
+}
+
+function openBannerTextEditor(action) {
+  const id = bannerId(action.cmd);
+  const own = { '__CAMERA_PICKER__': 'Camera', '__CAMERA_VIDEO_PICKER__': 'Camera', 'camera record': 'Camera', '__HA_PICKER__': 'Home Assistant',
+    '__KM_TRIGGER__': 'Keyboard Maestro', '__MQTT_PUBLISH__': 'MQTT Published', 'sneakycam photo': 'SneakyCam', 'sneakycam video': 'SneakyCam',
+    'queue album': 'Album Queued', 'queue artist': 'Artist Queued', 'player queue album': 'Album Queued', 'player queue artist': 'Artist Queued',
+    'delete current song': 'Song Deleted', 'player like': 'Liked' };
+  const mine = (config.bannerTexts || {})[id] || {};
+  promptToastModal();
+  setBannerTextMode({ id, title: own[id] || action.name.replace(/(\.\.\.|…)$/, ''), icon: action.icon || 'text_bubble', status: bannerPatterns(action.cmd).toggle ? 'On' : 'Status' });
+  document.getElementById('toast-dialog-title').textContent = 'Edit Banner';
+  document.getElementById('toast-title-input').value = mine.title || '';
+  document.getElementById('toast-subtitle-input').value = mine.message ?? '{status}';
+  document.getElementById('toast-icon-input').value = mine.icon || '';
+  updateToastPreview();
+}
+
+function storeBannerText(id, texts) {
+  const all = { ...(config.bannerTexts || {}) };
+  if (texts && Object.keys(texts).length) all[id] = texts; else delete all[id];
+  config.bannerTexts = all;
+  closeToastDialog();
+  saveConfig();
+}
+
+function bannerTextReset() {
+  if (bannerTextEdit) storeBannerText(bannerTextEdit.id, null);
+}
+
 function setToastIconPreset(iconName) {
   document.getElementById('toast-icon-input').value = iconName;
   updateToastPreview();
 }
 
 function updateToastPreview() {
-  const tTitle = document.getElementById('toast-title-input').value.trim() || 'Notification Banner';
-  const tSub = document.getElementById('toast-subtitle-input').value.trim();
-  const tIcon = document.getElementById('toast-icon-input').value.trim() || 'text_bubble';
+  const edit = bannerTextEdit;
+  const shown = id => { const v = document.getElementById(id).value; return (edit ? v.replaceAll('{status}', edit.status) : v).trim(); };
+  const tTitle = shown('toast-title-input') || (edit ? edit.title : 'Notification Banner');
+  const tSub = shown('toast-subtitle-input');
+  const tIcon = document.getElementById('toast-icon-input').value.trim() || (edit ? edit.icon : 'text_bubble');
   
   document.getElementById('toast-preview-title').textContent = tTitle;
   const subEl = document.getElementById('toast-preview-subtitle');
@@ -9555,9 +9714,19 @@ function closeToastDialog() {
   if (varEd && varEd.mode === 'toast') varEd = null;
   document.getElementById('toast-dialog-backdrop').classList.remove('visible');
   g_editingToastIdx = null;
+  setBannerTextMode(null);
 }
 
 function toastDialogOk() {
+  if (bannerTextEdit) {
+    const value = id => document.getElementById(id).value.trim();
+    const texts = {};
+    if (value('toast-title-input')) texts.title = value('toast-title-input');
+    if (value('toast-subtitle-input') !== '{status}') texts.message = value('toast-subtitle-input');
+    if (value('toast-icon-input')) texts.icon = value('toast-icon-input');
+    storeBannerText(bannerTextEdit.id, texts);
+    return;
+  }
   const tTitle = document.getElementById('toast-title-input').value.trim();
   if (!tTitle) {
     closeToastDialog();
@@ -10223,6 +10392,14 @@ function editAction(idx) {
       editKMAction(idx);
       return;
     }
+    if (parseWidgetLook(commandText) && !commandText.includes('{')) {
+      promptWidgetLook(cmd => {
+        storeCommandAt(actions, idx, cmd);
+        saveConfig();
+        renderActionList();
+      });
+      return;
+    }
   }
   if (typeof act === 'object') {
     const type = (act.type||'').toLowerCase();
@@ -10302,6 +10479,8 @@ function editAction(idx) {
       promptLevelAction('set-vol ', idx);
     } else if (isLevelCommand(low, 'ringer volume ')) {
       promptLevelAction('ringer volume ', idx);
+    } else if (isLevelCommand(low, 'night shift warmth ')) {
+      promptLevelAction('night shift warmth ', idx);
     } else if (isLevelCommand(low, 'brightness ')) {
       promptLevelAction('brightness ', idx);
     } else if (low === 'unlock' || low.startsWith('unlock ')) {
@@ -10330,6 +10509,8 @@ function editAction(idx) {
       openToneDialog(idx);
     } else if (isAppNotifCmd(low)) {
       openAppNotifDialog(idx);
+    } else if (isHapticCmd(low)) {
+      openHapticActionDialog(idx);
     } else if (isTimerCmd(low)) {
       openTimerDialog(idx);
     } else {
@@ -10680,6 +10861,8 @@ function selectPickerAction(act) {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
+  } else if (c === '__WIDGET_LOOK__') {
+    promptWidgetLook(cmd => addActionToCurrent(cmd));
   } else if (c === '__KILL_APP__') {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`kill ${bid}`);
@@ -10745,6 +10928,8 @@ function selectPickerAction(act) {
     promptLevelAction('set-vol ', null);
   } else if (c === '__SET_RINGER_VOLUME__') {
     promptLevelAction('ringer volume ', null);
+  } else if (c === '__SET_NIGHT_SHIFT_WARMTH__') {
+    promptLevelAction('night shift warmth ', null);
   } else if (c === '__SET_BRIGHTNESS__') {
     promptLevelAction('brightness ', null);
   } else if (c === '__SET_ORIENTATION__') {
@@ -10783,6 +10968,8 @@ function selectPickerAction(act) {
     openToneDialog(null);
   } else if (c === '__APP_NOTIFICATIONS__') {
     openAppNotifDialog(null);
+  } else if (c === 'haptic') {
+    openHapticActionDialog(null);
   } else if (c === '__TIMER__') {
     openTimerDialog(null);
   } else if (c === 'unlock') {
@@ -11848,6 +12035,7 @@ const VALUE_COMMANDS = [
     ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'smallcircle_fill_circle_fill'],
     ['Timer', 'timer status', 'timer'], ['Proximity', 'proximity status', 'hand_raised_fill']]],
   ['Display', [['Orientation', 'orientation status', 'rotate_right_fill'], ['Appearance', 'appearance status', 'circle_lefthalf_fill'],
+    ['Night Shift', 'night shift status', 'moon_stars_fill'],
     ['Auto-Lock', 'autolock status', 'timer']]],
 ];
 let commandPickerAnswers = {};
@@ -11919,10 +12107,11 @@ function varEdOpenMenu(anchor, onPick, only) {
   };
   if (only) section(escapeHtml(only[0]), only[1]);
   else {
+    if (bannerTextEdit) section('Banner', ['status']);
     section('This Run', varEd.runNames);
     savedVariableGroups(varEd.savedNames).forEach(([title, names]) => section(escapeHtml(title), names));
   }
-  const withRound = !only && !(varEd.mode === 'number' && varEd.opts.allowsRound === false); // {round} has a value only inside a Repeat
+  const withRound = !only && !bannerTextEdit && !(varEd.mode === 'number' && varEd.opts.allowsRound === false); // {round} has a value only inside a Repeat
   if (withRound) {
     if (menu.childElementCount) menu.insertAdjacentHTML('beforeend', '<div class="var-ed-menu-gap"></div>');
     const round = document.createElement('div');
@@ -12227,14 +12416,13 @@ function isToastsEnabledForTrigger(key) {
 // ── Ellipsis Menu ─────────────────────────────────────────────────────────────
 function showEllipsisMenu(e) {
   const isRule = isRuleKey(currentKey);
-  const hapticsEnabled = isHapticsEnabledForTrigger(currentKey);
   const toastsEnabled = isToastsEnabledForTrigger(currentKey);
   const items = [
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     ...(!isRule ? [{
-      label: hapticsEnabled ? 'Disable Haptics' : 'Enable Haptics',
-      icon: hapticsEnabled ? 'waveform_path_badge_minus' : 'waveform_path_ecg',
-      action: () => toggleCurrentTriggerHaptics()
+      label: `Haptic Feedback: ${hapticName(hapticForTrigger(currentKey))}`,
+      icon: 'waveform_path_ecg',
+      action: () => openHapticDialog(hapticForTrigger(currentKey), true, setCurrentTriggerHaptic)
     }] : []),
     {
       label: toastsEnabled ? 'Disable Notification Banners' : 'Enable Notification Banners',
@@ -12260,18 +12448,18 @@ function showEllipsisMenu(e) {
   showContextMenu(e, items);
 }
 
-function toggleCurrentTriggerHaptics() {
+// The trigger's pattern, "none" when its haptics are off
+function hapticForTrigger(key) {
+  if (!isHapticsEnabledForTrigger(key)) return 'none';
+  return normalizedHaptic((triggerData(key) || {}).hapticPattern) || 'medium';
+}
+
+function setCurrentTriggerHaptic(pattern) {
   const t = triggerData(currentKey);
   if (!t) return;
-  const current = isHapticsEnabledForTrigger(currentKey);
-  const next = !current;
-  const def = defaultHapticsForTrigger(currentKey);
-  if (next === def) {
-    delete t.haptics;
-  } else {
-    t.haptics = next;
-  }
-  showToast(next ? '✓ Haptics Enabled' : '✓ Haptics Disabled');
+  const on = pattern !== 'none';
+  if (on === defaultHapticsForTrigger(currentKey)) delete t.haptics; else t.haptics = on;
+  if (on && pattern !== 'medium') t.hapticPattern = pattern; else delete t.hapticPattern;
   saveConfig();
 }
 
@@ -14020,6 +14208,7 @@ const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'cam
 const BANNER_PLACEHOLDERS = {
   '__SET_VOLUME__': ['set-vol '],
   '__SET_BRIGHTNESS__': ['brightness '],
+  '__SET_NIGHT_SHIFT_WARMTH__': ['night shift warmth '],
   '__SET_ORIENTATION__': ['orientation set '],
   '__SAFARI_CLEAR_HISTORY__': ['safari clear-history ', 'safari clear history '],
   '__CAMERA_PICKER__': ['camera ', 'open camera ', 'camera', 'open camera'],
@@ -14031,6 +14220,7 @@ const BANNER_PLACEHOLDERS = {
   '__FOCUS__': ['focus on ', 'focus toggle ', 'focus off'],
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
+  '__WIDGET_LOOK__': ['widget icon ', 'widget color ', 'widget reset '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
   '__KM_TRIGGER__': ['km '],
@@ -14043,6 +14233,7 @@ const BANNER_PLACEHOLDERS = {
   '__PLAY_TONE__': ['tone ', 'tone'],
   '__APP_NOTIFICATIONS__': ['app-notifications ', 'app-notifications'],
   '__TIMER__': ['timer ', 'timer'],
+  'haptic': ['haptic', 'haptic '],
   '__CUSTOM__': ['exec ', 'root ', 'sudo ']
 };
 
@@ -14139,7 +14330,9 @@ function renderBannersList() {
           <i class="f7-icons" style="font-size:18px;color:var(--rc-label-2);width:22px;text-align:center">${a.icon || 'circle'}</i>
           <span>${escapeHtml(a.name)}</span>
         </span>
-        <div class="settings-btn">${bannerIsSelected(a.cmd) ? '<i class="f7-icons" style="color:var(--rc-blue);font-size:18px">checkmark_alt</i>' : ''}</div>`;
+        <div class="settings-btn">${bannerIsSelected(a.cmd) ? '<button type="button" class="banner-edit" title="Edit Banner" aria-label="Edit Banner" style="background:none;border:0;padding:6px 12px;color:var(--rc-label-2);cursor:pointer"><i class="f7-icons" style="font-size:18px">pencil</i></button><i class="f7-icons" style="color:var(--rc-blue);font-size:18px">checkmark_alt</i>' : ''}</div>`;
+      const edit = row.querySelector('.banner-edit');
+      if (edit) edit.addEventListener('click', e => { e.stopPropagation(); openBannerTextEditor(a); });
       row.addEventListener('click', () => toggleBannerSelection(a.cmd));
       card.appendChild(row);
     });
@@ -15626,7 +15819,7 @@ function ruleTriggerPickerGroups() {
   Object.keys(config.triggers || {}).forEach(key => {
     if (isRuleKey(key) || builtIn.has(key)) return;
     const t = config.triggers[key];
-    if (!t || typeof t !== 'object') return;
+    if (!t || typeof t !== 'object' || t.widgetAction) return;
     const title = createdTriggerSectionTitle(key);
     if (title === 'Apple Watch' && hideWatch) return;
     if (title === 'Home Button' && hideHome) return;
@@ -17006,6 +17199,48 @@ async function tkDownloadReport(id) {
 }
 
 // ── Generic Sheet System ──────────────────────────────────────────────────────
+// ── A widget button's icon and color: "widget icon|color|reset <button> ..." ──
+const WIDGET_TINTS = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'mint', 'teal', 'cyan', 'gray'];
+function widgetSlots() {
+  const slots = config.widgets && Array.isArray(config.widgets.slots) ? config.widgets.slots : [];
+  return slots.filter(s => s && s.added && Array.isArray(s.buttons) && s.buttons.length);
+}
+// { button, icon, tint }, the last two when it sets them, or null for other commands
+function parseWidgetLook(cmd) {
+  const m = /^widget (icon|color|reset) +(?:"([^"]+)"|(\S+))(?: +(\S+))?(?: +(\S+))? *$/i.exec(String(cmd || ''));
+  if (!m) return null;
+  const verb = m[1].toLowerCase(), button = m[2] || m[3];
+  if (verb === 'reset') return m[4] ? null : { button };
+  if (!m[4] || (verb === 'color' && m[5])) return null;
+  return verb === 'color' ? { button, tint: m[4] } : { button, icon: m[4], tint: m[5] };
+}
+function widgetLookName(cmd) {
+  const look = parseWidgetLook(cmd);
+  if (!look) return null;
+  const all = widgetSlots().flatMap(s => s.buttons);
+  const button = all.find(b => b.id === look.button || String(b.label || '').toLowerCase() === look.button.toLowerCase());
+  const what = look.icon && look.tint ? 'Widget Icon and Color' : look.icon ? 'Widget Icon' : look.tint ? 'Widget Color' : 'Reset Widget Button';
+  return `${what}: ${button ? button.label : look.button}`;
+}
+function promptWidgetLook(done) {
+  const slots = widgetSlots();
+  if (!slots.length) { showToast('Add a button to a widget first'); return; }
+  const pickColor = (title, picked) => showSheet(title, WIDGET_TINTS.map(t => ({ label: t[0].toUpperCase() + t.slice(1), action() { picked(t); } })));
+  const pickIcon = (current, picked) => openSymbolPicker({ current, onPick(name) { if (name) picked(name); } });
+  showSheet('Widget Button', slots.flatMap(slot => [
+    { header: slot.title || (slot.slot === 1 ? 'RC Buttons' : `RC Buttons ${slot.slot}`) },
+    ...slot.buttons.map(b => ({ label: b.label, action() {
+      const id = /\s/.test(b.id) ? `"${b.id}"` : b.id;
+      showSheet(b.label, [
+        { label: 'Change Icon and Color', action() { pickIcon(b.icon, icon => pickColor(b.label, tint => done(`widget icon ${id} ${icon} ${tint}`))); } },
+        { label: 'Change Icon', action() { pickIcon(b.icon, icon => done(`widget icon ${id} ${icon}`)); } },
+        { label: 'Change Color', action() { pickColor(b.label, tint => done(`widget color ${id} ${tint}`)); } },
+        { label: 'Original Look', action() { done(`widget reset ${id}`); } },
+      ]);
+    } })),
+  ]));
+}
+
 function showSheet(title, buttons) {
   document.getElementById('sheet-title').textContent = title;
   const container = document.getElementById('sheet-buttons');

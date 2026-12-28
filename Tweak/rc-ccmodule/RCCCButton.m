@@ -11,6 +11,8 @@
 #import <objc/message.h>
 #import <sys/stat.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
+#import <ControlCenterUIKit/CCUIContentModule-Protocol.h>
+#import <ControlCenterUIKit/CCUIContentModuleContentViewController-Protocol.h>
 
 @protocol CCSModuleProvider
 @required
@@ -110,6 +112,120 @@ static void RCCCCollectSettingsControllersFromVC(UIViewController *vc, NSMutable
         RCCCCollectSettingsControllersFromVC(vc.presentedViewController, out, listCls, modulesCls);
     }
 }
+
+#pragma mark - Button widgets
+
+// A button widget shown in Control Center, under com.saihgupr.remotecompanion.ccwidget<slot>. The tweak
+// draws it and runs its buttons (RCControlCenterWidgetView, found by name); this is only the module.
+
+static NSString *const kRCCCWidgetIdPrefix = @"com.saihgupr.remotecompanion.ccwidget";
+
+typedef struct { NSUInteger width, height; } RCCCLayoutSize; // CCUILayoutSize
+
+// The widgets turned on for Control Center: { module identifier: its settings }
+static NSDictionary<NSString *, NSDictionary *> *RCCCWidgetsInConfig(NSDictionary *config) {
+    NSMutableDictionary *widgets = [NSMutableDictionary dictionary];
+    NSDictionary *all = [config[@"widgets"] isKindOfClass:[NSDictionary class]] ? config[@"widgets"] : nil;
+    NSArray *slots = [all[@"slots"] isKindOfClass:[NSArray class]] ? all[@"slots"] : nil;
+    for (NSDictionary *slot in slots) {
+        if (![slot isKindOfClass:[NSDictionary class]]) continue;
+        id number = slot[@"slot"], size = slot[@"controlCenter"], added = slot[@"added"];
+        if (![number respondsToSelector:@selector(integerValue)] || [number integerValue] < 1) continue;
+        if (![size respondsToSelector:@selector(integerValue)] || [size integerValue] < 1) continue;
+        if (![added respondsToSelector:@selector(boolValue)] || ![added boolValue]) continue;
+        widgets[[kRCCCWidgetIdPrefix stringByAppendingFormat:@"%ld", (long)[number integerValue]]] = slot;
+    }
+    return widgets;
+}
+
+@interface NSObject (RCControlCenterWidgetView)
+- (instancetype)initWithSlot:(NSInteger)slot;
+- (void)reload;
+@end
+
+@interface RCCCWidgetViewController : UIViewController <CCUIContentModuleContentViewController>
+@property (nonatomic, assign) NSInteger slot;
+@end
+
+@implementation RCCCWidgetViewController {
+    UIView *_widget;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    Class widgetClass = NSClassFromString(@"RCControlCenterWidgetView");
+    if (!widgetClass) return;
+    _widget = [[widgetClass alloc] initWithSlot:self.slot];
+    _widget.frame = self.view.bounds;
+    _widget.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:_widget];
+}
+
+- (void)reloadWidget {
+    if (_widget) [(id)_widget reload];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reloadWidget];
+}
+
+- (void)controlCenterWillPresent { [self reloadWidget]; }
+- (BOOL)_canShowWhileLocked { return YES; }
+- (BOOL)providesOwnPlatter { return NO; }
+- (BOOL)shouldBeginTransitionToExpandedContentModule { return NO; }
+- (CGFloat)preferredExpandedContentHeight { return self.view.bounds.size.height; }
+- (CGFloat)preferredExpandedContentWidth { return self.view.bounds.size.width; }
+
+@end
+
+@interface RCCCWidget : NSObject <CCUIContentModule>
+- (instancetype)initWithSlot:(NSInteger)slot;
+@end
+
+@implementation RCCCWidget {
+    NSInteger _slot;
+    NSInteger _size; // the last one read
+    RCCCFileStat _sizeStat;
+    RCCCWidgetViewController *_controller;
+}
+
+- (instancetype)initWithSlot:(NSInteger)slot {
+    self = [super init];
+    if (self) {
+        _slot = slot;
+        _size = 1;
+    }
+    return self;
+}
+
+- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
+    if (!_controller) {
+        _controller = [[RCCCWidgetViewController alloc] init];
+        _controller.slot = _slot;
+    }
+    return _controller;
+}
+
+- (UIViewController *)backgroundViewController {
+    return nil;
+}
+
+// Asked by CCSupport. Four columns are Control Center's full width.
+- (RCCCLayoutSize)moduleSizeForOrientation:(__unused int)orientation {
+    RCCCFileStat current = RCCCReadFileStat(kRCCCConfigPath);
+    if (!RCCCFileStatEqual(current, _sizeStat)) {
+        NSDictionary *widgets = RCCCWidgetsInConfig([NSDictionary dictionaryWithContentsOfFile:kRCCCConfigPath]);
+        NSDictionary *slot = widgets[[kRCCCWidgetIdPrefix stringByAppendingFormat:@"%ld", (long)_slot]];
+        if (slot) _size = [slot[@"controlCenter"] integerValue];
+        _sizeStat = current;
+    }
+    return (RCCCLayoutSize){ _size == 1 ? 2 : 4, _size >= 3 ? 4 : 2 };
+}
+
+@end
+
+#pragma mark - Buttons
 
 @interface CCUIToggleModule (RCCCContent)
 - (UIViewController<CCUIContentModuleContentViewController> *)contentViewControllerForContext:(id)context;
@@ -303,6 +419,7 @@ static void RCCCProvidersReloadCallback(CFNotificationCenterRef center, void *ob
 @implementation RCCCButtonProvider {
     NSArray<NSString *> *_orderedModuleIds;
     NSDictionary<NSString *, NSDictionary *> *_triggersByModuleId;
+    NSDictionary<NSString *, NSDictionary *> *_widgetsByModuleId;
     RCCCFileStat _configStat;
     BOOL _dirty;
     UIImage *_settingsIcon;
@@ -436,6 +553,11 @@ static void RCCCProvidersReloadCallback(CFNotificationCenterRef center, void *ob
         byId[moduleId] = triggers[key];
     }
 
+    _widgetsByModuleId = RCCCWidgetsInConfig(config);
+    [moduleIds addObjectsFromArray:[_widgetsByModuleId.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }]];
+
     _orderedModuleIds = [moduleIds copy];
     _triggersByModuleId = [byId copy];
     _configStat = current;
@@ -459,18 +581,29 @@ static void RCCCProvidersReloadCallback(CFNotificationCenterRef center, void *ob
 }
 
 - (id)moduleInstanceForModuleIdentifier:(NSString *)identifier {
+    if ([identifier hasPrefix:kRCCCWidgetIdPrefix]) {
+        NSInteger slot = [identifier substringFromIndex:kRCCCWidgetIdPrefix.length].integerValue;
+        return slot > 0 ? [[RCCCWidget alloc] initWithSlot:slot] : nil;
+    }
     NSString *triggerKey = RCCCTriggerKeyForModuleIdentifier(identifier);
     if (!triggerKey.length) return nil;
     return [[RCCCButton alloc] initWithTriggerKey:triggerKey];
 }
 
 - (NSString *)displayNameForModuleIdentifier:(NSString *)identifier {
-    NSDictionary *trigger = nil;
+    NSDictionary *trigger = nil, *widget = nil;
     @synchronized (self) {
         [self _reloadConfigForce:NO];
         trigger = _triggersByModuleId[identifier];
+        widget = _widgetsByModuleId[identifier];
     }
     NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    if ([identifier hasPrefix:kRCCCWidgetIdPrefix]) {
+        NSString *title = [widget[@"title"] isKindOfClass:[NSString class]] ? [widget[@"title"] stringByTrimmingCharactersInSet:ws] : nil;
+        if (title.length) return title;
+        NSInteger slot = [identifier substringFromIndex:kRCCCWidgetIdPrefix.length].integerValue;
+        return slot == 1 ? @"RC Buttons" : [NSString stringWithFormat:@"RC Buttons %ld", (long)slot]; // as RCWidgetStore's defaultTitleForSlot:
+    }
     NSString *custom = [trigger[@"customName"] isKindOfClass:[NSString class]]
         ? [trigger[@"customName"] stringByTrimmingCharactersInSet:ws]
         : nil;

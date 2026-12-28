@@ -38,6 +38,7 @@ RemoteCommand_FILES += RCScreenSelect.m
 RemoteCommand_FILES += RCScan.m
 RemoteCommand_FILES += RCDevAnnotate.m
 RemoteCommand_FILES += RCAddOns.m
+RemoteCommand_FILES += RCWidgetPlaces.m
 RemoteCommand_FILES += RCLocationTriggers.m
 RemoteCommand_FILES += RCAssistant.m
 RemoteCommand_FILES += RCAssistantOverlay.m
@@ -45,6 +46,9 @@ RemoteCommand_FILES += RCAssistantOverlay.m
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
 RemoteCommand_FILES += ../RemoteCompanion/RCTriggerCatalog.m
 RemoteCommand_FILES += ../RemoteCompanion/RCWidgetStore.m
+# Button widgets as Control Center modules, drawn as in the app's widget editor
+RemoteCommand_FILES += RCControlCenterWidget.m ../RemoteCompanion/RCWidgetTile.m ../RemoteCompanion/RCTriggerIcons.m
+RemoteCommand_FILES += ../RemoteCompanion/RCHapticPattern.m
 # Shared with the app: reading notify commands the way the Notification editor writes them
 RemoteCommand_FILES += ../RemoteCompanion/RCNotifyCommand.m
 RemoteCommand_FILES += ../RemoteCompanion/RCClearNotificationsCommand.m

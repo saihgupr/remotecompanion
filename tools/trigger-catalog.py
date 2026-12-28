@@ -110,7 +110,7 @@ MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => 
 }}));
 const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
 
-// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap ripples for every count
 function multiFingerPhoneIcons() {{
   const gestureByKind = {{
     {gestures}

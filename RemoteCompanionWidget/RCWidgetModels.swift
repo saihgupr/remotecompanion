@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 enum RCWidgetConstants {
     static let appGroupID = "group.com.saihgupr.remotecompanion"
@@ -20,7 +21,7 @@ struct RCWidgetsSnapshot: Codable {
             RCWidgetSlot(
                 slot: $0,
                 id: "slot-\($0)",
-                title: $0 == 1 ? "Quick Actions" : "Buttons \($0)",
+                title: RCWidgetSlot.defaultTitle($0),
                 showHeader: true,
                 buttons: []
             )
@@ -41,7 +42,7 @@ struct RCWidgetsSnapshot: Codable {
             RCWidgetSlot(
                 slot: 1,
                 id: "slot-1",
-                title: "Quick Actions",
+                title: RCWidgetSlot.defaultTitle(1),
                 showHeader: true,
                 buttons: [
                     RCWidgetButton(id: "p1", label: "Torch", icon: "flashlight.on.fill", tint: "yellow", targetType: "widget_button"),
@@ -60,10 +61,59 @@ struct RCWidgetsSnapshot: Codable {
         return RCWidgetSlot(
             slot: number,
             id: "slot-\(number)",
-            title: number == 1 ? "Quick Actions" : "Buttons \(number)",
+            title: RCWidgetSlot.defaultTitle(number),
             showHeader: true,
             buttons: []
         )
+    }
+
+    // A slot with what its values show now and the icons and colors commands gave its buttons, which the
+    // tweak keeps in files of their own (RCWidgetStore)
+    static func current(slot number: Int) -> RCWidgetSlot {
+        var slot = load().slot(number: number)
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID) else { return slot }
+        if let data = try? Data(contentsOf: container.appendingPathComponent("rc_widget_looks.json")),
+           let looks = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
+            for index in slot.buttons.indices {
+                let button = slot.buttons[index]
+                guard let look = looks[button.id] else { continue }
+                // Only while the settings still have the one it stands in for
+                if let icon = look["icon"], look["iconFor"] == button.icon { slot.buttons[index].icon = icon }
+                if let tint = look["tint"], look["tintFor"] == button.tint { slot.buttons[index].tint = tint }
+            }
+        }
+        guard slot.buttons.contains(where: { $0.hasValue == true }) else { return slot }
+        var values: [String: String] = [:]
+        if let data = try? Data(contentsOf: container.appendingPathComponent("rc_widget_values.json")) {
+            values = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        }
+        for index in slot.buttons.indices where slot.buttons[index].hasValue == true {
+            slot.buttons[index].value = values[slot.buttons[index].id] ?? "…"
+        }
+        return slot
+    }
+
+    // The widget's name on the Add Widget screen: its title, once it has one of its own.
+    // The app asks iOS to read it again when a title changes (RCWidgetStore requestListingReload).
+    static func galleryName(slot number: Int) -> String {
+        let title = load().slot(number: number).title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? RCWidgetSlot.defaultTitle(number) : title
+    }
+
+    // Sizes a button widget comes in. None until it's added in Settings > Widgets, which keeps it off
+    // the Add Widget screen. While none are added, the first one shows there, empty, to say where.
+    static func families(slot number: Int) -> [WidgetFamily] {
+        if !isShown(slot: number) { return [] }
+        return [.systemSmall, .systemMedium, .systemLarge]
+    }
+
+    // Unknown counts as added: a widget on the Home Screen must not go away because the file can't be read
+    private static func isShown(slot number: Int) -> Bool {
+        guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID) else { return true }
+        let fileURL = containerURL.appendingPathComponent(RCWidgetConstants.snapshotFileName)
+        guard let data = try? Data(contentsOf: fileURL) else { return number == 1 || FileManager.default.fileExists(atPath: fileURL.path) }
+        guard let decoded = try? JSONDecoder().decode(RCWidgetsSnapshot.self, from: data) else { return true }
+        return decoded.slot(number: number).added || (number == 1 && !decoded.slots.contains { $0.added })
     }
 
     static func load() -> RCWidgetsSnapshot {
@@ -98,39 +148,75 @@ struct RCWidgetSlot: Codable, Identifiable {
     let title: String
     let showHeader: Bool
     let tileStyle: String
-    let buttons: [RCWidgetButton]
+    let tapEffect: Bool
+    let iconLeft: Bool
+    let showNames: Bool
+    let columns: [Int] // small, medium and large
+    let rows: [Int]    // 0: as many as needed
+    let added: Bool
+    var buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
-        case slot, id, title, showHeader, tileStyle, buttons
+        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2], rows: [Int] = [0, 2, 4], added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
         self.showHeader = showHeader
-        self.tileStyle = (tileStyle.lowercased() == "badge") ? "badge" : "neutral"
+        self.tileStyle = RCWidgetSlot.knownStyle(tileStyle)
+        self.tapEffect = tapEffect
+        self.iconLeft = iconLeft
+        self.showNames = showNames
+        self.columns = columns
+        self.rows = rows
+        self.added = added
         self.buttons = buttons
+    }
+
+    static func knownStyle(_ style: String) -> String {
+        ["badge", "plain"].contains(style.lowercased()) ? style.lowercased() : "neutral"
+    }
+
+    static func defaultTitle(_ number: Int) -> String {
+        number == 1 ? "RC Buttons" : "RC Buttons \(number)"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         slot = try container.decode(Int.self, forKey: .slot)
         id = try container.decode(String.self, forKey: .id)
-        title = try container.decode(String.self, forKey: .title)
+        let savedTitle = try container.decode(String.self, forKey: .title)
+        // The default titles before RC Buttons (as in RCWidgetStore)
+        let formerDefault = slot == 1 ? "Quick Actions" : "Buttons \(slot)"
+        title = savedTitle == formerDefault ? RCWidgetSlot.defaultTitle(slot) : savedTitle
         showHeader = try container.decode(Bool.self, forKey: .showHeader)
-        let rawStyle = (try container.decodeIfPresent(String.self, forKey: .tileStyle))?.lowercased() ?? "neutral"
-        tileStyle = (rawStyle == "badge") ? "badge" : "neutral"
+        tileStyle = RCWidgetSlot.knownStyle(try container.decodeIfPresent(String.self, forKey: .tileStyle) ?? "neutral")
+        tapEffect = try container.decodeIfPresent(Bool.self, forKey: .tapEffect) ?? true
+        iconLeft = try container.decodeIfPresent(Bool.self, forKey: .iconLeft) ?? false
+        showNames = try container.decodeIfPresent(Bool.self, forKey: .showNames) ?? true
+        let savedColumns = try container.decodeIfPresent([Int].self, forKey: .columns) ?? []
+        columns = savedColumns.count == 3 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns : [2, 2, 2]
+        let savedRows = try container.decodeIfPresent([Int].self, forKey: .rows) ?? []
+        rows = savedRows.count == 3 && savedRows[1] > 0 && savedRows[2] > 0 ? savedRows : [0, 2, 4]
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
+        // A file from before widgets were added one by one: the ones that were set up
+        added = try container.decodeIfPresent(Bool.self, forKey: .added)
+            ?? (!buttons.isEmpty || title != RCWidgetSlot.defaultTitle(slot))
     }
 }
 
 struct RCWidgetButton: Codable, Identifiable {
     let id: String
     let label: String
-    let icon: String
-    let tint: String
+    var icon: String
+    var tint: String
     let targetType: String
+    var hasValue: Bool? = nil
+    var hideName: Bool? = nil
+    var iconStyle: String? = nil // "corner" or "none", else the normal one
+    var value: String? = nil // from the values file
 }
 
 enum RCWidgetURL {
@@ -247,5 +333,38 @@ extension Color {
         default:
             return Color.white
         }
+    }
+}
+
+// iOS 17 draws a widget's background itself and adds its own margins around the content. A widget
+// built with the iOS 17 SDK or later has to use both, or its content is squeezed and cut off.
+// Earlier releases (and earlier SDKs) keep the background behind the content.
+extension View {
+    @ViewBuilder
+    func rcWidgetBackground<Background: View>(_ background: Background) -> some View {
+        #if canImport(SwiftUI, _version: 5.0)
+        if #available(iOS 17.0, *) {
+            containerBackground(for: .widget) { background }
+        } else {
+            ZStack { background; self }
+        }
+        #else
+        ZStack { background; self }
+        #endif
+    }
+}
+
+extension WidgetConfiguration {
+    // The layouts have margins of their own, and small widget taps are matched to them
+    func rcWithoutSystemMargins() -> some WidgetConfiguration {
+        #if canImport(SwiftUI, _version: 5.0)
+        if #available(iOS 17.0, *) {
+            return contentMarginsDisabled()
+        } else {
+            return self
+        }
+        #else
+        return self
+        #endif
     }
 }

@@ -25,6 +25,9 @@
     <true/>
     <key>com.apple.private.security.no-container</key>
     <true/>
+    <!-- Lets the app ask iOS to redraw its widgets after a change (RCWidgetStore requestTimelineReload) -->
+    <key>com.apple.chronoservices</key>
+    <true/>
     <key>com.apple.security.application-groups</key>
     <array>
         <string>group.com.saihgupr.remotecompanion</string>

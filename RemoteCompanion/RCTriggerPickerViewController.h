@@ -16,6 +16,8 @@
 // Rules can also watch a CLI command or a log line: show those in an Events section above the
 // triggers. Off for the Stop Trigger list.
 @property (nonatomic, assign) BOOL listsEventSources;
+// Leaves out keys that start with any of these
+@property (nonatomic, copy) NSArray<NSString *> *excludedPrefixes;
 // Shown below the list
 @property (nonatomic, copy) NSString *footerText;
 // The caller closes the picker

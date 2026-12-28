@@ -34,15 +34,15 @@ static NSArray<NSDictionary *> *RCPreviewTriggerSections(void) {
               @{ @"title": @"Status Bar", @"items": @[@4, @5, @6] } ];
 }
 
-// Samples for the other screens: {title, items: [{name, icon}]}
+// Samples for the other screens: {title, items: [{name, icon, or key for a trigger with its own icon}]}
 static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     if ([screen isEqualToString:RCLayoutChainSteps]) {
         return @[ @{ @"title": @"Volume Buttons", @"items": @[
-                        @{ @"name": @"Volume Up Hold", @"icon": @"speaker.wave.3.fill" }, @{ @"name": @"Volume Down Hold", @"icon": @"speaker.wave.1.fill" },
-                        @{ @"name": @"Volume Up + Down", @"icon": @"plusminus" } ] },
+                        @{ @"name": @"Volume Up Hold", @"key": @"volume_up_hold" }, @{ @"name": @"Volume Down Hold", @"key": @"volume_down_hold" },
+                        @{ @"name": @"Volume Up + Down", @"key": @"volume_both_press" } ] },
                   @{ @"title": @"Status Bar", @"items": @[
-                        @{ @"name": @"Status Bar Double Tap", @"icon": @"hand.tap" }, @{ @"name": @"Status Bar Swipe Left", @"icon": @"arrow.left" },
-                        @{ @"name": @"Status Bar Swipe Right", @"icon": @"arrow.right" }, @{ @"name": @"Status Bar Center Hold", @"icon": @"hand.point.up.left" } ] } ];
+                        @{ @"name": @"Status Bar Double Tap", @"key": @"trigger_statusbar_double_tap" }, @{ @"name": @"Status Bar Swipe Left", @"key": @"trigger_statusbar_swipe_left" },
+                        @{ @"name": @"Status Bar Swipe Right", @"key": @"trigger_statusbar_swipe_right" }, @{ @"name": @"Status Bar Center Hold", @"key": @"trigger_statusbar_center_hold" } ] } ];
     }
     if ([screen isEqualToString:RCLayoutConditions]) {
         return @[ @{ @"title": @"Time", @"items": @[
@@ -128,7 +128,7 @@ static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     BOOL more = [self.screen isEqualToString:RCLayoutNewTrigger] || [self.screen isEqualToString:RCLayoutConditions];
     if (![self compact]) {
         RCActionRowCell *row = [collectionView dequeueReusableCellWithReuseIdentifier:@"Row" forIndexPath:indexPath];
-        [row setName:item[@"name"] icon:item[@"icon"] image:nil];
+        [row setName:item[@"name"] icon:item[@"icon"] image:item[@"key"] ? [RCTriggersViewController listIconForTrigger:item[@"key"] size:22] : nil];
         row.checked = checked;
         row.opensMore = more;
         [row setFirst:indexPath.item == 0 last:indexPath.item == (NSInteger)items.count - 1];
@@ -136,7 +136,8 @@ static NSArray<NSDictionary *> *RCPreviewCatalog(NSString *screen) {
     }
     RCActionTileCell *tile = [collectionView dequeueReusableCellWithReuseIdentifier:@"Tile" forIndexPath:indexPath];
     tile.iconOnly = RCLayoutNamesHidden(self.screen);
-    [tile setName:item[@"name"] icon:item[@"icon"]];
+    if (item[@"key"]) [tile setName:item[@"name"] icon:nil image:[RCTriggersViewController listIconForTrigger:item[@"key"] size:tile.iconOnly ? 52 : 26]];
+    else [tile setName:item[@"name"] icon:item[@"icon"]];
     tile.checked = checked;
     tile.plainChecked = [self banners];
     tile.opensMore = more;

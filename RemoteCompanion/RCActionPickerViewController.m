@@ -7,6 +7,7 @@
 #import "RCServerClient.h"
 #import "RCDevicePickerViewController.h"
 #import "RCFocusPickerViewController.h"
+#import "RCWidgetLookViewController.h"
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCConfigManager.h"
@@ -29,6 +30,7 @@
 @property (nonatomic, strong) UIAlertController *activeAlert;
 @property (nonatomic, assign) BOOL isWaitingForTapRecord;
 // Category bar: -1 = All, otherwise an index into sections / sectionTitles
+@property (nonatomic, copy) NSArray<NSDictionary *> *cachedNewActions; // see newActions
 @property (nonatomic, assign) NSInteger selectedCategory;
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
 // Grouped browsing catalog: the Integrations section folds families with several actions into one
@@ -324,6 +326,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": @"Night Shift", @"command": @"night shift toggle", @"icon": @"moon.stars.fill", @"keywords": @"night shift blue light warm screen display" },
+            @{ @"name": @"Set Night Shift Warmth", @"command": @"__SET_NIGHT_SHIFT_WARMTH__", @"icon": @"thermometer.sun.fill", @"keywords": @"night shift blue light color temperature screen display" },
             @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
             @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
             @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
@@ -369,6 +373,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         ],
         // System
         @[
+            @{ @"name": @"Widget Icon and Color...", @"command": @"__WIDGET_LOOK__", @"icon": @"paintpalette.fill" },
+            @{ @"name": @"Refresh Widgets", @"command": @"widget refresh", @"icon": @"arrow.triangle.2.circlepath" },
             @{ @"name": @"Respring Device", @"command": @"respring", @"icon": @"memories" },
             @{ @"name": @"Safe Mode", @"command": @"safemode", @"icon": @"shield.slash.fill" },
             @{ @"name": @"Soft Reboot (ldrestart)", @"command": @"ldrestart", @"icon": @"arrow.clockwise" },
@@ -479,7 +485,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Notification...", @"command": @"__NOTIFICATION__", @"icon": @"bell.badge.fill", @"keywords": @"notify alert banner apple watch only" },
             @{ @"name": @"Clear Notifications...", @"command": @"__CLEAR_NOTIFICATIONS__", @"icon": @"bell.slash.fill" },
             @{ @"name": @"App Notifications...", @"command": @"__APP_NOTIFICATIONS__", @"icon": ([UIImage systemImageNamed:@"bell.badge.slash.fill"] ? @"bell.badge.slash.fill" : @"bell.slash.fill"), @"keywords": @"mute disable enable silence quiet temporary app notifications" },
-            @{ @"name": @"Haptic Feedback", @"command": @"haptic", @"icon": @"hand.tap.fill" }
+            @{ @"name": @"Haptic Feedback...", @"command": @"haptic", @"icon": @"hand.tap.fill", @"keywords": @"vibrate vibration pattern" }
         ]
     ];
 
@@ -499,11 +505,14 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 
     // The vibration settings as this iOS version's Settings shows them: iOS 17's one Haptics
     // menu in place of the two switches, or the switches by their name for this version
+    NSSet *onlyInSequence = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__CHOOSE_MENU__",
+                                                  @"__WAIT_UNTIL__", @"__AUTHENTICATE__", @"__DELAY__"]];
     NSMutableArray *sections = [NSMutableArray array];
     for (NSArray *section in _sections) {
         NSMutableArray *items = [NSMutableArray array];
         for (NSDictionary *item in section) {
             NSString *command = item[@"command"];
+            if (self.singleAction && [onlyInSequence containsObject:command]) continue;
             // Focus modes came with iOS 15
             if ([command isEqualToString:@"__FOCUS__"] && ![RCConfigManager supportsFocus]) continue;
             BOOL silent = [command isEqualToString:@"vibration silent-toggle"], ring = [command isEqualToString:@"vibration ring-toggle"];
@@ -577,6 +586,12 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     }
 
     _browseSections = RCPickerGroupedSections(_sections, _sectionTitles);
+    self.cachedNewActions = nil;
+}
+
+- (void)setSingleAction:(BOOL)singleAction {
+    _singleAction = singleAction;
+    [self rebuildSections];
 }
 
 - (NSArray<NSArray<NSDictionary *> *> *)catalogSections {
@@ -692,9 +707,11 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 #pragma mark - New (What's New)
 
 // This version's new actions not yet used or dismissed, in menu order; not in a group's own list,
-// a remote device's or a search
+// a remote device's or a search. Every tile, header and size asks for it, so it's kept until the
+// actions change or one is dismissed.
 - (NSArray<NSDictionary *> *)newActions {
     if (self.groupActions.count > 0 || self.remoteClientId.length > 0 || [self isSearching]) return @[];
+    if (self.cachedNewActions) return self.cachedNewActions;
     NSMutableArray *fresh = [NSMutableArray array];
     for (NSArray *section in _sections) {
         for (NSDictionary *action in section) {
@@ -705,6 +722,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             }
         }
     }
+    self.cachedNewActions = fresh;
     return fresh;
 }
 
@@ -719,6 +737,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 }
 
 - (void)newActionsDismissed {
+    self.cachedNewActions = nil;
     [self.collectionView reloadData];
 }
 
@@ -750,7 +769,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     static NSSet *inlineDirect;
     static dispatch_once_t inlineOnce;
     dispatch_once(&inlineOnce, ^{
-        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__",
+        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__", @"__SET_NIGHT_SHIFT_WARMTH__",
                                              @"__DELAY__", @"__EXIT_REPEAT__"]];
     });
     if ([inlineDirect containsObject:command]) return NO;
@@ -947,6 +966,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     
     if ([command isEqualToString:@"__BT_CONNECT__"]) {
         [self handleBluetoothConnect];
+        return;
+    }
+
+    if ([command isEqualToString:@"__WIDGET_LOOK__"]) {
+        [self handleWidgetLook];
         return;
     }
 
@@ -1193,6 +1217,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         @"__SET_VOLUME__": @[@"Set Volume", @"set-vol"],
         @"__SET_RINGER_VOLUME__": @[@"Set Ringer Volume", @"ringer volume"],
         @"__SET_BRIGHTNESS__": @[@"Set Brightness", @"brightness"],
+        @"__SET_NIGHT_SHIFT_WARMTH__": @[@"Set Night Shift Warmth", @"night shift warmth"],
         @"__SET_FLASHLIGHT__": @[@"Set Flashlight", @"flashlight"],
     };
     NSString *title = inputs[commandPlaceholder][0] ?: @"Set Flashlight";
@@ -1360,6 +1385,13 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }
     };
     [self.navigationController pushViewController:picker animated:YES];
+}
+
+- (void)handleWidgetLook {
+    RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:nil];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
+    [self.navigationController pushViewController:editor animated:YES];
 }
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)

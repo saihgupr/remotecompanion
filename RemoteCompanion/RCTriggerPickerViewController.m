@@ -90,6 +90,9 @@
     }
     for (NSString *key in keys) {
         if ([key isEqualToString:self.excludedKey]) continue;
+        BOOL excluded = NO;
+        for (NSString *prefix in self.excludedPrefixes) excluded = excluded || [key hasPrefix:prefix];
+        if (excluded) continue;
         // Only triggers with actions can be stopped, plus the one the action names now.
         // A rule can watch a trigger before it has actions, so its list keeps those.
         if (!self.listsEveryTrigger && [self actionsForTrigger:key].count == 0 && ![key isEqualToString:self.currentKey]) continue;
@@ -154,14 +157,15 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.textColor = [UIColor secondaryLabelColor];
         cell.textLabel.numberOfLines = 0;
-        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : (self.listsEveryTrigger ? @"No triggers available" : @"No other triggers have actions");
+        cell.textLabel.text = self.searchController.searchBar.text.length ? @"No matching triggers" : (self.listsEveryTrigger ? @"No triggers available" : (self.excludedKey ? @"No other triggers have actions" : @"No triggers have actions"));
         return cell;
     }
 
     NSString *key = self.sections[indexPath.section][indexPath.row];
     cell.textLabel.text = [self displayNameForKey:key];
     cell.textLabel.textColor = [UIColor labelColor];
-    cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
+    // The icon it has on the Triggers screen
+    cell.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
     cell.imageView.tintColor = [UIColor systemGrayColor];
 
     if (RCRuleIsEventKey(key)) {

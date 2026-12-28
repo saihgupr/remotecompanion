@@ -7,6 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 // Keys: trigger_widget_button_<N>.
 @interface RCWidgetButtonTriggerViewController : UITableViewController
 - (instancetype)initWithTriggerKey:(nullable NSString *)triggerKey;
+// The key the next widget button gets
++ (NSString *)nextTriggerKey;
+
 @property (nonatomic, copy, nullable) void (^onCreated)(NSString *triggerKey, NSString *name, NSString *icon, NSString *tint);
 @end
 

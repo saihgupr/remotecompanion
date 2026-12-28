@@ -46,6 +46,7 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"gps ",
     @"gps-",
     @"ha ",
+    @"haptic ",
     @"haptics ",
     @"help ",
     @"hold ",
@@ -70,6 +71,9 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"mute ",
     @"nav ",
     @"nfc scanner ",
+    @"night shift ",
+    @"nightshift",
+    @"nightshift ",
     @"notify ",
     @"notify clear ",
     @"notify confirm ",
@@ -146,7 +150,10 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"watch theater ",
     @"watch wake ",
     @"watch water ",
-    @"webui "
+    @"webui ",
+    @"widget color ",
+    @"widget icon ",
+    @"widget reset "
 };
 
 static NSString *const kRCAOBuiltinCommands[] = {
@@ -213,6 +220,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"lock status",
     @"lock toggle",
     @"nfc scanner",
+    @"night shift",
     @"notification center",
     @"notification center status",
     @"notify clear",
@@ -257,6 +265,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"watch wake",
     @"watch water",
     @"wi status",
+    @"widget refresh",
     @"wifi off",
     @"wifi on",
     @"wifi status",

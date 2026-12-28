@@ -14,31 +14,78 @@ static NSString *const kRCWhatsNewDismissedKey = @"RCWhatsNewDismissed"; // "t:<
 // show under New. A trigger or action this build doesn't have is simply not shown.
 static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
     return @{
+        @"5.2": @{
+            @"features": @[
+                @{ @"symbols": @[@"apps.iphone", @"square.grid.2x2.fill"], @"color": @"blue",
+                   @"title": @"Home Screen Widgets", @"text": @"Run triggers from buttons on the Home Screen." },
+                @{ @"symbols": @[@"sparkles"], @"color": @"purple",
+                   @"title": @"Assistant Overlay", @"text": @"Talk or type to RC Assistant over any app." },
+                @{ @"symbols": @[@"magnifyingglass.circle.fill", @"magnifyingglass"], @"color": @"teal",
+                   @"title": @"Trigger Search", @"text": @"Find triggers and their actions from the Triggers screen." },
+                @{ @"symbols": @[@"paperplane.fill"], @"color": @"green",
+                   @"title": @"Trigger Sharing", @"text": @"Send a trigger to another device over SSH." },
+                @{ @"symbols": @[@"rectangle.split.2x1.fill", @"rectangle.split.2x1"], @"color": @"orange",
+                   @"title": @"Landscape Split View", @"text": @"Edit a trigger beside the list in landscape." },
+                @{ @"symbols": @[@"iphone.radiowaves.left.and.right", @"waveform"], @"color": @"indigo",
+                   @"title": @"Haptic Patterns", @"text": @"Choose how each trigger vibrates, or tap out your own." },
+                @{ @"symbols": @[@"text.bubble.fill"], @"color": @"teal",
+                   @"title": @"Custom Banner Text", @"text": @"Change the title, message and icon of an action's banner." },
+            ],
+            @"triggers": @[@"Widget Button"],
+            @"actions": @[@"assistant talk", @"assistant type"],
+        },
+        @"5.1": @{
+            @"features": @[
+                @{ @"symbols": @[@"text.viewfinder", @"doc.text.magnifyingglass"], @"color": @"blue",
+                   @"title": @"Text Scanning", @"text": @"Copy text from the camera, a photo or a file." },
+                @{ @"symbols": @[@"sparkles"], @"color": @"purple",
+                   @"title": @"Assistant on Other Devices", @"text": @"Name another device to run a request there." },
+                @{ @"symbols": @[@"desktopcomputer"], @"color": @"teal",
+                   @"title": @"Assistant for Mac", @"text": @"Send requests to your devices from a Mac app." },
+                @{ @"symbols": @[@"puzzlepiece.extension.fill", @"puzzlepiece.fill"], @"color": @"green",
+                   @"title": @"Add-on Phrases", @"text": @"Add-ons can teach the assistant phrases of their own." },
+                @{ @"symbols": @[@"network"], @"color": @"indigo",
+                   @"title": @"Rules in the Web UI", @"text": @"Create and edit rules from a browser." },
+                @{ @"symbols": @[@"moon.stars.fill"], @"color": @"yellow",
+                   @"title": @"Night Shift", @"text": @"Turn Night Shift on or off and set its warmth." },
+                @{ @"symbols": @[@"square.and.arrow.down.fill"], @"color": @"orange",
+                   @"title": @"Get Add-ons", @"text": @"Find add-ons and open them in Sileo or Zebra." },
+            ],
+            @"actions": @[@"scan camera", @"scan photo", @"night shift toggle", @"__SET_NIGHT_SHIFT_WARMTH__"],
+        },
         @"5.0": @{
             @"features": @[
-                @{ @"symbols": @[@"wand.and.stars"], @"color": @"purple",
+                @{ @"symbols": @[@"sparkles"], @"color": @"purple",
+                   @"title": @"RemoteCompanion Assistant", @"text": @"Control your device in plain English." },
+                @{ @"symbols": @[@"wand.and.stars"], @"color": @"indigo",
                    @"title": @"Rules", @"text": @"Add conditions and actions to any trigger, instead of or as well as its own." },
                 @{ @"symbols": @[@"terminal.fill", @"terminal"], @"color": @"blue",
                    @"title": @"CLI and Log Rules", @"text": @"Run a rule from a command you send, or from a line in the live log." },
-                @{ @"symbols": @[@"hand.tap.fill", @"hand.tap"], @"color": @"orange",
-                   @"title": @"Finger Gestures", @"text": @"Tap and swipe with two to five fingers, each count with its own trigger." },
-                @{ @"symbols": @[@"arrow.left.arrow.right.circle.fill", @"arrow.left.arrow.right"], @"color": @"indigo",
-                   @"title": @"Transfer and Pull", @"text": @"Hand what is playing to another device, or bring it here at the same position." },
-                @{ @"symbols": @[@"hifispeaker.fill", @"speaker.wave.2.fill"], @"color": @"teal",
-                   @"title": @"Audio to This Device", @"text": @"Move audio back from AirPlay, Bluetooth or CarPlay with one command." },
+                @{ @"symbols": @[@"timer"], @"color": @"orange",
+                   @"title": @"Longer Waits", @"text": @"Set waits in minutes or hours, and stop when a time limit runs out." },
             ],
         },
         @"4.9": @{
             @"features": @[
                 @{ @"symbols": @[@"location.circle.fill", @"location.fill"], @"color": @"green",
                    @"title": @"Location Triggers", @"text": @"Run a trigger when you arrive at or leave a place." },
-                @{ @"symbols": @[@"square.grid.2x2.fill"], @"color": @"blue",
-                   @"title": @"Category Bar Off", @"text": @"Hide the category filter bar screen by screen in Layout." },
-                @{ @"symbols": @[@"clock.arrow.circlepath"], @"color": @"indigo",
-                   @"title": @"Version History", @"text": @"Browse past release highlights from the top of Settings." },
+                @{ @"symbols": @[@"arrow.left.arrow.right.circle.fill", @"arrow.left.arrow.right"], @"color": @"blue",
+                   @"title": @"Transfer and Pull Playback", @"text": @"Hand off YouTube, Music or Spotify to another device." },
+                @{ @"symbols": @[@"hand.draw.fill", @"hand.draw"], @"color": @"indigo",
+                   @"title": @"Multi-Finger Gestures", @"text": @"Use two to five fingers for taps, swipes, rotations and slides." },
+                @{ @"symbols": @[@"faceid", @"touchid", @"lock.shield.fill"], @"color": @"teal",
+                   @"title": @"Authenticate Action", @"text": @"Require Face ID, Touch ID or passcode before actions run." },
+                @{ @"symbols": @[@"speaker.wave.2.circle.fill", @"speaker.wave.2.fill"], @"color": @"orange",
+                   @"title": @"Audio to iPhone / iPad", @"text": @"Switch audio back to this device's speaker in one step." },
+                @{ @"symbols": @[@"sun.max.fill"], @"color": @"yellow",
+                   @"title": @"Brightness Up and Down", @"text": @"Step screen brightness by percentage from triggers or scripts." },
+                @{ @"symbols": @[@"waveform.circle.fill", @"waveform"], @"color": @"purple",
+                   @"title": @"Keep Audio When Locked", @"text": @"Keep video app audio playing while the screen locks." },
+                @{ @"symbols": @[@"square.grid.2x2.fill"], @"color": @"green",
+                   @"title": @"More Tweaks and History", @"text": @"Hide AssistiveTouch, Control Center gap, rail styles and Version History." },
             ],
             @"triggers": @[@"Location"],
-            @"actions": @[@"brightness up", @"brightness down"],
+            @"actions": @[@"player transfer", @"player pull", @"airplay iphone", @"__AUTHENTICATE__", @"brightness up", @"brightness down"],
         },
         @"4.8": @{
             @"features": @[
@@ -91,6 +138,8 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
 static NSArray<NSDictionary *> *RCVersionHistory(void) {
     NSDictionary *releases = RCWhatsNewReleases();
     return @[
+        @{ @"version": @"5.2", @"features": releases[@"5.2"][@"features"] },
+        @{ @"version": @"5.1", @"features": releases[@"5.1"][@"features"] },
         @{ @"version": @"5.0", @"features": releases[@"5.0"][@"features"] },
         @{ @"version": @"4.9", @"features": releases[@"4.9"][@"features"] },
         @{ @"version": @"4.8", @"features": releases[@"4.8"][@"features"] },
@@ -536,6 +585,10 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
 @property (nonatomic, copy) NSArray<NSDictionary *> *versions;
 @end
 
+@interface RCVersionHistoryViewController () <UITableViewDataSource>
+@property (nonatomic, strong) NSArray<NSArray *> *rows; // each a version or a feature, and the space above it
+@end
+
 @implementation RCVersionHistoryViewController
 
 - (void)viewDidLoad {
@@ -546,45 +599,62 @@ static UIView *RCWhatsNewFeatureRow(NSDictionary *feature) {
     CGFloat mainBG = [cm tweakValueForKey:@"mainBackground" defaultVal:0.09];
     self.view.backgroundColor = [cm tweakColorForKey:@"settingsBackground" defaultVal:mainBG];
 
-    UIScrollView *scroll = [[UIScrollView alloc] init];
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    scroll.alwaysBounceVertical = YES;
-    [self.view addSubview:scroll];
-    UIStackView *stack = [[UIStackView alloc] init];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 22;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [scroll addSubview:stack];
-
-    NSString *current = [RCWhatsNew currentRelease];
+    // A table, so only the rows on screen are made: making every version's at once held up the
+    // screen's slide in
+    NSMutableArray *rows = [NSMutableArray array];
     for (NSDictionary *version in self.versions) {
-        UILabel *heading = [[UILabel alloc] init];
-        heading.text = [@"Version " stringByAppendingString:version[@"version"]];
-        heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
-        heading.adjustsFontForContentSizeCategory = YES;
-        heading.accessibilityTraits = UIAccessibilityTraitHeader;
-        UILabel *when = [[UILabel alloc] init];
-        when.text = [version[@"version"] isEqualToString:current] ? @"This Version" : version[@"date"];
-        when.font = [UIFont systemFontOfSize:15];
-        when.textColor = [UIColor secondaryLabelColor];
-        UIStackView *head = [[UIStackView alloc] initWithArrangedSubviews:when.text.length ? @[heading, when] : @[heading]];
-        head.axis = UILayoutConstraintAxisVertical;
-        head.spacing = 2;
-        if (version != self.versions.firstObject) [stack setCustomSpacing:44 afterView:stack.arrangedSubviews.lastObject];
-        [stack addArrangedSubview:head];
-        for (NSDictionary *feature in version[@"features"]) [stack addArrangedSubview:RCWhatsNewFeatureRow(feature)];
+        [rows addObject:@[version, @(rows.count ? 44 : 16)]];
+        for (NSDictionary *feature in version[@"features"]) [rows addObject:@[feature, @22]];
     }
+    self.rows = rows;
+    UITableView *table = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    table.backgroundColor = [UIColor clearColor];
+    table.separatorStyle = UITableViewCellSeparatorStyleNone;
+    table.allowsSelection = NO;
+    table.rowHeight = UITableViewAutomaticDimension;
+    table.estimatedRowHeight = 70;
+    table.contentInset = UIEdgeInsetsMake(0, 0, 40, 0);
+    table.dataSource = self;
+    [self.view addSubview:table];
+}
 
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.rows.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"row"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"row"];
+    cell.backgroundColor = [UIColor clearColor];
+    for (UIView *view in [cell.contentView.subviews copy]) [view removeFromSuperview];
+    NSDictionary *item = self.rows[indexPath.row][0];
+    UIView *row = item[@"version"] ? [self headingFor:item] : RCWhatsNewFeatureRow(item);
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell.contentView addSubview:row];
+    UILayoutGuide *safe = cell.contentView.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
-        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-40],
-        [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:28],
-        [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-28],
+        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:[self.rows[indexPath.row][1] doubleValue]],
+        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:28],
+        [row.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-28],
     ]];
+    return cell;
+}
+
+- (UIView *)headingFor:(NSDictionary *)version {
+    UILabel *heading = [[UILabel alloc] init];
+    heading.text = [@"Version " stringByAppendingString:version[@"version"]];
+    heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+    heading.adjustsFontForContentSizeCategory = YES;
+    heading.accessibilityTraits = UIAccessibilityTraitHeader;
+    UILabel *when = [[UILabel alloc] init];
+    when.text = [version[@"version"] isEqualToString:[RCWhatsNew currentRelease]] ? @"This Version" : version[@"date"];
+    when.font = [UIFont systemFontOfSize:15];
+    when.textColor = [UIColor secondaryLabelColor];
+    UIStackView *head = [[UIStackView alloc] initWithArrangedSubviews:when.text.length ? @[heading, when] : @[heading]];
+    head.axis = UILayoutConstraintAxisVertical;
+    head.spacing = 2;
+    return head;
 }
 
 @end

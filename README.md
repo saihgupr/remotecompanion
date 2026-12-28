@@ -44,6 +44,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 - **Loops and Waits**: Repeat and Repeat While blocks, Exit Repeat and Wait Until, with `{round}` for the current round and nesting inside If blocks.
 - **Running and Run History**: see what is running now, stop one run or all, follow a run with the current action highlighted, and keep the last 0 to 50 runs per trigger with the actions as they ran.
 - **Stop Trigger Picker**: choose the trigger to stop from a searchable list with icons and sections, instead of one long action sheet.
+- **Custom Notification Banner Text**: change the title, message and icon of any action's banner in Settings > Notification Banners.
 - **Notification Banners on the Lock Screen**: notification banners show over the lock screen, can wait until the screen turns on with Wait Until Screen Turns On, and can wake the screen with the Wake Screen switch.
 - **Variables**: the Set Variable action saves a value, `{name}` in action text becomes its value, a Variable condition compares it, and Settings > Variables lists saved values.
 - **App Quick Action**: pick an app, then one of its registered shortcuts read live from SpringBoard, with same-type shortcuts told apart and stale entries reported instead of run.
@@ -177,11 +178,14 @@ On macOS 14+, [`tools/mac-rc-assistant/`](tools/mac-rc-assistant/README.md) prov
 - `rc orientation rotate <clockwise|counterclockwise>` - Turn the screen a quarter turn from where it is now, in the direction you choose. It holds the same way `orientation set` does.
 - `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved. *(First done on iOS by ichitaso's UIRotation for Activator.)*
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
+- `rc night shift [on|off|toggle|status]` - Turn Night Shift on or off; `rc night shift warmth [0-100]` sets how warm it is.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.
 - `rc airplane [on|off|toggle]` - Control Airplane Mode.
-- `rc haptic` / `rc screenshot` - Haptic feedback / Screenshot.
+- `rc haptic [light|medium|heavy|double|triple|success|warning|error|long]` - Play a haptic pattern.
+- `rc haptic pattern <steps>` - Play your own pattern: `light`, `tap`, `heavy` or `hold:<ms>`, with pauses in milliseconds between them (e.g. `rc haptic pattern tap 120 tap 300 hold:400`).
+- `rc screenshot` - Screenshot.
 - `rc screenrecord [toggle|start|stop|status]` - Native SpringBoard screen recording control.
 - `rc snapper [open|freeze|instant|close]` - Direct Snapper 2 / Snapper 3 overlay trigger.
 - `rc control-center` - Opens the system Control Center.
@@ -239,6 +243,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc volume` - Returns current volume %.
 - `rc app` - Returns foreground app bundle ID.
 - `rc is-locked` / `rc lock status` - Returns `locked` or `unlocked`.
+- `rc now-playing` - Returns the title and artist of what is playing, or `Nothing Playing`, also once it has been paused for ten minutes.
 - `rc player status` - Returns detailed playback state (`Playing`, `Paused`, `Stopped`, etc.).
 - `rc mute status` - Returns current media mute state and level.
 - `rc logs` - Stream live debug logs from the device (tail `/tmp/remotecommand.log`).
@@ -257,6 +262,10 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 
 ### System & Diagnostics
 - `rc uicache` - Refresh the icon cache.
+- `rc widget refresh` - Read the values on widgets again now, for example at the end of a script that changes one.
+- `rc widget icon <button> <symbol> [color]` - Change the icon of a widget button, by its name, such as `rc widget icon "Front Door" lock.fill green`. The symbol is an SF Symbol. Variables work in every part, such as `{door_icon}`.
+- `rc widget color <button> <color>` - Change its color: blue, indigo, purple, pink, red, orange, yellow, green, mint, teal, cyan or gray.
+- `rc widget reset <button>` - Return to the icon and color from the settings.
 - `rc respring` - Restart SpringBoard.
 - `rc safemode` - Enter Safe Mode (tweaks disabled).
 - `rc ldrestart` - Soft-reboot the device.
@@ -624,6 +633,8 @@ Apps you can drive through an add-on today, each shipped by the app or tweak in 
 | Audio | AudioHandoff | [AudioHandoff](https://github.com/saihgupr/AudioHandoff) | Connect, disconnect, or summon headphones to a device and toggle automatic switching |
 <!-- ADDONS:END -->
 
+Settings > Add-ons > Get Add-ons lists these and more, and opens each one in Sileo or Zebra, or its web page.
+
 The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, validate it with `tools/addon-lint.py`, add it to [`docs/addons.json`](docs/addons.json), and run `python3 tools/sync-addons-readme.py` (or open an issue with the repo and add-on file). [`examples/`](examples) has three files you can try without installing anything.
 
 <details>
@@ -641,7 +652,7 @@ RemoteCompanion introduces a powerful Lua bridge that allows you to execute arbi
 | :--- | :--- |
 | `log(msg)` | Writes to the system log (syslog). |
 | `delay(seconds)` | Pauses execution for `seconds`. |
-| `haptic()` | Triggers a standard haptic feedback. |
+| `haptic([pattern])` | Plays a haptic pattern: `haptic()`, `haptic("double")` or `haptic("pattern tap 120 tap")`. |
 | `openURL(url)` | Opens a URL scheme (e.g. `prefs:root=General`). |
 | `dlopen(path)` | Loads a dynamic library. Returns `true` on success. |
 | `objc_call(target, selector, args...)` | Calls an Objective-C method. `target` can be a class name string or an instance. |

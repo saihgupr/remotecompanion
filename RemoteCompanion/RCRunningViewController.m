@@ -6,11 +6,6 @@
 #import "RCRunHistoryViewController.h"
 #import <notify.h>
 
-// The symbol a trigger's row shows on the Triggers screen
-@interface RCTriggersViewController (RunningIcons)
-+ (NSString *)iconNameForTrigger:(NSString *)triggerKey;
-@end
-
 @interface RCRunningViewController ()
 @property (nonatomic, strong) NSArray<NSDictionary *> *runs;
 @property (nonatomic, strong) NSTimer *refreshTimer;
@@ -265,7 +260,7 @@ static const NSInteger kRCRecentRunsShown = 5;
     cell.textLabel.text = [cm displayNameForTrigger:key];
     cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
     cell.textLabel.textColor = [UIColor labelColor];
-    cell.imageView.image = [UIImage systemImageNamed:[RCTriggersViewController iconNameForTrigger:key]];
+    cell.imageView.image = [RCTriggersViewController listIconForTrigger:key size:22];
     cell.imageView.tintColor = [UIColor systemGrayColor];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@ · %@", [run[@"test"] boolValue] ? @"Test · " : @"", [self elapsedText:[run[@"seconds"] doubleValue]], [self stepTextForRun:run]];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];

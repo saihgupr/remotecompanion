@@ -42,9 +42,11 @@
 #import "RCClearNotificationsCommand.h"
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
+#import "RCHapticPattern.h"
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
+#import "RCWidgetPlaces.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
@@ -58,6 +60,16 @@
 #import "RCAssistant.h"
 #import "RCAssistantOverlay.h"
 #import "RCWidgetStore.h"
+#import "RCControlCenterWidget.h"
+
+// What widgets show as values (at the end, by the widget taps)
+static void rc_widget_values_config_changed(NSDictionary *config);
+static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced);
+static void rc_widget_values_refresh_now(void);
+static NSString *rc_widget_look_command(NSString *command);
+static void rc_widget_values_start(void);
+static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay);
+static BOOL rc_widget_values_include(NSArray<NSString *> *commands);
 
 @interface CLLocationManager (RemoteCompanionPrivate)
 + (BOOL)locationServicesEnabled;
@@ -69,13 +81,16 @@
 
 void RCTriggerHapticFor(NSString *triggerKey);
 static void trigger_haptic();
+static BOOL RC_IsHapticsEnabledForTrigger(NSString *triggerKey);
+static void RC_PlayHapticPattern(NSString *pattern);
+static void RC_NoteTriggerHaptic(NSString *triggerKey);
 static void toggle_system_vibration(BOOL silentMode, BOOL enable);
 static BOOL get_system_vibration(BOOL silentMode);
 static void toggle_location_services(BOOL state);
 static BOOL get_location_services_state(void);
 
-static NSString *g_currentAppBundleId = nil;
-static NSString *g_previousAppBundleId = nil;
+static void rc_note_front_app(NSString *bundleId);
+static NSString *rc_previous_app(void);
 static SBProximitySensorManager *g_proximitySensorManager = nil;
 static BOOL g_forceProximityDetection = NO;
 static int g_latestHIDProximityState = -1;
@@ -1055,6 +1070,63 @@ static id rc_axsettings_shared(void) {
     return ((id (*)(id, SEL))objc_msgSend)(cls, @selector(sharedInstance));
 }
 
+// Night Shift: CoreBrightness's client, the one Settings and Control Center use
+typedef struct {
+    BOOL active;
+    BOOL enabled;
+    BOOL sunSchedulePermitted;
+    int mode;
+    struct { struct { int hour, minute; } from, to; } schedule;
+    unsigned long long disableFlags;
+    BOOL available;
+    char spare[32]; // room for fields a newer iOS adds
+} RCNightShiftStatus;
+
+static id rc_night_shift_client(void) {
+    static id client;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW);
+        Class cls = objc_getClass("CBBlueLightClient");
+        SEL supported = NSSelectorFromString(@"supportsBlueLightReduction");
+        if (cls && (![cls respondsToSelector:supported] || ((BOOL (*)(id, SEL))objc_msgSend)(cls, supported))) client = [[cls alloc] init];
+    });
+    return client;
+}
+
+// 1 on, 0 off, -1 unknown
+static int rc_night_shift_state(void) {
+    id client = rc_night_shift_client();
+    SEL get = NSSelectorFromString(@"getBlueLightStatus:");
+    if (![client respondsToSelector:get]) return -1;
+    RCNightShiftStatus status;
+    memset(&status, 0, sizeof(status));
+    if (!((BOOL (*)(id, SEL, RCNightShiftStatus *))objc_msgSend)(client, get, &status)) return -1;
+    return status.enabled ? 1 : 0;
+}
+
+static BOOL rc_night_shift_set(BOOL on) {
+    id client = rc_night_shift_client();
+    SEL set = NSSelectorFromString(@"setEnabled:");
+    return [client respondsToSelector:set] && ((BOOL (*)(id, SEL, BOOL))objc_msgSend)(client, set, on);
+}
+
+// The color temperature in Settings, 0 (Less Warm) to 100 (More Warm); -1 unknown
+static float rc_night_shift_warmth(void) {
+    id client = rc_night_shift_client();
+    SEL get = NSSelectorFromString(@"getStrength:");
+    float strength = 0;
+    if (![client respondsToSelector:get] || !((BOOL (*)(id, SEL, float *))objc_msgSend)(client, get, &strength)) return -1;
+    return strength * 100.0f;
+}
+
+static BOOL rc_night_shift_set_warmth(float percent) {
+    id client = rc_night_shift_client();
+    SEL set = NSSelectorFromString(@"setStrength:commit:");
+    return [client respondsToSelector:set] &&
+           ((BOOL (*)(id, SEL, float, BOOL))objc_msgSend)(client, set, fmaxf(0, fminf(100, percent)) / 100.0f, YES);
+}
+
 static BOOL rc_assistive_touch_is_on(void) {
     id settings = rc_axsettings_shared();
     if (settings && [settings respondsToSelector:@selector(assistiveTouchEnabled)]) {
@@ -1563,7 +1635,10 @@ void RCShowBanner(NSString *title, NSString *subtitle, NSString *iconSymbol, NST
 }
 
 // Settings > Banners switches for actions that show a banner of their own (defined below)
+void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle, NSString **icon);
 static BOOL rc_own_banner_enabled(NSString *bannerId);
+static void rc_show_custom_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon);
+static void rc_show_own_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon);
 
 static void inject_hid_event(uint32_t page, uint32_t usage, uint64_t durationNs, IOOptionBits flags) {
     static dispatch_queue_t hidQueue;
@@ -2816,8 +2891,9 @@ static void rc_note_action_sequence_edit(NSDictionary *config) {
 
 static NSDictionary *g_ccButtonsSnapshot = nil;
 
-// Captures the Control Center button triggers (name, customName, icon) so any add, remove,
-// rename, or icon edit tells CCSupport and active RCCCButton instances to refresh live.
+// Captures the Control Center button triggers (name, customName, icon) and the widgets shown there
+// (title, size) so any add, remove, rename, resize, or icon edit tells CCSupport and active modules
+// to refresh live.
 static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
     NSDictionary *triggers = [config[@"triggers"] isKindOfClass:[NSDictionary class]] ? config[@"triggers"] : nil;
     NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
@@ -2832,6 +2908,10 @@ static NSDictionary *rc_cc_buttons_snapshot(NSDictionary *config) {
         NSString *icon = [trigger[@"icon"] isKindOfClass:[NSString class]] ? trigger[@"icon"] : @"";
         snapshot[key] = @{ @"name": name, @"customName": customName, @"icon": icon };
     }
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]][@"slots"]) {
+        if (![slot[@"added"] boolValue] || [slot[@"controlCenter"] integerValue] == 0) continue;
+        snapshot[[NSString stringWithFormat:@"widget_%@", slot[@"slot"]]] = @{ @"name": slot[@"title"], @"size": slot[@"controlCenter"] };
+    }
     return [snapshot copy];
 }
 
@@ -2845,6 +2925,7 @@ static void rc_note_cc_buttons_change(NSDictionary *config) {
     if (!changed) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         notify_post("com.opa334.ccsupport/ReloadProviders");
+        notify_post("com.opa334.ccsupport/ReloadSizes");
         [[NSNotificationCenter defaultCenter] postNotificationName:@"com.saihgupr.remotecompanion.ccbutton.refresh" object:nil];
     });
 }
@@ -2894,6 +2975,7 @@ static void load_trigger_config() {
                 // Another editor (the app or the web UI) may have changed an action sequence
                 rc_note_action_sequence_edit(newConfig);
                 rc_note_cc_buttons_change(newConfig);
+                rc_widget_values_config_changed(newConfig);
                 [RCWidgetStore writeSnapshotFromConfig:newConfig force:NO];
                 // A triple press binding may have changed: tell iOS whether its own shortcut is on
                 dispatch_async(dispatch_get_main_queue(), ^{ RC_RefreshAXTriplePress(); });
@@ -4660,6 +4742,8 @@ static BOOL rc_mt_stop_and_dismiss(id mgr, id timer, NSError **outError) {
     return !(outError && *outError);
 }
 
+static CFAbsoluteTime g_rcTimerEndsAt = 0; // of the running timer last told about, for the widgets
+
 static NSString *rc_mt_format_status_line(id timer) {
     NSUInteger st = rc_mt_timer_state(timer);
     NSString *stateStr = @"Stopped";
@@ -4669,6 +4753,7 @@ static NSString *rc_mt_format_status_line(id timer) {
 
     double rem = rc_mt_timer_double(timer, @"remainingTime");
     double dur = rc_mt_timer_double(timer, @"duration");
+    g_rcTimerEndsAt = st == RCMTTimerStateRunning ? CFAbsoluteTimeGetCurrent() + MAX(0, rem) : 0;
     NSString *durStr = [RCTimerCommand displayDurationForSeconds:dur];
     NSString *labelTag = rc_mt_has_custom_label(timer)
         ? [NSString stringWithFormat:@" [%@]", rc_mt_timer_string(timer, @"title")]
@@ -5536,6 +5621,9 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
         return NO;
     } else if ([key isEqualToString:@"lpm"]) {
         actual = [[NSProcessInfo processInfo] isLowPowerModeEnabled] ? @"ON" : @"OFF";
+    } else if ([key isEqualToString:@"night_shift"]) {
+        int on = rc_night_shift_state();
+        if (on >= 0) actual = on ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"flashlight"]) {
         actual = rc_flashlight_is_on() ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"carplay"]) {
@@ -5698,6 +5786,7 @@ static void rc_variables_save_soon(void) {
         }
         [data writeToFile:kRCVariablesPath atomically:YES];
         notify_post(kRCVariablesChangedNotification);
+        rc_widget_values_changed(@[@"var "], 0);
     });
 }
 
@@ -5856,7 +5945,7 @@ static NSString *rc_fill_action(NSString *text) {
         }
         return rc_fill_placeholders_mode(text, RCFillQuoted);
     }
-    // A Toast's and a notification's parts are in double quotes: a " in a value would end one early
+    // Parts in double quotes: a " in a value would end one early (`widget` fills word-by-word later)
     if ([lower hasPrefix:@"toast "] || [lower hasPrefix:@"notify "]) return rc_fill_placeholders_mode(text, RCFillQuoted);
     return rc_fill_placeholders_mode(text, RCFillPlain);
 }
@@ -6134,7 +6223,7 @@ static NSString *rc_banner_read_state(NSString *key, NSString *statusCmd, NSStri
 
 // Banner for a picked toggle: the state it switched to. Commands that aren't a
 // state change (e.g. "bt connect ...", "flashlight status") get no banner.
-static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString *icon) {
+static void rc_banner_show_toggle_state(NSString *cmd, NSString *bannerId, NSString *title, NSString *icon) {
     static NSArray *defs;
     static NSDictionary *words;
     static dispatch_once_t once;
@@ -6151,6 +6240,7 @@ static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString
             @{ @"key": @"location", @"prefixes": @[@"location services ", @"locationservices ", @"location ", @"gps "], @"status": @"location status" },
             @{ @"key": @"rotate", @"prefixes": @[@"rotate "] },
             @{ @"key": @"appearance", @"prefixes": @[@"appearance "] },
+            @{ @"key": @"nightshift", @"prefixes": @[@"night shift "], @"status": @"night shift status" },
             @{ @"key": @"flashlight", @"prefixes": @[@"flashlight ", @"flash "] },
             @{ @"key": @"screenrecord", @"prefixes": @[@"screenrecord "], @"status": @"screenrecord status", @"cond": @"screenrecord" },
             @{ @"key": @"silent_vibration", @"prefixes": @[@"vibration silent-"], @"status": @"vibration silent-status" },
@@ -6173,19 +6263,19 @@ static void rc_banner_show_toggle_state(NSString *cmd, NSString *title, NSString
             if ([arg isEqualToString:@"status"] || [arg hasPrefix:@"connect"] || [arg hasPrefix:@"disconnect"]) return;
             NSDictionary *defWords = def[@"words"] ?: words;
             if (defWords[arg]) {
-                rc_show_hud_toast(title, defWords[arg], icon);
+                rc_show_custom_banner(bannerId, title, defWords[arg], icon);
                 return;
             }
             // "toggle", or a value (Auto-Lock "2m", a flashlight level): read the result
             // back once the change has landed
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                rc_show_hud_toast(title, rc_banner_read_state(def[@"key"], def[@"status"], def[@"cond"]), icon);
+                rc_show_custom_banner(bannerId, title, rc_banner_read_state(def[@"key"], def[@"status"], def[@"cond"]), icon);
             });
             return;
         }
     }
     // A toggle the tweak can't read back (e.g. Mute): name only
-    rc_show_hud_toast(title, nil, icon);
+    rc_show_custom_banner(bannerId, title, nil, icon);
 }
 
 static NSString *rc_banner_app_name(NSString *arg) {
@@ -6203,6 +6293,46 @@ static BOOL rc_own_banner_enabled(NSString *bannerId) {
     load_trigger_config();
     NSArray *off = g_triggerConfig[@"bannerOptOut"];
     return !([off isKindOfClass:[NSArray class]] && [off containsObject:bannerId]);
+}
+
+// Settings > Notification Banners > Edit Banner. Config "bannerTexts" holds what was changed, by
+// banner id: { title, message, icon }, each left out when it's the banner's own; an empty message
+// shows none. {status} is what the banner would have said ("On", an app's name), and saved
+// variables fill in as they do in a Notification Banner action.
+void RCCustomizeBanner(NSString *bannerId, NSString **title, NSString **subtitle, NSString **icon) {
+    load_trigger_config();
+    NSDictionary *texts = g_triggerConfig[@"bannerTexts"];
+    NSDictionary *mine = [texts isKindOfClass:[NSDictionary class]] && bannerId ? texts[bannerId] : nil;
+    if (![mine isKindOfClass:[NSDictionary class]]) return;
+    NSString *status = *subtitle ?: @"";
+    NSString *(^fill)(id) = ^NSString *(id text) {
+        if (![text isKindOfClass:[NSString class]]) return nil;
+        // Around {status}, so nothing inside a song or app name is taken for a variable
+        NSMutableArray *parts = [NSMutableArray array];
+        for (NSString *part in [text componentsSeparatedByString:@"{status}"]) [parts addObject:rc_fill_placeholders(part)];
+        return [[parts componentsJoinedByString:status] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    };
+    NSString *newTitle = fill(mine[@"title"]), *newMessage = fill(mine[@"message"]);
+    if (newTitle.length) *title = newTitle;
+    if (newMessage) *subtitle = newMessage.length ? newMessage : nil;
+    if ([mine[@"icon"] isKindOfClass:[NSString class]] && [mine[@"icon"] length]) *icon = mine[@"icon"];
+}
+
+BOOL RCBannerHasCustomText(NSString *bannerId) {
+    load_trigger_config();
+    NSDictionary *texts = g_triggerConfig[@"bannerTexts"];
+    NSDictionary *mine = [texts isKindOfClass:[NSDictionary class]] && bannerId ? texts[bannerId] : nil;
+    return [mine isKindOfClass:[NSDictionary class]] && mine.count > 0;
+}
+
+static void rc_show_custom_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon) {
+    RCCustomizeBanner(bannerId, &title, &subtitle, &icon);
+    rc_show_hud_toast(title, subtitle, icon);
+}
+
+// An action's own banner, unless it's switched off
+static void rc_show_own_banner(NSString *bannerId, NSString *title, NSString *subtitle, NSString *icon) {
+    if (rc_own_banner_enabled(bannerId)) rc_show_custom_banner(bannerId, title, subtitle, icon);
 }
 
 static BOOL rc_banners_wake_screen(void) {
@@ -6354,24 +6484,25 @@ static void rc_maybe_show_action_banner(NSString *action) {
     if (!entry) return;
 
     NSString *title = [entry[@"title"] isKindOfClass:[NSString class]] ? entry[@"title"] : action;
+    NSString *bannerId = [entry[@"id"] isKindOfClass:[NSString class]] ? entry[@"id"] : nil;
     NSString *icon = [entry[@"icon"] isKindOfClass:[NSString class]] ? entry[@"icon"] : nil;
 
     if ([entry[@"toggle"] boolValue]) {
-        rc_banner_show_toggle_state(cmd, title, icon);
+        rc_banner_show_toggle_state(cmd, bannerId, title, icon);
         return;
     }
 
     // Results that need the action to land first: the new volume or brightness, what's playing
     if ([cmd isEqualToString:@"volume up"] || [cmd isEqualToString:@"vol up"] || [cmd isEqualToString:@"volume down"] || [cmd isEqualToString:@"vol down"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            rc_show_hud_toast(title, rc_banner_volume_percent(), icon);
+            rc_show_custom_banner(bannerId, title, rc_banner_volume_percent(), icon);
         });
         return;
     }
     if ([cmd isEqualToString:@"brightness up"] || [cmd hasPrefix:@"brightness up "] ||
         [cmd isEqualToString:@"brightness down"] || [cmd hasPrefix:@"brightness down "]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            rc_show_hud_toast(title, rc_brightness_percent_text(), icon);
+            rc_show_custom_banner(bannerId, title, rc_brightness_percent_text(), icon);
         });
         return;
     }
@@ -6380,7 +6511,7 @@ static void rc_maybe_show_action_banner(NSString *action) {
         double delay = ([cmd isEqualToString:@"next"] || [cmd isEqualToString:@"prev"]) ? 0.8 : 0.3;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             rc_banner_now_playing(^(NSString *nowPlaying) {
-                rc_show_hud_toast(title, nowPlaying, icon);
+                rc_show_custom_banner(bannerId, title, nowPlaying, icon);
             });
         });
         return;
@@ -6420,14 +6551,15 @@ static void rc_maybe_show_action_banner(NSString *action) {
     else if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"]) {
         subtitle = rc_brightness_percent_text();
     }
-    else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "]) {
+    else if ([cmd hasPrefix:@"set-vol "] || [cmd hasPrefix:@"ringer volume "] || [cmd hasPrefix:@"brightness "] || [cmd hasPrefix:@"night shift warmth "]) {
         // All take 0-100
         float level = [[cmd substringFromIndex:[cmd rangeOfString:@" " options:NSBackwardsSearch].location + 1] floatValue];
         subtitle = [NSString stringWithFormat:@"%.0f%%", fmaxf(0, fminf(100, level))];
     }
     else if ([cmd isEqualToString:@"previous app"] || [cmd isEqualToString:@"last app"]) {
         // Still the app being switched to: the switch itself lands asynchronously
-        if (g_previousAppBundleId.length) subtitle = rc_banner_app_name(g_previousAppBundleId);
+        NSString *previous = rc_previous_app();
+        if (previous) subtitle = rc_banner_app_name(previous);
     }
     else {
         // Connect / Disconnect Bluetooth and Connect AirPlay: the device name as entered
@@ -6442,7 +6574,7 @@ static void rc_maybe_show_action_banner(NSString *action) {
             break;
         }
     }
-    rc_show_hud_toast(title, subtitle, icon);
+    rc_show_custom_banner(bannerId, title, subtitle, icon);
 }
 
 // Who can reach the Web UI's server, the webUIAccess setting: "any" (the default), "networks" (only
@@ -6536,6 +6668,8 @@ static BOOL rc_command_needs_token(NSString *cmd, int depth) {
            [trimmed hasPrefix:@"unlock-passcode"] ||
            // Variables go into Terminal commands, and can hold anything (names, codes, output)
            [trimmed isEqualToString:@"var"] || [trimmed hasPrefix:@"var "] ||
+           // Web UI API token read/write commands
+           ([trimmed hasPrefix:@"webui "] && [[[trimmed substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix:@"token"]) ||
            // Add-on changes: Run as Root lets an add-on's programs run with full access, and
            // settings and on/off change what installed tweaks do
            rc_addons_command_changes_something(trimmed);
@@ -9079,6 +9213,7 @@ static BOOL rc_carplay_connected(void) {
 static void rc_carplay_state_changed(BOOL connected, NSString *source) {
     if (connected == g_carPlayConnected) return;
     g_carPlayConnected = connected;
+    rc_widget_values_changed(@[@"carplay"], 0);
     // Until the first session update has landed, a session that was already connected
     // (e.g. after a respring) isn't a new connection
     if (!g_carPlayReady) return;
@@ -9270,6 +9405,7 @@ static void rc_watch_schedule_update(NSString *source) {
         BOOL connected = rc_watch_connected();
         if (connected == g_watchConnected) return;
         g_watchConnected = connected;
+        rc_widget_values_changed(@[@"watch"], 0);
         SRLogMin(@"⌚ [RCWatch] Transition detected (%@): WATCH %@", source, connected ? @"CONNECTED" : @"DISCONNECTED");
         RCExecuteTrigger(connected ? @"trigger_watch_connect" : @"trigger_watch_disconnect");
     });
@@ -9515,7 +9651,9 @@ static void rc_watch_battery_handle_devices(NSArray *devices, BOOL seedOnly, NSS
 @implementation RCWatchBatteryObserver
 - (void)connectedDevicesDidChange:(NSArray *)devices {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (g_watchBatteryObserving) rc_watch_battery_handle_devices(devices, NO, @"connectedDevicesDidChange");
+        if (!g_watchBatteryObserving) return;
+        rc_watch_battery_handle_devices(devices, NO, @"connectedDevicesDidChange");
+        rc_widget_values_changed(@[@"watch"], 1.0);
     });
 }
 @end
@@ -9533,7 +9671,7 @@ static BOOL rc_watch_battery_has_configured_trigger(NSDictionary *config) {
 }
 
 static void rc_watch_battery_refresh_observer(NSDictionary *config) {
-    BOOL shouldObserve = rc_watch_features_available() && rc_watch_battery_has_configured_trigger(config);
+    BOOL shouldObserve = rc_watch_features_available() && (rc_watch_battery_has_configured_trigger(config) || rc_widget_values_include(@[@"watch"]));
     dispatch_async(dispatch_get_main_queue(), ^{
         if (shouldObserve == g_watchBatteryObserving) return;
         if (shouldObserve) {
@@ -9582,6 +9720,7 @@ static void rc_orientation_maybe_changed(void) {
         BOOL landscape = rc_screen_is_landscape();
         if (landscape == g_rcLandscape) return;
         g_rcLandscape = landscape;
+        rc_widget_values_changed(@[@"orientation"], 0);
         SRLogMin(@"🔄 [RCSystem] Screen turned to %@.", landscape ? @"LANDSCAPE" : @"PORTRAIT");
         RCExecuteTrigger(landscape ? @"trigger_device_rotated_landscape" : @"trigger_device_rotated_portrait");
     });
@@ -10506,6 +10645,7 @@ static void rc_focus_maybe_changed(void) {
         NSString *before = g_rcFocusActive;
         if ((!now && !before) || (now && before && [rc_normalized_name(now) isEqualToString:rc_normalized_name(before)])) return;
         g_rcFocusActive = now;
+        rc_widget_values_changed(@[@"focus", @"dnd"], 0);
         if (before) rc_focus_fire(NO, before, now == nil);
         if (now) rc_focus_fire(YES, now, YES);
     });
@@ -10614,6 +10754,8 @@ static void handle_lock_state_notification(CFNotificationCenterRef center, void 
 
 static BOOL g_mediaStateInitialized = NO;
 static BOOL g_lastMediaPlayingState = NO;
+static CFAbsoluteTime g_mediaPausedSince = 0; // since when what's loaded is paused, 0 while it plays
+static const NSTimeInterval kRCPausedMediaShownFor = 10 * 60;
 static NSString *g_lastMediaTitle = nil;
 static NSString *g_lastMediaArtist = nil;
 static NSString *g_lastMediaBundleID = nil;
@@ -10639,6 +10781,11 @@ static void handle_media_state_change() {
                 
                 if (!g_mediaStateInitialized) {
                     g_lastMediaPlayingState = isPlayingNow;
+                    if (!isPlayingNow) {
+                        // Paused before RC started: the app's last report is the best there is
+                        NSDate *reported = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
+                        g_mediaPausedSince = MIN(CFAbsoluteTimeGetCurrent(), [reported isKindOfClass:[NSDate class]] ? reported.timeIntervalSinceReferenceDate : INFINITY);
+                    }
                     g_lastMediaTitle = [title copy];
                     g_lastMediaArtist = [artist copy];
                     g_lastMediaBundleID = [bundleID copy];
@@ -10648,6 +10795,10 @@ static void handle_media_state_change() {
                     return;
                 }
                 
+                if (isPlayingNow != g_lastMediaPlayingState || ![title isEqualToString:g_lastMediaTitle ?: @""]) {
+                    g_mediaPausedSince = isPlayingNow ? 0 : CFAbsoluteTimeGetCurrent();
+                    rc_widget_values_changed(@[@"now-playing", @"is-playing", @"player"], 0);
+                }
                 if (isPlayingNow != g_lastMediaPlayingState) {
                     playingChanged = YES;
                     g_lastMediaPlayingState = isPlayingNow;
@@ -10700,6 +10851,7 @@ static void rc_battery_level_changed(void) {
     int before = g_rcBatteryPercent;
     if (now < 0 || now == before) return;
     g_rcBatteryPercent = now;
+    rc_widget_values_changed(@[@"battery"], 0);
     if (before < 0) return; // the first reading: nothing crossed yet
     NSDictionary *triggers = g_triggerConfig[@"triggers"];
     if (![triggers isKindOfClass:[NSDictionary class]]) return;
@@ -10821,6 +10973,7 @@ static void register_system_event_observers() {
                      queue:[NSOperationQueue mainQueue] 
                 usingBlock:^(NSNotification *note) {
         handle_power_state_transition(is_device_power_connected(), @"UIDeviceBatteryStateDidChangeNotification");
+        rc_widget_values_changed(@[@"battery"], 0);
     }];
     [nc addObserverForName:UIDeviceBatteryLevelDidChangeNotification 
                     object:nil 
@@ -10896,6 +11049,8 @@ static void register_system_event_observers() {
     RCFindMyConfigChanged();
     rc_findmy_start_watching();
     RCLocationTriggersConfigChanged(g_triggerConfig[@"triggers"]);
+
+    rc_widget_values_start();
 
     // Media State changes (Darwin Notifications)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 
@@ -12011,9 +12166,15 @@ static int lua_delay(lua_State *L) {
     return 0;
 }
 
-// Lua binding: haptic()
+// Lua binding: haptic([pattern]), such as haptic("double") or haptic("pattern tap 120 tap")
 static int lua_haptic(lua_State *L) {
-    trigger_haptic();
+    const char *text = luaL_optstring(L, 1, NULL);
+    NSString *pattern = nil;
+    if (text) {
+        pattern = [RCHapticPattern normalized:[NSString stringWithUTF8String:text]];
+        if (!pattern) return luaL_error(L, "unknown haptic pattern");
+    }
+    RC_PlayHapticPattern(pattern);
     return 0;
 }
 
@@ -12843,7 +13004,7 @@ static NSString *rc_execute_ha_command(NSString *cmdArgs) {
     NSString *path = [NSString stringWithFormat:@"/api/services/%@/%@", domain, service];
     NSDictionary *res = rc_execute_ha_request(path, @"POST", payload, nil, nil);
     if ([res[@"ok"] boolValue]) {
-        if (rc_own_banner_enabled(@"__HA_PICKER__")) rc_show_hud_toast(@"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
+        rc_show_own_banner(@"__HA_PICKER__", @"Home Assistant", rc_ha_toast_message(domain, service, payload, res), @"house.fill");
         return [NSString stringWithFormat:@"Home Assistant call succeeded: %@.%@\n", domain, service];
     } else {
         return [NSString stringWithFormat:@"Home Assistant call failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -13107,7 +13268,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
             } else {
                 NSHTTPURLResponse *http = (NSHTTPURLResponse *)resp;
                 if (http.statusCode >= 200 && http.statusCode < 400) {
-                    if (!kmToastsDisabled && rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", @"Triggered URL Macro", @"command");
+                    if (!kmToastsDisabled) rc_show_own_banner(@"__KM_TRIGGER__", @"Keyboard Maestro", @"Triggered URL Macro", @"command");
                     respMsg = [NSString stringWithFormat:@"Keyboard Maestro trigger succeeded (HTTP %ld)\n", (long)http.statusCode];
                 } else if (http.statusCode == 401) {
                     respMsg = @"Keyboard Maestro error (HTTP 401: Unauthorized - Check Username/Password)\n";
@@ -13233,7 +13394,7 @@ static NSString *rc_execute_km_command(NSString *cmdArgs) {
     
     if ([res[@"ok"] boolValue]) {
         NSString *toastMsg = [NSString stringWithFormat:@"Triggered %@", displayName];
-        if (rc_own_banner_enabled(@"__KM_TRIGGER__")) rc_show_hud_toast(@"Keyboard Maestro", toastMsg, @"command");
+        rc_show_own_banner(@"__KM_TRIGGER__", @"Keyboard Maestro", toastMsg, @"command");
         return [NSString stringWithFormat:@"Keyboard Maestro macro triggered: %@\n", displayName];
     } else {
         return [NSString stringWithFormat:@"Keyboard Maestro trigger failed: %@\n", res[@"error"] ?: @"Unknown error"];
@@ -13428,7 +13589,7 @@ static NSString *rc_execute_mqtt_command(NSString *cmdArgs) {
     BOOL success = rc_mqtt_publish(host, port, user, pass, clientId, topic, payload ?: @"", 0, NO, &error);
     if (success) {
         NSString *toastDetail = payload.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", topic, payload] : topic;
-        if (rc_own_banner_enabled(@"__MQTT_PUBLISH__")) rc_show_hud_toast(@"MQTT Published", toastDetail, @"antenna.radiowaves.left.and.right");
+        rc_show_own_banner(@"__MQTT_PUBLISH__", @"MQTT Published", toastDetail, @"antenna.radiowaves.left.and.right");
         return [NSString stringWithFormat:@"MQTT message published to '%@'\n", topic];
     } else {
         return [NSString stringWithFormat:@"MQTT publish failed: %@\n", error.localizedDescription ?: @"Connection error"];
@@ -13951,7 +14112,7 @@ static NSString *rc_open_camera_unified(NSInteger mode, NSInteger device, double
     
     // Banners row: Camera Record Toggle when recording starts, else Open (Video) Camera
     NSString *bannerId = (autoShutter && mode == 1) ? @"camera record" : (mode == 1 ? @"__CAMERA_VIDEO_PICKER__" : @"__CAMERA_PICKER__");
-    if (rc_own_banner_enabled(bannerId)) rc_show_hud_toast(@"Camera", modeDesc, icon);
+    rc_show_own_banner(bannerId, @"Camera", modeDesc, icon);
     return [NSString stringWithFormat:@"Opened Camera in %@\n", modeDesc];
 }
 
@@ -14490,10 +14651,12 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"orientation set <mode>", @"Rotate screen (portrait, landscape left/right, upside down, auto)"],
             @[@"orientation rotate <direction>", @"Turn the screen a quarter turn (clockwise, counterclockwise)"],
             @[@"appearance [dark|light|toggle]", @"Light or dark appearance"],
+            @[@"night shift [on|off|toggle|status]", @"Night Shift"],
+            @[@"night shift warmth [0-100]", @"Print or set how warm Night Shift is"],
             @[@"dnd [on|off|toggle|status]", @"Do Not Disturb"],
             @[@"assistive touch [on|off|toggle|status]", @"AssistiveTouch on-screen button"],
             @[@"low power mode [on|off|toggle|status]", @"Low Power Mode"],
-            @[@"haptic", @"Play a haptic tap"],
+            @[@"haptic [pattern]", @"Play a haptic pattern (light, heavy, double, triple, success, warning, error, long, or your own)"],
             @[@"screenshot", @"Take a screenshot"],
             @[@"proximity [on|off]", @"Read or force the proximity sensor"],
             @[@"nfc scanner [pause|resume|toggle]", @"Pause or resume NFC scanning"],
@@ -14582,6 +14745,10 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"rc-run <clientId> <command>", @"Run a command on another device's Web UI"],
         ]},
         @{@"title": @"System", @"rows": @[
+            @[@"widget refresh", @"Read the values on widgets again now"],
+            @[@"widget icon <button> <symbol> [color]", @"Change the icon of a widget button"],
+            @[@"widget color <button> <color>", @"Change the color of a widget button"],
+            @[@"widget reset <button>", @"Return to the icon and color from the settings"],
             @[@"respring", @"Restart SpringBoard"],
             @[@"safemode", @"Enter Safe Mode"],
             @[@"ldrestart", @"Soft reboot"],
@@ -16713,14 +16880,14 @@ static NSString *rc_player_queue_run(NSString *addOnId, BOOL album) {
     NSString *shown = rc_player_name_for(addOnId);
 
     NSString *mapped = rc_player_queue_addon_command(addOnId, album);
-    NSString *reply = RCAddOnsHandleCommand(mapped);
+    NSString *reply = RCAddOnsHandleCommandForAction(mapped, album ? @"player queue album" : @"player queue artist");
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
     // Zefy's own action shows "Spotify / Album Queued" itself; only banner the ones that don't
     if (!RCAddOnsCommandShowsOwnBanner(mapped) &&
         rc_own_banner_enabled(album ? @"player queue album" : @"player queue artist")) {
-        rc_show_hud_toast(album ? @"Album Queued" : @"Artist Queued", shown,
+        rc_show_custom_banner(album ? @"player queue album" : @"player queue artist", album ? @"Album Queued" : @"Artist Queued", shown,
                           album ? @"music.note.list" : @"music.mic");
     }
     return reply;
@@ -16746,13 +16913,13 @@ static NSString *rc_player_like_run(NSString *addOnId, BOOL unlike) {
     if (!mapped) {
         return [NSString stringWithFormat:@"Error: %@ has no %@ command (music and zefy only)\n", shown, unlike ? @"unlike" : @"like"];
     }
-    NSString *reply = RCAddOnsHandleCommand(mapped);
+    NSString *reply = RCAddOnsHandleCommandForAction(mapped, unlike ? @"player unlike" : @"player like");
     if (reply.length == 0) {
         return [NSString stringWithFormat:@"Error: The %@ add-on is not installed or is disabled\n", shown];
     }
     // Both add-ons define a banner; keep a toast for a future one that does not
     if (!RCAddOnsCommandShowsOwnBanner(mapped) && rc_own_banner_enabled(unlike ? @"player unlike" : @"player like")) {
-        rc_show_hud_toast(unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
+        rc_show_custom_banner(unlike ? @"player unlike" : @"player like", unlike ? @"Unliked" : @"Liked", shown, unlike ? @"heart.slash" : @"heart.fill");
     }
     return reply;
 }
@@ -17531,7 +17698,7 @@ static NSString *rc_player_transfer_run(NSString *requested) {
             NSString *cmd = requested.length
                 ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
                 : [addOnId stringByAppendingString:@" transfer"];
-            NSString *reply = RCAddOnsHandleCommand(cmd);
+            NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player transfer");
             if (reply.length > 0) return reply;
             return @"Error: MusicRemote transfer returned no result.\n";
         }
@@ -17545,7 +17712,7 @@ static NSString *rc_player_transfer_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ transfer %@", addOnId, requested]
             : [addOnId stringByAppendingString:@" transfer"];
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player transfer");
         if (reply.length > 0) return reply;
     }
     if (![now[@"playing"] boolValue]) return @"Error: Nothing is playing\n";
@@ -17611,7 +17778,11 @@ static NSString *rc_player_transfer_run(NSString *requested) {
             RCAddOnsHandleCommand(@"zefy connect pause-local");
         }
         if (rc_own_banner_enabled(@"player transfer")) {
-            RCShowPrompt(@"Transferred", [NSString stringWithFormat:@"%@ via Spotify Connect", name], @"arrow.left.arrow.right", 2.0);
+            {
+            NSString *title = @"Transferred", *text = [NSString stringWithFormat:@"%@ via Spotify Connect", name], *icon = @"arrow.left.arrow.right";
+            RCCustomizeBanner(@"player transfer", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
         }
         return [NSString stringWithFormat:@"Transferred %@ to %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
     }
@@ -17686,7 +17857,11 @@ static NSString *rc_player_transfer_run(NSString *requested) {
 
     if (rc_own_banner_enabled(@"player transfer")) {
         NSString *bannerSub = [NSString stringWithFormat:@"%@ at %@", name, rc_player_position_text(here)];
-        RCShowPrompt(@"Transferred", bannerSub, @"arrow.left.arrow.right", 2.0);
+        {
+            NSString *title = @"Transferred", *text = bannerSub, *icon = @"arrow.left.arrow.right";
+            RCCustomizeBanner(@"player transfer", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
     }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Transferred %@ to %@ at %@ (started in %.1f s", title, name, rc_player_position_text(here), startedIn];
@@ -17724,7 +17899,7 @@ static NSString *rc_player_pull_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"music pull %@", requested]
             : @"music pull";
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player pull");
         if (reply.length > 0) return reply;
         return @"Error: MusicRemote pull returned no result.\n";
     }
@@ -17735,7 +17910,7 @@ static NSString *rc_player_pull_run(NSString *requested) {
         NSString *cmd = requested.length
             ? [NSString stringWithFormat:@"%@ pull %@", addOnId, requested]
             : [addOnId stringByAppendingString:@" pull"];
-        NSString *reply = RCAddOnsHandleCommand(cmd);
+        NSString *reply = RCAddOnsHandleCommandForAction(cmd, @"player pull");
         if (reply.length > 0) return reply;
     }
     if ([bundleID isEqualToString:@"com.apple.Music"]) {
@@ -17790,7 +17965,11 @@ static NSString *rc_player_pull_run(NSString *requested) {
             rc_player_send(client, @"zefy connect pause-local");
         }
         if (rc_own_banner_enabled(@"player pull")) {
-            RCShowPrompt(@"Pulled", [NSString stringWithFormat:@"From %@ via Spotify Connect", name], @"arrow.down.circle.fill", 2.0);
+            {
+            NSString *title = @"Pulled", *text = [NSString stringWithFormat:@"From %@ via Spotify Connect", name], *icon = @"arrow.down.circle.fill";
+            RCCustomizeBanner(@"player pull", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
         }
         return [NSString stringWithFormat:@"Pulled %@ from %@ via Spotify Connect (started in %.1f s)\n", title, name, startedIn];
     }
@@ -17840,7 +18019,11 @@ static NSString *rc_player_pull_run(NSString *requested) {
 
     if (rc_own_banner_enabled(@"player pull")) {
         NSString *bannerSub = [NSString stringWithFormat:@"From %@ at %@", name, rc_player_position_text(there)];
-        RCShowPrompt(@"Pulled", bannerSub, @"arrow.down.circle.fill", 2.0);
+        {
+            NSString *title = @"Pulled", *text = bannerSub, *icon = @"arrow.down.circle.fill";
+            RCCustomizeBanner(@"player pull", &title, &text, &icon);
+            RCShowPrompt(title, text, icon, 2.0);
+        }
     }
 
     NSMutableString *text = [NSMutableString stringWithFormat:@"Pulled %@ from %@ at %@ (started in %.1f s", title, name, rc_player_position_text(there), startedIn];
@@ -18118,6 +18301,7 @@ static void rc_note_command_ran(NSString *command) {
     if (![command isKindOfClass:[NSString class]]) return;
     NSString *trimmed = [command stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!trimmed.length) return;
+    rc_widget_values_changed(nil, 1.0); // what it does may be shown on a widget
     NSDictionary *thread = [NSThread currentThread].threadDictionary;
     NSString *runKey = thread[@"rcRunKey"];
     if ([runKey isKindOfClass:[NSString class]] && [runKey hasPrefix:RCRuleKeyPrefix]) return;
@@ -19113,6 +19297,35 @@ static NSString *handle_command(NSString *cmd) {
             return [status isEqualToString:@"Playing"] ? @"YES\n" : @"NO\n";
         }
         return [NSString stringWithFormat:@"%@\n", status];
+    } else if ([cleanCmd isEqualToString:@"now-playing"]) {
+        // "Title - Artist", also while paused, but not for long: iOS keeps the last song for hours
+        NSMutableDictionary *result = [NSMutableDictionary dictionary];
+        dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+        dispatch_queue_t q = [NSThread isMainThread] ? dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0) : dispatch_get_main_queue();
+        MRMediaRemoteGetNowPlayingInfo(q, ^(CFDictionaryRef information) {
+            NSDictionary *info = (__bridge NSDictionary *)information;
+            NSString *title = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle], *artist = info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
+            NSString *formatted = nil;
+            if ([title isKindOfClass:[NSString class]] && title.length) {
+                formatted = [artist isKindOfClass:[NSString class]] && artist.length ? [NSString stringWithFormat:@"%@ - %@", title, artist] : [title copy];
+            }
+            MRMediaRemoteGetNowPlayingApplicationIsPlaying(q, ^(Boolean isPlayingNow) {
+                @synchronized (result) {
+                    if (formatted) result[@"playing"] = formatted;
+                    result[@"plays"] = @(isPlayingNow);
+                }
+                dispatch_semaphore_signal(sema);
+            });
+        });
+        dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+        BOOL plays = NO;
+        NSString *playing = nil;
+        @synchronized (result) {
+            plays = [result[@"plays"] boolValue];
+            playing = result[@"playing"];
+        }
+        if (!plays && g_mediaPausedSince > 0 && CFAbsoluteTimeGetCurrent() - g_mediaPausedSince > kRCPausedMediaShownFor) playing = nil;
+        return playing ? [playing stringByAppendingString:@"\n"] : @"Nothing Playing\n";
     } else if ([cleanCmd isEqualToString:@"player"] || [cleanCmd hasPrefix:@"player "]) {
         // player queue album|artist and player like|love: act on whichever music player is
         // playing (its add-on's own action). "player status" is the playback state above; other
@@ -19577,16 +19790,19 @@ static NSString *handle_command(NSString *cmd) {
         else dispatch_sync(dispatch_get_main_queue(), ncBlock);
         return result;
     } else if ([cleanCmd isEqualToString:@"previous app"] || [cleanCmd isEqualToString:@"last app"]) {
-        if (g_previousAppBundleId) {
-            SRLog(@"[RemoteCommand] Returning to previous app: %@", g_previousAppBundleId);
+        NSString *previous = rc_previous_app();
+        if (previous) {
+            SRLog(@"[RemoteCommand] Returning to previous app: %@", previous);
             dispatch_async(dispatch_get_main_queue(), ^{
                 Class fbsClass = objc_getClass("FBSOpenApplicationService");
                 if (fbsClass) {
-                    id service = [fbsClass serviceWithDefaultShellEndpoint];
-                    [service openApplication:g_previousAppBundleId withOptions:nil completion:nil];
+                    FBSOpenApplicationService *service = [fbsClass serviceWithDefaultShellEndpoint];
+                    [service openApplication:previous withOptions:nil completion:^(__unused id response, NSError *error) {
+                        if (error) SRLog(@"[RemoteCommand] Previous app %@ not opened: %@", previous, error);
+                    }];
                 }
             });
-            return [NSString stringWithFormat:@"Switched to previous app: %@", g_previousAppBundleId];
+            return [NSString stringWithFormat:@"Switched to previous app: %@", previous];
         } else {
             return @"No previous app available.";
         }
@@ -20192,7 +20408,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queuealbum");
-        if (rc_own_banner_enabled(@"queue album")) rc_show_hud_toast(@"Album Queued", @"Queuing album of current song", @"music.note.list");
+        rc_show_own_banner(@"queue album", @"Album Queued", @"Queuing album of current song", @"music.note.list");
         return @"Queue album command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"queueartist"] || [cleanCmd isEqualToString:@"queue artist"]) {
         // Signal AudioReceiver app to queue the artist of the currently playing song
@@ -20202,7 +20418,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.queueartist");
-        if (rc_own_banner_enabled(@"queue artist")) rc_show_hud_toast(@"Artist Queued", @"Queuing artist of current song", @"music.mic");
+        rc_show_own_banner(@"queue artist", @"Artist Queued", @"Queuing artist of current song", @"music.mic");
         return @"Queue artist command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"shuffleall"] || [cleanCmd isEqualToString:@"shuffle all songs"] || [cleanCmd isEqualToString:@"suffle all songs"]) {
         // Signal AudioReceiver app to shuffle all songs and play
@@ -20212,7 +20428,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.shuffleall");
-        if (rc_own_banner_enabled(@"shuffle all songs")) rc_show_hud_toast(@"Shuffle All Songs", @"Shuffling all songs and playing", @"shuffle");
+        rc_show_own_banner(@"shuffle all songs", @"Shuffle All Songs", @"Shuffling all songs and playing", @"shuffle");
         return @"Shuffle all command sent to AudioReceiver\n";
     } else if ([cleanCmd isEqualToString:@"deletesong"] || [cleanCmd isEqualToString:@"delete song"] || [cleanCmd isEqualToString:@"delete current song"]) {
         // Signal AudioReceiver app to delete currently playing song
@@ -20222,7 +20438,7 @@ static NSString *handle_command(NSString *cmd) {
              [service openApplication:@"com.saihgupr.audiostream" withOptions:nil completion:nil];
         });
         notify_post("com.saihgupr.audiostream.deletesong");
-        if (rc_own_banner_enabled(@"delete current song")) rc_show_hud_toast(@"Song Deleted", @"Deleting currently playing song", @"trash");
+        rc_show_own_banner(@"delete current song", @"Song Deleted", @"Deleting currently playing song", @"trash");
         return @"Delete song command sent to AudioReceiver\n";
     } else if ([cleanCmd hasPrefix:@"playlist "] || [cleanCmd hasPrefix:@"play playlist "] || [cleanCmd hasPrefix:@"shuffle playlist "] || [cleanCmd hasPrefix:@"suffle playlist "]) {
         NSString *playlistName = @"";
@@ -21030,6 +21246,30 @@ static NSString *handle_command(NSString *cmd) {
             }
         }
         return @"Error: Device not found. Pair it in Settings > Bluetooth first.\n";
+    } else if ([cleanCmd isEqualToString:@"night shift"] || [cleanCmd hasPrefix:@"night shift "] ||
+               [cleanCmd isEqualToString:@"nightshift"] || [cleanCmd hasPrefix:@"nightshift "]) {
+        NSString *sub = [cleanCmd substringFromIndex:[cleanCmd hasPrefix:@"nightshift"] ? 10 : 11];
+        sub = [sub stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!rc_night_shift_client()) return @"Error: Night Shift isn't available on this device\n";
+        if ([sub isEqualToString:@"warmth"] || [sub hasPrefix:@"warmth "]) {
+            NSString *value = [[sub substringFromIndex:6] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            if (value.length && ![value isEqualToString:@"status"]) {
+                NSScanner *scanner = [NSScanner scannerWithString:value];
+                float percent = 0;
+                if (![scanner scanFloat:&percent]) return @"Usage: night shift warmth [0-100]\n";
+                if (!rc_night_shift_set_warmth(percent)) return @"Error: couldn't set the Night Shift warmth\n";
+            }
+            float warmth = rc_night_shift_warmth();
+            return warmth < 0 ? @"Night Shift warmth: UNKNOWN\n" : [NSString stringWithFormat:@"Night Shift warmth: %.0f%%\n", warmth];
+        }
+        int state = rc_night_shift_state();
+        if ([sub isEqualToString:@"on"] || [sub isEqualToString:@"off"] || [sub isEqualToString:@"toggle"] || !sub.length) {
+            BOOL want = [sub isEqualToString:@"on"] ? YES : [sub isEqualToString:@"off"] ? NO : state != 1;
+            if (!rc_night_shift_set(want)) return @"Error: couldn't change Night Shift\n";
+            return want ? @"Night Shift ON\n" : @"Night Shift OFF\n";
+        }
+        if ([sub isEqualToString:@"status"]) return state < 0 ? @"Night Shift UNKNOWN\n" : state ? @"Night Shift ON\n" : @"Night Shift OFF\n";
+        return @"Usage: night shift [on|off|toggle|status] or night shift warmth [0-100]\n";
     } else if ([cleanCmd hasPrefix:@"appearance "]) {
         NSString *arg = [[cleanCmd substringFromIndex:11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         
@@ -21327,15 +21567,13 @@ static NSString *handle_command(NSString *cmd) {
             result = state < 0 ? @"Ringer: UNKNOWN\n" : state ? @"Ringer: SILENT\n" : @"Ringer: RING\n";
         });
         return result;
-    } else if ([cleanCmd isEqualToString:@"haptic"]) {
-        // Haptic feedback using UIImpactFeedbackGenerator
-        dispatch_async(dispatch_get_main_queue(), ^{
-            // Respect global setting for this manual command too? 
-            // The user might want this to FORCE a haptic, but let's respect the setting for consistency unless it's a "test".
-            // Actually, "haptic" command is often used for testing. Let's make it respect the setting via trigger_haptic()
-            trigger_haptic();
-        });
-        NSLog(@"[RemoteCommand] Haptic triggered");
+    } else if ([cleanCmd isEqualToString:@"haptic"] || [cleanCmd hasPrefix:@"haptic "]) {
+        NSString *pattern = [RCHapticPattern patternForCommand:cleanCmd];
+        if (!pattern) {
+            return [NSString stringWithFormat:@"Usage: haptic [%@]\n       haptic pattern <steps>: light, tap, heavy, hold:<ms>, with pauses in ms between them\n",
+                    [[RCHapticPattern names] componentsJoinedByString:@"|"]];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ RC_PlayHapticPattern(pattern); });
         return @"Haptic triggered\n";
     } else if ([cleanCmd isEqualToString:@"battery"] || [cleanCmd isEqualToString:@"battery status"]) {
         // "Battery: 85% (Charging)": the level, and whether it's charging
@@ -22269,6 +22507,11 @@ static NSString *handle_command(NSString *cmd) {
             SRLogMin(@"Authenticate -> %@%@", RCAuthResultName(result), detail ? [@" - " stringByAppendingString:detail] : @"");
         });
         return @"Authenticating\n";
+    } else if ([cleanCmd hasPrefix:@"widget icon "] || [cleanCmd hasPrefix:@"widget color "] || [cleanCmd hasPrefix:@"widget reset "]) {
+        return rc_widget_look_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"widget refresh"]) {
+        rc_widget_values_refresh_now();
+        return @"Refreshing widgets\n";
     } else if ([cleanCmd isEqualToString:@"respring"]) {
         SRLog(@"Triggering Respring");
         
@@ -22409,7 +22652,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.takePhoto");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null || notifyutil -p com.spark.SneakyCam.takephoto 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam photo")) rc_show_hud_toast(@"SneakyCam", @"Photo Triggered", @"camera.fill");
+        rc_show_own_banner(@"sneakycam photo", @"SneakyCam", @"Photo Triggered", @"camera.fill");
         return @"SneakyCam: Photo trigger sent\n";
     } else if ([cleanCmd isEqualToString:@"sneakycam video"] || [cleanCmd isEqualToString:@"sneakycam record"] || [cleanCmd isEqualToString:@"sneakycam startstopvideo"]) {
         SRLog(@"[SneakyCam] Triggering Video Notification...");
@@ -22418,7 +22661,7 @@ static NSString *handle_command(NSString *cmd) {
         notify_post("com.spark.SneakyCam.startStopVideo");
         FILE *p = popen("/var/jb/usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || /usr/bin/notifyutil -p com.spark.SneakyCam.startstopvideo 2>/dev/null || notifyutil -p com.spark.SneakyCam.startStopVideo 2>/dev/null", "r");
         if (p) pclose(p);
-        if (rc_own_banner_enabled(@"sneakycam video")) rc_show_hud_toast(@"SneakyCam", @"Video Toggled", @"video.fill");
+        rc_show_own_banner(@"sneakycam video", @"SneakyCam", @"Video Toggled", @"video.fill");
         return @"SneakyCam: Video trigger sent\n";
     } else if ([cleanCmd hasPrefix:@"trigger:"]) {
         NSString *trigKey = [[cleanCmd substringFromIndex:8] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -22883,7 +23126,7 @@ static void start_web_server() {
                                                       @"haptics status", @"is-playing", @"lock status", @"low power status", @"flashlight status",
                                                       @"dnd status", @"focus status", @"screenrecord status", @"timer status", @"proximity status",
                                                       @"assistive touch status",
-                                                      @"orientation status", @"appearance status", @"autolock status"];
+                                                      @"orientation status", @"appearance status", @"night shift status", @"autolock status"];
                                 NSMutableDictionary *answers = [NSMutableDictionary dictionary];
                                 for (NSString *command in commands) {
                                     NSString *output = [handle_command(command) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -23691,13 +23934,14 @@ static void start_web_server() {
                                     @{@"command": @"location on/off/toggle/status", @"desc": @"Toggles: Location Services (GPS)"},
                                     @{@"command": @"airplane on/off", @"desc": @"Toggles: Airplane Mode power"},
                                     @{@"command": @"dnd on/off", @"desc": @"Toggles: Do Not Disturb Mode"},
+                                    @{@"command": @"night shift on/off/toggle", @"desc": @"Toggles: Night Shift"},
                                     @{@"command": @"assistive touch on/off/toggle", @"desc": @"Toggles: AssistiveTouch on-screen button"},
                                     @{@"command": @"focus on/toggle <name>, focus off", @"desc": @"Focus: turns a Focus on or off (iOS 15+)"},
                                     @{@"command": @"focus status/list", @"desc": @"Focus: the active Focus, or the Focus modes"},
                                     @{@"command": @"low power on/off", @"desc": @"Toggles: Low Power Mode"},
                                     @{@"command": @"mute", @"desc": @"Toggles: System mute/silent mode"},
                                     @{@"command": @"rotate lock/unlock", @"desc": @"Toggles: Orientation lock state"},
-                                    @{@"command": @"haptic", @"desc": @"System: Play a subtle haptic feedback vibe"},
+                                    @{@"command": @"haptic [light|heavy|double|triple|success|warning|error|long|pattern <steps>]", @"desc": @"System: Play a haptic pattern"},
                                     @{@"command": @"tweaks [name] [on|off|toggle]", @"desc": @"Tweaks: iOS behavior switches (wake on power, charging haptics, unlocked vibration)"},
 
                                     // Automations & Discovery
@@ -24805,36 +25049,62 @@ static BOOL RC_IsHapticsEnabledForTrigger(NSString *triggerKey) {
     return RC_DefaultHapticsForTrigger(triggerKey);
 }
 
-// Helper to trigger haptic feedback
-void RCTriggerHapticFor(NSString *triggerKey) {
-    if (RC_IsForegroundAppExcluded()) return;
-    if (triggerKey.length > 0 && !RC_IsHapticsEnabledForTrigger(triggerKey)) {
+static BOOL RC_HapticsAllowed(void) {
+    if (RC_IsForegroundAppExcluded()) return NO;
+    if (!g_triggerConfig) load_trigger_config();
+    id enabled = g_triggerConfig[@"hapticsEnabled"];
+    return ![enabled respondsToSelector:@selector(boolValue)] || [enabled boolValue];
+}
+
+// The pattern set for a trigger, or nil for the usual tap
+static NSString *RC_HapticPatternForTrigger(NSString *triggerKey) {
+    id triggers = g_triggerConfig[@"triggers"];
+    id trigger = triggerKey.length && [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
+    return [trigger isKindOfClass:[NSDictionary class]] ? [RCHapticPattern normalized:trigger[@"hapticPattern"]] : nil;
+}
+
+// A pattern, unless haptics are off in Settings or for the app in front
+static void RC_PlayHapticPattern(NSString *pattern) {
+    if (!RC_HapticsAllowed()) return;
+    if ([pattern isEqualToString:@"none"]) return;
+    if (!pattern || [pattern isEqualToString:@"medium"]) {
+        AudioServicesPlaySystemSound(1520);
         return;
     }
-    if (!triggerKey.length) {
-        if (!g_triggerConfig) load_trigger_config();
-        if (g_triggerConfig) {
-            id globalHaptics = g_triggerConfig[@"hapticsEnabled"];
-            if (globalHaptics && [globalHaptics respondsToSelector:@selector(boolValue)] && ![globalHaptics boolValue]) {
-                return;
-            }
-        }
-    }
+    if ([NSThread isMainThread]) [RCHapticPattern play:pattern];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [RCHapticPattern play:pattern]; });
+}
 
+static CFAbsoluteTime g_lastHapticTime = 0;
+static NSString *g_lastHapticKey = nil;
+
+static id RC_HapticLock(void) {
+    static id lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    return lock;
+}
+
+// Counts the trigger's haptic as played, so firing it right after stays silent
+static void RC_NoteTriggerHaptic(NSString *triggerKey) {
+    @synchronized (RC_HapticLock()) {
+        g_lastHapticTime = CFAbsoluteTimeGetCurrent();
+        g_lastHapticKey = [triggerKey copy];
+    }
+}
+
+// Helper to trigger haptic feedback
+void RCTriggerHapticFor(NSString *triggerKey) {
+    if (!RC_HapticsAllowed()) return;
     if (triggerKey.length > 0) {
-        static CFAbsoluteTime s_lastHapticTime = 0;
-        static NSString *s_lastHapticKey = nil;
-        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        if (s_lastHapticKey && [s_lastHapticKey isEqualToString:triggerKey]) {
-            if (now - s_lastHapticTime < 0.35) {
-                return;
-            }
+        if (!RC_IsHapticsEnabledForTrigger(triggerKey)) return;
+        @synchronized (RC_HapticLock()) {
+            if ([g_lastHapticKey isEqualToString:triggerKey] && CFAbsoluteTimeGetCurrent() - g_lastHapticTime < 0.35) return;
+            g_lastHapticTime = CFAbsoluteTimeGetCurrent();
+            g_lastHapticKey = [triggerKey copy];
         }
-        s_lastHapticTime = now;
-        s_lastHapticKey = [triggerKey copy];
     }
-
-    AudioServicesPlaySystemSound(1520);
+    RC_PlayHapticPattern(RC_HapticPatternForTrigger(triggerKey));
 }
 
 static void trigger_haptic(void) {
@@ -25998,6 +26268,7 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
         int detection = IOHIDEventGetIntegerValue(event, (14 << 16) | 0);
         int level = IOHIDEventGetIntegerValue(event, (14 << 16) | 1);
         SRLog(@"[HID Proximity] Event type 14 detected! detection=%d, level=%d", detection, level);
+        if (g_latestHIDProximityState != (detection != 0)) rc_widget_values_changed(@[@"proximity"], 0.5);
         g_latestHIDProximityState = (detection != 0) ? 1 : 0;
         g_latestHIDProximityAt = CFAbsoluteTimeGetCurrent();
         RCTKNoteProximity(detection != 0);
@@ -27750,6 +28021,18 @@ static unsigned g_rcFreezeGen = 0;
 
 static void RC_UnfreezeGestureScrolling(void);
 
+// The state of the scroll-begin notification says whether a gesture holds the lists right now (1).
+// A suspended app gets begin and end only when it's opened again, in any order (end came first on
+// iOS 15), and froze for the failsafe's 2 seconds (#271).
+static int rc_gesture_scroll_token(void) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (notify_register_check("com.saihgupr.remotecompanion.gesture-scroll-begin", &token) != NOTIFY_STATUS_OK) token = NOTIFY_TOKEN_INVALID;
+    });
+    return token;
+}
+
 // Snapshot of list positions at touch-down, restored on release so drift that
 // happened before the freeze engaged is reverted and the list ends where the
 // finger found it. Weak keys: dead views vanish on their own. The generation
@@ -27880,6 +28163,7 @@ static void RC_FreezeGestureScrolling(void) {
                 RC_ClearStuckHighlightsInView(w);
             }
         } @catch (__unused NSException *e) { }
+        notify_set_state(rc_gesture_scroll_token(), 1);
         notify_post("com.saihgupr.remotecompanion.gesture-scroll-begin");
         // Failsafe: a missed touch-end must never leave the UI untouchable.
         // Gestures finish in well under a second.
@@ -27933,6 +28217,7 @@ static void RC_UnfreezeGestureScrolling(void) {
         [g_rcFrozenGestureRecognizers removeAllObjects];
         [g_rcFrozenInteractionWindows removeAllObjects];
         [g_rcBeganOffsets removeAllObjects];
+        notify_set_state(rc_gesture_scroll_token(), 0);
         notify_post("com.saihgupr.remotecompanion.gesture-scroll-end");
     };
     if ([NSThread isMainThread]) work();
@@ -29793,6 +30078,7 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
 // the app. They are handed to SpringBoard as the app's own dynamic Quick Actions, so the menu draws
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
+static NSString *const kRCWidgetSettingsTypePrefix = @"rc.widgetsettings.";
 
 // The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
 // and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
@@ -29865,6 +30151,19 @@ static BOOL RC_AppMenuRun(id item) {
         return YES;
     }
 
+    // Widget Settings in the long-press menu of an RC widget (see RC_WidgetSettingsItem)
+    if ([type hasPrefix:kRCWidgetSettingsTypePrefix]) {
+        static NSTimeInterval lastSettingsOpened = 0;
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (now - lastSettingsOpened < 1.0) return YES;
+        lastSettingsOpened = now;
+        NSString *slot = [type substringFromIndex:kRCWidgetSettingsTypePrefix.length];
+        SRLogMin(@"[RCWidget] Opening settings of widget %@", slot);
+        NSURL *url = [NSURL URLWithString:[@"remotecompanion://widgets?slot=" stringByAppendingString:slot]];
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        return YES;
+    }
+
     if (![type hasPrefix:kRCAppMenuTypePrefix]) return NO;
     NSString *key = [type substringFromIndex:kRCAppMenuTypePrefix.length];
     static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
@@ -29915,6 +30214,63 @@ static BOOL RC_AppMenuRun(id item) {
 %end
 %end
 
+// Previous App. The last two different apps in front; the Home Screen and the lock screen don't count,
+// so going Home and back to the same app keeps the one before it. Main thread.
+static NSString *g_rcLastApp = nil;
+static NSString *g_rcAppBeforeLast = nil;
+
+static NSString *rc_front_app(void) {
+    SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+    if (![sb respondsToSelector:@selector(_accessibilityFrontMostApplication)]) return nil;
+    NSString *bundleId = [[sb _accessibilityFrontMostApplication] bundleIdentifier];
+    return bundleId.length && ![bundleId isEqualToString:@"com.apple.springboard"] ? bundleId : nil;
+}
+
+// An app to go back to: still installed, and not the call screen, which is only there during a call
+static BOOL rc_can_go_back_to(NSString *bundleId) {
+    if (!bundleId.length || [bundleId isEqualToString:@"com.apple.InCallService"]) return NO;
+    id controller = rc_shared_instance("SBApplicationController");
+    SEL find = NSSelectorFromString(@"applicationWithBundleIdentifier:");
+    if (![controller respondsToSelector:find]) return YES;
+    return ((id (*)(id, SEL, id))objc_msgSend)(controller, find, bundleId) != nil;
+}
+
+static void rc_note_front_app(NSString *bundleId) {
+    if ([bundleId isEqualToString:g_rcLastApp] || [bundleId isEqualToString:@"com.apple.springboard"] || !rc_can_go_back_to(bundleId)) return;
+    g_rcAppBeforeLast = g_rcLastApp;
+    g_rcLastApp = [bundleId copy];
+}
+
+// The app Previous App goes to: from an app, the one used before it; from the Home Screen, the
+// last one used. After a respring nothing has been noted yet, so the app switcher's order is used.
+static NSString *rc_previous_app(void) {
+    __block NSString *previous = nil;
+    rc_dispatch_sync_main_safe(^{
+        NSString *front = rc_front_app();
+        rc_note_front_app(front);
+        for (NSString *candidate in @[g_rcLastApp ?: @"", g_rcAppBeforeLast ?: @""]) {
+            if ([candidate isEqualToString:front] || !rc_can_go_back_to(candidate)) continue;
+            previous = candidate;
+            return;
+        }
+        id switcher = rc_shared_instance("SBMainSwitcherControllerCoordinator") ?: rc_shared_instance("SBMainSwitcherViewController");
+        SEL recents = NSSelectorFromString(@"recentAppLayouts"), items = NSSelectorFromString(@"allItems"), identifier = @selector(bundleIdentifier);
+        NSArray *layouts = [switcher respondsToSelector:recents] ? ((id (*)(id, SEL))objc_msgSend)(switcher, recents) : nil;
+        if (![layouts isKindOfClass:[NSArray class]]) return;
+        for (id layout in layouts) {
+            NSArray *displayItems = [layout respondsToSelector:items] ? ((id (*)(id, SEL))objc_msgSend)(layout, items) : nil;
+            if (![displayItems isKindOfClass:[NSArray class]]) continue;
+            for (id item in displayItems) {
+                NSString *bundleId = [item respondsToSelector:identifier] ? ((id (*)(id, SEL))objc_msgSend)(item, identifier) : nil;
+                if (![bundleId isKindOfClass:[NSString class]] || [bundleId isEqualToString:front] || !rc_can_go_back_to(bundleId)) continue;
+                previous = bundleId;
+                return;
+            }
+        }
+    });
+    return previous;
+}
+
 static NSTimeInterval s_last_camera_app_trigger = 0;
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -29922,7 +30278,6 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
         if (now - s_last_camera_app_trigger > 2.0) {
             s_last_camera_app_trigger = now;
-            g_currentAppBundleId = @"com.apple.camera";
             SRLog(@"[AppLaunch] Camera App Launched event received (lockscreen or unlocked), triggering app_launch_com.apple.camera");
             RC_FireAppTriggers(@"app_launch_", @"com.apple.camera");
         }
@@ -29957,19 +30312,15 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
 
 - (void)frontDisplayDidChange:(id)arg1 {
     %orig;
+    // At once, for Previous App: by the time the triggers below look, another app may be in front
+    rc_note_front_app(rc_front_app());
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if ([self respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
             SBApplication *frontApp = [self _accessibilityFrontMostApplication];
             NSString *bundleId = [frontApp bundleIdentifier];
             
-            // Track previous app for the 'previous app' action
-            if ((bundleId && ![bundleId isEqualToString:g_currentAppBundleId]) || (!bundleId && g_currentAppBundleId)) {
-                if (g_currentAppBundleId && ![g_currentAppBundleId isEqualToString:@"com.apple.springboard"]) {
-                    g_previousAppBundleId = g_currentAppBundleId;
-                }
-                g_currentAppBundleId = bundleId;
-            }
-            
+            rc_note_front_app(bundleId);
+
             static NSString *lastApp = nil;
             NSString *effectiveBundleId = bundleId ?: @"com.apple.springboard";
             if (![effectiveBundleId isEqualToString:lastApp]) {
@@ -29985,6 +30336,7 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
                 SRLog(@"[AppLaunch] App became Active: %@", effectiveBundleId);
                 RCTKEvent(@"app.foreground", @{ @"bundle": effectiveBundleId ?: @"" });
                 RC_FireAppTriggers(@"app_launch_", effectiveBundleId);
+                if ([effectiveBundleId isEqualToString:@"com.apple.springboard"]) rc_widget_values_changed(nil, 0);
             }
         }
     });
@@ -30815,6 +31167,9 @@ static void RCApp_TouchBeganCallback(CFNotificationCenterRef center, void *obser
 }
 
 static void RCApp_ScrollBeginCallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    uint64_t held = 1; // unreadable: as before
+    notify_get_state(rc_gesture_scroll_token(), &held);
+    if (!held) return; // delivered late, the gesture is over
     RCApp_SetScrollFrozen(YES);
 }
 
@@ -31375,6 +31730,26 @@ static NSString *rc_find_saved_routine_phrase(NSString *rawPhrase) {
     return nil;
 }
 
+// Opens the app that plays, as Control Center's media module does. Music and Podcasts go to their
+// player, by the links iOS itself uses for it; other apps open where they were.
+static void rc_open_now_playing_app(void) {
+    MRMediaRemoteGetNowPlayingClient(dispatch_get_main_queue(), ^(void *clientObj) {
+        // The app itself, when a helper of it plays (a website in Safari)
+        CFStringRef (*parentOf)(void *) = (CFStringRef (*)(void *))dlsym(RTLD_DEFAULT, "MRNowPlayingClientGetParentAppBundleIdentifier");
+        NSString *bundleID = clientObj && parentOf ? (__bridge NSString *)parentOf(clientObj) : nil;
+        if (!bundleID.length && clientObj) bundleID = (__bridge NSString *)MRNowPlayingClientGetBundleIdentifier(clientObj);
+        if (!bundleID.length) {
+            SRLogMin(@"[RCWidget] Nothing playing to open");
+            return;
+        }
+        NSMutableDictionary *options = [@{ @"__PromptUnlockDevice": @YES, @"__UnlockDevice": @YES } mutableCopy];
+        NSString *player = @{ @"com.apple.Music": @"music://show-now-playing", @"com.apple.podcasts": @"podcasts://nowPlaying" }[bundleID];
+        if (player) options[@"__PayloadURL"] = [NSURL URLWithString:player];
+        SRLogMin(@"[RCWidget] Opening the app that plays: %@", bundleID);
+        [[FBSOpenApplicationService serviceWithDefaultShellEndpoint] openApplication:bundleID withOptions:[FBSOpenApplicationOptions optionsWithDictionary:options] completion:nil];
+    });
+}
+
 static BOOL rc_handle_widget_url(NSURL *url) {
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"remotecompanion"]) return NO;
     NSString *host = url.host.lowercaseString ?: @"";
@@ -31401,7 +31776,7 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     if ([path isEqualToString:@"/ping"]) {
         SRLogMin(@"[RCWidget] Ping URL intercepted");
         dispatch_async(dispatch_get_main_queue(), ^{
-            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+            RC_PlayHapticPattern(@"light");
             rc_show_hud_toast_ex(@"RC Widget", @"Connected", @"checkmark.circle.fill", 1.8, YES);
         });
         return YES;
@@ -31429,16 +31804,32 @@ static BOOL rc_handle_widget_url(NSURL *url) {
         NSString *targetType = btn[@"targetType"] ?: @"";
         NSString *targetRef = btn[@"targetRef"] ?: @"";
         SRLogMin(@"[RCWidget] Button tap slot=%ld id=%@ type=%@ ref=%@", (long)slot, btnId, targetType, targetRef);
+        // The action may change what the widgets show; a value on its own is just read again
+        BOOL onlyValue = [targetType isEqualToString:RCWidgetTargetTypeValue];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((onlyValue ? 0.0 : 1.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ rc_widget_values_refresh(0, YES); });
+
+        // The button's own haptic replaces the trigger's. Without one, the trigger's plays, or a light tap.
+        NSString *haptic = btn[@"haptic"];
+        BOOL runsTrigger = [targetType isEqualToString:RCWidgetTargetTypeTrigger] || [targetType isEqualToString:RCWidgetTargetTypeWidgetButton];
+        BOOL triggerPlays = !haptic && runsTrigger && RC_IsHapticsEnabledForTrigger(targetRef);
+        if (!haptic && !triggerPlays && ![targetType isEqualToString:RCWidgetTargetTypeAssistant]) haptic = @"light";
+        if (haptic) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (runsTrigger) RC_NoteTriggerHaptic(targetRef);
+                RC_PlayHapticPattern(haptic);
+            });
+        }
+
+        if (onlyValue) {
+            if ([[btn[@"value"] lowercaseString] isEqualToString:@"now-playing"]) rc_open_now_playing_app();
+            return YES;
+        }
 
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
             RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
             RCAssistantOverlayShow(mode, nil);
             return YES;
         }
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-        });
 
         if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
             NSString *phrase = rc_find_saved_routine_phrase(targetRef);
@@ -31474,7 +31865,452 @@ static BOOL rc_handle_widget_url(NSURL *url) {
     return NO;
 }
 
+#pragma mark - Widget values
+
+// The widget buttons with a value: @{ id, slot, value }, and what each value's command last answered
+static NSArray<NSDictionary *> *g_widgetValueButtons;
+static NSMutableDictionary<NSString *, NSString *> *g_widgetAnswers;
+static NSMutableDictionary<NSString *, NSNumber *> *g_widgetAnswerTimes;
+static NSMutableSet<NSString *> *g_widgetAnswering, *g_widgetAskAgain, *g_widgetSecondRun;
+static BOOL g_widgetPublishing = NO;
+
+static NSObject *rc_widget_values_lock(void) {
+    static NSObject *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        g_widgetAnswers = [NSMutableDictionary dictionary];
+        g_widgetAnswerTimes = [NSMutableDictionary dictionary];
+        g_widgetAnswering = [NSMutableSet set];
+        g_widgetAskAgain = [NSMutableSet set];
+        g_widgetSecondRun = [NSMutableSet set];
+        lock = [NSObject new];
+    });
+    return lock;
+}
+
+// A command of the user's own: it may be slow, so it's asked less often, and its answer is shown as it is
+static BOOL rc_widget_value_is_custom(NSString *command) {
+    NSString *lower = command.lowercaseString;
+    for (NSString *prefix in @[@"exec ", @"root ", @"sudo ", @"lua ", @"lua_eval ", @"lua:", @"ssh-run ", @"http-request ", @"curl ", @"shortcut:"]) {
+        if ([lower hasPrefix:prefix]) return YES;
+    }
+    return NO;
+}
+
+// The first line of the answer, short: "Battery: 85% (Charging)" as 85%, "WiFi ON" as On. nil when a shell
+// command couldn't start. `exec` doesn't wait for what it runs, so its output is read here.
+static NSString *rc_widget_value_answer(NSString *command) {
+    NSString *filled = rc_fill_action(command);
+    BOOL shell = [filled hasPrefix:@"exec "] && ![filled hasPrefix:@"exec rc "];
+    NSString *output = [(shell ? RCAddOnsShellOutput([filled substringFromIndex:5]) : handle_command(filled)) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (shell && !output) return nil;
+    NSString *line = [[output componentsSeparatedByString:@"\n"].firstObject stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!line.length || [line hasPrefix:@"Error"]) return @"—";
+    if (line.length > 160) line = [line substringWithRange:[line rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 160)]];
+    NSString *lower = command.lowercaseString;
+    // When a timer ends, not the time left, which would be out of date at once
+    if ([lower isEqualToString:@"timer status"]) {
+        if ([line hasPrefix:@"Paused"]) return @"Paused";
+        if ([line hasPrefix:@"Running"] && g_rcTimerEndsAt > 0) {
+            NSDate *end = [NSDate dateWithTimeIntervalSinceReferenceDate:g_rcTimerEndsAt];
+            return [@"Until " stringByAppendingString:[NSDateFormatter localizedStringFromDate:end dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]];
+        }
+    }
+    // Names and texts, which could look like one of the forms below
+    if (rc_widget_value_is_custom(command) || [lower hasPrefix:@"var "] || [@[@"focus status", @"now-playing", @"webui wifi"] containsObject:lower]) return line;
+    NSRange label = [line rangeOfString:@"^[A-Za-z -]{1,24}: " options:NSRegularExpressionSearch];
+    if (label.location != NSNotFound) line = [line substringFromIndex:NSMaxRange(label)];
+    if ([lower hasPrefix:@"battery"] || [lower hasPrefix:@"flashlight"] || [lower hasPrefix:@"torch"]) line = [line componentsSeparatedByString:@" ("].firstObject;
+    if ([line hasSuffix:@" ON"]) return @"On";
+    if ([line hasSuffix:@" OFF"]) return @"Off";
+    // NOT_CONNECTED, SILENT, unlocked
+    if ([line rangeOfString:@"^([A-Z_]+|[a-z_]+)$" options:NSRegularExpressionSearch].location != NSNotFound) {
+        line = [line stringByReplacingOccurrencesOfString:@"_" withString:@" "].lowercaseString.capitalizedString;
+    }
+    return line;
+}
+
+// The Home Screen's widgets, redrawn at most every five seconds
+static void rc_widget_values_reload_kinds(NSArray<NSString *> *kinds) {
+    static NSMutableSet<NSString *> *waiting;
+    static CFAbsoluteTime last;
+    NSTimeInterval wait;
+    @synchronized (rc_widget_values_lock()) {
+        if (waiting) {
+            [waiting addObjectsFromArray:kinds];
+            return;
+        }
+        waiting = [NSMutableSet setWithArray:kinds];
+        wait = MIN(5.0, MAX(0.0, last + 5.0 - CFAbsoluteTimeGetCurrent()));
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray *due;
+        @synchronized (rc_widget_values_lock()) {
+            due = waiting.allObjects;
+            waiting = nil;
+            last = CFAbsoluteTimeGetCurrent();
+        }
+        [RCWidgetStore requestTimelineReloadOfKinds:due];
+    });
+}
+
+// Hands the answers to the widgets when one changed: a file and a reload for the Home Screen, a
+// notification for Control Center and the app. Several that come together go out once.
+static void rc_widget_values_publish_soon(void) {
+    @synchronized (rc_widget_values_lock()) {
+        if (g_widgetPublishing) return;
+        g_widgetPublishing = YES;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSMutableDictionary *values = [NSMutableDictionary dictionary];
+        NSMutableOrderedSet *kinds = [NSMutableOrderedSet orderedSet];
+        NSDictionary *saved = [RCWidgetStore savedValues];
+        @synchronized (rc_widget_values_lock()) {
+            g_widgetPublishing = NO;
+            for (NSDictionary *button in g_widgetValueButtons) {
+                NSString *answer = g_widgetAnswers[button[@"value"]] ?: saved[button[@"id"]];
+                if (!answer) continue;
+                values[button[@"id"]] = answer;
+                if (![answer isEqualToString:saved[button[@"id"]]]) [kinds addObject:[RCWidgetStore widgetKindForSlot:[button[@"slot"] integerValue]]];
+            }
+        }
+        if (![RCWidgetStore saveValues:values] || !kinds.count) return;
+        SRLog(@"[RCWidget] Values changed on %lu widget(s)", (unsigned long)kinds.count);
+        rc_widget_values_reload_kinds(kinds.array);
+        notify_post(RCWidgetValuesDarwinNotification.UTF8String);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
+        });
+    });
+}
+
+// "widget icon <button> <symbol> [color]", "widget color <button> <color>" and "widget reset <button>".
+// The button by its name, in quotes when it has spaces, or by its id. Every one with that name changes.
+// The settings keep their own icon and color.
+static NSString *rc_widget_look_command(NSString *command) {
+    NSArray<NSString *> *parts = rc_parse_quoted_arguments(command);
+    NSMutableArray<NSString *> *words = [NSMutableArray array]; // variables filled in one by one, so one with spaces stays whole
+    // `rc var set name "Front Door"` keeps the quotes in the variable
+    NSCharacterSet *around = [NSCharacterSet characterSetWithCharactersInString:@"\"' \t\n"];
+    for (NSString *part in parts) [words addObject:[rc_fill_placeholders(part) stringByTrimmingCharactersInSet:around]];
+    NSString *verb = words[1].lowercaseString;
+    BOOL reset = [verb isEqualToString:@"reset"], color = [verb isEqualToString:@"color"];
+    if (reset ? words.count != 3 : color ? words.count != 4 : (words.count != 4 && words.count != 5)) {
+        return @"Error: use widget icon <button> <symbol> [color], widget color <button> <color> or widget reset <button>. Put a name with spaces in quotes.\n";
+    }
+    NSString *name = words[2], *icon = reset || color ? nil : words[3];
+    NSString *tint = (color ? words[3] : words.count == 5 ? words[4] : nil).lowercaseString;
+    if (icon && ![UIImage systemImageNamed:icon]) return [NSString stringWithFormat:@"Error: no symbol named '%@' on this iOS version\n", icon];
+    if (tint && ![[RCWidgetStore availableTintNames] containsObject:tint]) {
+        return [NSString stringWithFormat:@"Error: no color named '%@'. Use one of: %@\n", tint, [[RCWidgetStore availableTintNames] componentsJoinedByString:@", "]];
+    }
+    NSDictionary *config;
+    @synchronized (rc_trigger_config_lock()) { config = [g_triggerConfig[@"widgets"] copy]; }
+    NSMutableSet *known = [NSMutableSet set], *kinds = [NSMutableSet set];
+    NSUInteger found = 0;
+    @synchronized (rc_widget_values_lock()) {
+        NSDictionary *saved = [RCWidgetStore savedLooks];
+        NSMutableDictionary *looks = [saved mutableCopy];
+        for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config][@"slots"]) {
+            for (NSDictionary *button in slot[@"buttons"]) {
+                NSString *buttonId = button[@"id"];
+                [known addObject:buttonId];
+                if (![slot[@"added"] boolValue]) continue;
+                if ([button[@"label"] caseInsensitiveCompare:name] != NSOrderedSame && ![buttonId isEqualToString:name]) continue;
+                found++;
+                NSMutableDictionary *look = [looks[buttonId] isKindOfClass:[NSDictionary class]] ? [looks[buttonId] mutableCopy] : [NSMutableDictionary dictionary];
+                if (icon) [look addEntriesFromDictionary:@{ @"icon": icon, @"iconFor": button[@"icon"] }];
+                if (tint) [look addEntriesFromDictionary:@{ @"tint": tint, @"tintFor": button[@"tint"] }];
+                NSDictionary *next = reset ? nil : look;
+                if (looks[buttonId] == next || [looks[buttonId] isEqual:next]) continue;
+                looks[buttonId] = next;
+                [kinds addObject:[RCWidgetStore widgetKindForSlot:[slot[@"slot"] integerValue]]];
+            }
+        }
+        if (!found) return [NSString stringWithFormat:@"Error: no widget button named '%@'\n", name];
+        for (NSString *buttonId in saved) if (![known containsObject:buttonId]) [looks removeObjectForKey:buttonId];
+        if (kinds.count && ![RCWidgetStore saveLooks:looks]) return @"Error: could not save the change\n";
+    }
+    if (kinds.count) {
+        rc_widget_values_reload_kinds(kinds.allObjects);
+        notify_post(RCWidgetValuesDarwinNotification.UTF8String);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
+        });
+    }
+    return reset ? @"Widget button reset\n" : @"Widget button changed\n";
+}
+
+static BOOL rc_widget_value_is_one_of(NSString *command, NSArray<NSString *> *commands) {
+    for (NSString *start in commands) if ([command.lowercaseString hasPrefix:start]) return YES;
+    return NO;
+}
+
+// Whether one of the user's own commands may still be asked at once: 20 times a minute, so commands or
+// scripts that keep asking for a refresh can't run it without end. Called with the lock held.
+static BOOL rc_widget_value_may_hurry(NSString *command) {
+    static NSMutableDictionary<NSString *, NSNumber *> *counts;
+    static CFAbsoluteTime since;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (!counts || now - since > 60 || now < since) {
+        counts = [NSMutableDictionary dictionary];
+        since = now;
+    }
+    int count = counts[command].intValue + 1;
+    counts[command] = @(count);
+    return count <= 20;
+}
+
+// Asks for the values last read at least minAge seconds ago: all, or only those whose command starts with
+// one of these. The user's own commands wait ten seconds, unless forced. A few run at a time, so a slow
+// one doesn't hold up the rest.
+static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAge, BOOL forced) {
+    static NSOperationQueue *queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = [[NSOperationQueue alloc] init];
+        queue.maxConcurrentOperationCount = 3;
+        queue.qualityOfService = NSQualityOfServiceUtility;
+    });
+    @synchronized (rc_widget_values_lock()) {
+        for (NSString *command in [NSSet setWithArray:[g_widgetValueButtons valueForKey:@"value"] ?: @[]]) {
+            if (only && !rc_widget_value_is_one_of(command, only)) continue;
+            if ([g_widgetAnswering containsObject:command]) {
+                // One of the user's own runs again only once, in case it asks for the refresh itself
+                BOOL custom = rc_widget_value_is_custom(command);
+                if (minAge <= 0 && (!custom || (forced && ![g_widgetSecondRun containsObject:command]))) [g_widgetAskAgain addObject:command];
+                continue;
+            }
+            NSNumber *time = g_widgetAnswerTimes[command];
+            BOOL custom = rc_widget_value_is_custom(command);
+            if (!forced && custom && rc_screen_is_blanked()) continue;
+            BOOL patient = custom && !(forced && rc_widget_value_may_hurry(command));
+            NSTimeInterval wait = patient ? MAX(minAge, 10.0) : minAge;
+            if (time && CFAbsoluteTimeGetCurrent() - time.doubleValue < wait) continue;
+            [g_widgetAnswering addObject:command];
+            [queue addOperationWithBlock:^{
+                BOOL again;
+                do {
+                    NSString *answer = rc_widget_value_answer(command);
+                    @synchronized (rc_widget_values_lock()) {
+                        if (answer) { // else the last one stays, and it's asked again next time
+                            g_widgetAnswers[command] = answer;
+                            g_widgetAnswerTimes[command] = @(CFAbsoluteTimeGetCurrent());
+                        }
+                        again = [g_widgetAskAgain containsObject:command];
+                        [g_widgetAskAgain removeObject:command];
+                        if (again) {
+                            [g_widgetSecondRun addObject:command];
+                        } else {
+                            [g_widgetSecondRun removeObject:command];
+                            [g_widgetAnswering removeObject:command];
+                        }
+                    }
+                } while (again);
+                rc_widget_values_publish_soon();
+            }];
+        }
+    }
+}
+
+static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
+    rc_widget_values_ask(nil, minAge, forced);
+}
+
+// `widget refresh`: all of them, the user's own commands too. Not delayed, so a command that asks for this
+// itself is still running and can be told apart (see rc_widget_values_ask).
+static void rc_widget_values_refresh_now(void) {
+    rc_widget_values_refresh(0, YES);
+}
+
+// Something these commands tell about (nil: anything) may have changed. Read after the delay, and once for
+// changes that come in a row, as while a slider moves.
+static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay) {
+    static NSMutableDictionary<NSString *, NSNumber *> *latest;
+    NSString *key = commands.firstObject ?: @"";
+    NSUInteger number;
+    @synchronized (rc_widget_values_lock()) {
+        if (!g_widgetValueButtons.count) return;
+        if (!latest) latest = [NSMutableDictionary dictionary];
+        number = latest[key].unsignedIntegerValue + 1;
+        latest[key] = @(number);
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @synchronized (rc_widget_values_lock()) {
+            if (latest[key].unsignedIntegerValue != number) return;
+        }
+        rc_widget_values_ask(commands, 0, NO);
+    });
+}
+
+static BOOL rc_widget_values_include(NSArray<NSString *> *commands) {
+    @synchronized (rc_widget_values_lock()) {
+        for (NSDictionary *button in g_widgetValueButtons) if (rc_widget_value_is_one_of(button[@"value"], commands)) return YES;
+    }
+    return NO;
+}
+
+// Every command something tells about when its answer changes. The others can only be asked.
+static BOOL rc_widget_value_is_announced(NSString *command) {
+    return rc_widget_value_is_one_of(command, @[@"battery", @"focus", @"dnd", @"now-playing", @"is-playing", @"player", @"var ", @"autolock", @"auto-lock",
+        @"display sleep", @"ringer", @"vibration", @"haptics", @"low power", @"low-power", @"location", @"wifi", @"wi-fi", @"webui wifi", @"lock", @"brightness",
+        @"volume", @"bt", @"bluetooth", @"airplane", @"orientation", @"appearance", @"carplay", @"watch", @"proximity", @"screenrecord", @"timer", @"flashlight",
+        @"torch", @"cell"]);
+}
+
+@interface RCWidgetFlashlightObserver : NSObject
+@end
+@implementation RCWidgetFlashlightObserver
+- (void)flashlightLevelDidChange:(__unused unsigned long long)level { rc_widget_values_changed(@[@"flashlight", @"torch"], 0.3); }
+- (void)flashlightAvailabilityDidChange:(__unused BOOL)available {}
+- (void)flashlightOverheatedDidChange:(__unused BOOL)overheated {}
+@end
+
+static void rc_widget_cellular_changed(__unused CFNotificationCenterRef center, __unused void *observer, __unused CFStringRef name, __unused const void *object, __unused CFDictionaryRef info) {
+    rc_widget_values_changed(@[@"cell"], 0.5);
+}
+
+// These two only tell those who sign up, so that waits until a widget shows them. Main thread.
+static void rc_widget_values_sign_up(void) {
+    static RCWidgetFlashlightObserver *flashlight;
+    if (!flashlight && rc_widget_values_include(@[@"flashlight", @"torch"])) {
+        id controller = rc_system_flashlight();
+        if ([controller respondsToSelector:@selector(addObserver:)]) {
+            flashlight = [RCWidgetFlashlightObserver new];
+            [controller performSelector:@selector(addObserver:) withObject:flashlight];
+        }
+    }
+    static BOOL cellular = NO;
+    if (!cellular && rc_widget_values_include(@[@"cell"])) {
+        cellular = YES;
+        dlopen("/System/Library/Frameworks/CoreTelephony.framework/CoreTelephony", RTLD_NOW);
+        CFNotificationCenterRef (*center)(void) = (CFNotificationCenterRef (*)(void))dlsym(RTLD_DEFAULT, "CTTelephonyCenterGetDefault");
+        void (*add)(CFNotificationCenterRef, const void *, CFNotificationCallback, CFStringRef, const void *, CFNotificationSuspensionBehavior) =
+            (void (*)(CFNotificationCenterRef, const void *, CFNotificationCallback, CFStringRef, const void *, CFNotificationSuspensionBehavior))dlsym(RTLD_DEFAULT, "CTTelephonyCenterAddObserver");
+        if (center && add) add(center(), &cellular, rc_widget_cellular_changed, CFSTR("kCTCellularDataSettingsChangeNotification"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+}
+
+// Only for commands nothing tells about, such as the user's own: asked every minute, while the screen is
+// on. Without one on a widget there is no timer. Main thread.
+static void rc_widget_values_update_timer(void) {
+    static NSTimer *timer;
+    NSMutableArray *commands = [NSMutableArray array];
+    @synchronized (rc_widget_values_lock()) {
+        for (NSDictionary *button in g_widgetValueButtons) {
+            if (!rc_widget_value_is_announced(button[@"value"])) [commands addObject:[button[@"value"] lowercaseString]];
+        }
+    }
+    [timer invalidate];
+    timer = nil;
+    if (!commands.count || rc_screen_is_blanked()) return;
+    timer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *fired) {
+        rc_widget_values_ask(commands, 50, NO);
+    }];
+    timer.tolerance = 10;
+}
+
+// What iOS posts when something a value shows changes, and the commands that tell about it
+static void rc_widget_values_observe_changes(void) {
+    NSArray *wifi = @[@"wifi", @"wi-fi", @"webui wifi"], *bluetooth = @[@"bt", @"bluetooth"], *lowPower = @[@"low power", @"low-power"], *vibration = @[@"vibration", @"haptics"];
+    NSDictionary<NSString *, NSArray *> *darwin = @{
+        @"com.apple.managedconfiguration.effectivesettingschanged": @[@"autolock", @"auto-lock", @"display sleep"],
+        @"com.apple.springboard.ringerstate": @[@"ringer"],
+        @"com.apple.springboard.silent-vibrate.changed": vibration,
+        @"com.apple.springboard.ring-vibrate.changed": vibration,
+        @"com.apple.system.lowpowermode": lowPower,
+        @"com.apple.locationd/Prefs": @[@"location"],
+        @"com.apple.system.config.network_change": wifi,
+        @"com.apple.springboard.lockstate": @[@"lock"],
+    };
+    for (NSString *name in darwin) {
+        int token;
+        NSArray *commands = darwin[name];
+        notify_register_dispatch(name.UTF8String, &token, dispatch_get_main_queue(), ^(__unused int fired) {
+            rc_widget_values_changed(commands, 0.5);
+        });
+    }
+    NSDictionary<NSString *, NSArray *> *local = @{
+        NSProcessInfoPowerStateDidChangeNotification: lowPower,
+        UIScreenBrightnessDidChangeNotification: @[@"brightness"],
+        @"AVSystemController_SystemVolumeDidChangeNotification": @[@"volume"],
+        @"SystemVolumeDidChange": @[@"volume"], // iOS 15 and later
+        @"BluetoothPowerChangedNotification": bluetooth,
+        @"BluetoothAvailabilityChangedNotification": bluetooth,
+        @"BluetoothDeviceConnectSuccessNotification": bluetooth,
+        @"BluetoothDeviceDisconnectSuccessNotification": bluetooth,
+        @"SBWifiManagerPowerStateDidChangeNotification": wifi,
+        @"SBWifiManagerLinkDidChangeNotification": wifi,
+        @"SBAirplaneModeControllerDidProcessAirplaneModeChangeNotification": @[@"airplane"],
+        @"UIUserInterfaceStyleArbiterStyleChangedNotification": @[@"appearance"],
+        UIScreenCapturedDidChangeNotification: @[@"screenrecord"],
+        @"MTTimerManagerTimersChanged": @[@"timer"],
+        @"MTTimerManagerTimerFired": @[@"timer"],
+        @"SBControlCenterControllerDidDismissNotification": @[], // anything may have been switched there
+    };
+    for (NSString *name in local) {
+        NSArray *commands = local[name].count ? local[name] : nil;
+        [[NSNotificationCenter defaultCenter] addObserverForName:name object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+            rc_widget_values_changed(commands, 0.5);
+        }];
+    }
+}
+
+static void rc_widget_values_config_changed(NSDictionary *config) {
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]][@"slots"]) {
+        if (![slot[@"added"] boolValue]) continue;
+        for (NSDictionary *button in slot[@"buttons"]) {
+            if ([button[@"value"] length]) [buttons addObject:@{ @"id": button[@"id"], @"slot": slot[@"slot"], @"value": button[@"value"] }];
+        }
+    }
+    @synchronized (rc_widget_values_lock()) {
+        if ([buttons isEqualToArray:g_widgetValueButtons ?: @[]]) return;
+        g_widgetValueButtons = buttons;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        rc_widget_values_sign_up();
+        rc_widget_values_update_timer();
+    });
+    rc_widget_values_refresh(2, NO); // the new ones, which have no answer yet
+    rc_widget_values_publish_soon(); // one already known to another button
+}
+
+// Values are read again when something tells about a change (battery, Focus, media, variables, and what
+// iOS posts), when an action ran, on the way back to the Home Screen, and when the screen turns on
+static void rc_widget_values_start(void) {
+    rc_widget_values_observe_changes();
+    static int token;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &token, dispatch_get_main_queue(), ^(int state) {
+        uint64_t blanked = 1;
+        if (notify_get_state(state, &blanked) == NOTIFY_STATUS_OK && !blanked) rc_widget_values_refresh(5, NO);
+        rc_widget_values_update_timer();
+    });
+    rc_widget_values_refresh(0, NO);
+}
+
+NSDictionary *RCControlCenterWidgetSettings(NSInteger slot, BOOL opened) {
+    load_trigger_config();
+    if (opened) rc_widget_values_refresh(1, NO);
+    return [RCWidgetStore slot:[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig] withValues:[RCWidgetStore savedValues]];
+}
+
+void RCControlCenterWidgetTapped(NSInteger slot, NSString *buttonId) {
+    NSURLComponents *url = [NSURLComponents componentsWithString:@"remotecompanion://widget/run"];
+    url.queryItems = @[[NSURLQueryItem queryItemWithName:@"slot" value:@(slot).stringValue], [NSURLQueryItem queryItemWithName:@"btn" value:buttonId]];
+    rc_handle_widget_url(url.URL);
+}
+
 static NSTimeInterval s_lastSmallWidgetTapTime = 0;
+
+static BOOL rc_widget_is_small_card_size(CGSize size);
+
+// A small widget's tap is handled by RCWidgetSmallTapObserver, and the launch iOS still asks for
+// just after it is dropped. Larger widgets have no such observer, so their launches always count.
+static BOOL rc_widget_launch_repeats_small_tap(UIView *cardView) {
+    if ([NSDate timeIntervalSinceReferenceDate] - s_lastSmallWidgetTapTime >= 1.2) return NO;
+    return !cardView || rc_widget_is_small_card_size(cardView.bounds.size);
+}
 
 static NSURL *rc_extract_open_url_from_actions(id actionsObj) {
     if (![actionsObj conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
@@ -31610,6 +32446,24 @@ static BOOL rc_widget_icon_view_is_editing(UIView *iconView) {
     return NO;
 }
 
+// A picture of a widget to choose or set up (Add Widget, Edit Stack, Edit Widget), not one in use:
+// a tap there belongs to iOS
+static BOOL rc_widget_view_is_preview(UIView *view) {
+    SEL locationSel = sel_registerName("location");
+    Class iconViewClass = objc_getClass("SBIconView");
+    for (UIResponder *responder = view; responder; responder = responder.nextResponder) {
+        NSString *place = NSStringFromClass([responder class]);
+        if (iconViewClass && [responder isKindOfClass:iconViewClass] && [responder respondsToSelector:locationSel]) {
+            id location = ((id (*)(id, SEL))objc_msgSend)(responder, locationSel);
+            if ([location isKindOfClass:[NSString class]]) place = [place stringByAppendingString:location];
+        }
+        for (NSString *name in @[@"AddWidget", @"WidgetAddSheet", @"StackConfiguration", @"WidgetConfiguration"]) {
+            if ([place containsString:name]) return YES;
+        }
+    }
+    return NO;
+}
+
 static UIView *rc_widget_card_view_for_icon_view(UIView *iconView) {
     SEL customVCSel = sel_registerName("customIconImageViewController");
     if ([iconView respondsToSelector:customVCSel]) {
@@ -31637,7 +32491,7 @@ static BOOL rc_widget_is_small_card_size(CGSize size) {
 
 // Resolves a tap inside a .systemSmall RC widget card to its target URL.
 // Sets *outHandled = YES when the tap falls inside an active small RC widget that should swallow
-// the touch (including an empty quadrant next to 1 or 3 buttons). Returns nil when the default
+// the touch (including an empty place). Returns nil when the default
 // WidgetKit action should proceed (for example, an unconfigured 0-button widget opening settings).
 static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bounds, BOOL *outHandled) {
     if (outHandled) *outHandled = NO;
@@ -31668,17 +32522,19 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
         load_trigger_config();
         NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
         NSArray *buttons = [slotDict[@"buttons"] isKindOfClass:[NSArray class]] ? slotDict[@"buttons"] : @[];
-        NSInteger count = MIN((NSInteger)buttons.count, RCWidgetMaxButtonsSmall);
+        NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:slotDict size:0]);
         if (count == 0) {
             return nil; // Empty widget: let WidgetKit open remotecompanion://widgets.
         }
-        NSInteger rows = (count + 1) / 2;
-        NSInteger col = (pt.x < CGRectGetMidX(card)) ? 0 : 1;
-        NSInteger row = (rows == 1) ? 0 : ((pt.y < CGRectGetMidY(card)) ? 0 : 1);
-        NSInteger idx = row * 2 + col;
+        NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:0], rows = [RCWidgetStore rowsInSlot:slotDict size:0 count:count];
+        // The gap between two buttons is split in the middle
+        CGFloat edge = 10.0 - 8.0 / 2;
+        NSInteger col = (NSInteger)floor((pt.x - card.origin.x - edge) / (card.size.width - 2 * edge) * columns);
+        NSInteger row = (NSInteger)floor((pt.y - card.origin.y - edge) / (card.size.height - 2 * edge) * rows);
+        NSInteger idx = MAX(0, MIN(rows - 1, row)) * columns + MAX(0, MIN(columns - 1, col));
         if (outHandled) *outHandled = YES;
         if (idx >= count) {
-            return nil; // Blank quadrant in a 1- or 3-button small widget: swallow tap without opening app.
+            return nil; // An empty place: swallow tap without opening app.
         }
         NSDictionary *btn = [buttons[(NSUInteger)idx] isKindOfClass:[NSDictionary class]] ? buttons[(NSUInteger)idx] : nil;
         NSString *btnId = [btn[@"id"] isKindOfClass:[NSString class]] ? btn[@"id"] : @"";
@@ -31698,6 +32554,89 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
     return nil;
 }
 
+// Where a button is drawn in its widget, from the same layout as RCButtonsWidgetView
+static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRect card) {
+    CGFloat width = card.size.width, height = card.size.height;
+    if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
+    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
+    NSInteger most = [RCWidgetStore placesInSlot:slotDict size:size];
+    NSArray *buttons = slotDict[@"buttons"];
+    NSInteger count = MIN((NSInteger)buttons.count, most);
+    NSInteger index = 0;
+    while (index < count && ![buttons[(NSUInteger)index][@"id"] isEqualToString:btnId]) index++;
+    if (index >= count) return CGRectNull;
+
+    CGFloat margin = size == 0 ? 10 : 12, gap = 8, top = margin;
+    if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
+        top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
+    }
+    NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:count];
+    CGFloat tileWidth = (width - 2 * margin - (columns - 1) * gap) / columns;
+    CGFloat tileHeight = (height - top - margin - (rows - 1) * gap) / rows;
+    if (tileWidth <= 0 || tileHeight <= 0) return CGRectNull;
+    return CGRectMake(card.origin.x + margin + (index % columns) * (tileWidth + gap),
+                      card.origin.y + top + (index / columns) * (tileHeight + gap), tileWidth, tileHeight);
+}
+
+// The tapped button shrinks for a moment and its background changes shade. Widgets can't show a touch
+// themselves here, so a picture of the button does it on top, over the widget's background.
+static void rc_widget_show_tap(UIView *cardView, NSURL *url) {
+    if (!cardView.window || ![url.host.lowercaseString isEqualToString:@"widget"] || ![url.path.lowercaseString isEqualToString:@"/run"]) return;
+    NSInteger slot = 0;
+    NSString *btnId = nil;
+    for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems) {
+        if ([item.name isEqualToString:@"slot"]) slot = item.value.integerValue;
+        else if ([item.name isEqualToString:@"btn"]) btnId = item.value;
+    }
+    load_trigger_config();
+    NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
+    if (!btnId.length || ![slotDict[@"tapEffect"] boolValue]) return;
+    CGRect tile = rc_widget_tile_rect(slotDict, btnId, cardView.bounds);
+    if (CGRectIsNull(tile)) return;
+
+    UIView *effect = [[UIView alloc] initWithFrame:tile];
+    effect.userInteractionEnabled = NO;
+    UIView *face = [[UIView alloc] initWithFrame:effect.bounds];
+    face.layer.cornerRadius = rc_widget_is_small_card_size(cardView.bounds.size) ? 14 : 16;
+    face.layer.cornerCurve = kCACornerCurveContinuous;
+    face.layer.masksToBounds = YES;
+    // iOS 18 can tint a widget and drop its background, so there the button only gets an outline
+    BOOL shrinks = !UIAccessibilityIsReduceMotionEnabled();
+    if (@available(iOS 18.0, *)) shrinks = NO;
+    BOOL light = cardView.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight;
+    UIView *picture = shrinks ? [cardView resizableSnapshotViewFromRect:tile afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero] : nil;
+    UIView *shade = [[UIView alloc] initWithFrame:face.bounds];
+    shade.alpha = 0;
+    if (picture) {
+        effect.backgroundColor = [UIColor colorWithWhite:light ? 0.94 : 0.09 alpha:1]; // as Color.rcCanvasBackground
+        picture.frame = face.bounds;
+        [face addSubview:picture];
+        // Keeps whichever is darker (light mode) or lighter (dark mode), the shade or the picture:
+        // that's the shade over the button's background, and the picture for its icon and name
+        shade.backgroundColor = [UIColor colorWithWhite:light ? 0.86 : 0.22 alpha:1];
+        shade.layer.compositingFilter = light ? @"darkenBlendMode" : @"lightenBlendMode";
+    } else {
+        shade.layer.cornerRadius = 14;
+        shade.layer.cornerCurve = kCACornerCurveContinuous;
+        shade.layer.borderWidth = 2;
+        shade.layer.borderColor = [UIColor colorWithWhite:light ? 0.0 : 1.0 alpha:0.35].CGColor;
+    }
+    [face addSubview:shade];
+    [effect addSubview:face];
+    [cardView addSubview:effect];
+    [UIView animateWithDuration:0.09 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        if (picture) face.transform = CGAffineTransformMakeScale(0.93, 0.93);
+        shade.alpha = 1;
+    } completion:^(__unused BOOL pressed) {
+        [UIView animateWithDuration:0.22 delay:0.04 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+            face.transform = CGAffineTransformIdentity;
+            shade.alpha = 0;
+        } completion:^(__unused BOOL released) {
+            [effect removeFromSuperview];
+        }];
+    }];
+}
+
 static char kRCWidgetSmallTapInstalledKey;
 static char kRCWidgetSmallTapObserverKey;
 
@@ -31710,7 +32649,7 @@ static char kRCWidgetSmallTapObserverKey;
 - (BOOL)canInterceptRecognizer:(UIGestureRecognizer *)gr {
     UIView *iconView = self.iconView;
     if (!iconView || !iconView.window) return NO;
-    if (rc_widget_icon_view_is_editing(iconView)) return NO;
+    if (rc_widget_icon_view_is_editing(iconView) || rc_widget_view_is_preview(iconView)) return NO;
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return NO;
     UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
@@ -31748,7 +32687,7 @@ static char kRCWidgetSmallTapObserverKey;
 - (void)handleTap:(UITapGestureRecognizer *)gr {
     if (gr.state != UIGestureRecognizerStateEnded) return;
     UIView *iconView = self.iconView;
-    if (!iconView || rc_widget_icon_view_is_editing(iconView)) return;
+    if (!iconView || rc_widget_icon_view_is_editing(iconView) || rc_widget_view_is_preview(iconView)) return;
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
     if (!kind) return;
     UIView *cardView = rc_widget_card_view_for_icon_view(iconView);
@@ -31766,6 +32705,7 @@ static char kRCWidgetSmallTapObserverKey;
     if (url) {
         SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) size=(%.1f,%.1f) -> %@",
                  kind, pt.x, pt.y, cardView.bounds.size.width, cardView.bounds.size.height, url.absoluteString);
+        rc_widget_show_tap(cardView, url);
         rc_handle_widget_url(url);
     } else {
         SRLogMin(@"[RCWidget] Small tap kind=%@ pt=(%.1f,%.1f) empty tile ignored", kind, pt.x, pt.y);
@@ -31857,16 +32797,38 @@ static void rc_invoke_fbs_completion(id completion) {
 %end
 %end
 
+// A small widget's taps belong to RCWidgetSmallTapObserver, which knows which button was tapped.
+// iOS's own launch can come before it or after it, so the launch waits and only runs when the
+// observer stays silent. Returns NO for other sizes and for links that only open the app.
+static BOOL rc_widget_leave_launch_to_small_tap(NSURL *url, UIView *cardView, NSString *source) {
+    NSString *target = url.host.lowercaseString ?: @"";
+    if (![target isEqualToString:@"widget"] && ![target isEqualToString:@"assistant"]) return NO;
+    if (!cardView || !rc_widget_is_small_card_size(cardView.bounds.size)) return NO;
+    NSTimeInterval requested = [NSDate timeIntervalSinceReferenceDate];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (s_lastSmallWidgetTapTime >= requested) {
+            SRLogMin(@"[RCWidget] Left %@ launch to small tap", source);
+            return;
+        }
+        rc_widget_show_tap(cardView, url);
+        rc_handle_widget_url(url);
+        SRLogMin(@"[RCWidget] Handled via delayed %@: %@", source, url.absoluteString);
+    });
+    return YES;
+}
+
 static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSString *source) {
     NSString *kind = rc_widget_kind_from_icon_view(iconView);
-    if (!kind) return NO;
-    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-    if (now - s_lastSmallWidgetTapTime < 1.2) {
+    if (!kind || rc_widget_view_is_preview(iconView)) return NO;
+    if (rc_widget_launch_repeats_small_tap(rc_widget_card_view_for_icon_view(iconView))) {
         SRLogMin(@"[RCWidget] Suppressed %@ launch after small tap (kind=%@)", source, kind);
         return YES;
     }
     NSURL *url = rc_extract_open_url_from_actions(actions);
+    if ([url.scheme.lowercaseString isEqualToString:@"remotecompanion"] &&
+        rc_widget_leave_launch_to_small_tap(url, rc_widget_card_view_for_icon_view(iconView), source)) return YES;
     if (url && rc_handle_widget_url(url)) {
+        rc_widget_show_tap(rc_widget_card_view_for_icon_view(iconView), url);
         SRLogMin(@"[RCWidget] Handled via %@: %@", source, url.absoluteString);
         return YES;
     }
@@ -31886,6 +32848,194 @@ static BOOL rc_should_suppress_widget_launch(UIView *iconView, id actions, NSStr
 %hook SBIconController
 - (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions {
     if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
+    %orig;
+}
+%end
+%end
+
+// Takes a button widget that was removed in the app off the Home Screen, Today View and stacks: there
+// it could only say that it's not set up.
+static void rc_widget_remove_placed(NSInteger slot) {
+    if (slot < 1 || slot > RCWidgetSlotCount) return;
+    load_trigger_config();
+    if ([[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig][@"added"] boolValue]) return;
+    NSString *kind = [RCWidgetStore widgetKindForSlot:slot];
+    Class controllerClass = objc_getClass("SBIconController");
+    Class widgetIconClass = objc_getClass("SBWidgetIcon");
+    SEL sharedSel = sel_registerName("sharedInstance"), managerSel = sel_registerName("iconManager");
+    SEL modelSel = sel_registerName("iconModel"), iconsSel = sel_registerName("widgetIcons"), widgetsSel = sel_registerName("widgets");
+    SEL removeIconSel = sel_registerName("uninstallIcon:animate:completion:"), removeWidgetSel = sel_registerName("removeWidget:fromStack:");
+    if (!widgetIconClass || ![controllerClass respondsToSelector:sharedSel]) return;
+    id controller = ((id (*)(id, SEL))objc_msgSend)(controllerClass, sharedSel);
+    id manager = [controller respondsToSelector:managerSel] ? ((id (*)(id, SEL))objc_msgSend)(controller, managerSel) : nil;
+    id model = [manager respondsToSelector:modelSel] ? ((id (*)(id, SEL))objc_msgSend)(manager, modelSel) : nil;
+    if (![model respondsToSelector:iconsSel] || ![manager respondsToSelector:removeIconSel] || ![manager respondsToSelector:removeWidgetSel]) {
+        SRLogMin(@"[RCWidget] Can't remove placed widgets on this iOS version");
+        return;
+    }
+    id found = ((id (*)(id, SEL))objc_msgSend)(model, iconsSel);
+    NSArray *icons = [found isKindOfClass:[NSSet class]] ? [found allObjects] : ([found isKindOfClass:[NSArray class]] ? [found copy] : @[]);
+    for (id icon in icons) {
+        // Only widget icons: for an app's icon the same call uninstalls the app
+        if (![icon isKindOfClass:widgetIconClass] || ![icon respondsToSelector:widgetsSel]) continue;
+        id list = ((id (*)(id, SEL))objc_msgSend)(icon, widgetsSel);
+        NSArray *widgets = [list isKindOfClass:[NSArray class]] ? [list copy] : ([list isKindOfClass:[NSSet class]] ? [list allObjects] : @[]);
+        NSMutableArray *ours = [NSMutableArray array];
+        for (id widget in widgets) {
+            if ([rc_widget_kind_from_obj(widget, 0) isEqualToString:kind]) [ours addObject:widget];
+        }
+        if (!ours.count) continue;
+        SRLogMin(@"[RCWidget] Removing placed widget %ld (%lu of %lu in its place)", (long)slot, (unsigned long)ours.count, (unsigned long)widgets.count);
+        @try {
+            if (ours.count == widgets.count) {
+                ((void (*)(id, SEL, id, BOOL, id))objc_msgSend)(manager, removeIconSel, icon, YES, nil);
+            } else {
+                for (id widget in ours) ((void (*)(id, SEL, id, id))objc_msgSend)(manager, removeWidgetSel, widget, icon);
+            }
+        } @catch (NSException *exception) {
+            SRLogMin(@"[RCWidget] Could not remove placed widget: %@", exception.reason);
+        }
+    }
+}
+
+// iOS can go on suggesting a button widget at the top of Add Widget after it was removed in the app.
+// Tapping that suggestion does nothing, as the widget is no longer in iOS's list, so it opens RC's
+// widgets instead. The suggestions themselves must stay as they are: iOS lays small ones out in pairs
+// and crashes when one is missing.
+static id rc_widget_sheet_collection_for_stale_suggestion(id sheet, NSIndexPath *indexPath) {
+    SEL viewSel = sel_registerName("collectionView"), wrapperSel = sel_registerName("widgetWrapperViewController");
+    SEL itemSel = sel_registerName("galleryItem"), listSel = sel_registerName("applicationWidgetCollections");
+    if (![sheet respondsToSelector:viewSel] || ![sheet respondsToSelector:listSel]) return nil;
+    UICollectionView *view = ((id (*)(id, SEL))objc_msgSend)(sheet, viewSel);
+    if (![view isKindOfClass:[UICollectionView class]]) return nil;
+    id cell = [view cellForItemAtIndexPath:indexPath];
+    id wrapper = [cell respondsToSelector:wrapperSel] ? ((id (*)(id, SEL))objc_msgSend)(cell, wrapperSel) : nil;
+    id item = [wrapper respondsToSelector:itemSel] ? ((id (*)(id, SEL))objc_msgSend)(wrapper, itemSel) : nil;
+    NSString *kind = rc_widget_kind_from_obj(item, 0);
+    if (!kind) return nil;
+    NSArray *collections = ((id (*)(id, SEL))objc_msgSend)(sheet, listSel);
+    if (![collections isKindOfClass:[NSArray class]]) return nil;
+    id ours = nil;
+    for (id collection in collections) {
+        NSArray *descriptors = nil;
+        for (NSString *name in @[@"widgetDescriptors", @"avocadoDescriptors"]) {
+            SEL sel = NSSelectorFromString(name);
+            if (!descriptors && [collection respondsToSelector:sel]) descriptors = ((id (*)(id, SEL))objc_msgSend)(collection, sel);
+        }
+        if (![descriptors isKindOfClass:[NSArray class]]) continue;
+        for (id descriptor in descriptors) {
+            NSString *listed = rc_widget_kind_from_obj(descriptor, 0);
+            if ([listed isEqualToString:kind]) return nil; // still listed: iOS opens it
+            if (listed) ours = collection;
+        }
+    }
+    if (ours) SRLogMin(@"[RCWidget] Opening RC's widgets for a removed suggestion (kind=%@)", kind);
+    return ours;
+}
+
+%group RCWidgetSuggestions
+%hook SBHAddWidgetSheetViewController
+- (void)_presentDetailSheetForGalleryCellAtIndexPath:(NSIndexPath *)indexPath {
+    id collection = rc_widget_sheet_collection_for_stale_suggestion(self, indexPath);
+    if (!collection) {
+        %orig;
+        return;
+    }
+    ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"), collection);
+}
+%end
+%end
+
+// Widget Settings in an RC widget's long-press menu: opens that button widget's editor, or
+// Settings > Widgets for the RC Assistant widget (slot 0)
+static id RC_WidgetSettingsItem(UIView *iconView) {
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (!kind || rc_widget_view_is_preview(iconView)) return nil;
+    NSInteger slot = [kind hasPrefix:RCWidgetKindButtonsPrefix] ? [kind substringFromIndex:RCWidgetKindButtonsPrefix.length].integerValue : 0;
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    if (!item) return nil;
+    @try {
+        [item setValue:[NSString stringWithFormat:@"%@%ld", kRCWidgetSettingsTypePrefix, (long)slot] forKey:@"type"];
+        [item setValue:@"Widget Settings" forKey:@"localizedTitle"];
+        id icon = RC_AppMenuIcon(@"slider.horizontal.3");
+        if (icon) [item setValue:icon forKey:@"icon"];
+    } @catch (NSException *exception) {
+        SRLogMin(@"[RCWidget] Could not build the settings item: %@", exception.reason);
+        return nil;
+    }
+    return item;
+}
+
+%group RCWidgetSettingsMenu
+%hook SBIconView
+- (NSArray *)effectiveApplicationShortcutItems {
+    NSArray *items = %orig;
+    id ours = RC_WidgetSettingsItem((UIView *)self);
+    return ours ? [(items ?: @[]) arrayByAddingObject:ours] : items;
+}
+%end
+%end
+
+// A touched small widget is dimmed by iOS as a whole, with its icons and names. Where the tap effect
+// shows the press, the widget keeps its brightness.
+%group RCWidgetPressBrightness
+%hook SBIconView
+- (double)effectiveBrightness {
+    double brightness = %orig;
+    UIView *iconView = (UIView *)self;
+    if (brightness >= 1.0 || ![iconView respondsToSelector:@selector(isHighlighted)] || ![(UIControl *)self isHighlighted]) return brightness;
+    NSString *kind = rc_widget_kind_from_icon_view(iconView);
+    if (![kind hasPrefix:RCWidgetKindButtonsPrefix]) return brightness;
+    NSInteger slot = [kind substringFromIndex:RCWidgetKindButtonsPrefix.length].integerValue;
+    if (slot < 1 || slot > RCWidgetSlotCount || rc_widget_view_is_preview(iconView)) return brightness;
+    load_trigger_config();
+    if (![[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig][@"tapEffect"] boolValue]) return brightness;
+    SRLogMin(@"[RCWidget] Kept brightness of pressed widget %ld (iOS: %.2f)", (long)slot, brightness);
+    return 1.0;
+}
+%end
+%end
+
+// iOS 17 added modifierFlags: to both methods above, so there the hooks above never bind
+%group RCWidgetLaunchHookIconManager17
+%hook SBHIconManager
+- (void)launchFromIconView:(UIView *)iconView withActions:(id)actions modifierFlags:(NSInteger)modifierFlags {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBHIconManager")) return;
+    %orig;
+}
+%end
+%end
+
+%group RCWidgetLaunchHookIconController17
+%hook SBIconController
+- (void)iconManager:(id)manager launchIconForIconView:(UIView *)iconView withActions:(id)actions modifierFlags:(NSInteger)modifierFlags {
+    if (rc_should_suppress_widget_launch(iconView, actions, @"SBIconController")) return;
+    %orig;
+}
+%end
+%end
+
+// iOS 17 and later: a tap on a widget's link or its own URL, on the Home Screen or in Today View,
+// arrives here as a launch request that carries the URL
+%group RCWidgetLaunchHookRequest
+%hook SBHIconManager
+- (void)widgetHostViewController:(id)host requestsLaunch:(id)request {
+    SEL urlSel = sel_registerName("url");
+    id url = [request respondsToSelector:urlSel] ? ((id (*)(id, SEL))objc_msgSend)(request, urlSel) : nil;
+    UIView *hostView = [host isKindOfClass:[UIViewController class]] ? [(UIViewController *)host viewIfLoaded] : nil;
+    if ([url isKindOfClass:[NSURL class]] && [[(NSURL *)url scheme].lowercaseString isEqualToString:@"remotecompanion"] &&
+        !rc_widget_view_is_preview(hostView)) {
+        if (rc_widget_launch_repeats_small_tap(hostView)) {
+            SRLogMin(@"[RCWidget] Suppressed launch request after small tap");
+            return;
+        }
+        if (rc_widget_leave_launch_to_small_tap(url, hostView, @"launch request")) return;
+        if (rc_handle_widget_url(url)) {
+            rc_widget_show_tap(hostView, url);
+            SRLogMin(@"[RCWidget] Handled via launch request: %@", [(NSURL *)url absoluteString]);
+            return;
+        }
+    }
     %orig;
 }
 %end
@@ -32014,6 +33164,7 @@ static void rc_top_affordance_refresh(void) {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });
         %init(_ungrouped);
 
         RCAssistantOverlayConfigure(^NSDictionary<NSString *, id> *(NSString *utterance) {
@@ -32038,6 +33189,35 @@ static void rc_top_affordance_refresh(void) {
             %init(RCWidgetLaunchHookIconController);
             SRLogMin(@"[RCWidget] Hooked SBIconController iconManager:launchIconForIconView:withActions:");
         }
+        if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("launchFromIconView:withActions:modifierFlags:"))) {
+            %init(RCWidgetLaunchHookIconManager17);
+            SRLogMin(@"[RCWidget] Hooked SBHIconManager launchFromIconView:withActions:modifierFlags:");
+        }
+        if (iconCtrlClass && class_getInstanceMethod(iconCtrlClass, sel_registerName("iconManager:launchIconForIconView:withActions:modifierFlags:"))) {
+            %init(RCWidgetLaunchHookIconController17);
+            SRLogMin(@"[RCWidget] Hooked SBIconController iconManager:launchIconForIconView:withActions:modifierFlags:");
+        }
+        if (iconMgrClass && class_getInstanceMethod(iconMgrClass, sel_registerName("widgetHostViewController:requestsLaunch:"))) {
+            %init(RCWidgetLaunchHookRequest);
+            SRLogMin(@"[RCWidget] Hooked SBHIconManager widgetHostViewController:requestsLaunch:");
+        }
+        Class iconViewClass = objc_getClass("SBIconView");
+        if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveBrightness"))) {
+            %init(RCWidgetPressBrightness);
+        }
+        if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveApplicationShortcutItems"))) {
+            %init(RCWidgetSettingsMenu);
+        }
+        Class addSheetClass = objc_getClass("SBHAddWidgetSheetViewController");
+        if (addSheetClass && class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetForGalleryCellAtIndexPath:")) &&
+            class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"))) {
+            %init(RCWidgetSuggestions);
+        }
+        static int widgetRemovedToken = NOTIFY_TOKEN_INVALID;
+        notify_register_dispatch(RCWidgetRemovedDarwinNotification.UTF8String, &widgetRemovedToken, dispatch_get_main_queue(), ^(int token) {
+            uint64_t slot = 0;
+            if (notify_get_state(token, &slot) == NOTIFY_STATUS_OK) rc_widget_remove_placed((NSInteger)slot);
+        });
         Class sbClass = objc_getClass("SpringBoard");
         if (sbClass && class_getInstanceMethod(sbClass, sel_registerName("applicationOpenURL:withApplication:sender:publicURLsOnly:animating:needsActivation:activationSettings:withResult:"))) {
             %init(RCWidgetURLHookSpringBoard);

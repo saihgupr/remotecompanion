@@ -2464,13 +2464,16 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
                                         @"key": key, // What's New finds it by this
                                         @"icon": [RCTriggersViewController iconNameForTrigger:key],
                                         @"section": @"Multi-Finger Gestures",
+                                        // The counts it can be added at: under the name in the list, and for searching
+                                        @"subtitle": [NSString stringWithFormat:@"%d–%d Fingers", RCMultiFingerCountMin, RCMultiFingerCountMax],
+                                        @"keywords": @"2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger",
                                         @"handler": ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
             [self chooseFingersForKind:kind replaceMenuWith:replaceMenuWith];
         } } mutableCopy];
         // Compact: the drawing it has in the Triggers list, one fingertip per finger at the base count
-        UIImage *compactImage = RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
+        UIImage *compactImage = RCTriggerIconImage(key, 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
         if (compactImage) item[@"compactImage"] = compactImage;
         [items addObject:item];
     }
@@ -3504,6 +3507,11 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
     }
     [[RCTriggersViewController chainIconCache] setObject:icon forKey:cacheKey];
     return icon;
+}
+
++ (UIImage *)listIconForTrigger:(NSString *)triggerKey size:(CGFloat)size {
+    UIImage *addOnImage = [RCAddOnCatalog isAddOnTriggerKey:triggerKey] ? [RCAddOnCatalog imageForTriggerKey:triggerKey] : nil;
+    return addOnImage ?: [RCTriggersViewController iconImageForTrigger:triggerKey size:size];
 }
 
 + (UIImage *)iconImageForTrigger:(NSString *)triggerKey size:(CGFloat)size {

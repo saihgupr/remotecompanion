@@ -1,5 +1,6 @@
 #import "RCTriggerCatalog.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetLookViewController.h"
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
@@ -8,6 +9,7 @@
 #import "RCClearNotificationsCommand.h"
 #import "RCToneCommand.h"
 #import "RCAppNotificationsCommand.h"
+#import "RCHapticPattern.h"
 #import "RCTimerCommand.h"
 #import "RCGesturesViewController.h"
 #import <sys/sysctl.h>
@@ -417,7 +419,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             _config[@"powerClicksWithScreenOff"] = @NO;
             [self saveConfig];
         }
-
         // Auto-add developerMode (default to NO: developer actions hidden until enabled)
         if (_config[@"developerMode"] == nil) {
             _config[@"developerMode"] = @NO;
@@ -758,6 +759,16 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 - (NSArray<NSString *> *)bannerOptOut {
     id list = _config[@"bannerOptOut"];
     return [list isKindOfClass:[NSArray class]] ? list : @[];
+}
+
+- (NSDictionary<NSString *, NSDictionary *> *)bannerTexts {
+    id texts = _config[@"bannerTexts"];
+    return [texts isKindOfClass:[NSDictionary class]] ? texts : @{};
+}
+
+- (void)setBannerTexts:(NSDictionary<NSString *, NSDictionary *> *)bannerTexts {
+    _config[@"bannerTexts"] = bannerTexts ?: @{};
+    [self saveConfig];
 }
 
 - (void)setBannerOptOut:(NSArray<NSString *> *)bannerOptOut {
@@ -1207,6 +1218,21 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
+- (BOOL)isWidgetAction:(NSString *)triggerKey {
+    NSDictionary *trigger = _config[@"triggers"][triggerKey ?: @""];
+    return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"widgetAction"] respondsToSelector:@selector(boolValue)] && [trigger[@"widgetAction"] boolValue];
+}
+
+- (void)removeUnusedWidgetActions {
+    NSMutableSet *used = [NSMutableSet set];
+    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:_config[@"widgets"]][@"slots"]) {
+        for (NSDictionary *button in slot[@"buttons"]) [used addObject:button[@"targetRef"]];
+    }
+    for (NSString *key in [_config[@"triggers"] allKeys]) {
+        if ([self isWidgetAction:key] && ![used containsObject:key]) [self removeTrigger:key];
+    }
+}
+
 - (void)removeTrigger:(NSString *)triggerKey {
     NSMutableDictionary *triggers = _config[@"triggers"];
     NSMutableArray<NSString *> *keysToRemove = [NSMutableArray arrayWithObject:triggerKey ?: @""];
@@ -1413,7 +1439,7 @@ static NSString *RCActionCommand(id item) {
 - (NSArray<NSString *> *)allConfiguredTriggerKeys {
     NSMutableArray *keys = [NSMutableArray array];
     for (NSString *key in [_config[@"triggers"] allKeys]) {
-        if (!RCTriggerIsRuleKey(key)) [keys addObject:key];
+        if (!RCTriggerIsRuleKey(key) && ![self isWidgetAction:key]) [keys addObject:key];
     }
     return keys;
 }
@@ -1773,6 +1799,20 @@ static NSString *RCActionCommand(id item) {
         data[@"haptics"] = @(enabled);
     }
     [self saveConfig];
+}
+
+- (NSString *)hapticPatternForTrigger:(NSString *)triggerKey {
+    if (![self isHapticsEnabledForTrigger:triggerKey]) return @"none";
+    return [RCHapticPattern normalized:[self triggerDataForKey:triggerKey][@"hapticPattern"]] ?: @"medium";
+}
+
+- (void)setHapticPattern:(NSString *)pattern forTrigger:(NSString *)triggerKey {
+    if (!triggerKey.length) return;
+    BOOL on = ![pattern isEqualToString:@"none"];
+    NSMutableDictionary *data = [self triggerDict:triggerKey];
+    if (!on || [pattern isEqualToString:@"medium"]) [data removeObjectForKey:@"hapticPattern"];
+    else data[@"hapticPattern"] = pattern;
+    [self setHapticsEnabled:on forTrigger:triggerKey];
 }
 
 - (BOOL)isToastsEnabledForTrigger:(NSString *)triggerKey {
@@ -2336,6 +2376,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"Appearance Dark",
         @"appearance light": @"Appearance Light",
         @"appearance toggle": @"Appearance Toggle",
+        @"night shift on": @"Night Shift On",
+        @"night shift off": @"Night Shift Off",
+        @"night shift toggle": @"Night Shift Toggle",
         @"rotate lock": @"Rotate Lock",
         @"rotate unlock": @"Rotate Unlock",
         @"rotate toggle": @"Rotate Toggle",
@@ -2408,6 +2451,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"dnd off": @"Do Not Disturb Off",
         @"dnd toggle": @"Do Not Disturb Toggle",
         @"focus off": @"Focus Off",
+        @"widget refresh": @"Refresh Widgets",
         @"respring": @"Respring",
         @"safemode": @"Safe Mode",
         @"safe-mode": @"Safe Mode",
@@ -2618,6 +2662,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             result = [anCmd singleLineSummaryWithResolver:^NSString *(NSString *bundleId) {
                 return [self nameForBundleId:bundleId];
             }];
+        } else if ([RCHapticPattern isHapticCommand:originalCmd]) {
+            result = [@"Haptic Feedback " stringByAppendingString:[RCHapticPattern displayName:[RCHapticPattern patternForCommand:originalCmd]]];
         } else if ([RCTimerCommand isTimerCommand:originalCmd]) {
             result = [[RCTimerCommand commandWithString:originalCmd] singleLineSummary] ?: @"Timer";
         } else if ([RCDevAnnotateAction isDevAnnotateCommand:originalCmd]) {
@@ -2661,6 +2707,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
             result = [NSString stringWithFormat:@"Disconnect %@", val];
+        } else if ([RCWidgetLookViewController titleForCommand:originalCmd]) {
+            result = [RCWidgetLookViewController titleForCommand:originalCmd];
         } else if ([cmd hasPrefix:@"focus on "]) {
             result = [NSString stringWithFormat:@"Turn On %@", [cmd substringFromIndex:9]];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
@@ -2685,6 +2733,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }
         } else if ([cmd hasPrefix:@"set-vol "]) {
             result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
+        } else if ([cmd hasPrefix:@"night shift warmth "]) {
+            result = [NSString stringWithFormat:@"Set Night Shift Warmth %@", [cmd substringFromIndex:19]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
             result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
         } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
@@ -3067,10 +3117,13 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     }
     if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
+    if ([cmd hasPrefix:@"widget icon "] || [cmd hasPrefix:@"widget color "] || [cmd hasPrefix:@"widget reset "]) return @"paintpalette.fill";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
+    if ([cmd hasPrefix:@"night shift warmth"]) return @"thermometer.sun.fill";
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
+    if ([RCHapticPattern isHapticCommand:cmd]) return @"hand.tap.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness down"]) return ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill");
     if ([cmd isEqualToString:@"brightness"] || [cmd isEqualToString:@"brightness status"] || [cmd hasPrefix:@"brightness "]) return @"sun.max.fill";
@@ -3134,6 +3187,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"moon.fill",
         @"appearance light": @"sun.max.fill",
         @"appearance toggle": @"circle.lefthalf.fill",
+        @"night shift on": @"moon.stars.fill",
+        @"night shift off": @"moon.stars.fill",
+        @"night shift toggle": @"moon.stars.fill",
         @"rotate lock": @"lock.rotation",
         @"rotate unlock": @"lock.rotation.open",
         @"rotate toggle": @"lock.rotation",
@@ -3190,6 +3246,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"dnd on": @"moon.fill",
         @"dnd off": @"moon",
         @"dnd toggle": @"moon.circle.fill",
+        @"widget refresh": @"arrow.triangle.2.circlepath",
         @"respring": @"memories",
         @"safemode": @"shield.slash.fill",
         @"safe-mode": @"shield.slash.fill",
@@ -3647,6 +3704,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"prefixes": @[@"appearance "],
             @"suffixes": @[@"dark", @"light", @"toggle"],
             @"displaySuffixes": @[@"Dark", @"Light", @"Toggle"]
+        },
+        @{
+            @"key": @"nightshift",
+            @"name": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"prefixes": @[@"night shift "],
+            @"suffixes": @[@"on", @"off", @"toggle"],
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
         },
         @{
             @"key": @"handoff_switch",

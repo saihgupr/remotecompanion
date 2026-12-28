@@ -65,6 +65,8 @@
 @property (nonatomic, copy) NSArray<NSDictionary *> *bannerActions;
 // Actions with a banner of their own that have been switched off in Settings > Banners
 @property (nonatomic, copy) NSArray<NSString *> *bannerOptOut;
+// Changed banner words, by action: { title, message, icon }, each only when it was changed
+@property (nonatomic, copy) NSDictionary<NSString *, NSDictionary *> *bannerTexts;
 // A notification banner that comes while the screen is off turns the display on
 @property (nonatomic, assign) BOOL toastsWakeScreen;
 // A notification banner that comes while the screen is off is saved and shown when the screen turns on (on by default)
@@ -183,9 +185,16 @@
 - (NSDictionary *)triggerDataForKey:(NSString *)triggerKey;
 - (void)updateTrigger:(NSString *)triggerKey withData:(NSDictionary *)data;
 - (void)removeTrigger:(NSString *)triggerKey;
+// A widget button's own action is kept as a trigger with a widgetAction mark. It's part of the button:
+// no list of triggers has it, and it goes when the button does.
+- (BOOL)isWidgetAction:(NSString *)triggerKey;
+- (void)removeUnusedWidgetActions;
 + (BOOL)defaultHapticsForTrigger:(NSString *)triggerKey;
 - (BOOL)isHapticsEnabledForTrigger:(NSString *)triggerKey;
 - (void)setHapticsEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
+// The trigger's haptic pattern (see RCHapticPattern), "none" when its haptics are off
+- (NSString *)hapticPatternForTrigger:(NSString *)triggerKey;
+- (void)setHapticPattern:(NSString *)pattern forTrigger:(NSString *)triggerKey;
 - (BOOL)isToastsEnabledForTrigger:(NSString *)triggerKey;
 - (void)setToastsEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
 

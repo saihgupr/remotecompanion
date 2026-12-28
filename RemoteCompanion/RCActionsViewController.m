@@ -1,5 +1,6 @@
 #import "RCTriggerCatalog.h"
 #import "RCActionsViewController.h"
+#import "RCToastEditorViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCConfigManager+AppExclusions.h"
@@ -17,6 +18,8 @@
 #import "RCToneEditorViewController.h"
 #import "RCAppNotificationsCommand.h"
 #import "RCAppNotificationsEditorViewController.h"
+#import "RCHapticPattern.h"
+#import "RCHapticPatternViewController.h"
 #import "RCTimerCommand.h"
 #import "RCTimerEditorViewController.h"
 #import "RCConfigManager.h"
@@ -62,6 +65,7 @@
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCFocusPickerViewController.h"
+#import "RCWidgetLookViewController.h"
 #import "RCTriggerPickerViewController.h"
 #import "RCKMMacroPickerViewController.h"
 #import "RCHAEntityPickerViewController.h"
@@ -892,6 +896,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 // The action picker while it's open for an action that leads to another screen; closed once
 // that action is added
 @property (nonatomic, weak) UINavigationController *addingNav;
+@property (nonatomic, assign) BOOL openedPicker; // see picksSingleAction
 // Opened to show one action (a Notification Tap trigger's notification): scrolled to and briefly
 // highlighted once the screen is up
 @property (nonatomic, strong) NSNumber *revealActionIndex;
@@ -967,6 +972,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 // Title and message of a Notification action
 - (void)showNotificationEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;// Apps and text filters of a Clear Notifications action
 - (void)showClearNotificationsEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
+- (void)showHapticEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
 // Duration, mode, and optional label of a Timer action
 - (void)showTimerEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave;
 // The one toast editor. New toasts and edits both come through here,
@@ -978,12 +984,6 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
                          onSave:(void (^)(NSString *cmd))onSave;
 @end
 
-@interface RCToastEditorViewController : UITableViewController <UITextFieldDelegate>
-- (instancetype)initWithToastTitle:(NSString *)title message:(NSString *)message icon:(NSString *)icon isNew:(BOOL)isNew;
-@property (nonatomic, copy) void (^onSave)(NSString *title, NSString *message, NSString *icon);
-// The trigger's actions: their Set Variable names go in the + menus on Title and Message
-@property (nonatomic, copy) NSArray *variableActions;
-@end
 
 @implementation RCToastEditorViewController {
     NSArray<NSString *> *_runNames;          // This Run Only variables set by the trigger
@@ -1017,7 +1017,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _isNew ? @"New Notification Banner" : @"Edit Notification Banner";
+    self.title = self.defaultTitle ? @"Edit Banner" : (_isNew ? @"New Notification Banner" : @"Edit Notification Banner");
 
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
@@ -1035,13 +1035,13 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     _titleCell = nil; _messageCell = nil;
     UITextField *titleField = nil, *messageField = nil;
     _titleCell = [self toastFieldCellWithLabel:@"Title"
-                                  placeholder:@"Required"
+                                  placeholder:self.defaultTitle ?: @"Required"
                                          text:_initialTitle
                                   returnKey:UIReturnKeyNext
                                      fieldOut:&titleField];
     _titleField = titleField;
     _messageCell = [self toastFieldCellWithLabel:@"Message"
-                                    placeholder:@"Optional"
+                                    placeholder:self.defaultTitle ? @"None" : @"Optional"
                                            text:_initialMessage
                                     returnKey:UIReturnKeyDone
                                        fieldOut:&messageField];
@@ -1102,13 +1102,22 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
         if (![field.rightView isKindOfClass:[UIButton class]]) continue;
         __weak UITextField *weakField = field;
         __weak typeof(self) weakSelf = self;
-        ((UIButton *)field.rightView).menu = RCVariableInsertMenu(_runNames, _savedNames, ^(NSString *name) {
+        void (^insert)(NSString *) = ^(NSString *name) {
             UITextField *f = weakField;
             if (!f) return;
             UITextRange *range = f.selectedTextRange ?: [f textRangeFromPosition:f.endOfDocument toPosition:f.endOfDocument];
             [f replaceRange:range withText:[NSString stringWithFormat:@"{%@}", name]];
             [weakSelf toastFieldChanged:f];
-        });
+        };
+        UIMenu *menu = RCVariableInsertMenu(_runNames, _savedNames, insert);
+        if (self.defaultTitle) {
+            // Status, then the saved variables; a Repeat's round isn't known here
+            NSArray *saved = _savedNames.count ? RCVariableInsertMenuWithRound(nil, _savedNames, NO, insert).children : @[];
+            UIAction *status = [UIAction actionWithTitle:@"Status" image:[UIImage systemImageNamed:@"info.circle"] identifier:nil
+                                                 handler:^(__kindof UIAction *action) { insert(@"status"); }];
+            menu = [UIMenu menuWithTitle:@"" children:@[status, [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:saved]]];
+        }
+        ((UIButton *)field.rightView).menu = menu;
     }
 }
 
@@ -1194,6 +1203,15 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     NSString *t = _titleField.text ?: @"";
     NSString *m = _messageField.text ?: @"";
     NSString *symbol = _selectedIcon ?: @"";
+    if (self.defaultTitle) {
+        // As it will show: the banner's own title and icon where nothing was entered
+        NSString *status = self.previewStatus ?: @"";
+        NSCharacterSet *spaces = [NSCharacterSet whitespaceCharacterSet];
+        t = [[t stringByReplacingOccurrencesOfString:@"{status}" withString:status] stringByTrimmingCharactersInSet:spaces];
+        m = [[m stringByReplacingOccurrencesOfString:@"{status}" withString:status] stringByTrimmingCharactersInSet:spaces];
+        if (!t.length) t = self.defaultTitle;
+        if (!symbol.length) symbol = self.defaultIcon ?: @"";
+    }
 
     // Same sizing rule as the fired toast; an empty title measures the
     // "Title" placeholder the pill displays in that state.
@@ -1264,7 +1282,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)saveToast {
     NSString *title = _titleField.text ?: @"";
-    if (title.length == 0) return;
+    if (title.length == 0 && !self.defaultTitle) return;
     NSString *message = _messageField.text ?: @"";
     NSString *icon = _selectedIcon ?: @"";
     if (self.onSave) self.onSave(title, message, icon);
@@ -1290,7 +1308,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 3;
+    return self.onReset ? 4 : 3;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -1306,6 +1324,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 1 && self.defaultTitle) return @"{status} shows the result of the action, such as On or Off.";
+    if (section == 2 && self.defaultTitle) return nil;
     if (section == 1) return @"Shows as a notification banner on this device.";
     if (section == 2) return @"Optional. Adds a small picture to the notification banner.";
     return nil;
@@ -1314,12 +1334,18 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) return _previewCell;
     if (indexPath.section == 1) return indexPath.row == 0 ? _titleCell : _messageCell;
+    if (indexPath.section == 3) {
+        UITableViewCell *reset = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        reset.textLabel.text = @"Reset to Default";
+        reset.textLabel.textColor = [UIColor systemRedColor];
+        return reset;
+    }
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"RCToastIconPickerCell"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"RCToastIconPickerCell"];
     cell.textLabel.text = @"Icon";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if (_selectedIcon.length == 0) {
-        cell.detailTextLabel.text = @"None";
+        cell.detailTextLabel.text = self.defaultTitle ? @"Default" : @"None";
         cell.imageView.image = nil;
     } else {
         cell.detailTextLabel.text = RCToastIconNameForString(_selectedIcon);
@@ -1332,6 +1358,11 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 3) {
+        if (self.onReset) self.onReset();
+        [self closeEditor];
+        return;
+    }
     if (indexPath.section != 2) return;
     [self openIconPicker];
 }
@@ -1471,6 +1502,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"ringer volume "]) {
         baseText = @"Set Ringer Volume ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:14]];
+    } else if ([lower hasPrefix:@"night shift warmth "]) {
+        baseText = @"Set Night Shift Warmth ";
+        paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:19]];
     } else if ([lower isEqualToString:@"brightness"] || [lower isEqualToString:@"brightness status"]) {
         baseText = @"Brightness";
     } else if (isBrightnessStep) {
@@ -1584,6 +1618,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
             }
         }
         paramText = firstArg;
+    } else if ([RCHapticPattern isHapticCommand:cmd]) {
+        baseText = @"Haptic Feedback ";
+        paramText = [RCHapticPattern displayName:[RCHapticPattern patternForCommand:cmd]];
     } else if ([RCClearNotificationsCommand isClearCommand:cmd]) {
         RCClearNotificationsCommand *clearCmd = [RCClearNotificationsCommand commandWithString:cmd];
         baseText = @"Clear Notifications ";
@@ -1695,13 +1732,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     self.moreButton.menu = [self moreMenu];
 }
 
-- (BOOL)isHapticsEnabledForTrigger {
-    return [[RCConfigManager sharedManager] isHapticsEnabledForTrigger:_triggerKey];
-}
-
-- (void)setHapticsEnabledForTrigger:(BOOL)enabled {
-    [[RCConfigManager sharedManager] setHapticsEnabled:enabled forTrigger:_triggerKey];
-    self.moreButton.menu = [self moreMenu];
+- (void)showHapticPatterns {
+    RCHapticPatternViewController *picker = [[RCHapticPatternViewController alloc] initWithPattern:[[RCConfigManager sharedManager] hapticPatternForTrigger:self.triggerKey] allowsNone:YES];
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *pattern) {
+        [[RCConfigManager sharedManager] setHapticPattern:pattern forTrigger:weakSelf.triggerKey];
+        weakSelf.moreButton.menu = [weakSelf moreMenu];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 - (BOOL)isToastsEnabledForTrigger {
@@ -1843,12 +1881,16 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
     if (!isRule) {
-        BOOL hapticsOn = [self isHapticsEnabledForTrigger];
+        NSString *pattern = [[RCConfigManager sharedManager] hapticPatternForTrigger:self.triggerKey];
         UIImage *hapticImg = [UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] ?: [UIImage systemImageNamed:@"waveform"];
-        UIAction *hapticAction = [UIAction actionWithTitle:@"Haptic Feedback" image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
-            [weakSelf setHapticsEnabledForTrigger:!hapticsOn];
+        NSString *patternName = [RCHapticPattern displayName:pattern];
+        UIAction *hapticAction = [UIAction actionWithTitle:[@"Haptic Feedback: " stringByAppendingString:patternName] image:hapticImg identifier:nil handler:^(__kindof UIAction *a) {
+            [weakSelf showHapticPatterns];
         }];
-        hapticAction.state = hapticsOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        if (@available(iOS 15.0, *)) {
+            hapticAction.title = @"Haptic Feedback";
+            hapticAction.subtitle = patternName;
+        }
         [menuActions addObject:hapticAction];
     }
 
@@ -2008,6 +2050,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
 }
 
+- (void)refreshFingersButton {
+    NSInteger fingers = 0;
+    if (!self.fingersButton || !RCMultiFingerParseKey(self.triggerKey, NULL, &fingers)) return;
+    self.fingersButton.menu = [self fingersMenu];
+    self.fingersButton.accessibilityLabel = @"Fingers";
+    self.fingersButton.accessibilityValue = [NSString stringWithFormat:@"%ld", (long)fingers];
+}
+
 // Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
 // excluded apps, run history), and chain steps and favorites follow it.
 - (void)changeFingers:(NSInteger)fingers {
@@ -2036,10 +2086,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
     self.title = [cm displayNameForTrigger:newKey];
-    if (self.fingersButton) {
-        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
-        self.fingersButton.menu = [self fingersMenu];
-    }
+    [self refreshFingersButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];
 }
@@ -2139,6 +2186,10 @@ static void RCSetRunWatching(BOOL watching) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (self.picksSingleAction && !self.openedPicker) {
+        self.openedPicker = YES;
+        [self addAction];
+    }
     NSNumber *reveal = self.revealActionIndex;
     self.revealActionIndex = nil;
     NSInteger row = reveal.integerValue;
@@ -2652,15 +2703,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
-    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
-    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
-        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
-                                                                         menu:[self fingersMenu]];
-        self.fingersButton = fingersButton;
-        [rightItems insertObject:fingersButton atIndex:0];
+    // A multi-finger gesture's count, in the navigation bar so it is found without a menu: the nine
+    // gestures stay nine, and the count changes here, carrying the whole trigger. Leftmost of the icons.
+    if (RCMultiFingerParseKey(_triggerKey, NULL, NULL)) {
+        UIImage *hand = [UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"];
+        self.fingersButton = [[UIBarButtonItem alloc] initWithImage:hand menu:nil];
+        [self refreshFingersButton];
+        [rightItems addObject:self.fingersButton];
     }
 
     self.navigationItem.rightBarButtonItems = rightItems;
@@ -3282,6 +3331,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             @"__SET_VOLUME__": @"set-vol 50",
             @"__SET_RINGER_VOLUME__": @"ringer volume 50",
             @"__SET_BRIGHTNESS__": @"brightness 50",
+            @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth 50",
             @"__DELAY__": @"delay 1",
             @"__CAMERA_PICKER__": @"camera photo",
             @"__CAMERA_VIDEO_PICKER__": @"camera video 2x",
@@ -3317,7 +3367,9 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     __weak typeof(self) weakSelf = self;
+    picker.singleAction = self.picksSingleAction;
     BOOL (^staysOpen)(NSString *) = ^BOOL(NSString *action) {
+        if (weakSelf.picksSingleAction && [weakSelf valueItemForPickedAction:action]) return YES;
         // Placeholders this screen answers with a screen of its own (Exit Repeat and inline-edited
         // actions add straight into the sequence instead)
         return [action hasPrefix:@"__"] && [action hasSuffix:@"__"]
@@ -3327,6 +3379,10 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
     picker.staysOpenFor = staysOpen;
     picker.onActionSelected = ^(NSString *action) {
         if (!staysOpen(action)) weakSelf.addingNav = nil; // the picker closes itself
+        if (weakSelf.picksSingleAction && [weakSelf valueItemForPickedAction:action]) {
+            [weakSelf askForValueOfPickedAction:action];
+            return;
+        }
         NSString *inlineDefault = [weakSelf inlineDefaultCommandForPlaceholder:action];
         if (inlineDefault) {
             [weakSelf appendInlineActionWithCommand:inlineDefault];
@@ -3575,6 +3631,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             __weak typeof(self) weakSelf = self;
             dispatch_async(dispatch_get_main_queue(), ^{
                 [weakSelf showNotificationEditorWithCommand:nil onSave:^(NSString *cmd) {
+                    [weakSelf storeCommand:cmd atIndex:NSNotFound];
+                }];
+            });
+        } else if ([action isEqualToString:@"haptic"]) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf showHapticEditorWithCommand:nil onSave:^(NSString *cmd) {
                     [weakSelf storeCommand:cmd atIndex:NSNotFound];
                 }];
             });
@@ -4257,6 +4320,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"night_shift",
+            @"title": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF", @"title": @"Off" }
+            ]
+        },
+        @{
             @"key": @"flashlight",
             @"title": @"Flashlight",
             @"icon": @"flashlight.on.fill",
@@ -4817,10 +4890,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self.tableView reloadData];
 }
 
-// Volume, Ringer Volume and Brightness: their command's prefix, for the picker's item or a stored command
+// Volume, Ringer Volume, Brightness and Night Shift warmth: their command's prefix, for the picker's item or a stored command
 - (NSString *)levelPrefixForCommand:(NSString *)command {
     if (![command isKindOfClass:[NSString class]]) return nil;
-    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness " };
+    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness ", @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth " };
     if (placeholders[command]) return placeholders[command];
     // A stored command: the prefix, then a number or a variable
     static NSRegularExpression *value;
@@ -4936,6 +5009,53 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 
 // Newly added inline-editable items enter the sequence already expanded instead of popping up a
 // modal sheet first
+- (BOOL)isPicking {
+    return !self.openedPicker || self.presentedViewController != nil;
+}
+
+// What a picked action would have you set in its row: a level, or a switch's state
+- (RCInlineRowItem *)valueItemForPickedAction:(NSString *)action {
+    if (![action isKindOfClass:[NSString class]]) return nil;
+    NSString *command = [self inlineDefaultCommandForPlaceholder:action] ?: action;
+    RCInlineRowItem *item = [self inlineNumberItemForCommand:command] ?: [self inlineChoiceItemForCommand:command];
+    return item.kind == RCInlineRowKindChoice && item.options.count < 2 ? nil : item;
+}
+
+- (void)askForValueOfPickedAction:(NSString *)action {
+    RCInlineRowItem *item = [self valueItemForPickedAction:action];
+    __weak typeof(self) weakSelf = self;
+    void (^add)(NSString *) = ^(NSString *command) {
+        if (!command.length) return;
+        [weakSelf.actions addObject:command];
+        [weakSelf saveActions]; // closes the list
+    };
+    BOOL choice = item.kind == RCInlineRowKindChoice, pad = self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:item.name message:choice ? nil : item.caption
+                                                            preferredStyle:choice && !pad ? UIAlertControllerStyleActionSheet : UIAlertControllerStyleAlert];
+    if (choice) {
+        for (NSUInteger i = 0; i < item.options.count; i++) {
+            [alert addAction:[UIAlertAction actionWithTitle:item.options[i] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+                item.choiceIndex = (NSInteger)i;
+                add(item.commandBuilder(item));
+            }]];
+        }
+    } else {
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.keyboardType = UIKeyboardTypeNumberPad;
+            field.text = [NSString stringWithFormat:@"%g", item.numberValue];
+            field.clearButtonMode = UITextFieldViewModeAlways;
+        }];
+        __weak UIAlertController *weakAlert = alert;
+        [alert addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            NSString *text = weakAlert.textFields.firstObject.text;
+            double number = text.length ? text.doubleValue : item.numberValue;
+            add([NSString stringWithFormat:@"%@%g", item.prefix, MAX(item.minimumValue, MIN(item.maximumValue, number))]);
+        }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)appendInlineActionWithCommand:(NSString *)command {
     if (!command.length) return;
     NSInteger index = (NSInteger)self.actions.count;
@@ -5107,7 +5227,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
     item.kind = RCInlineRowKindNumber;
     item.name = delay ? @"Wait" : [prefix isEqualToString:@"set-vol "] ? @"Set Volume"
-             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume" : @"Set Brightness";
+             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume"
+             : [prefix isEqualToString:@"night shift warmth "] ? @"Set Night Shift Warmth" : @"Set Brightness";
     item.caption = delay ? @"Duration" : @"Percent";
     item.unit = delay ? @"s" : @"%";
     item.unitNeedsSpace = delay;
@@ -5270,9 +5391,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (!prefix) return;
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
     NSString *current = [command hasPrefix:prefix] ? [[command substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : nil;
-    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume" : @"Brightness";
+    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume"
+                    : [prefix isEqualToString:@"night shift warmth "] ? @"Night Shift Warmth" : @"Brightness";
     NSString *note = [prefix isEqualToString:@"set-vol "] ? @"The media volume to set, from 0 to 100."
                    : [prefix isEqualToString:@"ringer volume "] ? @"The ringer and alerts volume to set, from 0 to 100."
+                   : [prefix isEqualToString:@"night shift warmth "] ? @"The Night Shift warmth to set, from 0 to 100."
                    : @"The screen brightness to set, from 0 to 100.";
     RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:@"Percent" value:current otherActions:self.actions];
     editor.placeholder = @"50";
@@ -5815,9 +5938,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
     UIBarButtonItem *paste = self.pasteButton;
     if (show) {
-        if (![items containsObject:paste]) [items addObject:paste]; // leftmost, so left of Play
+        if (![items containsObject:paste]) [items addObject:paste]; // left of Play
     } else {
         [items removeObject:paste];
+    }
+    // Fingers stays leftmost
+    if (self.fingersButton && [items containsObject:self.fingersButton]) {
+        [items removeObject:self.fingersButton];
+        [items addObject:self.fingersButton];
     }
     self.navigationItem.rightBarButtonItems = items;
 }
@@ -6195,6 +6323,15 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:YES];
     } else if ([currentAction hasPrefix:@"focus on "] || [currentAction hasPrefix:@"focus toggle "] || [currentAction isEqualToString:@"focus off"]) {
         [self editFocusAtIndex:indexPath.row];
+    } else if (!remoteParts && [RCWidgetLookViewController canEditCommand:currentAction]) {
+        RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:currentAction];
+        __weak typeof(self) weakSelf = self;
+        NSInteger row = indexPath.row;
+        editor.onSave = ^(NSString *command) {
+            [weakSelf storeCommand:command atIndex:row];
+            [weakSelf dismissViewControllerAnimated:YES completion:nil];
+        };
+        [self presentViewController:[[UINavigationController alloc] initWithRootViewController:editor] animated:YES completion:nil];
     } else if ([[currentAction lowercaseString] hasPrefix:@"safari clear-history "] || [[currentAction lowercaseString] hasPrefix:@"safari clear history "]) {
         NSArray<NSArray<NSString *> *> *choices = @[
             @[ @"Last Hour", @"last-hour" ],
@@ -6328,6 +6465,12 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else if ([currentAction isEqualToString:@"lock-toggle"] || [currentAction isEqualToString:@"lock toggle"] || [currentAction hasPrefix:@"lock-toggle "] || [currentAction hasPrefix:@"lock toggle "]) {
         [self promptEditLockToggleActionAtIndex:indexPath.row];
         return;
+    } else if ([RCHapticPattern isHapticCommand:currentAction]) {
+        __weak typeof(self) weakSelf = self;
+        NSInteger index = indexPath.row;
+        [self showHapticEditorWithCommand:currentAction onSave:^(NSString *cmd) {
+            [weakSelf storeCommand:cmd atIndex:index];
+        }];
     } else if ([RCClearNotificationsCommand isClearCommand:currentAction]) {
         __weak typeof(self) weakSelf = self;
         NSInteger index = indexPath.row;
@@ -6583,6 +6726,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     editor.onSave = onSave;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
     [self presentViewController:nav animated:YES completion:nil];
+}
+
+// Pattern of a Haptic Feedback action (a card)
+- (void)showHapticEditorWithCommand:(NSString *)command onSave:(void (^)(NSString *cmd))onSave {
+    RCHapticPatternViewController *editor = [[RCHapticPatternViewController alloc] initWithPattern:[RCHapticPattern patternForCommand:command] allowsNone:NO];
+    editor.savesWithButton = YES;
+    editor.onPick = ^(NSString *pattern) {
+        if (onSave) onSave([RCHapticPattern commandForPattern:pattern]);
+    };
+    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:editor] animated:YES completion:nil];
 }
 
 // Apps and text filters of a Clear Notifications action (a card)
@@ -7248,6 +7401,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 BOOL silent = NO;
                 [RCConfigManager shortcutNameForAction:action silent:&silent input:NULL];
                 if (silent) subtitle = @"Silent";
+            } else if ([RCHapticPattern isHapticCommand:action]) {
+                subtitle = [RCHapticPattern detailText:[RCHapticPattern patternForCommand:action]];
             } else if ([RCClearNotificationsCommand isClearCommand:action]) {
                 subtitle = [[RCClearNotificationsCommand commandWithString:action] actionDetailText];
             } else if ([RCToneCommand isToneCommand:action]) {

@@ -8,6 +8,10 @@
 // when no add-on has that id. Called after the built-in commands, so they always come first.
 NSString *RCAddOnsHandleCommand(NSString *cmd);
 
+// The same for a built-in action that an add-on carries out (Like Song): text set for that action's
+// banner (bannerId) is used on the add-on's banner in place of the add-on's own
+NSString *RCAddOnsHandleCommandForAction(NSString *cmd, NSString *bannerId);
+
 // Whether a command runs an add-on action that shows a banner of its own (so no generic banner)
 BOOL RCAddOnsCommandShowsOwnBanner(NSString *cmd);
 
@@ -36,6 +40,10 @@ void RCAddOnsConditionStopWatching(int token);
 // The image an add-on's icon names (name nil), or one of its other icons (an action's, trigger's or
 // condition's), and its content type; nil when it isn't an image the add-on lists
 NSData *RCAddOnsIconData(NSString *addOnId, NSString *name, NSString **contentType);
+
+// What a shell command prints (stdout), or nil if it couldn't start. Waits for it, up to the time limit
+// of the add-ons' own programs.
+NSString *RCAddOnsShellOutput(NSString *command);
 
 // The add-ons offered on this device, as JSON for the Web UI: {"addons": [...], "problems": [...]}
 NSString *RCAddOnsCatalogJSON(void);

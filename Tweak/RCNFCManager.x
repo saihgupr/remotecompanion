@@ -88,12 +88,27 @@ static void rcnfc_announceTag(NSString *uid) {
 @property (nonatomic, assign) NSUInteger endedEarly;  // sessions iOS ended on its own, in a row
 @property (nonatomic, assign) BOOL quiet;             // a routine restart (Wallet still on screen): not logged step by step
 @property (nonatomic, assign) BOOL waitingLogged;     // "waiting for the controller" logged for this scan
+@property (nonatomic, assign) NSUInteger scanRun;     // goes up when a scan starts or stops: an answer to an older one is dropped
+@property (nonatomic, assign) BOOL opening;           // nfcd was asked for a session and has not answered yet
+@property (nonatomic, assign) BOOL startAfterOpening; // a scan was asked for meanwhile
+@property (nonatomic, weak) id endedWhileOpening;     // a session that ended before it was in use
 
 + (instancetype)sharedInstance;
 - (void)startScanning;
 - (void)stopScanning;
 - (void)handleScreenWake;
 @end
+
+// Everything that asks nfcd runs here, never on the main thread: the calls wait for its answer, and with
+// nfcd stuck SpringBoard would hang until the watchdog restarts it, again and again
+static dispatch_queue_t rcnfc_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        queue = dispatch_queue_create("com.saihgupr.remotecompanion.nfc", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    });
+    return queue;
+}
 
 @implementation RCNFCManager
 
@@ -296,8 +311,15 @@ static BOOL rcnfc_screenIsOn(void) {
 // tried again a few times.
 - (void)startPollingSession:(id)session attempt:(int)attempt {
     if (session != self.privateSession) return;
-    NSError *error = nil;
-    BOOL polling = ((BOOL (*)(id, SEL, NSError **))objc_msgSend)(session, NSSelectorFromString(@"startPollingWithError:"), &error);
+    dispatch_async(rcnfc_queue(), ^{
+        NSError *error = nil;
+        BOOL polling = ((BOOL (*)(id, SEL, NSError **))objc_msgSend)(session, NSSelectorFromString(@"startPollingWithError:"), &error);
+        dispatch_async(dispatch_get_main_queue(), ^{ [self session:session polls:polling error:error attempt:attempt]; });
+    });
+}
+
+- (void)session:(id)session polls:(BOOL)polling error:(NSError *)error attempt:(int)attempt {
+    if (session != self.privateSession) return; // stopped meanwhile
     if (polling) {
         if (!self.quiet || attempt > 4) SRLog(@"[NFC] Polling started (attempt %d)", attempt);
         self.quiet = NO;
@@ -355,6 +377,12 @@ static BOOL rcnfc_screenIsOn(void) {
         return;
     }
 
+    // nfcd still owes an answer to a scan that was stopped: start once it has given it
+    if (self.opening) {
+        self.startAfterOpening = YES;
+        return;
+    }
+
     // Debounce: a start right after another one (several wake hooks fire together)
     if (self.lastScanTime && [[NSDate date] timeIntervalSinceDate:self.lastScanTime] < 0.3) {
         SRLog(@"[NFC] Skipping scan (debounce) - trying again shortly");
@@ -370,82 +398,125 @@ static BOOL rcnfc_screenIsOn(void) {
     self.lastScanTime = [NSDate date];
     self.sessionStart = [NSDate date];
 
+    self.opening = YES;
+    NSUInteger run = ++self.scanRun;
+    BOOL quiet = self.quiet;
+    dispatch_async(rcnfc_queue(), ^{
+        id privateSession = [self openPrivateSessionQuietly:quiet];
+        NFCTagReaderSession *tagSession = privateSession ? nil : [self openPublicSession];
+        dispatch_async(dispatch_get_main_queue(), ^{ [self run:run opened:privateSession orPublic:tagSession]; });
+    });
+}
+
+// On rcnfc_queue
+- (id)openPrivateSessionQuietly:(BOOL)quiet {
     // Force load NearField
     void *nfHandle = dlopen("/System/Library/PrivateFrameworks/NearField.framework/NearField", RTLD_NOW);
-    if (!self.quiet) SRLog(@"[NFC] NearField framework loaded: %@", nfHandle ? @"YES" : @"NO");
+    if (!quiet) SRLog(@"[NFC] NearField framework loaded: %@", nfHandle ? @"YES" : @"NO");
 
-    // Try Private API
     Class nfManager = NSClassFromString(@"NFHardwareManager");
-    if (!self.quiet) SRLog(@"[NFC] NFHardwareManager class: %@", nfManager ? @"FOUND" : @"NOT FOUND");
-    
-    BOOL privateStarted = NO;
-    if (nfManager && [nfManager respondsToSelector:@selector(sharedHardwareManager)]) {
+    if (!quiet) SRLog(@"[NFC] NFHardwareManager class: %@", nfManager ? @"FOUND" : @"NOT FOUND");
+    if (![nfManager respondsToSelector:@selector(sharedHardwareManager)]) return nil;
+
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-        id manager = [nfManager performSelector:@selector(sharedHardwareManager)];
-        if (!self.quiet) SRLog(@"[NFC] sharedHardwareManager: %@", manager ? @"GOT" : @"NIL");
-        
-        if (manager) {
-            SEL startWithDelSel = NSSelectorFromString(@"startReaderSessionWithDelegate:");
-            SEL startSel = NSSelectorFromString(@"startReaderSession:");
-            id session = nil;
+    id manager = [nfManager performSelector:@selector(sharedHardwareManager)];
+    if (!quiet) SRLog(@"[NFC] sharedHardwareManager: %@", manager ? @"GOT" : @"NIL");
+    if (!manager) return nil;
 
-            if ([manager respondsToSelector:startWithDelSel]) {
-                session = [manager performSelector:startWithDelSel withObject:self];
-                if (!self.quiet || !session) SRLog(@"[NFC] Private Session started via startReaderSessionWithDelegate: %@", session ? @"SUCCESS" : @"FAILED");
-            } else if ([manager respondsToSelector:startSel]) {
-                session = [manager performSelector:startSel withObject:nil];
-                if (!self.quiet || !session) SRLog(@"[NFC] Private Session started via startReaderSession: %@", session ? @"SUCCESS" : @"FAILED");
-            } else {
-                SRLog(@"[NFC] No known start session selector found!");
-            }
+    SEL startWithDelSel = NSSelectorFromString(@"startReaderSessionWithDelegate:");
+    SEL startSel = NSSelectorFromString(@"startReaderSession:");
+    id session = nil;
+    if ([manager respondsToSelector:startWithDelSel]) {
+        session = [manager performSelector:startWithDelSel withObject:self];
+        if (!quiet || !session) SRLog(@"[NFC] Private Session started via startReaderSessionWithDelegate: %@", session ? @"SUCCESS" : @"FAILED");
+    } else if ([manager respondsToSelector:startSel]) {
+        session = [manager performSelector:startSel withObject:nil];
+        if (!quiet || !session) SRLog(@"[NFC] Private Session started via startReaderSession: %@", session ? @"SUCCESS" : @"FAILED");
+    } else {
+        SRLog(@"[NFC] No known start session selector found!");
+    }
+    if (!session) return nil;
 
-            if (session) {
-                self.privateSession = session;
-                
-                // Try various delegate setters
-                if ([session respondsToSelector:NSSelectorFromString(@"setDelegate:")]) {
-                    [session performSelector:NSSelectorFromString(@"setDelegate:") withObject:self];
-                    if (!self.quiet) SRLog(@"[NFC] Set delegate via setDelegate:");
-                } else if ([session respondsToSelector:NSSelectorFromString(@"setSessionDelegate:")]) {
-                    [session performSelector:NSSelectorFromString(@"setSessionDelegate:") withObject:self];
-                    if (!self.quiet) SRLog(@"[NFC] Set delegate via setSessionDelegate:");
-                }
-
-                if ([session respondsToSelector:NSSelectorFromString(@"startPollingWithError:")]) {
-                    [self startPollingSession:session attempt:1];
-                    privateStarted = YES;
-                } else if ([session respondsToSelector:NSSelectorFromString(@"startPolling")]) {
-                    BOOL polling = ((BOOL (*)(id, SEL))objc_msgSend)(session, NSSelectorFromString(@"startPolling"));
-                    SRLog(@"[NFC] startPolling: %@", polling ? @"YES" : @"NO");
-                    privateStarted = YES;
-                } else {
-                    SRLog(@"[NFC] Session doesn't respond to startPolling!");
-                }
-            }
-        }
+    // Try various delegate setters
+    if ([session respondsToSelector:NSSelectorFromString(@"setDelegate:")]) {
+        [session performSelector:NSSelectorFromString(@"setDelegate:") withObject:self];
+        if (!quiet) SRLog(@"[NFC] Set delegate via setDelegate:");
+    } else if ([session respondsToSelector:NSSelectorFromString(@"setSessionDelegate:")]) {
+        [session performSelector:NSSelectorFromString(@"setSessionDelegate:") withObject:self];
+        if (!quiet) SRLog(@"[NFC] Set delegate via setSessionDelegate:");
+    }
 #pragma clang diagnostic pop
+
+    if (![session respondsToSelector:NSSelectorFromString(@"startPollingWithError:")] &&
+        ![session respondsToSelector:NSSelectorFromString(@"startPolling")]) {
+        SRLog(@"[NFC] Session doesn't respond to startPolling!");
+        [self endPrivateSession:session];
+        return nil;
+    }
+    return session;
+}
+
+// On rcnfc_queue
+- (NFCTagReaderSession *)openPublicSession {
+    SRLog(@"[NFC] Private API failed, trying Public CoreNFC...");
+    if (![NFCTagReaderSession readingAvailable]) {
+        SRLog(@"[NFC] NFC not supported (CoreNFC)");
+        return nil;
+    }
+    NFCTagReaderSession *session = [[NFCTagReaderSession alloc] initWithPollingOption:(NFCPollingISO14443 | NFCPollingISO15693) delegate:self queue:dispatch_get_main_queue()];
+    session.alertMessage = @"Scan tag...";
+    [session beginSession];
+    SRLog(@"[NFC] Started Public Tag Session");
+    return session;
+}
+
+// On rcnfc_queue
+- (void)endPrivateSession:(id)session {
+    SEL end = NSSelectorFromString(@"endSession");
+    if ([session respondsToSelector:end]) ((void (*)(id, SEL))objc_msgSend)(session, end);
+}
+
+- (void)run:(NSUInteger)run opened:(id)privateSession orPublic:(NFCTagReaderSession *)tagSession {
+    id ended = self.endedWhileOpening;
+    BOOL startAgain = self.startAfterOpening;
+    self.opening = NO;
+    self.endedWhileOpening = nil;
+    self.startAfterOpening = NO;
+
+    if (run != self.scanRun) { // stopped before nfcd answered
+        dispatch_async(rcnfc_queue(), ^{
+            if (privateSession) [self endPrivateSession:privateSession];
+            [tagSession invalidateSession];
+        });
+        if (startAgain) [self scheduleRescan];
+        return;
     }
 
-    if (privateStarted) {
+    if (privateSession) {
+        self.privateSession = privateSession;
+        if (ended == privateSession) {
+            [self readerSessionDidEndUnexpectedly:privateSession];
+            return;
+        }
+        if ([privateSession respondsToSelector:NSSelectorFromString(@"startPollingWithError:")]) {
+            [self startPollingSession:privateSession attempt:1];
+        } else {
+            dispatch_async(rcnfc_queue(), ^{
+                BOOL polling = ((BOOL (*)(id, SEL))objc_msgSend)(privateSession, NSSelectorFromString(@"startPolling"));
+                SRLog(@"[NFC] startPolling: %@", polling ? @"YES" : @"NO");
+            });
+        }
         if (!self.quiet) SRLog(@"[NFC] Using Private API - scan active");
         [self startScreenWatch];
         return;
     }
 
-    // Fallback to Public API
-    SRLog(@"[NFC] Private API failed, trying Public CoreNFC...");
-    if ([NFCTagReaderSession readingAvailable]) {
-        self.tagSession = [[NFCTagReaderSession alloc] initWithPollingOption:(NFCPollingISO14443 | NFCPollingISO15693) delegate:self queue:dispatch_get_main_queue()];
-        self.tagSession.alertMessage = @"Scan tag...";
-        [self.tagSession beginSession];
-        SRLog(@"[NFC] Started Public Tag Session");
-    } else {
-        SRLog(@"[NFC] NFC not supported (CoreNFC)");
+    if (!tagSession) {
         self.isScanning = NO;
         return;
     }
-
+    self.tagSession = tagSession;
     // Auto-stop after 5 seconds to save battery
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.isScanning) {
@@ -456,21 +527,20 @@ static BOOL rcnfc_screenIsOn(void) {
 }
 
 - (void)stopScanning {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-    if (self.tagSession) { 
-        [self.tagSession invalidateSession]; 
-        self.tagSession = nil; 
+    self.scanRun++;
+    self.startAfterOpening = NO;
+    if (self.tagSession) {
+        NFCTagReaderSession *session = self.tagSession;
+        self.tagSession = nil;
+        dispatch_async(rcnfc_queue(), ^{ [session invalidateSession]; });
         SRLog(@"[NFC] Stopped public tag session");
     }
     if (self.privateSession) {
-        if ([self.privateSession respondsToSelector:NSSelectorFromString(@"endSession")]) {
-            [self.privateSession performSelector:NSSelectorFromString(@"endSession")];
-        }
+        id session = self.privateSession;
         self.privateSession = nil;
+        dispatch_async(rcnfc_queue(), ^{ [self endPrivateSession:session]; });
         if (!self.quiet) SRLog(@"[NFC] Stopped private session");
     }
-#pragma clang diagnostic pop
     [self.screenWatch invalidate];
     self.screenWatch = nil;
     self.isScanning = NO;
@@ -671,7 +741,12 @@ static NSString *sr_hexStringFromData(NSData *data) {
 - (void)readerSessionDidEndUnexpectedly:(id)session {
     NSTimeInterval lasted = self.sessionStart ? -[self.sessionStart timeIntervalSinceNow] : 0;
     SRLog(@"Private NFC Session ended unexpectedly after %.1f s", lasted);
-    if (session != nil && session != self.privateSession) return;
+    if (session != nil && session != self.privateSession) {
+        if (self.opening) self.endedWhileOpening = session;
+        return;
+    }
+    // It ended before nfcd's answer: the session in that answer is closed, not used
+    if (self.opening) self.scanRun++;
     self.isScanning = NO;
     // A session that ends again and again at once is left alone, so it can't loop
     self.endedEarly = lasted < 5.0 ? self.endedEarly + 1 : 0;
@@ -806,6 +881,8 @@ static void rcnfc_backgroundTag(uint64_t state) {
 }
 
 %ctor {
+    // This loads into apps and many background services too, and each of them would try to scan as well
+    if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
     %init;
 
     CFNotificationCenterAddObserver(

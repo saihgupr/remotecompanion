@@ -14,6 +14,7 @@
 #import "RCTestKitViewController.h"
 #import "RCWebUIAccessViewController.h"
 #import "RCWidgetsSettingsViewController.h"
+#import "RCWidgetEditorViewController.h"
 #import "RCWidgetStore.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -55,6 +56,10 @@
 @end
 
 @implementation RCAppDelegate
+
+- (void)applicationDidEnterBackground:(__unused UIApplication *)application {
+    [RCWidgetStore registerAppIfListingChanged];
+}
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     [@"--- APP LAUNCH ---" writeToFile:@"/var/mobile/Documents/rclog.txt" atomically:YES encoding:NSUTF8StringEncoding error:nil];
@@ -307,6 +312,12 @@ performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
     if ([destination isEqualToString:@"widgets"]) {
         [rootNav presentViewController:settingsNav animated:NO completion:^{
             [settingsNav pushViewController:[[RCWidgetsSettingsViewController alloc] init] animated:NO];
+            // Widget Settings on a widget's long-press menu asks for that widget
+            NSInteger slot = [queryParams[@"slot"] integerValue];
+            NSDictionary *widget = slot > 0 ? [RCWidgetStore slotDictionaryForSlot:slot inConfig:@{ @"widgets": [RCConfigManager sharedManager].widgetsConfig ?: @{} }] : nil;
+            if ([widget[@"added"] boolValue]) {
+                [settingsNav pushViewController:[[RCWidgetEditorViewController alloc] initWithSlot:slot] animated:NO];
+            }
         }];
         return;
     }

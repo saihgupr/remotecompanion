@@ -47,7 +47,7 @@ Here is the complete list of valid commands you can write, along with parameters
 | `respring` | Restart SpringBoard | `respring` |
 | `ldrestart` | Perform a soft-reboot of the system | `ldrestart` |
 | `previous app` (or `last app`) | Return to the previously active application | `previous app` |
-| `haptic` | Trigger a subtle haptic feedback vibration | `haptic` |
+| `haptic [pattern]` | Play a haptic pattern: a name, or `pattern` and its steps | `haptic double` |
 
 ### Media Playback & Volume
 | Command Syntax | Description | Example |
