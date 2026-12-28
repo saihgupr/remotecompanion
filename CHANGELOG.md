@@ -25,6 +25,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - **AudioMix support removed**: the AudioMix action and built-in `audiomix` command are gone from the app, tweak, Web UI, add-on built-in list, and `rc-mcp` commands.
+- **Multi-finger gesture icons redrawn**: three-, four- and five-finger icons used the two-finger layout stretched wider, so fingertips ran together or past the phone's outline. Every count now fits inside the phone with each fingertip apart, taps share one set of ripples, and rotations show two curved arrows around the fingertips. New Trigger shows these drawings too, and the Web UI matches.
+- **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
 - **`tap "Text"` taps visible text**: the older `tap` command took anything that wasn't two numbers as x=0, y=0 (so `rc tap "ECSTATIC DANCE"` sent a HID tap to the top-left corner and replied "Tap sent via IOHIDEvent"); a non-numeric `tap` now uses the same OCR text tap as `screen tap "Text"`, while coordinate taps work as before.

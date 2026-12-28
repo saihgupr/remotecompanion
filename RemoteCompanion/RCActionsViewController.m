@@ -1963,6 +1963,14 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
 }
 
+- (void)refreshFingersButton {
+    NSInteger fingers = 0;
+    if (!self.fingersButton || !RCMultiFingerParseKey(self.triggerKey, NULL, &fingers)) return;
+    self.fingersButton.menu = [self fingersMenu];
+    self.fingersButton.accessibilityLabel = @"Fingers";
+    self.fingersButton.accessibilityValue = [NSString stringWithFormat:@"%ld", (long)fingers];
+}
+
 // Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
 // excluded apps, run history), and chain steps and favorites follow it.
 - (void)changeFingers:(NSInteger)fingers {
@@ -1991,10 +1999,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
     self.title = [cm displayNameForTrigger:newKey];
-    if (self.fingersButton) {
-        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
-        self.fingersButton.menu = [self fingersMenu];
-    }
+    [self refreshFingersButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];
 }
@@ -2579,15 +2584,13 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
-    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
-    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
-        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
-                                                                         menu:[self fingersMenu]];
-        self.fingersButton = fingersButton;
-        [rightItems insertObject:fingersButton atIndex:0];
+    // A multi-finger gesture's count, in the navigation bar so it is found without a menu: the nine
+    // gestures stay nine, and the count changes here, carrying the whole trigger. Leftmost of the icons.
+    if (RCMultiFingerParseKey(_triggerKey, NULL, NULL)) {
+        UIImage *hand = [UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"];
+        self.fingersButton = [[UIBarButtonItem alloc] initWithImage:hand menu:nil];
+        [self refreshFingersButton];
+        [rightItems addObject:self.fingersButton];
     }
 
     self.navigationItem.rightBarButtonItems = rightItems;
@@ -5668,9 +5671,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
     UIBarButtonItem *paste = self.pasteButton;
     if (show) {
-        if (![items containsObject:paste]) [items addObject:paste]; // leftmost, so left of Play
+        if (![items containsObject:paste]) [items addObject:paste]; // left of Play
     } else {
         [items removeObject:paste];
+    }
+    // Fingers stays leftmost
+    if (self.fingersButton && [items containsObject:self.fingersButton]) {
+        [items removeObject:self.fingersButton];
+        [items addObject:self.fingersButton];
     }
     self.navigationItem.rightBarButtonItems = items;
 }
