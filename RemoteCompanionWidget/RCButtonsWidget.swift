@@ -10,16 +10,16 @@ struct RCButtonsProvider: TimelineProvider {
     let slotNumber: Int
 
     func placeholder(in context: Context) -> RCButtonsEntry {
-        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber))
+        RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.current(slot: slotNumber))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (RCButtonsEntry) -> Void) {
         // Also on the Add Widget screen, so its widgets can be told apart
-        completion(RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.load().slot(number: slotNumber)))
+        completion(RCButtonsEntry(date: Date(), slot: RCWidgetsSnapshot.current(slot: slotNumber)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<RCButtonsEntry>) -> Void) {
-        let slot = RCWidgetsSnapshot.load().slot(number: slotNumber)
+        let slot = RCWidgetsSnapshot.current(slot: slotNumber)
         completion(Timeline(entries: [RCButtonsEntry(date: Date(), slot: slot)], policy: .never))
     }
 }
@@ -54,6 +54,10 @@ struct RCTileLayout {
     let iconLeft: Bool
     let showNames: Bool
     let side: CGFloat
+    let width: CGFloat
+    let height: CGFloat
+    let names: Bool     // Show Names, whatever the room
+    let leftIcon: Bool  // for a value, which needs less room beside its icon
 
     init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool) {
         let small = family == .systemSmall, large = family == .systemLarge
@@ -68,6 +72,10 @@ struct RCTileLayout {
         iconLeft = width >= 120 && (slot.iconLeft || low)
         showNames = slot.showNames && (iconLeft || (!low && width >= 50))
         side = min(width, height)
+        self.width = width
+        self.height = height
+        names = slot.showNames
+        leftIcon = width >= 120 && (slot.iconLeft || low)
     }
 }
 
@@ -80,12 +88,17 @@ struct RCButtonTileContent: View {
     private var tight: Bool { layout.tight }
     private var wide: Bool { layout.wide }
     private var iconLeft: Bool { layout.iconLeft }
-    private var showNames: Bool { layout.showNames }
+    private var showNames: Bool { layout.showNames && button.hideName != true }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
         Group {
-            if !showNames {
+            if let value = button.value {
+                valueBody(value, name: layout.names && button.hideName != true)
+            } else if button.iconStyle != nil {
+                // Its name, even if names are hidden: it would be empty
+                valueBody(button.label, name: false)
+            } else if !showNames {
                 iconOnlyBody
             } else if wide && iconLeft {
                 wideLeftBody
@@ -98,6 +111,7 @@ struct RCButtonTileContent: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(cornerIcon, alignment: .topTrailing)
         .background(
             shape
                 .fill(Color.rcTileBackground())
@@ -106,6 +120,99 @@ struct RCButtonTileContent: View {
                 )
         )
         .contentShape(shape)
+    }
+
+    private var corner: Bool { button.iconStyle == "corner" }
+
+    @ViewBuilder private var cornerIcon: some View {
+        if corner {
+            let side: CGFloat = wide ? 11 : 10
+            RCButtonIcon(name: button.icon, size: side * 0.85, weight: .semibold, side: side)
+                .foregroundColor(Color.rcGlyphTint(button.tint))
+                .frame(width: side, height: side)
+                .padding(.top, wide ? 6 : 5)
+                .padding(.trailing, wide ? 7 : 6)
+        }
+    }
+
+    // A value, with its name small beside or under it, or over it when the icon is at the left or not
+    // there (as in RCWidgetTile). A button without its normal icon has its name as the value.
+    @ViewBuilder private func valueBody(_ value: String, name: Bool) -> some View {
+        let hidden = button.iconStyle != nil, isName = button.value == nil
+        if wide && (layout.leftIcon || hidden) {
+            let side = min(36, layout.height - 12), named = name && layout.height >= 40
+            let clear: CGFloat = corner ? 14 : 0 // the first line stays clear of an icon in the corner
+            HStack(spacing: 8) {
+                if !hidden { valueIcon(side: side) }
+                VStack(alignment: .leading, spacing: 1) {
+                    if named { valueName(size: 11.5).padding(.trailing, clear) }
+                    valueText(value, size: isName ? 14 : 16, width: layout.width - 20 - (hidden ? 0 : side + 8) - (named ? 0 : clear), height: layout.height - 8 - (named ? 15 : 0))
+                        .padding(.trailing, named ? 0 : clear)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+        } else if wide {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    valueIcon(side: min(24, layout.height * 0.42))
+                    if name { valueName(size: 11.5) }
+                }
+                Spacer(minLength: 0)
+                valueText(value, size: min(20, layout.height * 0.32), width: layout.width - 20, height: layout.height - (layout.height < 54 ? 10 : 14) - min(24, layout.height * 0.42))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, layout.height < 54 ? 5 : 7)
+        } else {
+            let side = min(22, layout.height * 0.4), shown = !hidden && layout.height >= 40, named = name && layout.height >= 62
+            VStack(spacing: 2) {
+                if shown { valueIcon(side: side) }
+                valueText(value, size: isName ? 12 : 14, width: layout.width - 8, height: layout.height - (corner ? 32 : 6) - (shown ? side + 2 : 0) - (named ? 14 : 0))
+                if named { valueName(size: 10) }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func valueIcon(side: CGFloat) -> some View {
+        well(size: side, iconSize: side * 0.52, side: side * 0.68)
+    }
+
+    // One that's too long for a line takes those there's room for, a little smaller
+    private func valueText(_ value: String, size: CGFloat, width: CGFloat, height: CGFloat) -> some View {
+        let (points, lines) = valueFit(value, size: size, width: width, height: height)
+        return Text(value)
+            .font(Font.system(size: points, weight: .semibold).monospacedDigit())
+            .foregroundColor(.primary)
+            .multilineTextAlignment(wide ? .leading : .center)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.6)
+    }
+
+    // The size and lines of a value: smaller until all of it fits, as long as it can be read
+    private func valueFit(_ value: String, size: CGFloat, width: CGFloat, height: CGFloat) -> (CGFloat, Int) {
+        let text = value as NSString
+        let oneLine: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)]
+        var fit: (CGFloat, Int) = (size, 1)
+        if !value.contains(" ") || text.size(withAttributes: oneLine).width <= width { return fit }
+        for points in stride(from: min(size.rounded(.down), wide ? 14 : 12), through: 10, by: -1) {
+            let font = UIFont.monospacedDigitSystemFont(ofSize: points, weight: .semibold)
+            let lines = min(4, Int(height / font.lineHeight))
+            if lines < 2 { continue }
+            fit = (points, lines)
+            let needed = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil).height
+            if needed <= CGFloat(lines) * font.lineHeight + 1 { break }
+        }
+        return fit
+    }
+
+    private func valueName(size: CGFloat) -> some View {
+        Text(button.label)
+            .font(.system(size: size, weight: .medium))
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 
     // A name of several words takes two lines where there's room; one long word shrinks instead,

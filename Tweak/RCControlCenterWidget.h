@@ -9,5 +9,6 @@
 @end
 
 // From Tweak.x: a widget's settings (as RCWidgetStore keeps them), and a tap on one of its buttons
-NSDictionary *RCControlCenterWidgetSettings(NSInteger slot);
+// with what its values show; `opened` when Control Center just opened, which reads them again.
+NSDictionary *RCControlCenterWidgetSettings(NSInteger slot, BOOL opened);
 void RCControlCenterWidgetTapped(NSInteger slot, NSString *buttonId);

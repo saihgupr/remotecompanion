@@ -7,6 +7,7 @@
 #import "RCServerClient.h"
 #import "RCDevicePickerViewController.h"
 #import "RCFocusPickerViewController.h"
+#import "RCWidgetLookViewController.h"
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
 #import "RCConfigManager.h"
@@ -371,6 +372,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         ],
         // System
         @[
+            @{ @"name": @"Widget Icon and Color...", @"command": @"__WIDGET_LOOK__", @"icon": @"paintpalette.fill" },
+            @{ @"name": @"Refresh Widgets", @"command": @"widget refresh", @"icon": @"arrow.triangle.2.circlepath" },
             @{ @"name": @"Respring Device", @"command": @"respring", @"icon": @"memories" },
             @{ @"name": @"Safe Mode", @"command": @"safemode", @"icon": @"shield.slash.fill" },
             @{ @"name": @"Soft Reboot (ldrestart)", @"command": @"ldrestart", @"icon": @"arrow.clockwise" },
@@ -964,6 +967,11 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
 
+    if ([command isEqualToString:@"__WIDGET_LOOK__"]) {
+        [self handleWidgetLook];
+        return;
+    }
+
     if ([command isEqualToString:@"__FOCUS__"]) {
         [self handleFocus];
         return;
@@ -1375,6 +1383,13 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         }
     };
     [self.navigationController pushViewController:picker animated:YES];
+}
+
+- (void)handleWidgetLook {
+    RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:nil];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
+    [self.navigationController pushViewController:editor animated:YES];
 }
 
 // Off adds "focus off"; a Focus is turned on or toggled (the picker asks which)

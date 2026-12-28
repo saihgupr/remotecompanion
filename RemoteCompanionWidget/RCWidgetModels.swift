@@ -67,6 +67,32 @@ struct RCWidgetsSnapshot: Codable {
         )
     }
 
+    // A slot with what its values show now and the icons and colors commands gave its buttons, which the
+    // tweak keeps in files of their own (RCWidgetStore)
+    static func current(slot number: Int) -> RCWidgetSlot {
+        var slot = load().slot(number: number)
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RCWidgetConstants.appGroupID) else { return slot }
+        if let data = try? Data(contentsOf: container.appendingPathComponent("rc_widget_looks.json")),
+           let looks = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
+            for index in slot.buttons.indices {
+                let button = slot.buttons[index]
+                guard let look = looks[button.id] else { continue }
+                // Only while the settings still have the one it stands in for
+                if let icon = look["icon"], look["iconFor"] == button.icon { slot.buttons[index].icon = icon }
+                if let tint = look["tint"], look["tintFor"] == button.tint { slot.buttons[index].tint = tint }
+            }
+        }
+        guard slot.buttons.contains(where: { $0.hasValue == true }) else { return slot }
+        var values: [String: String] = [:]
+        if let data = try? Data(contentsOf: container.appendingPathComponent("rc_widget_values.json")) {
+            values = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        }
+        for index in slot.buttons.indices where slot.buttons[index].hasValue == true {
+            slot.buttons[index].value = values[slot.buttons[index].id] ?? "…"
+        }
+        return slot
+    }
+
     // The widget's name on the Add Widget screen: its title, once it has one of its own.
     // The app asks iOS to read it again when a title changes (RCWidgetStore requestListingReload).
     static func galleryName(slot number: Int) -> String {
@@ -128,7 +154,7 @@ struct RCWidgetSlot: Codable, Identifiable {
     let columns: [Int] // small, medium and large
     let rows: [Int]    // 0: as many as needed
     let added: Bool
-    let buttons: [RCWidgetButton]
+    var buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
         case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, added, buttons
@@ -184,9 +210,13 @@ struct RCWidgetSlot: Codable, Identifiable {
 struct RCWidgetButton: Codable, Identifiable {
     let id: String
     let label: String
-    let icon: String
-    let tint: String
+    var icon: String
+    var tint: String
     let targetType: String
+    var hasValue: Bool? = nil
+    var hideName: Bool? = nil
+    var iconStyle: String? = nil // "corner" or "none", else the normal one
+    var value: String? = nil // from the values file
 }
 
 enum RCWidgetURL {

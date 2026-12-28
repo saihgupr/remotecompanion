@@ -43,11 +43,19 @@
     // Control Center is dark in light mode too
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self reload];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(valuesChanged) name:RCWidgetValuesDarwinNotification object:nil];
     return self;
 }
 
+- (void)valuesChanged {
+    [self showSettings:RCControlCenterWidgetSettings(_slot, NO)];
+}
+
 - (void)reload {
-    NSDictionary *settings = RCControlCenterWidgetSettings(_slot);
+    [self showSettings:RCControlCenterWidgetSettings(_slot, YES)];
+}
+
+- (void)showSettings:(NSDictionary *)settings {
     if (_settings == settings || [_settings isEqualToDictionary:settings]) return;
     _settings = [settings copy];
     _drawnSize = CGSizeZero;

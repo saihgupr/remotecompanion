@@ -21,6 +21,12 @@ extern NSString *const RCWidgetTargetTypeWidgetButton;
 extern NSString *const RCWidgetTargetTypeTrigger;
 extern NSString *const RCWidgetTargetTypeRoutine;
 extern NSString *const RCWidgetTargetTypeAssistant;
+// A button's "iconStyle", when its icon isn't the normal one: tiny in the corner, or none
+extern NSString *const RCWidgetIconStyleCorner;
+extern NSString *const RCWidgetIconStyleNone;
+extern NSString *const RCWidgetTargetTypeValue; // only shows a value; a tap reads it again
+// The app and the tweak: the values shown on widgets changed
+extern NSString *const RCWidgetValuesDarwinNotification;
 
 extern NSString *const RCWidgetTileStyleNeutral;
 extern NSString *const RCWidgetTileStyleBadge;
@@ -45,6 +51,18 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 /// Rows there's room for, and columns
 + (NSInteger)mostRowsForSize:(NSInteger)size;
 + (NSInteger)mostColumnsForSize:(NSInteger)size;
+
+/// Values. A button whose "value" is an RC command shows what that command answers. The tweak keeps the
+/// answers, by button id, in a file beside the snapshot.
++ (NSDictionary<NSString *, NSString *> *)savedValues;
+/// NO when they're the ones already there
++ (BOOL)saveValues:(NSDictionary<NSString *, NSString *> *)values;
+/// Icons and colors a command gave to buttons, by button id: "icon" and "tint", each with the one in the
+/// settings it stands in for ("iconFor", "tintFor"). Choosing another in the settings ends it.
++ (NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)savedLooks;
++ (BOOL)saveLooks:(NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)looks;
+/// The slot with each value in its button's "valueText" and the saved looks, for RCWidgetTile
++ (nullable NSDictionary<NSString *, id> *)slot:(nullable NSDictionary<NSString *, id> *)slot withValues:(NSDictionary<NSString *, NSString *> *)values;
 
 /// Returns the WidgetKit kind string for a 1-based button slot (1..RCWidgetSlotCount).
 + (NSString *)widgetKindForSlot:(NSInteger)slot;
@@ -102,6 +120,8 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// Requests WidgetKit timeline reload via ChronoServices (safe dynamic lookup) and Darwin notification.
 + (void)requestTimelineReload;
+/// nil: all that are shown
++ (void)requestTimelineReloadOfKinds:(nullable NSArray<NSString *> *)kinds;
 
 /// iOS 14 and 15 only read the Add Widget list when an app is registered, so the app registers itself again
 /// when the list has changed since last time. For the app, as it goes to the background.

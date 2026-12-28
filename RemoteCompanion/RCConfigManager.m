@@ -1,5 +1,6 @@
 #import "RCTriggerCatalog.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetLookViewController.h"
 #import "RCConfigManager.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
@@ -2448,6 +2449,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"dnd off": @"Do Not Disturb Off",
         @"dnd toggle": @"Do Not Disturb Toggle",
         @"focus off": @"Focus Off",
+        @"widget refresh": @"Refresh Widgets",
         @"respring": @"Respring",
         @"safemode": @"Safe Mode",
         @"safe-mode": @"Safe Mode",
@@ -2696,6 +2698,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
             result = [NSString stringWithFormat:@"Disconnect %@", val];
+        } else if ([RCWidgetLookViewController titleForCommand:originalCmd]) {
+            result = [RCWidgetLookViewController titleForCommand:originalCmd];
         } else if ([cmd hasPrefix:@"focus on "]) {
             result = [NSString stringWithFormat:@"Turn On %@", [cmd substringFromIndex:9]];
         } else if ([cmd hasPrefix:@"focus toggle "]) {
@@ -3095,6 +3099,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     }
     if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
+    if ([cmd hasPrefix:@"widget icon "] || [cmd hasPrefix:@"widget color "] || [cmd hasPrefix:@"widget reset "]) return @"paintpalette.fill";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
@@ -3223,6 +3228,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"dnd on": @"moon.fill",
         @"dnd off": @"moon",
         @"dnd toggle": @"moon.circle.fill",
+        @"widget refresh": @"arrow.triangle.2.circlepath",
         @"respring": @"memories",
         @"safemode": @"shield.slash.fill",
         @"safe-mode": @"shield.slash.fill",

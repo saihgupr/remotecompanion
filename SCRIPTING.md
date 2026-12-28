@@ -93,6 +93,10 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `tweaks hide-assistive-touch [on|off|toggle]` | Hide the AssistiveTouch floating button while AssistiveTouch stays on |
 | `night shift [on|off|toggle|status]` | Night Shift |
 | `night shift warmth [0-100]` | Print or set how warm Night Shift is |
+| `widget refresh` | Read the values on widgets again now |
+| `widget icon <button> <symbol> [color]` | Change the icon of a widget button, such as `widget icon "Front Door" lock.fill green` |
+| `widget color <button> <color>` | Change its color: blue, indigo, purple, pink, red, orange, yellow, green, mint, teal, cyan or gray |
+| `widget reset <button>` | Return to the icon and color from the settings |
 | `respring` | Respring (restart SpringBoard) |
 | `safemode` | Enter Safe Mode (restart SpringBoard with tweaks disabled) |
 | `ldrestart` | Soft reboot |

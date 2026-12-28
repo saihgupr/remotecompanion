@@ -243,6 +243,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc volume` - Returns current volume %.
 - `rc app` - Returns foreground app bundle ID.
 - `rc is-locked` / `rc lock status` - Returns `locked` or `unlocked`.
+- `rc now-playing` - Returns the title and artist of what is playing, or `Nothing Playing`, also once it has been paused for ten minutes.
 - `rc player status` - Returns detailed playback state (`Playing`, `Paused`, `Stopped`, etc.).
 - `rc mute status` - Returns current media mute state and level.
 - `rc logs` - Stream live debug logs from the device (tail `/tmp/remotecommand.log`).
@@ -261,6 +262,10 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 
 ### System & Diagnostics
 - `rc uicache` - Refresh the icon cache.
+- `rc widget refresh` - Read the values on widgets again now, for example at the end of a script that changes one.
+- `rc widget icon <button> <symbol> [color]` - Change the icon of a widget button, by its name, such as `rc widget icon "Front Door" lock.fill green`. The symbol is an SF Symbol. Variables work in every part, such as `{door_icon}`.
+- `rc widget color <button> <color>` - Change its color: blue, indigo, purple, pink, red, orange, yellow, green, mint, teal, cyan or gray.
+- `rc widget reset <button>` - Return to the icon and color from the settings.
 - `rc respring` - Restart SpringBoard.
 - `rc safemode` - Enter Safe Mode (tweaks disabled).
 - `rc ldrestart` - Soft-reboot the device.

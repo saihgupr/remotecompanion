@@ -12,6 +12,8 @@
 #import "RCRoutinePickerViewController.h"
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
+#import "RCCommandPickerViewController.h"
+#import <notify.h>
 
 static const NSUInteger kMaxLabelLength = 32; // as RCWidgetStore keeps them
 static const NSUInteger kMaxTitleLength = 40;
@@ -27,12 +29,18 @@ static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowControlCenter = @"controlCenter";
 static NSString *const RowName = @"name";
+static NSString *const RowShowName = @"showName";
+static NSString *const RowIconStyle = @"iconStyle";
 static NSString *const RowIcon = @"icon";
 static NSString *const RowColor = @"color";
 static NSString *const RowHaptic = @"haptic";
 static NSString *const RowActions = @"actions";
+static NSString *const RowValue = @"value";
 static NSString *const RowRemove = @"remove";
 static NSString *const RowRemoveWidget = @"removeWidget";
+
+// What a tap runs, with the name, icon and color a new button for it gets
+typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nullable icon, NSString *_Nullable tint, NSString *type, NSString *ref);
 
 @interface RCWidgetEditorViewController () <UITextFieldDelegate>
 @property (nonatomic, assign) NSInteger slotNumber;
@@ -49,7 +57,9 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 @property (nonatomic, strong, nullable) RCActionsViewController *picking; // see pickAction
 @end
 
-@implementation RCWidgetEditorViewController
+@implementation RCWidgetEditorViewController {
+    int _valuesToken;
+}
 
 - (instancetype)initWithSlot:(NSInteger)slot {
     self = [super init];
@@ -170,8 +180,18 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(finishTyping) name:UIApplicationWillResignActiveNotification object:nil];
 }
 
+// The preview shows the values the tweak has, and new ones as they come
+- (void)watchValues {
+    if (_valuesToken) return;
+    __weak typeof(self) weakSelf = self;
+    notify_register_dispatch(RCWidgetValuesDarwinNotification.UTF8String, &_valuesToken, dispatch_get_main_queue(), ^(__unused int token) {
+        if (weakSelf.view.window) [weakSelf updateCanvas];
+    });
+}
+
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self watchValues];
     [self loadSlotState];
     [self reloadEditor];
 }
@@ -204,6 +224,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 - (void)dealloc {
+    if (_valuesToken) notify_cancel(_valuesToken);
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -302,7 +323,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 - (void)updateCanvas {
     if (!self.canvas) return;
     NSInteger size = self.sizeControl.selectedSegmentIndex;
-    [self.canvas showSlot:self.slotDict size:size selectedId:self.selectedId];
+    [self.canvas showSlot:[RCWidgetStore slot:self.slotDict withValues:[RCWidgetStore savedValues]] size:size selectedId:self.selectedId];
 
     NSInteger count = (NSInteger)self.buttons.count, shown = MIN(count, [RCWidgetStore placesInSlot:self.slotDict size:size]);
     if (count == 0) self.captionLabel.text = @"Tap + to add a button.";
@@ -341,7 +362,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows], look, @[RowControlCenter], @[RowRemoveWidget]]
                                                               : @[@[RowColumns, RowRows], look, @[RowRemoveWidget]];
     }
-    return @[@[RowName, RowIcon, RowColor, RowHaptic, RowActions], @[RowRemove]];
+    NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle] : @[RowIconStyle, RowIcon, RowColor];
+    // A button without its normal icon always has its name, and with Show Names off nothing has
+    BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
+    NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
+    return @[[[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:@[RowHaptic, RowActions, RowValue]], @[RowRemove]];
 }
 
 - (NSString *)rowAtIndexPath:(NSIndexPath *)indexPath {
@@ -357,13 +382,13 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (self.selectedId) return section == 0 ? @"Button" : nil;
+    if (self.selectedId) return section == 0 ? ([[self selectedButton][@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Value" : @"Button") : nil;
     if (section == 0) return [NSString stringWithFormat:@"%@ Layout", @[@"Small", @"Medium", @"Large"][(NSUInteger)self.sizeControl.selectedSegmentIndex]];
     return section == 1 ? @"Widget" : nil;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (self.selectedId) return nil;
+    if (self.selectedId) return section == 0 && [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : nil;
     if (section == 2 && [RCConfigManager supportsControlCenterButtons]) {
         return [RCConfigManager controlCenterSupportInstalled]
             ? @"Shows this widget in Control Center too. Choose a size, then add it under its title in Settings > Control Center."
@@ -377,6 +402,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 - (NSString *)subtitleForButton:(NSDictionary *)btn {
     NSString *type = btn[@"targetType"];
     NSString *ref = btn[@"targetRef"];
+    if ([type isEqualToString:RCWidgetTargetTypeValue]) return [self nameOfValueTapForButton:btn];
     if ([type isEqualToString:RCWidgetTargetTypeAssistant]) {
         return [ref isEqualToString:@"type"] ? @"RC Assistant · Type" : @"RC Assistant · Talk";
     }
@@ -389,6 +415,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         return [NSString stringWithFormat:@"Widget Button · %@", [[RCConfigManager sharedManager] displayNameForTrigger:ref]];
     }
     return [NSString stringWithFormat:@"Trigger · %@", [[RCConfigManager sharedManager] displayNameForTrigger:ref]];
+}
+
+// What a tap does while a value has nothing else to run
+- (NSString *)nameOfValueTapForButton:(NSDictionary *)btn {
+    return [btn[@"value"] caseInsensitiveCompare:@"now-playing"] == NSOrderedSame ? @"Open Playing App" : @"Update Value";
 }
 
 - (BOOL)buttonHasActions:(NSDictionary *)btn {
@@ -455,6 +486,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     [self applyCardStyleToCell:cell];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    [RCWidgetEditorViewController addColorGridToCell:cell tint:btn[@"tint"] target:self action:@selector(colorTapped:)];
+    return cell;
+}
+
++ (void)addColorGridToCell:(UITableViewCell *)cell tint:(NSString *)tint target:(id)target action:(SEL)action {
     UIStackView *grid = [[UIStackView alloc] init];
     grid.axis = UILayoutConstraintAxisVertical;
     grid.spacing = 4;
@@ -467,7 +503,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
             row.distribution = UIStackViewDistributionFillEqually;
             [grid addArrangedSubview:row];
         }
-        BOOL chosen = [tints[i] isEqualToString:btn[@"tint"]];
+        BOOL chosen = [tints[i] isEqualToString:tint];
         UIButton *dot = [UIButton buttonWithType:UIButtonTypeSystem];
         [dot setImage:[UIImage systemImageNamed:chosen ? @"checkmark.circle.fill" : @"circle.fill"
                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]]
@@ -477,7 +513,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         dot.accessibilityLabel = [RCWidgetStore displayNameForTintName:tints[i]];
         if (chosen) dot.accessibilityTraits |= UIAccessibilityTraitSelected;
         [dot.heightAnchor constraintEqualToConstant:44].active = YES;
-        [dot addTarget:self action:@selector(colorTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [dot addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
         [row addArrangedSubview:dot];
     }
     [cell.contentView addSubview:grid];
@@ -487,7 +523,6 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         [grid.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:6],
         [grid.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-6],
     ]];
-    return cell;
 }
 
 - (NSInteger)gridNumberForColumns:(BOOL)columns {
@@ -531,6 +566,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
     if (row == RowColumns || row == RowRows) return [self stepperCellForColumns:row == RowColumns];
     if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
+    if (row == RowShowName) return [self switchCellWithText:@"Show Name" on:![btn[@"hideName"] boolValue] action:@selector(showNameChanged:)];
+    if (row == RowIconStyle) {
+        NSInteger style = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? 2 : [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner] ? 1 : 0;
+        return [self choiceCellWithText:@"Icon Style" choices:@[@"Normal", @"Corner", @"None"] selected:style action:@selector(iconStyleChanged:)];
+    }
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
@@ -555,11 +595,18 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
+    if (row == RowValue) {
+        NSString *value = btn[@"value"];
+        UITableViewCell *cell = [self cellWithText:@"Value" detail:value.length ? [RCCommandPickerViewController rowForCommand:value][@"title"] : @"None"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
     if (row == RowActions) {
-        BOOL editable = [self buttonHasActions:btn];
+        BOOL showsValue = [btn[@"value"] length] > 0; // then any tap can be chosen, also none
+        BOOL editable = showsValue || [self buttonHasActions:btn];
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         [self applyCardStyleToCell:cell];
-        cell.textLabel.text = [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]] ? @"Action" : (editable ? @"Actions" : @"Runs");
+        cell.textLabel.text = showsValue ? @"When Tapped" : [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]] ? @"Action" : (editable ? @"Actions" : @"Runs");
         cell.textLabel.textColor = [UIColor labelColor];
         cell.detailTextLabel.text = [self subtitleForButton:btn];
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
@@ -567,7 +614,7 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         else cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
-    UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : @"Remove Button" detail:nil];
+    UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value" : @"Remove Button" detail:nil];
     cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
 }
@@ -580,15 +627,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     NSDictionary *btn = [self selectedButton];
     if (row == RowIcon) [self pickIcon];
     else if (row == RowHaptic) [self pickHaptic];
+    else if (row == RowValue) [self pickValue];
     else if (row == RowRemove) [self removeSelectedButton];
     else if (row == RowRemoveWidget) [self removeWidget];
-    else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) {
-        __weak typeof(self) weakSelf = self;
-        [self pickAction:^(id action) {
-            NSMutableDictionary *button = [weakSelf selectedButton];
-            if (button) [weakSelf replaceActionOfButton:button with:action];
-        }];
-    }
+    else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
+    else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self pickOtherAction];
     else if (row == RowActions && [self buttonHasActions:btn]) {
         [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:btn[@"targetRef"]] animated:YES];
     }
@@ -676,6 +719,37 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     self.slotDict[@"showNames"] = @(sender.on);
     if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
     else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
+    [self persistSlotState];
+}
+
+- (void)showNameChanged:(UISwitch *)sender {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    if (sender.on) [btn removeObjectForKey:@"hideName"];
+    else btn[@"hideName"] = @YES;
+    [self persistSlotState];
+}
+
+- (void)iconStyleChanged:(UISegmentedControl *)sender {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    NSArray<NSString *> *before = [self rows][0];
+    if (sender.selectedSegmentIndex == 0) [btn removeObjectForKey:@"iconStyle"];
+    else btn[@"iconStyle"] = sender.selectedSegmentIndex == 1 ? RCWidgetIconStyleCorner : RCWidgetIconStyleNone;
+    // Show Name, Icon and Color come and go with it
+    NSArray<NSString *> *after = [self rows][0];
+    NSMutableArray *gone = [NSMutableArray array], *added = [NSMutableArray array];
+    [before enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+        if (![after containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+    }];
+    [after enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+        if (![before containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+    }];
+    [self.tableView performBatchUpdates:^{
+        [self.tableView deleteRowsAtIndexPaths:gone withRowAnimation:UITableViewRowAnimationFade];
+        [self.tableView insertRowsAtIndexPaths:added withRowAnimation:UITableViewRowAnimationFade];
+    } completion:nil];
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
 }
 
@@ -795,16 +869,69 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 - (void)showAddButtonMenuFrom:(id)source {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Add Button" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
+    RCWidgetTargetPicked picked = ^(NSString *label, NSString *icon, NSString *tint, NSString *type, NSString *ref) {
+        [weakSelf appendButtonWithLabel:label icon:icon tint:tint targetType:type targetRef:ref];
+    };
     [sheet addAction:[UIAlertAction actionWithTitle:@"Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickAction:^(id action) { [weakSelf addButtonForAction:action]; }];
+        [weakSelf pickNewAction:picked];
     }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Value" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [weakSelf addValue];
+    }]];
+    [self addTargetsToSheet:sheet picked:picked];
+    [self configurePopover:sheet from:source];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+// What a tap on a value does. It keeps its own name and icon.
+- (void)showTapMenuFrom:(id)source {
+    NSDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"When Tapped" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    NSString *buttonId = btn[@"id"], *key = btn[@"targetRef"];
+    RCWidgetTargetPicked picked = ^(__unused NSString *label, __unused NSString *icon, __unused NSString *tint, NSString *type, NSString *ref) {
+        [weakSelf setTargetType:type targetRef:ref ofButton:buttonId];
+    };
+    BOOL ownAction = [[RCConfigManager sharedManager] isWidgetAction:key];
+    if ([self buttonHasActions:btn] && !ownAction) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Actions" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [weakSelf.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:key] animated:YES];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:[self nameOfValueTapForButton:btn] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        picked(nil, nil, nil, RCWidgetTargetTypeValue, @"value");
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        if (ownAction) [weakSelf pickOtherAction];
+        else [weakSelf pickNewAction:picked];
+    }]];
+    [self addTargetsToSheet:sheet picked:picked];
+    [self configurePopover:sheet from:source];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)setTargetType:(NSString *)type targetRef:(NSString *)ref ofButton:(NSString *)buttonId {
+    for (NSMutableDictionary *btn in self.buttons) {
+        if (![btn[@"id"] isEqualToString:buttonId]) continue;
+        btn[@"targetType"] = type;
+        btn[@"targetRef"] = ref;
+    }
+    [self persistSlotState];
+    [[RCConfigManager sharedManager] removeUnusedWidgetActions]; // the one it had
+    [self.tableView reloadData];
+}
+
+// What a tap can run, for a new button and for a value
+- (void)addTargetsToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
+    __weak typeof(self) weakSelf = self;
     [sheet addAction:[UIAlertAction actionWithTitle:@"New Widget Button" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         RCWidgetButtonTriggerViewController *vc = [[RCWidgetButtonTriggerViewController alloc] initWithTriggerKey:nil];
         vc.onCreated = ^(NSString *triggerKey, NSString *name, NSString *icon, NSString *tint) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
             [strongSelf loadSlotState];
-            [strongSelf appendButtonWithLabel:name icon:icon tint:tint targetType:RCWidgetTargetTypeWidgetButton targetRef:triggerKey];
+            picked(name, icon, tint, RCWidgetTargetTypeWidgetButton, triggerKey);
             RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
             NSMutableArray *vcs = [strongSelf.navigationController.viewControllers mutableCopy];
             [vcs removeLastObject];
@@ -814,11 +941,11 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         [weakSelf.navigationController pushViewController:vc animated:YES];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Existing Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf pickExistingTrigger];
+        [weakSelf pickExistingTrigger:picked];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         if ([RCConfigManager sharedManager].assistantRoutines.count) {
-            [weakSelf pickRoutine];
+            [weakSelf pickRoutine:picked];
             return;
         }
         UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RC Assistant first." preferredStyle:UIAlertControllerStyleAlert];
@@ -826,14 +953,52 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         [weakSelf presentViewController:none animated:YES completion:nil];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Talk)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf appendButtonWithLabel:@"Talk" icon:@"mic.fill" tint:@"blue" targetType:RCWidgetTargetTypeAssistant targetRef:@"talk"];
+        picked(@"Talk", @"mic.fill", @"blue", RCWidgetTargetTypeAssistant, @"talk");
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Type)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [weakSelf appendButtonWithLabel:@"Type" icon:@"keyboard" tint:@"indigo" targetType:RCWidgetTargetTypeAssistant targetRef:@"type"];
+        picked(@"Type", @"keyboard", @"indigo", RCWidgetTargetTypeAssistant, @"type");
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self configurePopover:sheet from:source];
-    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)addValue {
+    RCCommandPickerViewController *picker = [[RCCommandPickerViewController alloc] initWithSelectedCommand:@"-"];
+    picker.forWidget = YES;
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *command, __unused BOOL number) {
+        NSDictionary *row = [RCCommandPickerViewController rowForCommand:command];
+        BOOL custom = [row[@"title"] isEqualToString:command];
+        [weakSelf appendButtonWithLabel:custom ? @"Value" : row[@"title"] icon:[weakSelf iconInRow:row] tint:nil targetType:RCWidgetTargetTypeValue targetRef:@"value" value:command];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
+- (NSString *)iconInRow:(NSDictionary *)row {
+    return [UIImage systemImageNamed:row[@"icon"]] ? row[@"icon"] : row[@"fallbackIcon"] ?: @"terminal";
+}
+
+// The name and the icon follow the value, if they are its own
+- (void)pickValue {
+    NSDictionary *btn = [self selectedButton];
+    BOOL alone = [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue];
+    RCCommandPickerViewController *picker = [[RCCommandPickerViewController alloc] initWithSelectedCommand:btn[@"value"]];
+    picker.forWidget = YES;
+    picker.allowsNone = !alone;
+    __weak typeof(self) weakSelf = self;
+    picker.onPick = ^(NSString *command, __unused BOOL number) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        NSMutableDictionary *button = [strongSelf selectedButton];
+        if (!button) return;
+        if ([button[@"value"] length] && command.length) {
+            NSDictionary *former = [RCCommandPickerViewController rowForCommand:button[@"value"]], *row = [RCCommandPickerViewController rowForCommand:command];
+            if ([button[@"label"] isEqualToString:former[@"title"]]) button[@"label"] = [row[@"title"] isEqualToString:command] ? @"Value" : row[@"title"];
+            if ([button[@"icon"] isEqualToString:[strongSelf iconInRow:former]]) button[@"icon"] = [strongSelf iconInRow:row];
+        }
+        button[@"value"] = command.length ? command : nil;
+        [strongSelf persistSlotState];
+        [strongSelf.tableView reloadData];
+    };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 // The list of actions belongs to the screen of a trigger's actions, so one of those runs it out of
@@ -887,11 +1052,25 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     return icon.length && [UIImage systemImageNamed:icon] ? icon : @"bolt.fill";
 }
 
-- (void)addButtonForAction:(id)action {
-    NSString *key = [RCWidgetButtonTriggerViewController nextTriggerKey];
-    [[RCConfigManager sharedManager] updateTrigger:key withData:@{ @"enabled": @YES, @"actions": @[action], @"widgetAction": @YES }];
-    [self appendButtonWithLabel:[self labelForAction:action] icon:[self iconForAction:action] tint:nil targetType:RCWidgetTargetTypeWidgetButton targetRef:key];
-    [[RCConfigManager sharedManager] setCustomName:[self selectedButton][@"label"] forTrigger:key];
+// An action of the button's own, without a trigger in the list for it
+- (void)pickNewAction:(RCWidgetTargetPicked)picked {
+    __weak typeof(self) weakSelf = self;
+    [self pickAction:^(id action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSString *key = [RCWidgetButtonTriggerViewController nextTriggerKey];
+        [[RCConfigManager sharedManager] updateTrigger:key withData:@{ @"enabled": @YES, @"actions": @[action], @"widgetAction": @YES }];
+        picked([strongSelf labelForAction:action], [strongSelf iconForAction:action], nil, RCWidgetTargetTypeWidgetButton, key);
+        [[RCConfigManager sharedManager] setCustomName:[strongSelf selectedButton][@"label"] forTrigger:key];
+    }];
+}
+
+- (void)pickOtherAction {
+    __weak typeof(self) weakSelf = self;
+    [self pickAction:^(id action) {
+        NSMutableDictionary *button = [weakSelf selectedButton];
+        if (button) [weakSelf replaceActionOfButton:button with:action];
+    }];
 }
 
 // The name and the icon follow the action, unless they were changed
@@ -914,6 +1093,10 @@ static NSString *const RowRemoveWidget = @"removeWidget";
 }
 
 - (void)appendButtonWithLabel:(NSString *)label icon:(NSString *)icon tint:(NSString *)tint targetType:(NSString *)targetType targetRef:(NSString *)targetRef {
+    [self appendButtonWithLabel:label icon:icon tint:tint targetType:targetType targetRef:targetRef value:nil];
+}
+
+- (void)appendButtonWithLabel:(NSString *)label icon:(NSString *)icon tint:(NSString *)tint targetType:(NSString *)targetType targetRef:(NSString *)targetRef value:(nullable NSString *)value {
     NSMutableDictionary *btn = [@{
         @"id": [RCWidgetStore newButtonId],
         @"label": label.length ? label : @"Action",
@@ -922,13 +1105,14 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         @"targetType": targetType,
         @"targetRef": targetRef,
     } mutableCopy];
+    btn[@"value"] = value;
     [self.view endEditing:YES];
     [self.buttons addObject:btn];
     [self persistSlotState];
     [self selectButton:btn[@"id"]];
 }
 
-- (void)pickExistingTrigger {
+- (void)pickExistingTrigger:(RCWidgetTargetPicked)picked {
     RCTriggerPickerViewController *picker = [[RCTriggerPickerViewController alloc] initWithTitle:@"Existing Trigger" excludingTrigger:nil];
     picker.excludedPrefixes = @[@"rule_", @"watch_"]; // a widget button can't run these
     __weak typeof(self) weakSelf = self;
@@ -937,13 +1121,13 @@ static NSString *const RowRemoveWidget = @"removeWidget";
         // Closed by the screen that opened it, as for Stop Trigger: while searching, the picker itself
         // is presenting the search field
         UIViewController *opener = weakPicker.navigationController.presentingViewController;
-        [opener dismissViewControllerAnimated:YES completion:^{ [weakSelf appendButtonForTrigger:key]; }];
+        [opener dismissViewControllerAnimated:YES completion:^{ [weakSelf useTrigger:key picked:picked]; }];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
     [self presentViewController:nav animated:YES completion:nil];
 }
 
-- (void)appendButtonForTrigger:(NSString *)key {
+- (void)useTrigger:(NSString *)key picked:(RCWidgetTargetPicked)picked {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSDictionary *data = [cm triggerDataForKey:key];
     NSString *icon = [data[@"icon"] isKindOfClass:[NSString class]] ? data[@"icon"] : nil;
@@ -951,18 +1135,17 @@ static NSString *const RowRemoveWidget = @"removeWidget";
     // The icon it has in the list, unless it has one of its own
     if (!icon.length) icon = RCDrawnIconNameForTrigger(key) ?: [RCTriggersViewController iconNameForTrigger:key];
     NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
-    [self appendButtonWithLabel:[cm displayNameForTrigger:key] icon:icon tint:tint targetType:type targetRef:key];
+    picked([cm displayNameForTrigger:key], icon, tint, type, key);
 }
 
-- (void)pickRoutine {
+- (void)pickRoutine:(RCWidgetTargetPicked)picked {
     RCRoutinePickerViewController *picker = [[RCRoutinePickerViewController alloc] initWithTitle:@"Saved Assistant Routine"];
-    __weak typeof(self) weakSelf = self;
     __weak RCRoutinePickerViewController *weakPicker = picker;
     picker.onSelected = ^(NSString *phrase) {
         // Closed by the screen that opened it, as in pickExistingTrigger
         UIViewController *opener = weakPicker.navigationController.presentingViewController;
         [opener dismissViewControllerAnimated:YES completion:^{
-            [weakSelf appendButtonWithLabel:[phrase capitalizedString] icon:@"sparkles" tint:@"purple" targetType:RCWidgetTargetTypeRoutine targetRef:phrase];
+            picked([phrase capitalizedString], @"sparkles", @"purple", RCWidgetTargetTypeRoutine, phrase);
         }];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];

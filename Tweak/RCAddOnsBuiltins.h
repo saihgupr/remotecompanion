@@ -148,7 +148,10 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"watch theater ",
     @"watch wake ",
     @"watch water ",
-    @"webui "
+    @"webui ",
+    @"widget color ",
+    @"widget icon ",
+    @"widget reset "
 };
 
 static NSString *const kRCAOBuiltinCommands[] = {
@@ -260,6 +263,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"watch wake",
     @"watch water",
     @"wi status",
+    @"widget refresh",
     @"wifi off",
     @"wifi on",
     @"wifi status",

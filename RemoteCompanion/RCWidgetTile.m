@@ -13,9 +13,15 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     // As RCTileLayout in the widget
     BOOL compact = size != 2 || tileSize.height < 66.0, tight = tileSize.height < 54.0, low = tileSize.height < 48.0;
     BOOL wide = tileSize.width >= 90.0, iconLeft = tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low);
-    BOOL showNames = [slot[@"showNames"] boolValue] && (iconLeft || (!low && tileSize.width >= 50.0));
+    BOOL names = [slot[@"showNames"] boolValue] && ![btn[@"hideName"] boolValue];
+    BOOL showNames = names && (iconLeft || (!low && tileSize.width >= 50.0));
     NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
     BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];
+    // Without its normal icon a button is its name, even if names are hidden: it would be empty
+    BOOL hasValue = [btn[@"valueText"] isKindOfClass:[NSString class]];
+    if (hasValue || btn[@"iconStyle"]) {
+        return [self initWithValue:hasValue ? btn[@"valueText"] : btn[@"label"] ?: @"" button:btn badge:badge plain:plain names:hasValue && names iconLeft:tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low) size:tileSize];
+    }
     return [self initWithButton:btn badge:badge plain:plain compact:compact tight:tight wide:wide iconLeft:iconLeft showNames:showNames side:MIN(tileSize.width, tileSize.height)];
 }
 
@@ -109,6 +115,124 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
         [inner.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
         leading, topEdge,
     ]];
+    return self;
+}
+
+// A value: as RCButtonTileContent's valueBody. Its name is small beside or under it, or over it when the icon is
+// at the left or not there, where there's room. A long value takes the lines that are left. A button without its
+// normal icon looks the same, with its name as the value.
+- (instancetype)initWithValue:(NSString *)value button:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain names:(BOOL)names iconLeft:(BOOL)iconLeft size:(CGSize)size {
+    self = [super initWithFrame:CGRectZero];
+    if (!self) return nil;
+    _buttonId = [btn[@"id"] copy];
+    BOOL corner = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner], hidden = btn[@"iconStyle"] != nil, wide = size.width >= 90.0, isName = !btn[@"valueText"];
+    iconLeft = iconLeft || (wide && hidden);
+    BOOL top = wide && !iconLeft;
+    self.layer.cornerRadius = wide ? RCWidgetWideTileRadius : RCWidgetTileRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = btn[@"label"];
+    self.accessibilityValue = isName ? nil : value;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+
+    CGFloat iconSide = top ? MIN(24.0, size.height * 0.42) : iconLeft ? MIN(36.0, size.height - 12.0) : MIN(22.0, size.height * 0.4);
+    BOOL showsIcon = !hidden && (wide || size.height >= 40.0);
+    CGFloat padH = wide ? 10.0 : 4.0, padV = size.height < 54.0 ? 5.0 : 7.0;
+    UILabel *(^text)(NSString *, CGFloat, UIFontWeight, UIColor *) = ^UILabel *(NSString *string, CGFloat points, UIFontWeight weight, UIColor *color) {
+        UILabel *label = [[UILabel alloc] init];
+        label.text = string;
+        label.font = [UIFont systemFontOfSize:points weight:weight];
+        label.textColor = color;
+        label.adjustsFontSizeToFitWidth = YES;
+        label.minimumScaleFactor = 0.6;
+        label.textAlignment = wide ? NSTextAlignmentNatural : NSTextAlignmentCenter;
+        return label;
+    };
+    UILabel *name = nil;
+    if (names && (top || (iconLeft ? size.height >= 40.0 : size.height >= 62.0))) name = text(btn[@"label"], wide ? 11.5 : 10.0, UIFontWeightMedium, [UIColor secondaryLabelColor]);
+    UILabel *number = text(value, top ? MIN(20.0, size.height * 0.32) : iconLeft ? (isName ? 14.0 : 16.0) : isName ? 12.0 : 14.0, UIFontWeightSemibold, [UIColor labelColor]);
+    number.font = [UIFont monospacedDigitSystemFontOfSize:number.font.pointSize weight:UIFontWeightSemibold];
+    // The first line stays clear of an icon in the corner
+    CGFloat room = size.width - padH * 2.0 - (iconLeft && showsIcon ? iconSide + 8.0 : 0.0) - (corner && wide && !name ? 14.0 : 0.0);
+    if ([value containsString:@" "] && [value sizeWithAttributes:@{ NSFontAttributeName: number.font }].width > room) {
+        CGFloat left = top ? size.height - padV * 2.0 - iconSide
+                           : iconLeft ? size.height - 8.0 - (name ? 15.0 : 0.0)
+                                      : size.height - (corner ? 32.0 : 6.0) - (showsIcon ? iconSide + 2.0 : 0.0) - (name ? 14.0 : 0.0);
+        // Smaller until all of it fits, as long as it can be read
+        for (CGFloat points = MIN(floor(number.font.pointSize), wide ? 14.0 : 12.0); points >= 10.0; points -= 1.0) {
+            UIFont *smaller = [UIFont monospacedDigitSystemFontOfSize:points weight:UIFontWeightSemibold];
+            NSInteger lines = MIN(4, (NSInteger)(left / smaller.lineHeight));
+            if (lines < 2) continue;
+            number.font = smaller;
+            number.numberOfLines = lines;
+            number.preferredMaxLayoutWidth = room;
+            CGFloat height = [value boundingRectWithSize:CGSizeMake(room, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{ NSFontAttributeName: smaller } context:nil].size.height;
+            if (height <= lines * smaller.lineHeight + 1.0) break;
+        }
+    }
+
+    UIView *well = nil;
+    if (showsIcon) {
+        UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], iconSide * (plain ? 0.9 : 0.68) / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        well = [self addWellWithIcon:icon button:btn badge:badge plain:plain || !wide size:iconSide iconSize:iconSide * 0.52];
+        [icon.centerXAnchor constraintEqualToAnchor:well.centerXAnchor].active = YES;
+        [well removeFromSuperview]; // into the stack, which keeps its size
+    }
+    UIStackView *(^stack)(NSArray *, UILayoutConstraintAxis, CGFloat) = ^UIStackView *(NSArray *views, UILayoutConstraintAxis axis, CGFloat spacing) {
+        UIStackView *made = [[UIStackView alloc] initWithArrangedSubviews:views];
+        made.axis = axis;
+        made.spacing = spacing;
+        made.alignment = axis == UILayoutConstraintAxisHorizontal || !wide ? UIStackViewAlignmentCenter : UIStackViewAlignmentLeading;
+        return made;
+    };
+    UIStackView *all;
+    if (top) {
+        all = stack(@[stack(name ? @[well, name] : @[well], UILayoutConstraintAxisHorizontal, 6.0), number], UILayoutConstraintAxisVertical, 0.0);
+        all.distribution = UIStackViewDistributionEqualSpacing;
+    } else if (iconLeft) {
+        UIStackView *texts = stack(name ? @[name, number] : @[number], UILayoutConstraintAxisVertical, 1.0);
+        all = well ? stack(@[well, texts], UILayoutConstraintAxisHorizontal, 8.0) : texts;
+    } else {
+        NSMutableArray *views = [NSMutableArray arrayWithObject:number];
+        if (well) [views insertObject:well atIndex:0];
+        if (name) [views addObject:name];
+        all = stack(views, UILayoutConstraintAxisVertical, 2.0);
+    }
+    all.userInteractionEnabled = NO;
+    all.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:all];
+    // The tile is sized by its frame, which is still empty here
+    NSLayoutConstraint *trailing = [all.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-padH];
+    trailing.priority = UILayoutPriorityRequired - 1;
+    NSMutableArray *constraints = [NSMutableArray arrayWithObject:trailing];
+    if (wide) [constraints addObject:[all.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:padH]];
+    else [constraints addObject:[all.centerXAnchor constraintEqualToAnchor:self.centerXAnchor]];
+    if (top) {
+        NSLayoutConstraint *bottom = [all.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-padV];
+        bottom.priority = UILayoutPriorityRequired - 1;
+        [constraints addObjectsFromArray:@[[all.topAnchor constraintEqualToAnchor:self.topAnchor constant:padV], bottom]];
+    } else {
+        [constraints addObject:[all.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]];
+    }
+    if (corner) {
+        CGFloat side = wide ? 11.0 : 10.0, inset = wide ? 6.0 : 5.0;
+        UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], side / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        icon.tintColor = [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
+        [self addSubview:icon];
+        [constraints addObjectsFromArray:@[
+            [icon.widthAnchor constraintEqualToConstant:side],
+            [icon.heightAnchor constraintEqualToConstant:side],
+            [icon.topAnchor constraintEqualToAnchor:self.topAnchor constant:inset],
+            [icon.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-inset - 1.0],
+        ]];
+        if (name && wide) [constraints addObject:[name.widthAnchor constraintLessThanOrEqualToConstant:size.width - padH * 2.0 - 14.0]];
+        if (!name && wide) trailing.constant = -padH - 14.0;
+    }
+    [NSLayoutConstraint activateConstraints:constraints];
     return self;
 }
 
