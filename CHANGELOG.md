@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Previous App**: goes to the right app after going Home and back to the same app, when used right after switching apps, and when an app was only open for a moment. It also works right after a respring, and skips apps that were removed and the call screen.
 - **NFC scanning no longer hangs the device**: while the NFC service of iOS did not answer, as can happen right after a restart, SpringBoard waited for it and was restarted every minute. RC now asks it in the background, so only NFC triggers wait.
 - **NFC scanning runs once**: background services of iOS that RC is loaded into started its NFC scan too when the screen turned off, were refused, and tried again twice a second. Only SpringBoard scans now.
 - **Delay opening Version History**: the screen made every version's rows before it could slide in. It now makes only the ones on screen.
