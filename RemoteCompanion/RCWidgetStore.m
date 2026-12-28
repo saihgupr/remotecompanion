@@ -21,10 +21,7 @@ NSString *const RCWidgetKindAssistant = @"com.saihgupr.remotecompanion.widget.as
 NSString *const RCWidgetKindButtonsPrefix = @"com.saihgupr.remotecompanion.widget.buttons.";
 
 const NSInteger RCWidgetSlotCount = 20; // as many as RemoteCompanionWidget declares
-const NSInteger RCWidgetMaxButtonsSmall = 4;
-const NSInteger RCWidgetMaxButtonsMedium = 4;
-const NSInteger RCWidgetMaxButtonsLarge = 8;
-const NSInteger RCWidgetColumns = 2;
+const NSInteger RCWidgetMaxButtons = 36;
 
 NSString *const RCWidgetTargetTypeWidgetButton = @"widget_button";
 NSString *const RCWidgetTargetTypeTrigger = @"trigger";
@@ -75,9 +72,35 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     }
 }
 
-+ (NSInteger)rowsForButtonCount:(NSInteger)count size:(NSInteger)size {
-    if (size == 0) return MAX(1, (count + RCWidgetColumns - 1) / RCWidgetColumns);
-    return size == 1 ? 2 : 4;
++ (NSInteger)mostRowsForSize:(NSInteger)size { return size == 2 ? 6 : 3; }
++ (NSInteger)mostColumnsForSize:(NSInteger)size { return size == 0 ? 3 : 6; }
+
+// Three numbers, for small, medium and large. Anything unusable falls back to the default.
++ (NSArray<NSNumber *> *)sizesFrom:(id)raw defaults:(NSArray<NSNumber *> *)defaults columns:(BOOL)columns {
+    NSArray *given = [raw isKindOfClass:[NSArray class]] ? raw : nil;
+    NSMutableArray<NSNumber *> *sizes = [NSMutableArray array];
+    for (NSInteger size = 0; size < 3; size++) {
+        id value = (NSInteger)given.count > size ? given[(NSUInteger)size] : nil;
+        NSInteger number = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 0;
+        NSInteger most = columns ? [self mostColumnsForSize:size] : [self mostRowsForSize:size];
+        [sizes addObject:number > 0 ? @(MIN(number, most)) : defaults[(NSUInteger)size]];
+    }
+    return sizes;
+}
+
++ (NSInteger)columnsInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    return [[self sizesFrom:slot[@"columns"] defaults:@[@2, @2, @2] columns:YES][(NSUInteger)size] integerValue];
+}
+
++ (NSInteger)rowsInSlot:(NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count {
+    NSInteger rows = [[self sizesFrom:slot[@"rows"] defaults:@[@0, @2, @4] columns:NO][(NSUInteger)size] integerValue];
+    if (rows > 0) return rows;
+    NSInteger columns = [self columnsInSlot:slot size:size];
+    return MIN(2, MAX(1, (count + columns - 1) / columns));
+}
+
++ (NSInteger)placesInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    return [self columnsInSlot:slot size:size] * [self rowsInSlot:slot size:size count:RCWidgetMaxButtons];
 }
 
 + (nullable NSString *)snapshotFilePath {
@@ -229,6 +252,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"tapEffect": @YES,
         @"iconLeft": @NO,
         @"showNames": @YES,
+        @"columns": @[@2, @2, @2], // small, medium and large
+        @"rows": @[@0, @2, @4],    // 0: as many as needed
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -283,11 +308,13 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if ([src[@"showNames"] respondsToSelector:@selector(boolValue)]) {
                 entry[@"showNames"] = @([src[@"showNames"] boolValue]);
             }
+            entry[@"columns"] = [self sizesFrom:src[@"columns"] defaults:entry[@"columns"] columns:YES];
+            entry[@"rows"] = [self sizesFrom:src[@"rows"] defaults:entry[@"rows"] columns:NO];
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
             for (id rawBtn in rawButtons) {
                 if (![rawBtn isKindOfClass:[NSDictionary class]]) continue;
-                if ((NSInteger)buttons.count >= RCWidgetMaxButtonsLarge) break;
+                if ((NSInteger)buttons.count >= RCWidgetMaxButtons) break;
                 NSString *targetType = [self trimmedString:rawBtn[@"targetType"] maxLength:32].lowercaseString;
                 if (![@[RCWidgetTargetTypeWidgetButton, RCWidgetTargetTypeTrigger, RCWidgetTargetTypeRoutine, RCWidgetTargetTypeAssistant] containsObject:targetType]) {
                     continue;
@@ -487,6 +514,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"tapEffect": @([slotDict[@"tapEffect"] boolValue]),
             @"iconLeft": @([slotDict[@"iconLeft"] boolValue]),
             @"showNames": @([slotDict[@"showNames"] boolValue]),
+            @"columns": slotDict[@"columns"],
+            @"rows": slotDict[@"rows"],
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];

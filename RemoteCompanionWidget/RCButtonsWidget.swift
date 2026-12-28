@@ -45,14 +45,42 @@ struct RCButtonIcon: View {
     }
 }
 
-struct RCButtonTileContent: View {
-    let button: RCWidgetButton
-    let tileStyle: String
+// How a button is drawn at the size its grid gives it (as in RCWidgetCanvasView). Worked out for the
+// smallest iPhone's widgets, so every iPhone, and the preview in Settings, looks the same.
+struct RCTileLayout {
     let compact: Bool
     let tight: Bool
     let wide: Bool
     let iconLeft: Bool
     let showNames: Bool
+    let side: CGFloat
+
+    init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool) {
+        let small = family == .systemSmall, large = family == .systemLarge
+        let margin: CGFloat = small ? 10 : 12
+        let width = ((small ? 155 : 326) - margin * 2 - 8 * CGFloat(columns - 1)) / CGFloat(columns)
+        let height = ((large ? 345 : 155) - margin * 2 - (header ? 24 : 0) - 8 * CGFloat(rows - 1)) / CGFloat(rows)
+        compact = !large || height < 66
+        tight = height < 54
+        wide = width >= 90
+        // A low button only has room for the name beside the icon, and a small one for no name
+        let low = height < 48
+        iconLeft = width >= 120 && (slot.iconLeft || low)
+        showNames = slot.showNames && (iconLeft || (!low && width >= 50))
+        side = min(width, height)
+    }
+}
+
+struct RCButtonTileContent: View {
+    let button: RCWidgetButton
+    let tileStyle: String
+    let layout: RCTileLayout
+
+    private var compact: Bool { layout.compact }
+    private var tight: Bool { layout.tight }
+    private var wide: Bool { layout.wide }
+    private var iconLeft: Bool { layout.iconLeft }
+    private var showNames: Bool { layout.showNames }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
@@ -155,19 +183,23 @@ struct RCButtonTileContent: View {
 
     // In the middle of the tile. Neutral icons have no background on small widgets, as with their names.
     private var iconOnlyBody: some View {
-        well(size: tight ? 36 : (compact ? 44 : 48), iconSize: tight ? 20 : (compact ? 24 : 27), side: tight ? 24 : (compact ? 29 : 32))
+        let full: CGFloat = tight ? 36 : (compact ? 44 : 48)
+        let size = min(full, layout.side - 8)
+        return well(size: size, iconSize: (tight ? 20 : (compact ? 24 : 27)) * size / full, side: (tight ? 24 : (compact ? 29 : 32)) * size / full)
             .accessibilityElement()
             .accessibilityLabel(Text(button.label))
     }
 
     // The icon beside the name, which leaves room for a larger one
     private var wideLeftBody: some View {
-        HStack(spacing: 8) {
-            well(size: tight ? 32 : (compact ? 36 : 40), iconSize: tight ? 17 : (compact ? 19 : 21), side: tight ? 21 : (compact ? 24 : 27))
+        let full: CGFloat = tight ? 32 : (compact ? 36 : 40)
+        let size = min(full, layout.side - 8)
+        return HStack(spacing: 8) {
+            well(size: size, iconSize: (tight ? 17 : (compact ? 19 : 21)) * size / full, side: (tight ? 21 : (compact ? 24 : 27)) * size / full)
             Text(button.label)
                 .font(.system(size: tight ? 12.5 : (compact ? 13.5 : 14), weight: .semibold))
                 .foregroundColor(.primary)
-                .lineLimit(button.label.contains(" ") ? 2 : 1)
+                .lineLimit(button.label.contains(" ") && layout.side >= 40 ? 2 : 1)
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -206,11 +238,7 @@ struct RCButtonTileView: View {
     let slotNumber: Int
     let button: RCWidgetButton
     let tileStyle: String
-    let compact: Bool
-    let tight: Bool
-    let wide: Bool
-    let iconLeft: Bool
-    let showNames: Bool
+    let layout: RCTileLayout
     let usesLink: Bool
     let tapEffect: Bool
 
@@ -220,13 +248,13 @@ struct RCButtonTileView: View {
         } else if usesLink {
             link
         } else {
-            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: iconLeft, showNames: showNames)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, layout: layout)
         }
     }
 
     private var link: some View {
         Link(destination: RCWidgetURL.button(slot: slotNumber, buttonId: button.id)) {
-            RCButtonTileContent(button: button, tileStyle: tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: iconLeft, showNames: showNames)
+            RCButtonTileContent(button: button, tileStyle: tileStyle, layout: layout)
         }
     }
 }
@@ -263,17 +291,16 @@ struct RCButtonsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: RCButtonsEntry
 
-    private var maxButtons: Int {
-        switch family {
-        case .systemSmall: return 4
-        case .systemMedium: return 4
-        case .systemLarge: return 8
-        default: return 8
-        }
+    private var size: Int {
+        family == .systemSmall ? 0 : (family == .systemMedium ? 1 : 2)
     }
 
-    private var columnsCount: Int {
-        return 2
+    private var columnsCount: Int { entry.slot.columns[size] }
+
+    // A small widget whose rows were never set has as many as it needs, up to two
+    private func rowsCount(for count: Int) -> Int {
+        let rows = entry.slot.rows[size]
+        return rows > 0 ? rows : min(2, max(1, (count + columnsCount - 1) / columnsCount))
     }
 
     private var showsHeader: Bool {
@@ -282,7 +309,7 @@ struct RCButtonsWidgetView: View {
     }
 
     var body: some View {
-        let buttons = Array(entry.slot.buttons.prefix(maxButtons))
+        let buttons = Array(entry.slot.buttons.prefix(columnsCount * rowsCount(for: Int(Int16.max))))
         Group {
             if buttons.isEmpty {
                 RCButtonsEmptyView(title: RCWidgetsSnapshot.galleryName(slot: entry.slot.slot))
@@ -302,19 +329,15 @@ struct RCButtonsWidgetView: View {
                         .padding(.horizontal, 2)
                     }
 
-                    let rows = family == .systemSmall
-                        ? Int(ceil(Double(buttons.count) / Double(columnsCount)))
-                        : ((family == .systemLarge) ? 4 : 2)
-                    let compact = (family == .systemSmall) || (family == .systemMedium)
-                    let tight = (family == .systemMedium && showsHeader)
-                    let wide = (family == .systemMedium || family == .systemLarge)
+                    let rows = rowsCount(for: buttons.count)
+                    let layout = RCTileLayout(slot: entry.slot, family: family, columns: columnsCount, rows: rows, header: showsHeader)
                     VStack(spacing: 8) {
                         ForEach(0..<rows, id: \.self) { row in
                             HStack(spacing: 8) {
                                 ForEach(0..<columnsCount, id: \.self) { col in
                                     let idx = row * columnsCount + col
                                     if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, compact: compact, tight: tight, wide: wide, iconLeft: entry.slot.iconLeft, showNames: entry.slot.showNames, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
+                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
                                     } else {
                                         Color.clear
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)

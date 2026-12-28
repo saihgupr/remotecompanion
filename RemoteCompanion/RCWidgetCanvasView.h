@@ -8,7 +8,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 // The card for a size (0 small, 1 medium, 2 large), and how many buttons it shows
 + (CGSize)cardSizeForSize:(NSInteger)size;
-+ (NSInteger)maxButtonsForSize:(NSInteger)size;
 
 // slot: title, showHeader, tileStyle and buttons, as RCWidgetStore keeps them
 - (void)showSlot:(NSDictionary<NSString *, id> *)slot size:(NSInteger)size selectedId:(nullable NSString *)selectedId;
