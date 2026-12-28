@@ -31025,6 +31025,26 @@ static NSString *rc_find_saved_routine_phrase(NSString *rawPhrase) {
     return nil;
 }
 
+// Opens the app that plays, as Control Center's media module does. Music and Podcasts go to their
+// player, by the links iOS itself uses for it; other apps open where they were.
+static void rc_open_now_playing_app(void) {
+    MRMediaRemoteGetNowPlayingClient(dispatch_get_main_queue(), ^(void *clientObj) {
+        // The app itself, when a helper of it plays (a website in Safari)
+        CFStringRef (*parentOf)(void *) = (CFStringRef (*)(void *))dlsym(RTLD_DEFAULT, "MRNowPlayingClientGetParentAppBundleIdentifier");
+        NSString *bundleID = clientObj && parentOf ? (__bridge NSString *)parentOf(clientObj) : nil;
+        if (!bundleID.length && clientObj) bundleID = (__bridge NSString *)MRNowPlayingClientGetBundleIdentifier(clientObj);
+        if (!bundleID.length) {
+            SRLogMin(@"[RCWidget] Nothing playing to open");
+            return;
+        }
+        NSMutableDictionary *options = [@{ @"__PromptUnlockDevice": @YES, @"__UnlockDevice": @YES } mutableCopy];
+        NSString *player = @{ @"com.apple.Music": @"music://show-now-playing", @"com.apple.podcasts": @"podcasts://nowPlaying" }[bundleID];
+        if (player) options[@"__PayloadURL"] = [NSURL URLWithString:player];
+        SRLogMin(@"[RCWidget] Opening the app that plays: %@", bundleID);
+        [[FBSOpenApplicationService serviceWithDefaultShellEndpoint] openApplication:bundleID withOptions:[FBSOpenApplicationOptions optionsWithDictionary:options] completion:nil];
+    });
+}
+
 static BOOL rc_handle_widget_url(NSURL *url) {
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"remotecompanion"]) return NO;
     NSString *host = url.host.lowercaseString ?: @"";
@@ -31095,7 +31115,10 @@ static BOOL rc_handle_widget_url(NSURL *url) {
             });
         }
 
-        if (onlyValue) return YES;
+        if (onlyValue) {
+            if ([[btn[@"value"] lowercaseString] isEqualToString:@"now-playing"]) rc_open_now_playing_app();
+            return YES;
+        }
 
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
             RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
