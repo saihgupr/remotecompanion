@@ -371,6 +371,11 @@ static BOOL g_rcSpotlightOverlayShown = NO;
 - (BOOL)powered;
 - (NSArray *)pairedDevices;
 - (void)connectDevice:(id)device;
+// Control Center's button turns connections off and leaves the radio on
+- (BOOL)denylistEnabled; // newer iOS (17)
+- (void)setDenylistEnabled:(BOOL)enabled;
+- (BOOL)blacklistEnabled; // older iOS (15)
+- (void)setBlacklistEnabled:(BOOL)enabled;
 @end
 
 // BluetoothDevice APIs
@@ -4922,6 +4927,24 @@ static NSInteger rc_matching_end_repeat(NSArray *actions, NSInteger start) {
 
 
 
+// Bluetooth turned off with Control Center's button: the radio stays on, but nothing connects
+static BOOL rc_bluetooth_connections_off(BluetoothManager *manager) {
+    if ([manager respondsToSelector:@selector(denylistEnabled)]) return [manager denylistEnabled];
+    if ([manager respondsToSelector:@selector(blacklistEnabled)]) return [manager blacklistEnabled];
+    return NO;
+}
+
+static void rc_bluetooth_set_connections_off(BluetoothManager *manager, BOOL off) {
+    if ([manager respondsToSelector:@selector(setDenylistEnabled:)]) [manager setDenylistEnabled:off];
+    else if ([manager respondsToSelector:@selector(setBlacklistEnabled:)]) [manager setBlacklistEnabled:off];
+}
+
+static void rc_bluetooth_turn_on(BluetoothManager *manager) {
+    [manager setEnabled:YES];
+    [manager setPowered:YES];
+    if (rc_bluetooth_connections_off(manager)) rc_bluetooth_set_connections_off(manager, NO);
+}
+
 static NSString *rc_trimmed_uppercase_string(NSString *value) {
     if (![value isKindOfClass:[NSString class]]) return @"";
     return [[value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] uppercaseString];
@@ -5011,6 +5034,8 @@ static NSString *rc_canonical_status_value_for_condition_key(NSString *condition
         return nil;
     }
     
+    // Bluetooth turned off the way Control Center does it
+    if ([upper containsString:@"UNTIL TOMORROW"]) return @"OFF_UNTIL_TOMORROW";
     if ([upper containsString:@" OFF"]) return @"OFF";
     if ([upper hasSuffix:@"OFF"]) return @"OFF";
     if ([upper containsString:@" ON"]) return @"ON";
@@ -5812,7 +5837,8 @@ static NSString *rc_banner_read_state(NSString *key, NSString *statusCmd, NSStri
         return raw.length ? raw : @"Changed";
     }
     NSString *value = rc_canonical_status_value_for_condition_key(condKey ?: @"banner", output);
-    NSDictionary *labels = @{ @"ON": @"On", @"OFF": @"Off", @"ACTIVE": @"Recording", @"INACTIVE": @"Not Recording" };
+    NSDictionary *labels = @{ @"ON": @"On", @"OFF": @"Off", @"ACTIVE": @"Recording", @"INACTIVE": @"Not Recording",
+                              @"OFF_UNTIL_TOMORROW": @"Off Until Tomorrow" };
     return labels[value] ?: @"Toggled";
 }
 
@@ -14153,6 +14179,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
             @[@"places", @"Location triggers: permission and places watched"],
             @[@"bluetooth [on|off|toggle|status]", @"Bluetooth"],
+            @[@"bluetooth off|toggle until tomorrow", @"Stop connections, as Control Center does"],
             @[@"cellular [on|off|toggle|status]", @"Cellular Data"],
             @[@"location [on|off|toggle|status]", @"Location Services"],
             @[@"airplane [on|off|toggle|status]", @"Airplane Mode"],
@@ -19840,8 +19867,7 @@ static NSString *handle_command(NSString *cmd) {
             Class BluetoothManagerClass = objc_getClass("BluetoothManager");
             if (BluetoothManagerClass) {
                 BluetoothManager *btManager = [BluetoothManagerClass sharedInstance];
-                [btManager setEnabled:YES];
-                [btManager setPowered:YES];
+                rc_bluetooth_turn_on(btManager);
                 SRLog(@"Bluetooth enabled");
                 return @"Bluetooth Enabled\n";
             }
@@ -19854,6 +19880,7 @@ static NSString *handle_command(NSString *cmd) {
             if (BluetoothManagerClass) {
                 BluetoothManager *btManager = [BluetoothManagerClass sharedInstance];
                 BOOL isPowered = [btManager powered];
+                if (isPowered && rc_bluetooth_connections_off(btManager)) return @"Bluetooth OFF (until tomorrow)\n";
                 return [NSString stringWithFormat:@"Bluetooth %@\n", isPowered ? @"ON" : @"OFF"];
             }
         }
@@ -19871,15 +19898,34 @@ static NSString *handle_command(NSString *cmd) {
             }
         }
         return @"Error: BluetoothManager not found\n";
+    } else if ([cleanCmd isEqualToString:@"bluetooth off until tomorrow"] || [cleanCmd isEqualToString:@"bt off until tomorrow"] ||
+               [cleanCmd isEqualToString:@"bluetooth toggle until tomorrow"] || [cleanCmd isEqualToString:@"bt toggle until tomorrow"]) {
+        // What Control Center's button does: connections stop, the radio stays on, and iOS ends it
+        dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
+        BluetoothManager *btManager = [objc_getClass("BluetoothManager") sharedInstance];
+        if (!btManager) return @"Error: BluetoothManager not found\n";
+        BOOL isOn = [btManager powered] && !rc_bluetooth_connections_off(btManager);
+        if (!isOn && [cleanCmd containsString:@"toggle"]) {
+            rc_bluetooth_turn_on(btManager);
+            return @"Bluetooth Toggled: ON\n";
+        }
+        if (![btManager powered]) return @"Bluetooth is already off\n";
+        if (isOn) rc_bluetooth_set_connections_off(btManager, YES);
+        return @"Bluetooth Off Until Tomorrow\n";
     } else if ([cleanCmd isEqualToString:@"bluetooth-toggle"] || [cleanCmd isEqualToString:@"bt-toggle"] || [cleanCmd isEqualToString:@"bluetooth toggle"] || [cleanCmd isEqualToString:@"bt toggle"]) {
         void *btHandle = dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
         if (btHandle) {
             Class BluetoothManagerClass = objc_getClass("BluetoothManager");
             if (BluetoothManagerClass) {
                 BluetoothManager *btManager = [BluetoothManagerClass sharedInstance];
-                BOOL current = [btManager powered];
-                [btManager setEnabled:!current];
-                [btManager setPowered:!current];
+                // Turned off in Control Center counts as off, so the toggle turns it back on
+                BOOL current = [btManager powered] && !rc_bluetooth_connections_off(btManager);
+                if (current) {
+                    [btManager setEnabled:NO];
+                    [btManager setPowered:NO];
+                } else {
+                    rc_bluetooth_turn_on(btManager);
+                }
                 SRLog(@"Bluetooth toggled: %d -> %d", current, !current);
                 return [NSString stringWithFormat:@"Bluetooth Toggled: %@\n", !current ? @"ON" : @"OFF"];
             }
