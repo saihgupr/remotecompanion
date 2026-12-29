@@ -9,6 +9,25 @@
 // tile's top right.
 @class RCIconMarquee;
 
+// One of the controls a tile shows when it's swiped
+@interface RCTileControl : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *symbol;
+@property (nonatomic, strong) UIColor *color;
+@property (nonatomic, copy) void (^run)(void);
+@end
+
+@implementation RCTileControl
++ (instancetype)title:(NSString *)title symbol:(NSString *)symbol color:(UIColor *)color run:(void (^)(void))run {
+    RCTileControl *control = [self new];
+    control.title = title;
+    control.symbol = symbol;
+    control.color = color;
+    control.run = run;
+    return control;
+}
+@end
+
 @interface RCTriggerCardCell : UICollectionViewCell
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *nameLabel;
@@ -39,6 +58,11 @@
 @property (nonatomic, strong) RCIconMarquee *marquee;
 // Split View: the trigger shown in the pane, its tile ringed
 @property (nonatomic, assign) BOOL splitSelected;
+// Swiped: its controls slide in from the right as its icon and name slide out. 0 closed, 1 open
+@property (nonatomic, copy) NSArray<RCTileControl *> *controls;
+@property (nonatomic, strong) UIView *controlsView;
+@property (nonatomic, assign) CGFloat openness;
+- (void)setOpen:(BOOL)open animated:(BOOL)animated;
 @end
 
 // A row of icons that scrolls slowly and without end when it's wider than its place, its ends
@@ -457,8 +481,87 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     if (self.onDelete) self.onDelete();
 }
 
+#pragma mark Controls
+
+// One row of them on a wide card, two on a tile
+- (void)makeControls {
+    [self.controlsView removeFromSuperview];
+    CGRect bounds = self.contentView.bounds;
+    UIView *view = [[UIView alloc] initWithFrame:bounds];
+    NSInteger count = self.controls.count;
+    NSInteger rows = (count > 2 && bounds.size.width < bounds.size.height * 2) ? 2 : 1;
+    NSInteger perRow = (count + rows - 1) / rows;
+    CGFloat inset = rows == 1 ? 4 : 2;
+    CGFloat height = (bounds.size.height - inset * 2) / rows;
+    for (NSInteger i = 0; i < count; i++) {
+        RCTileControl *control = self.controls[i];
+        NSInteger row = i / perRow, inRow = MIN(perRow, count - row * perRow);
+        CGFloat width = (bounds.size.width - inset * 2) / inRow;
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = CGRectMake(inset + width * (i % perRow), inset + height * row, width, height);
+        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium] forImageInState:UIControlStateNormal];
+        [button setImage:[UIImage systemImageNamed:control.symbol] forState:UIControlStateNormal];
+        button.tintColor = control.color;
+        button.accessibilityLabel = control.title;
+        button.tag = i;
+        [button addTarget:self action:@selector(controlTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [view addSubview:button];
+    }
+    self.controlsView = view;
+    [self.contentView addSubview:view];
+}
+
+- (void)controlTapped:(UIButton *)button {
+    if (button.tag >= (NSInteger)self.controls.count) return;
+    RCTileControl *control = self.controls[button.tag];
+    [self setOpen:NO animated:YES];
+    control.run();
+}
+
+- (void)setOpenness:(CGFloat)openness {
+    openness = MAX(0, MIN(1, openness));
+    if (openness > 0 && !self.controlsView) [self makeControls];
+    _openness = openness;
+    CGFloat width = self.contentView.bounds.size.width;
+    CGAffineTransform out = openness > 0 ? CGAffineTransformMakeTranslation(-width * openness, 0) : CGAffineTransformIdentity;
+    self.iconView.transform = out;
+    self.marquee.transform = out;
+    self.textStack.transform = out;
+    self.controlsView.transform = CGAffineTransformMakeTranslation(width * (1 - openness), 0);
+    if (openness > 0) self.contentView.clipsToBounds = YES;
+}
+
+- (void)setOpen:(BOOL)open animated:(BOOL)animated {
+    void (^done)(BOOL) = ^(BOOL finished) {
+        if (self.openness > 0) return; // swiped again meanwhile
+        [self.controlsView removeFromSuperview];
+        self.controlsView = nil;
+        self.contentView.clipsToBounds = NO; // the shadow of the one shown in Split View
+        [self setNeedsLayout];
+    };
+    // VoiceOver reaches the buttons of an open tile, and the tile itself otherwise
+    self.isAccessibilityElement = !open;
+    if (!animated) {
+        self.openness = open ? 1 : 0;
+        done(YES);
+        return;
+    }
+    [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
+                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{ self.openness = open ? 1 : 0; } completion:done];
+}
+
 - (NSArray *)accessibilityCustomActions {
-    if (self.editButtons.hidden) return nil;
+    if (self.editButtons.hidden) {
+        NSMutableArray *actions = [NSMutableArray array];
+        for (RCTileControl *control in self.controls) {
+            [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:control.title actionHandler:^BOOL(__unused UIAccessibilityCustomAction *action) {
+                control.run();
+                return YES;
+            }]];
+        }
+        return actions;
+    }
     NSMutableArray *actions = [NSMutableArray arrayWithObject:[[UIAccessibilityCustomAction alloc] initWithName:self.favoriteButton.accessibilityLabel target:self selector:@selector(favoriteTapped)]];
     if (self.deleteButton.userInteractionEnabled) [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Delete" target:self selector:@selector(deleteTapped)]];
     return actions;
@@ -484,7 +587,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (self.marquee.hidden) return;
+    if (self.marquee.hidden || self.openness > 0) return; // a moved strip has no frame to set
     CGRect icon = self.iconView.frame;
     BOOL beside = self.perRow == 2 && !self.iconOnly;
     // Beside the name, the strip keeps to the icon's place; above it (or alone), it's the tile's width
@@ -493,6 +596,8 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 
 - (void)prepareForReuse {
     [super prepareForReuse];
+    [self setOpen:NO animated:NO];
+    self.controls = nil;
     [self setSteps:nil letter:nil];
     self.contentView.transform = CGAffineTransformIdentity;
     self.contentView.alpha = 1;
@@ -519,9 +624,75 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 }
 @end
 
+// Narrower than the list ever is on screen (Split View stops at 240)
+static const CGFloat RCTriggersMinWidth = 120;
+
+// Keeps the tiles at the size the current width calls for. While a page covers the list, a rotation out
+// of Split View takes the list through a width of zero or a few points, and iOS 17 then keeps the sizes it had measured
+// before: neither invalidateLayout nor reloadData makes it ask again, so the layout is replaced.
+@interface RCTriggersCollectionView : UICollectionView
+@property (nonatomic, assign) CGFloat measuredWidth;
+@property (nonatomic, assign) BOOL sizesLost; // the width was next to nothing since the last layout
+@property (nonatomic, copy) void (^onLayoutRestored)(void);
+@property (nonatomic, assign) CGFloat replacedForWidth; // the tile width a new layout was made for, once each
+@end
+
+@implementation RCTriggersCollectionView
+- (void)layoutSubviews {
+    CGFloat width = RCGridWidth(self);
+    if (width < RCTriggersMinWidth) { // no room for a tile, and nothing to show
+        self.sizesLost = YES;
+        return;
+    }
+    if (self.sizesLost) {
+        // Before the first layout, and outside the animation that brings the list back, so the old sizes never show
+        self.sizesLost = NO;
+        self.measuredWidth = width;
+        [UIView performWithoutAnimation:^{
+            [self setCollectionViewLayout:RCActionGridLayout() animated:NO];
+            [super layoutSubviews];
+            if (self.onLayoutRestored) self.onLayoutRestored();
+        }];
+    } else if (width != self.measuredWidth) {
+        self.measuredWidth = width;
+        [self.collectionViewLayout invalidateLayout];
+    }
+    [super layoutSubviews];
+    if (![self tilesHaveOldSize]) return;
+    [UIView performWithoutAnimation:^{
+        [self setCollectionViewLayout:RCActionGridLayout() animated:NO];
+        [super layoutSubviews];
+    }];
+}
+
+- (BOOL)tilesHaveOldSize {
+    NSIndexPath *path = self.indexPathsForVisibleItems.firstObject;
+    if (!path) return NO;
+    id<UICollectionViewDelegateFlowLayout> delegate = (id<UICollectionViewDelegateFlowLayout>)self.delegate;
+    CGFloat wanted = [delegate collectionView:self layout:self.collectionViewLayout sizeForItemAtIndexPath:path].width;
+    CGFloat drawn = [self layoutAttributesForItemAtIndexPath:path].size.width;
+    if (fabs(wanted - drawn) < 1) {
+        self.replacedForWidth = 0;
+        return NO;
+    }
+    if (self.replacedForWidth == wanted) return NO;
+    self.replacedForWidth = wanted;
+    return YES;
+}
+
+- (void)safeAreaInsetsDidChange {
+    [super safeAreaInsetsDidChange];
+    [self setNeedsLayout];
+}
+@end
+
 @interface RCTriggersGrid ()
 @property (nonatomic, strong, readwrite) UICollectionView *collectionView;
 @property (nonatomic, assign) BOOL moving;
+@property (nonatomic, strong) UIPanGestureRecognizer *swipe;
+@property (nonatomic, strong) UITapGestureRecognizer *tapAway;
+@property (nonatomic, weak) RCTriggerCardCell *openCell; // the one swiped open, or being swiped
+@property (nonatomic, assign) CGFloat swipeStart; // how open it was when the finger landed
 @end
 
 @implementation RCTriggersGrid
@@ -530,7 +701,10 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     self = [super init];
     if (self) {
         _source = source;
-        _collectionView = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:RCActionGridLayout()];
+        RCTriggersCollectionView *collectionView = [[RCTriggersCollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:RCActionGridLayout()];
+        __weak typeof(self) weakSelf = self;
+        collectionView.onLayoutRestored = ^{ if (weakSelf.onLayoutRestored) weakSelf.onLayoutRestored(); };
+        _collectionView = collectionView;
         _collectionView.dataSource = self;
         _collectionView.delegate = self;
         _collectionView.alwaysBounceVertical = YES;
@@ -540,12 +714,27 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
         UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
         press.minimumPressDuration = 0.5;
         [_collectionView addGestureRecognizer:press];
+        _swipe = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
+        _swipe.maximumNumberOfTouches = 1;
+        _swipe.delegate = self;
+        [_collectionView addGestureRecognizer:_swipe];
+        // A swipe that isn't sideways fails at its first movement, so scrolling doesn't wait for it
+        [_collectionView.panGestureRecognizer requireGestureRecognizerToFail:_swipe];
+        _tapAway = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(closeControls)];
+        _tapAway.cancelsTouchesInView = NO;
+        _tapAway.delegate = self;
+        [_collectionView addGestureRecognizer:_tapAway];
     }
     return self;
 }
 
 - (void)reload {
     if (self.moving) return; // after the drag
+    // The tiles are made again: a swipe under way ends here
+    self.swipe.enabled = NO;
+    self.swipe.enabled = YES;
+    [self.openCell setOpen:NO animated:NO];
+    self.openCell = nil;
     [self.collectionView reloadData];
 }
 
@@ -617,7 +806,14 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
         NSArray *steps = [source gridStepImagesForTrigger:key];
         [cell setSteps:steps letter:steps.count ? [source gridStepsLetterForTrigger:key] : nil];
     }
-    cell.dimmedReason = [source gridOffIntegrationForTrigger:key] ?: ([source gridActionCountForTrigger:key] == 0 ? @"No actions" : nil);
+    BOOL off = [self triggerIsOff:key];
+    // Off, like the reasons below, dims it. VoiceOver reads the reason as the tile's value
+    if (off) {
+        [cell setName:[source gridNameForTrigger:key] detail:@"Off" image:[source gridImageForTrigger:key]];
+        cell.accessibilityLabel = [source gridNameForTrigger:key];
+    }
+    cell.dimmedReason = [source gridOffIntegrationForTrigger:key] ?: ([source gridActionCountForTrigger:key] == 0 ? @"No actions" : off ? @"Off" : nil);
+    cell.controls = self.editing ? nil : [self controlsForTrigger:key cell:cell];
     cell.accessibilityHint = self.editing ? nil : @"Long press to run it now";
     if (self.editing) {
         __weak typeof(self) weakSelf = self;
@@ -648,6 +844,87 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     return header;
 }
 
+#pragma mark - Controls
+
+- (BOOL)triggerIsOff:(NSString *)key {
+    return [self.source respondsToSelector:@selector(gridTriggerIsOff:)] && [self.source gridTriggerIsOff:key];
+}
+
+// The same as the swipes in List. nil when the source has none (the preview in Settings > Layout)
+- (NSArray<RCTileControl *> *)controlsForTrigger:(NSString *)key cell:(RCTriggerCardCell *)cell {
+    id<RCTriggersGridSource> source = self.source;
+    if (![source respondsToSelector:@selector(gridToggleTrigger:)] || !key) return nil;
+    __weak id<RCTriggersGridSource> weakSource = source;
+    __weak RCTriggerCardCell *weakCell = cell;
+    NSMutableArray *controls = [NSMutableArray array];
+    BOOL favorite = [source gridTriggerIsFavorite:key];
+    [controls addObject:[RCTileControl title:favorite ? @"Unfavorite" : @"Favorite" symbol:favorite ? @"star.slash.fill" : @"star.fill"
+                                       color:favorite ? [UIColor secondaryLabelColor] : [UIColor colorWithRed:242/255.0 green:195/255.0 blue:80/255.0 alpha:1.0]
+                                         run:^{ [weakSource gridToggleFavorite:key]; }]];
+    if ([source gridActionCountForTrigger:key] > 0) {
+        BOOL off = [self triggerIsOff:key];
+        [controls addObject:[RCTileControl title:off ? @"Turn On" : @"Turn Off" symbol:@"power" color:off ? [UIColor systemGreenColor] : [UIColor labelColor]
+                                             run:^{ [weakSource gridToggleTrigger:key]; }]];
+    }
+    [controls addObject:[RCTileControl title:@"Share" symbol:@"square.and.arrow.up" color:[UIColor systemBlueColor]
+                                         run:^{ [weakSource gridShareTrigger:key fromView:weakCell]; }]];
+    if ([source gridCanDeleteTrigger:key]) {
+        [controls addObject:[RCTileControl title:@"Delete" symbol:@"trash.fill" color:[UIColor systemRedColor]
+                                             run:^{ [weakSource gridDeleteTrigger:key fromView:weakCell]; }]];
+    }
+    return controls;
+}
+
+- (void)closeControls {
+    [self.openCell setOpen:NO animated:YES];
+    self.openCell = nil;
+}
+
+- (RCTriggerCardCell *)cellAtPoint:(CGPoint)point {
+    NSIndexPath *path = [self.collectionView indexPathForItemAtPoint:point];
+    return path ? (RCTriggerCardCell *)[self.collectionView cellForItemAtIndexPath:path] : nil;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    RCTriggerCardCell *cell = [self cellAtPoint:[gesture locationInView:self.collectionView]];
+    if (gesture == self.tapAway) return self.openCell && !cell; // a tap on a tile closes it in shouldSelect
+    if (gesture != self.swipe) return YES;
+    if (self.editing || self.moving || !cell.controls.count) return NO;
+    // Clearly sideways, so a slanted scroll stays a scroll; to the right only to close
+    CGPoint velocity = [self.swipe velocityInView:self.collectionView];
+    if (fabs(velocity.x) < fabs(velocity.y) * 2) return NO;
+    return velocity.x < 0 || cell.openness > 0;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return gesture == self.tapAway;
+}
+
+- (void)swiped:(UIPanGestureRecognizer *)swipe {
+    if (swipe.state == UIGestureRecognizerStateBegan) {
+        CGPoint moved = [swipe translationInView:self.collectionView], point = [swipe locationInView:self.collectionView];
+        RCTriggerCardCell *cell = [self cellAtPoint:CGPointMake(point.x - moved.x, point.y - moved.y)] ?: [self cellAtPoint:point];
+        if (cell != self.openCell) [self closeControls];
+        self.openCell = cell.controls.count ? cell : nil;
+        self.swipeStart = cell.openness;
+        return;
+    }
+    RCTriggerCardCell *cell = self.openCell;
+    if (!cell) return;
+    // A wide card opens fully after a short swipe too
+    CGFloat distance = MIN(110, MAX(1, cell.contentView.bounds.size.width));
+    CGFloat openness = self.swipeStart - [swipe translationInView:self.collectionView].x / distance;
+    if (swipe.state == UIGestureRecognizerStateChanged) {
+        cell.openness = openness;
+        return;
+    }
+    BOOL open = self.swipeStart > 0.5; // interrupted: as it was
+    if (swipe.state == UIGestureRecognizerStateEnded) open = openness - [swipe velocityInView:self.collectionView].x * 0.15 / distance > 0.5;
+    if (open && self.swipeStart < 0.5) [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [cell setOpen:open animated:YES];
+    if (!open) self.openCell = nil;
+}
+
 #pragma mark - Layout
 
 // Wide cards (2 per row on a phone), tiles (3) or small tiles (4); more on a wider screen
@@ -657,7 +934,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     CGFloat minimum = perRow == 2 ? 170 : perRow == 3 ? 104 : 76;
     CGFloat height = perRow == 2 ? 64 : perRow == 3 ? 92 : 84;
     NSInteger columns = MAX(perRow, (NSInteger)floor((usable + 8) / (minimum + 8)));
-    CGFloat width = floor((usable - 8 * (columns - 1)) / columns);
+    CGFloat width = MAX(1, floor((usable - 8 * (columns - 1)) / columns)); // iOS stops the app over a negative size
     // Compact Titles: Hide - square tiles around a larger icon
     if (RCLayoutNamesHidden(RCLayoutTriggers)) return CGSizeMake(width, width);
     return CGSizeMake(width, height);
@@ -677,6 +954,11 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 #pragma mark - Taps
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldSelectItemAtIndexPath:(NSIndexPath *)indexPath {
+    // With a tile swiped open, the tap only puts it back
+    if (self.openCell.openness > 0) {
+        [self closeControls];
+        return NO;
+    }
     return !self.editing; // in Edit, a tile's star and minus do the work
 }
 
@@ -691,6 +973,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
 }
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    [self closeControls];
     if ([self.source respondsToSelector:@selector(gridWillBeginDragging:)]) {
         [self.source gridWillBeginDragging:scrollView];
     }
@@ -727,7 +1010,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     switch (press.state) {
         case UIGestureRecognizerStateBegan: {
             NSIndexPath *path = [self.collectionView indexPathForItemAtPoint:point];
-            if (!path) return;
+            if (!path || self.openCell.openness > 0) return;
             if (self.editing) {
                 if (![self.source gridSectionIsFavorites:path.section] || ![self allowsFavoriteReordering]) return;
                 self.moving = [self.collectionView beginInteractiveMovementForItemAtIndexPath:path];

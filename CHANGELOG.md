@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Swipe on trigger tiles**: in the Compact layout, swiping a trigger to the left shows its controls: Favorite, Turn Off, Share and Delete. They were only in Edit before, or not in Compact at all.
+- **Turn a trigger off**: a trigger can be turned off and on again without losing its actions, from a swipe in the Triggers list, in both layouts, or from the menu on its page. It is dimmed and marked Off, and editing its actions no longer turns it back on. It is the same setting as the switch in the Web UI.
 - **Reboot and Shut Down**: new System actions (`rc reboot`, `rc shutdown`) that reboot the device or turn it off. Ask First, the default, asks on the device before it does, since the jailbreak turns off; Right Away (`now`) doesn't ask, and is ignored for the first three minutes after SpringBoard starts, so a trigger can't reboot the device after every jailbreak. From another device, `now` needs the API token. The assistant can't run them.
 - **Open Settings Page**: a new action that opens a page of the Settings app, such as Wi-Fi, Battery or Location Services, picked from a list. Also `rc open settings <page>`, and `rc open settings list` for the names.
 - **Any bundle ID in the app lists**: typing a full bundle ID in the search field of an app list offers that app, also when the list leaves it out, such as a hidden system app or one that isn't installed. In the app and the Web UI ([#249](https://github.com/saihgupr/RemoteCompanion/issues/249)).
@@ -16,6 +18,9 @@ All notable changes to this project will be documented in this file.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).
 
 ### Fixed
+- **Tiles per row after Split View**: in the Compact layout, rotating back to portrait with a trigger open in Split View could leave the tiles at their Split View size, with fewer per row than chosen.
+- **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
+- **Title moving when opening a trigger**: the title of the Triggers screen no longer shifts as a trigger opens, or after coming back from one.
 - **MQTT triggers after a lost connection**: when the broker closed the connection, for example because it restarted, the listener could keep a processor core busy for up to 45 seconds before it connected again. It now notices at once and connects again after 5 seconds. With two or more topics, messages that the broker sends right after connecting are no longer lost, and saving a change that has nothing to do with MQTT no longer reconnects. The MQTT code is in its own file now (`Tweak/RCMQTT.m`), with a test that runs on a Mac (`tools/test_mqtt.py`).
 - **Triggers missing from the Web UI**: Control Center Buttons, Widget Buttons and Location triggers had no section in the Web UI's list, so they didn't show there.
 

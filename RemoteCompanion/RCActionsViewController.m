@@ -1870,6 +1870,16 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }
 
     NSMutableArray *menuActions = [NSMutableArray arrayWithObject:whenFiredAction];
+    // As the swipe in the Triggers list. A rule has its own switch, and one without actions does nothing yet
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    if (!RCTriggerIsRuleKey(self.triggerKey) && [config actionsForTrigger:self.triggerKey].count > 0) {
+        BOOL off = [config isTriggerTurnedOff:self.triggerKey];
+        [menuActions insertObject:[UIAction actionWithTitle:off ? @"Turn On" : @"Turn Off" image:[UIImage systemImageNamed:@"power"] identifier:nil handler:^(__unused UIAction *a) {
+            if (!weakSelf) return;
+            [[RCConfigManager sharedManager] setTriggerEnabled:off forTrigger:weakSelf.triggerKey];
+            [weakSelf refreshMoreMenu];
+        }] atIndex:0];
+    }
     // Triggers that take over what iOS normally does can keep it as well: the ping sound, and with a
     // Home button the Accessibility Shortcut, App Switcher, Siri and screenshot, otherwise Siri, the
     // Accessibility Shortcut, a screenshot, Wallet and Reachability
@@ -3027,6 +3037,18 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
 - (void)runSequence {
     // What's in an open value editor is part of the sequence that runs
     [self commitInlineRowEditor];
+    if (!RCTriggerIsRuleKey(self.triggerKey) && [[RCConfigManager sharedManager] isTriggerTurnedOff:self.triggerKey]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Trigger Is Off" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        __weak typeof(self) weakSelf = self;
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Turn On" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            if (!weakSelf) return;
+            [[RCConfigManager sharedManager] setTriggerEnabled:YES forTrigger:weakSelf.triggerKey];
+            [weakSelf refreshMoreMenu];
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
     UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [haptic impactOccurred];
     
