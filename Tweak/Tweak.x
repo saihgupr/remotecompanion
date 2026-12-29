@@ -24271,6 +24271,9 @@ static BOOL g_volUpHeldOnHID = NO;
 // phone, and if iOS doesn't take the screenshot itself, the tweak does - stock iOS sleeps
 // and then wakes again for a chord it doesn't recognize as one.
 static BOOL g_homeHeldOnHID = NO, g_powerHeldOnHID = NO;
+// Power press-downs without their release yet. During a replay the listener can't tell the button's
+// events from the replay's own, but a release with no press-down left means the button is up too.
+static int g_hidPowerDepth = 0;
 static volatile CFAbsoluteTime g_hidPowerDownAt = 0; // the HID listener's last Power press-down (every one, unlike g_lastPowerDownAt)
 // A press another tweak made in software (SpringBoard's _simulateLockButtonPress: DoubleTapToLock,
 // GetDown and the like) - no Power button behind it. It's left to iOS, from down to up: holding it
@@ -24298,6 +24301,7 @@ static BOOL RC_HomeTriggerArmed(NSString *key, BOOL *keepsDefault) {
 }
 
 static void RC_NoteHomePowerChord(void) {
+    if (!rc_has_home_button()) return; // a Home press made in software (another tweak's) isn't half of a chord
     g_powerPressIsHomeChord = YES;
     if (g_homePowerChordOpen) return;
     g_homePowerChordOpen = YES;
@@ -26308,12 +26312,21 @@ static void handle_hid_event(void* target, void* refcon, IOHIDEventSystemClientR
             if (g_powerIsReplaying) {
                 SRLog(@"[HID] (replay) Power %@ seen on the HID bus", down ? @"DOWN" : @"UP");
                 if (down) g_replayDownsSeen++;
+                // The button itself can be released meanwhile. Missing that left it marked as held:
+                // locks by other tweaks were taken for real presses and lost until the next one.
+                if (down) g_hidPowerDepth++;
+                else if (g_hidPowerDepth > 0) g_hidPowerDepth--;
+                if (!down && g_hidPowerDepth == 0 && g_powerHeldOnHID) {
+                    g_powerHeldOnHID = NO;
+                    RC_FinishHomePowerChord();
+                }
                 RCTKEvent(@"hid.power", @{ @"down": @((BOOL)(down != 0)), @"replay": @YES });
                 return;
             }
             NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
             static NSTimeInterval lastPowerDownTime = 0;
             g_powerHeldOnHID = !!down;
+            g_hidPowerDepth = down ? 1 : 0;
             if (down) g_hidPowerDownAt = CFAbsoluteTimeGetCurrent();
             if (down) {
                 g_powerPressIsHomeChord = NO;

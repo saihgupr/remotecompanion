@@ -90,6 +90,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Locks and screenshots after an overlapping Power press**: when the Power button was released while RC was repeating an earlier press, RC took it for still held. Locking by other tweaks, such as double tap to lock, then did nothing until the next Power press, which could also take a screenshot. RC also no longer looks for Home + Power on devices without a Home button ([#277](https://github.com/saihgupr/RemoteCompanion/issues/277)).
 - **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
 - **Trigger icons in lists**: the lists for picking a trigger (Stop Trigger, a rule's When and a widget button's Existing Trigger), the Running screen, chained trigger steps and the Layout previews now show the same icons as the Triggers screen, add-on icons included.
