@@ -283,17 +283,17 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     ]];
 }
 
-+ (CGRect)frameForIndex:(NSInteger)index columns:(NSInteger)columns rows:(NSInteger)rows header:(BOOL)header size:(NSInteger)size inCard:(CGSize)card {
++ (CGRect)frameForCell:(RCWidgetCell)cell columns:(NSInteger)columns rows:(NSInteger)rows header:(BOOL)header size:(NSInteger)size inCard:(CGSize)card {
     CGFloat pad = size == 0 ? 10.0 : 12.0;
     CGRect area = CGRectInset(CGRectMake(0, 0, card.width, card.height), pad, pad);
     if (header) {
         area.origin.y += RCWidgetHeaderHeight + RCWidgetTileSpacing;
         area.size.height -= RCWidgetHeaderHeight + RCWidgetTileSpacing;
     }
-    CGFloat width = (area.size.width - RCWidgetTileSpacing * (columns - 1)) / columns;
-    CGFloat height = (area.size.height - RCWidgetTileSpacing * (rows - 1)) / rows;
-    return CGRectMake(area.origin.x + (index % columns) * (width + RCWidgetTileSpacing),
-                      area.origin.y + (index / columns) * (height + RCWidgetTileSpacing), width, height);
+    // From one place to the next
+    CGFloat across = (area.size.width + RCWidgetTileSpacing) / columns, down = (area.size.height + RCWidgetTileSpacing) / rows;
+    return CGRectMake(area.origin.x + cell.column * across, area.origin.y + cell.row * down,
+                      cell.columns * across - RCWidgetTileSpacing, cell.rows * down - RCWidgetTileSpacing);
 }
 
 + (void)addTitle:(NSString *)title toHeader:(UIView *)header {

@@ -25,6 +25,9 @@ static NSString *const RowStyle = @"style";
 static NSString *const RowIconPosition = @"iconPosition";
 static NSString *const RowColumns = @"columns";
 static NSString *const RowRows = @"rows";
+static NSString *const RowPosition = @"position";
+static NSString *const RowWidth = @"width";
+static NSString *const RowHeight = @"height";
 static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowControlCenter = @"controlCenter";
@@ -55,6 +58,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 @property (nonatomic, strong) UIBarButtonItem *addItem;
 @property (nonatomic, weak) UITextField *activeField;
 @property (nonatomic, strong, nullable) RCActionsViewController *picking; // see pickAction
+@property (nonatomic, copy, nullable) RCWidgetCellArray *addPlace; // the empty place that was tapped, for the new button
+@property (nonatomic, assign) NSInteger addSize;                   // and the size it's in
 @end
 
 @implementation RCWidgetEditorViewController {
@@ -117,11 +122,15 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     } else {
         // A size too small to show it gives way to one that does
         NSInteger size = self.sizeControl.selectedSegmentIndex;
-        for (NSInteger other = 0; other < 3 && (NSInteger)idx >= [RCWidgetStore placesInSlot:self.slotDict size:size]; other++) {
-            if ((NSInteger)idx < [RCWidgetStore placesInSlot:self.slotDict size:other]) size = self.sizeControl.selectedSegmentIndex = other;
+        for (NSInteger other = 0; other < 3 && ![self showsButtonAtIndex:idx size:size]; other++) {
+            if ([self showsButtonAtIndex:idx size:other]) size = self.sizeControl.selectedSegmentIndex = other;
         }
     }
     [self reloadEditor];
+}
+
+- (BOOL)showsButtonAtIndex:(NSUInteger)idx size:(NSInteger)size {
+    return [RCWidgetStore cellsInSlot:self.slotDict size:size][idx].count > 0;
 }
 
 - (void)reloadEditor {
@@ -132,9 +141,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (void)updateBarButtons {
     // Full once no size has a place left
-    NSInteger places = 0;
-    for (NSInteger size = 0; size < 3; size++) places = MAX(places, [RCWidgetStore placesInSlot:self.slotDict size:size]);
-    self.addItem.enabled = (NSInteger)self.buttons.count < places;
+    BOOL room = NO;
+    for (NSInteger size = 0; size < 3; size++) room = room || [RCWidgetStore hasRoomInSlot:self.slotDict size:size];
+    self.addItem.enabled = room && (NSInteger)self.buttons.count < RCWidgetMaxButtons;
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(doneTapped)];
     self.navigationItem.rightBarButtonItems = self.selectedId ? @[done, self.addItem] : @[self.addItem];
 }
@@ -144,6 +153,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (void)addTapped {
+    self.addPlace = nil;
     [self showAddButtonMenuFrom:self.addItem];
 }
 
@@ -268,9 +278,17 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         [weakSelf selectButton:buttonId];
         [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     };
-    self.canvas.onAdd = ^(UIView *source) { [weakSelf showAddButtonMenuFrom:source]; };
+    self.canvas.onAdd = ^(UIView *source, RCWidgetCellArray *place) {
+        weakSelf.addPlace = place;
+        weakSelf.addSize = weakSelf.sizeControl.selectedSegmentIndex;
+        [weakSelf showAddButtonMenuFrom:source];
+    };
     self.canvas.onEditTitle = ^{ [weakSelf editTitle]; };
     self.canvas.onMove = ^(NSInteger from, NSInteger to) { [weakSelf moveButtonFrom:from to:to]; };
+    self.canvas.onPlace = ^(NSArray<RCWidgetCellArray *> *cells) {
+        [weakSelf setCells:cells size:weakSelf.sizeControl.selectedSegmentIndex];
+        [weakSelf persistSlotState];
+    };
 
     self.captionLabel = [[UILabel alloc] init];
     self.captionLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
@@ -313,12 +331,13 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (void)sizeChanged:(UISegmentedControl *)sender {
     NSUInteger idx = self.selectedId ? [self.buttons indexOfObjectIdenticalTo:[self selectedButton]] : NSNotFound;
-    if (idx != NSNotFound && (NSInteger)idx >= [RCWidgetStore placesInSlot:self.slotDict size:sender.selectedSegmentIndex]) {
+    if (idx != NSNotFound && ![self showsButtonAtIndex:idx size:sender.selectedSegmentIndex]) {
         [self selectButton:nil];
         return;
     }
     [self updateCanvas];
-    if (!self.selectedId) [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone]; // its columns and rows
+    if (self.selectedId) [self.tableView reloadData]; // its width and height, with manual positions
+    else [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone]; // its columns and rows
 }
 
 - (void)updateCanvas {
@@ -326,11 +345,61 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     NSInteger size = self.sizeControl.selectedSegmentIndex;
     [self.canvas showSlot:[RCWidgetStore slot:self.slotDict withValues:[RCWidgetStore savedValues]] size:size selectedId:self.selectedId];
 
-    NSInteger count = (NSInteger)self.buttons.count, shown = MIN(count, [RCWidgetStore placesInSlot:self.slotDict size:size]);
+    NSInteger count = (NSInteger)self.buttons.count, shown = [RCWidgetStore shownInSlot:self.slotDict size:size];
     if (count == 0) self.captionLabel.text = @"Tap + to add a button.";
     else if (shown < count) self.captionLabel.text = [NSString stringWithFormat:@"This size shows %ld of %ld buttons.", (long)shown, (long)count];
+    else if ([RCWidgetStore isManualSlot:self.slotDict size:size]) self.captionLabel.text = @"Tap a button to edit it. Hold and drag to place it.";
     else self.captionLabel.text = count == 1 ? @"Tap the button to edit it." : @"Tap a button to edit it. Hold and drag to move it.";
     [self sizeHeader];
+}
+
+// Keeps where every button is in a size. One that isn't shown gets the first place that comes free.
+- (void)setCells:(NSArray<RCWidgetCellArray *> *)cells size:(NSInteger)size {
+    [self.buttons enumerateObjectsUsingBlock:^(NSMutableDictionary *btn, NSUInteger i, __unused BOOL *stop) {
+        NSMutableArray *places = [btn[@"places"] mutableCopy] ?: [@[@[], @[], @[]] mutableCopy];
+        places[(NSUInteger)size] = cells[i];
+        btn[@"places"] = places;
+    }];
+}
+
+// Before a button is added or removed, so that the others stay
+- (void)keepManualCells {
+    for (NSInteger size = 0; size < 3; size++) {
+        if ([RCWidgetStore isManualSlot:self.slotDict size:size]) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
+    }
+}
+
+- (void)positionChanged:(UISegmentedControl *)sender {
+    NSInteger size = self.sizeControl.selectedSegmentIndex;
+    BOOL manual = sender.selectedSegmentIndex == 1;
+    if ([RCWidgetStore isManualSlot:self.slotDict size:size] == manual) return;
+    // It starts as it is now, or as it was when it was last manual
+    BOOL placed = NO;
+    for (NSDictionary *btn in self.buttons) placed = placed || [btn[@"places"][(NSUInteger)size] count];
+    if (manual && !placed) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
+    NSMutableArray *sizes = [self.slotDict[@"manual"] mutableCopy];
+    sizes[(NSUInteger)size] = @(manual);
+    self.slotDict[@"manual"] = sizes;
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [self persistSlotState];
+    [self updateBarButtons];
+}
+
+- (void)spanChanged:(UIStepper *)stepper {
+    NSInteger size = self.sizeControl.selectedSegmentIndex;
+    NSUInteger idx = [self.buttons indexOfObjectIdenticalTo:[self selectedButton]];
+    if (idx == NSNotFound) return;
+    BOOL wide = stepper.tag;
+    NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:self.slotDict size:size];
+    RCWidgetCell cell = RCWidgetCellFromArray(cells[idx]);
+    NSInteger number = (NSInteger)stepper.value;
+    [self setCells:RCWidgetCellsByResizing(cells, (NSInteger)idx, wide ? number : cell.columns, wide ? cell.rows : number,
+                                           [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]) size:size];
+    UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:wide ? 0 : 1 inSection:0]];
+    row.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)number];
+    [row setNeedsLayout];
+    [self persistSlotState];
+    [self updateBarButtons];
 }
 
 - (void)moveButtonFrom:(NSInteger)from to:(NSInteger)to {
@@ -360,14 +429,21 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     if (!btn) {
         // Without names there's nothing to put the icon above or beside
         NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
-        return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows], look, @[RowControlCenter], @[RowRemoveWidget]]
-                                                              : @[@[RowColumns, RowRows], look, @[RowRemoveWidget]];
+        return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows, RowPosition], look, @[RowControlCenter], @[RowRemoveWidget]]
+                                                              : @[@[RowColumns, RowRows, RowPosition], look, @[RowRemoveWidget]];
     }
     NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle] : @[RowIconStyle, RowIcon, RowColor];
     // A button without its normal icon always has its name, and with Show Names off nothing has
     BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
     NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
-    return @[[[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:@[RowHaptic, RowActions, RowValue]], @[RowRemove]];
+    NSArray *settings = [[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:@[RowHaptic, RowActions, RowValue]];
+    BOOL manual = [RCWidgetStore isManualSlot:self.slotDict size:self.sizeControl.selectedSegmentIndex];
+    return manual ? @[@[RowWidth, RowHeight], settings, @[RowRemove]] : @[settings, @[RowRemove]];
+}
+
+// The section with a button's own settings
+- (NSInteger)settingsSection {
+    return (NSInteger)[self rows].count - 2;
 }
 
 - (NSString *)rowAtIndexPath:(NSIndexPath *)indexPath {
@@ -383,20 +459,25 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (self.selectedId) return section == 0 ? ([[self selectedButton][@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Value" : @"Button") : nil;
-    if (section == 0) return [NSString stringWithFormat:@"%@ Layout", @[@"Small", @"Medium", @"Large"][(NSUInteger)self.sizeControl.selectedSegmentIndex]];
+    if (self.selectedId && section < [self settingsSection]) return [self layoutTitle];
+    if (self.selectedId) return section == [self settingsSection] ? ([[self selectedButton][@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Value" : @"Button") : nil;
+    if (section == 0) return [self layoutTitle];
     return section == 1 ? @"Widget" : nil;
 }
 
+- (NSString *)layoutTitle {
+    return [NSString stringWithFormat:@"%@ Layout", @[@"Small", @"Medium", @"Large"][(NSUInteger)self.sizeControl.selectedSegmentIndex]];
+}
+
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (self.selectedId) return section == 0 && [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : nil;
+    if (self.selectedId) return section == [self settingsSection] && [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : nil;
     if (section == 2 && [RCConfigManager supportsControlCenterButtons]) {
         return [RCConfigManager controlCenterSupportInstalled]
             ? @"Shows this widget in Control Center too. Choose a size, then add it under its title in Settings > Control Center."
             : @"Shows this widget in Control Center too, which needs CCSupport. Install it from Havoc or your package manager, choose a size here, then add the widget in Settings > Control Center.";
     }
     if (section > 1) return nil;
-    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them.";
+    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them. With Manual, buttons can go anywhere and cover more than one place.";
     return @"The header applies to medium and large widgets, and the icon position to wide buttons. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle. Plain shows icons without a background.";
 }
 
@@ -533,15 +614,28 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (UITableViewCell *)stepperCellForColumns:(BOOL)columns {
     NSInteger size = self.sizeControl.selectedSegmentIndex, number = [self gridNumberForColumns:columns];
-    UITableViewCell *cell = [self cellWithText:columns ? @"Columns" : @"Rows" detail:[NSString stringWithFormat:@"%ld", (long)number]];
+    return [self stepperCellWithText:columns ? @"Columns" : @"Rows" number:number most:columns ? [RCWidgetStore mostColumnsForSize:size] : [RCWidgetStore mostRowsForSize:size]
+                                 tag:columns action:@selector(gridChanged:)];
+}
+
+// How many columns or rows the selected button covers
+- (UITableViewCell *)stepperCellForWidth:(BOOL)wide {
+    NSUInteger idx = [self.buttons indexOfObjectIdenticalTo:[self selectedButton]];
+    RCWidgetCell cell = idx == NSNotFound ? (RCWidgetCell){0, 0, 1, 1} : RCWidgetCellFromArray([RCWidgetStore cellsInSlot:self.slotDict size:self.sizeControl.selectedSegmentIndex][idx]);
+    return [self stepperCellWithText:wide ? @"Width" : @"Height" number:wide ? cell.columns : cell.rows most:[self gridNumberForColumns:wide]
+                                 tag:wide action:@selector(spanChanged:)];
+}
+
+- (UITableViewCell *)stepperCellWithText:(NSString *)text number:(NSInteger)number most:(NSInteger)most tag:(NSInteger)tag action:(SEL)action {
+    UITableViewCell *cell = [self cellWithText:text detail:[NSString stringWithFormat:@"%ld", (long)number]];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     UIStepper *stepper = [[UIStepper alloc] init];
     stepper.minimumValue = 1;
-    stepper.maximumValue = columns ? [RCWidgetStore mostColumnsForSize:size] : [RCWidgetStore mostRowsForSize:size];
+    stepper.maximumValue = most;
     stepper.value = number;
-    stepper.tag = columns;
-    stepper.accessibilityLabel = cell.textLabel.text;
-    [stepper addTarget:self action:@selector(gridChanged:) forControlEvents:UIControlEventValueChanged];
+    stepper.tag = tag;
+    stepper.accessibilityLabel = text;
+    [stepper addTarget:self action:action forControlEvents:UIControlEventValueChanged];
     cell.accessoryView = stepper;
     return cell;
 }
@@ -566,6 +660,11 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     if (row == RowName) return [self fieldCellWithText:@"Name" value:btn[@"label"] placeholder:btn[@"label"]];
     if (row == RowHeader) return [self switchCellWithText:@"Show Header" on:[self.slotDict[@"showHeader"] boolValue] action:@selector(showHeaderChanged:)];
     if (row == RowColumns || row == RowRows) return [self stepperCellForColumns:row == RowColumns];
+    if (row == RowWidth || row == RowHeight) return [self stepperCellForWidth:row == RowWidth];
+    if (row == RowPosition) {
+        BOOL manual = [RCWidgetStore isManualSlot:self.slotDict size:self.sizeControl.selectedSegmentIndex];
+        return [self choiceCellWithText:@"Position" choices:@[@"Automatic", @"Manual"] selected:manual ? 1 : 0 action:@selector(positionChanged:)];
+    }
     if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
     if (row == RowShowName) return [self switchCellWithText:@"Show Name" on:![btn[@"hideName"] boolValue] action:@selector(showNameChanged:)];
     if (row == RowIconStyle) {
@@ -734,17 +833,18 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (void)iconStyleChanged:(UISegmentedControl *)sender {
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
-    NSArray<NSString *> *before = [self rows][0];
+    NSInteger section = [self settingsSection];
+    NSArray<NSString *> *before = [self rows][(NSUInteger)section];
     if (sender.selectedSegmentIndex == 0) [btn removeObjectForKey:@"iconStyle"];
     else btn[@"iconStyle"] = sender.selectedSegmentIndex == 1 ? RCWidgetIconStyleCorner : RCWidgetIconStyleNone;
     // Show Name, Icon and Color come and go with it
-    NSArray<NSString *> *after = [self rows][0];
+    NSArray<NSString *> *after = [self rows][(NSUInteger)section];
     NSMutableArray *gone = [NSMutableArray array], *added = [NSMutableArray array];
     [before enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
-        if (![after containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+        if (![after containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:section]];
     }];
     [after enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
-        if (![before containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:0]];
+        if (![before containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:section]];
     }];
     [self.tableView performBatchUpdates:^{
         [self.tableView deleteRowsAtIndexPaths:gone withRowAnimation:UITableViewRowAnimationFade];
@@ -861,6 +961,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [self.view endEditing:YES];
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
+    [self keepManualCells];
     [self.buttons removeObjectIdenticalTo:btn];
     [self persistSlotState];
     [[RCConfigManager sharedManager] removeUnusedWidgetActions];
@@ -1108,7 +1209,14 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     } mutableCopy];
     btn[@"value"] = value;
     [self.view endEditing:YES];
+    [self keepManualCells];
     [self.buttons addObject:btn];
+    if (self.addPlace && [RCWidgetStore isManualSlot:self.slotDict size:self.addSize]) {
+        NSMutableArray *places = [@[@[], @[], @[]] mutableCopy];
+        places[(NSUInteger)self.addSize] = self.addPlace;
+        btn[@"places"] = places;
+    }
+    self.addPlace = nil;
     [self persistSlotState];
     [self selectButton:btn[@"id"]];
 }
