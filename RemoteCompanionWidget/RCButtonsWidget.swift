@@ -59,11 +59,11 @@ struct RCTileLayout {
     let names: Bool     // Show Names, whatever the room
     let leftIcon: Bool  // for a value, which needs less room beside its icon
 
-    init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool) {
+    init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool, cell: RCWidgetCell) {
         let small = family == .systemSmall, large = family == .systemLarge
         let margin: CGFloat = small ? 10 : 12
-        let width = ((small ? 155 : 326) - margin * 2 - 8 * CGFloat(columns - 1)) / CGFloat(columns)
-        let height = ((large ? 345 : 155) - margin * 2 - (header ? 24 : 0) - 8 * CGFloat(rows - 1)) / CGFloat(rows)
+        let width = ((small ? 155 : 326) - margin * 2 + 8) / CGFloat(columns) * CGFloat(cell.columns) - 8
+        let height = ((large ? 345 : 155) - margin * 2 - (header ? 24 : 0) + 8) / CGFloat(rows) * CGFloat(cell.rows) - 8
         compact = !large || height < 66
         tight = height < 54
         wide = width >= 90
@@ -407,7 +407,24 @@ struct RCButtonsWidgetView: View {
     // A small widget whose rows were never set has as many as it needs, up to two
     private func rowsCount(for count: Int) -> Int {
         let rows = entry.slot.rows[size]
-        return rows > 0 ? rows : min(2, max(1, (count + columnsCount - 1) / columnsCount))
+        if rows > 0 { return rows }
+        return entry.slot.manual[size] ? 2 : min(2, max(1, (count + columnsCount - 1) / columnsCount))
+    }
+
+    // The buttons shown, each with its cell: its own, or else one after the other (as cellsInSlot in RCWidgetStore)
+    private var placed: [(button: RCWidgetButton, cell: RCWidgetCell)] {
+        let columns = columnsCount, rows = rowsCount(for: Int(Int16.max))
+        if entry.slot.manual[size] {
+            return entry.slot.buttons.compactMap { button in
+                guard let cells = button.cells, cells.count == 3, cells[size].count == 4 else { return nil }
+                let cell = cells[size]
+                guard cell[0] >= 0, cell[1] >= 0, cell[2] > 0, cell[3] > 0, cell[0] + cell[2] <= columns, cell[1] + cell[3] <= rows else { return nil }
+                return (button, RCWidgetCell(column: cell[0], row: cell[1], columns: cell[2], rows: cell[3]))
+            }
+        }
+        return entry.slot.buttons.prefix(columns * rows).enumerated().map { index, button in
+            (button, RCWidgetCell(column: index % columns, row: index / columns, columns: 1, rows: 1))
+        }
     }
 
     private var showsHeader: Bool {
@@ -416,7 +433,7 @@ struct RCButtonsWidgetView: View {
     }
 
     var body: some View {
-        let buttons = Array(entry.slot.buttons.prefix(columnsCount * rowsCount(for: Int(Int16.max))))
+        let buttons = placed
         Group {
             if buttons.isEmpty {
                 RCButtonsEmptyView(title: RCWidgetsSnapshot.galleryName(slot: entry.slot.slot))
@@ -436,21 +453,16 @@ struct RCButtonsWidgetView: View {
                         .padding(.horizontal, 2)
                     }
 
-                    let rows = rowsCount(for: buttons.count)
-                    let layout = RCTileLayout(slot: entry.slot, family: family, columns: columnsCount, rows: rows, header: showsHeader)
-                    VStack(spacing: 8) {
-                        ForEach(0..<rows, id: \.self) { row in
-                            HStack(spacing: 8) {
-                                ForEach(0..<columnsCount, id: \.self) { col in
-                                    let idx = row * columnsCount + col
-                                    if idx < buttons.count {
-                                        RCButtonTileView(slotNumber: entry.slot.slot, button: buttons[idx], tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
-                                    } else {
-                                        Color.clear
-                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    }
-                                }
-                            }
+                    let columns = columnsCount, rows = rowsCount(for: buttons.count)
+                    GeometryReader { area in
+                        // From one place to the next
+                        let across = (area.size.width + 8) / CGFloat(columns), down = (area.size.height + 8) / CGFloat(rows)
+                        ForEach(0..<buttons.count, id: \.self) { index in
+                            let (button, cell) = buttons[index]
+                            let layout = RCTileLayout(slot: entry.slot, family: family, columns: columns, rows: rows, header: showsHeader, cell: cell)
+                            RCButtonTileView(slotNumber: entry.slot.slot, button: button, tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
+                                .frame(width: max(0, across * CGFloat(cell.columns) - 8), height: max(0, down * CGFloat(cell.rows) - 8))
+                                .offset(x: across * CGFloat(cell.column), y: down * CGFloat(cell.row))
                         }
                     }
                 }
@@ -462,7 +474,7 @@ struct RCButtonsWidgetView: View {
         .widgetURL(buttons.isEmpty
             ? RCWidgetURL.openSettings
             : ((family == .systemSmall && buttons.count == 1)
-                ? RCWidgetURL.button(slot: entry.slot.slot, buttonId: buttons[0].id)
+                ? RCWidgetURL.button(slot: entry.slot.slot, buttonId: buttons[0].button.id)
                 : nil))
     }
 }
