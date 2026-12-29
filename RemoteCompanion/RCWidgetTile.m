@@ -7,6 +7,14 @@ const CGFloat RCWidgetTileRadius = 14.0;
 const CGFloat RCWidgetWideTileRadius = 16.0;
 const CGFloat RCWidgetHeaderHeight = 16.0;
 
+// A button's Icon Size, as far as there's room: base is the icon at 100%, which never gets smaller for that.
+// All the room when it fits the button, unless it's in the corner. As in RCButtonTileContent.
+static CGFloat iconZoom(NSDictionary *btn, CGFloat base, CGFloat room) {
+    if ([btn[@"iconFit"] boolValue] && !btn[@"iconStyle"]) return MAX(room / base, 1.0);
+    CGFloat scale = [btn[@"iconScale"] integerValue] > 0 ? [btn[@"iconScale"] integerValue] / 100.0 : 1.0;
+    return MAX(MIN(scale, room / base), MIN(scale, 1.0));
+}
+
 @implementation RCWidgetTile
 
 - (instancetype)initWithButton:(NSDictionary *)btn ofSlot:(NSDictionary *)slot size:(NSInteger)size tileSize:(CGSize)tileSize {
@@ -22,10 +30,11 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     if (hasValue || btn[@"iconStyle"]) {
         return [self initWithValue:hasValue ? btn[@"valueText"] : btn[@"label"] ?: @"" button:btn badge:badge plain:plain names:hasValue && names iconLeft:tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low) size:tileSize];
     }
-    return [self initWithButton:btn badge:badge plain:plain compact:compact tight:tight wide:wide iconLeft:iconLeft showNames:showNames side:MIN(tileSize.width, tileSize.height)];
+    return [self initWithButton:btn badge:badge plain:plain compact:compact tight:tight wide:wide iconLeft:iconLeft showNames:showNames size:tileSize];
 }
 
-- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide iconLeft:(BOOL)iconLeft showNames:(BOOL)showNames side:(CGFloat)side {
+- (instancetype)initWithButton:(NSDictionary *)btn badge:(BOOL)badge plain:(BOOL)plain compact:(BOOL)compact tight:(BOOL)tight wide:(BOOL)wide iconLeft:(BOOL)iconLeft showNames:(BOOL)showNames size:(CGSize)size {
+    CGFloat side = MIN(size.width, size.height);
     self = [super initWithFrame:CGRectZero];
     if (!self) return nil;
     _buttonId = [btn[@"id"] copy];
@@ -35,6 +44,13 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     CGFloat labelSize = tight ? 10.0 : (compact ? 10.5 : 11.5);
     CGFloat full = !showNames ? (tight ? 36.0 : (compact ? 44.0 : 48.0)) : (tight ? 32.0 : (compact ? 36.0 : 40.0));
     CGFloat scale = !showNames || (wide && iconLeft) ? MAX(0.25, MIN(1.0, (side - 8.0) / full)) : 1.0; // for a low or narrow button
+    // The room there is for the icon, beside or above the name
+    CGFloat nameHeight = labelSize * 1.2 * (!tight && [btn[@"label"] containsString:@" "] ? 2 : 1);
+    if (!showNames) scale *= iconZoom(btn, full * scale, side - 8.0);
+    else if (wide && iconLeft) scale *= iconZoom(btn, full * scale, MIN(side - 8.0, size.width * 0.55));
+    else if (wide) scale = iconZoom(btn, tight ? 20.0 : (compact ? 24.0 : 30.0), MIN(size.width - 24.0, size.height - (tight ? 28.0 : (compact ? 33.0 : 35.0))));
+    else if (badge) scale = iconZoom(btn, tight ? 22.0 : (compact ? 27.0 : 30.0), MIN(size.width - 14.0, size.height - nameHeight - (tight ? 13.0 : (compact ? 12.0 : 21.0))));
+    else scale = iconZoom(btn, tight ? 20.0 : (compact ? 24.0 : 28.0), MIN((size.width - 8.0) / 1.25, size.height - nameHeight - (tight ? 9.0 : (compact ? 10.0 : 15.0))));
     // One of RC's drawings fills the icon's height, or two thirds of the badge, as in the widget
     CGFloat drawnSide = !showNames ? (tight ? 24.0 : (compact ? 29.0 : 32.0)) : wide && iconLeft ? (tight ? 21.0 : (compact ? 24.0 : 27.0)) : wide ? (tight ? 13.0 : (compact ? 16.0 : 20.0)) : badge ? (tight ? 15.0 : (compact ? 18.0 : 20.0)) : (tight ? 20.0 : (compact ? 24.0 : 28.0));
     if (!wide && !showNames && !badge) plain = YES; // small widgets have no background behind neutral icons
@@ -73,9 +89,9 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     UIView *top = icon;
     CGFloat spacing, padH, padV;
     if (badge) {
-        CGFloat discSize = tight ? 22.0 : (compact ? 27.0 : 30.0);
+        CGFloat discSize = (tight ? 22.0 : (compact ? 27.0 : 30.0)) * scale;
         icon.tintColor = [RCWidgetStore badgeGlyphColorForTintName:btn[@"tint"]];
-        icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:tight ? 11.5 : (compact ? 13.5 : 15.0) weight:UIImageSymbolWeightSemibold];
+        icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:(tight ? 11.5 : (compact ? 13.5 : 15.0)) * scale weight:UIImageSymbolWeightSemibold];
         UIView *disc = [[UIView alloc] init];
         disc.backgroundColor = [RCWidgetStore uiColorForTintName:btn[@"tint"]];
         disc.layer.cornerRadius = discSize * 0.5;
@@ -92,8 +108,8 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
         padV = tight ? 5.0 : (compact ? 4.5 : 8.0);
     } else {
         icon.tintColor = [RCWidgetStore glyphColorForTintName:btn[@"tint"]];
-        icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:tight ? 17.0 : (compact ? 20.0 : 22.0) weight:UIImageSymbolWeightMedium];
-        [icon.heightAnchor constraintEqualToConstant:tight ? 20.0 : (compact ? 24.0 : 28.0)].active = YES;
+        icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:(tight ? 17.0 : (compact ? 20.0 : 22.0)) * scale weight:UIImageSymbolWeightMedium];
+        [icon.heightAnchor constraintEqualToConstant:(tight ? 20.0 : (compact ? 24.0 : 28.0)) * scale].active = YES;
         spacing = tight ? 3.0 : (compact ? 4.0 : 5.0);
         padH = 4.0;
         padV = compact ? 3.0 : 5.0;
@@ -138,6 +154,12 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     CGFloat iconSide = top ? MIN(24.0, size.height * 0.42) : iconLeft ? MIN(36.0, size.height - 12.0) : MIN(22.0, size.height * 0.4);
     BOOL showsIcon = !hidden && (wide || size.height >= 40.0);
     CGFloat padH = wide ? 10.0 : 4.0, padV = size.height < 54.0 ? 5.0 : 7.0;
+    iconSide *= iconZoom(btn, iconSide, top ? MIN(size.width - 20.0, size.height - padV * 2.0 - 2.0 - MIN(20.0, size.height * 0.32) * 1.2)
+                                      : iconLeft ? MIN(size.height - 12.0, size.width * 0.5)
+                                                 : MIN(size.width - 8.0, size.height - 25.0 - (names && size.height >= 62.0 ? 14.0 : 0.0)));
+    CGFloat cornerSide = wide ? 11.0 : 10.0;
+    cornerSide *= iconZoom(btn, cornerSide, MIN(size.width, size.height) * 0.4);
+    CGFloat cornerRoom = cornerSide + (wide ? 3.0 : 6.0); // the part of a line, or half of what's above and below
     UILabel *(^text)(NSString *, CGFloat, UIFontWeight, UIColor *) = ^UILabel *(NSString *string, CGFloat points, UIFontWeight weight, UIColor *color) {
         UILabel *label = [[UILabel alloc] init];
         label.text = string;
@@ -153,11 +175,11 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
     UILabel *number = text(value, top ? MIN(20.0, size.height * 0.32) : iconLeft ? (isName ? 14.0 : 16.0) : isName ? 12.0 : 14.0, UIFontWeightSemibold, [UIColor labelColor]);
     number.font = [UIFont monospacedDigitSystemFontOfSize:number.font.pointSize weight:UIFontWeightSemibold];
     // The first line stays clear of an icon in the corner
-    CGFloat room = size.width - padH * 2.0 - (iconLeft && showsIcon ? iconSide + 8.0 : 0.0) - (corner && wide && !name ? 14.0 : 0.0);
+    CGFloat room = size.width - padH * 2.0 - (iconLeft && showsIcon ? iconSide + 8.0 : 0.0) - (corner && wide && !name ? cornerRoom : 0.0);
     if ([value containsString:@" "] && [value sizeWithAttributes:@{ NSFontAttributeName: number.font }].width > room) {
         CGFloat left = top ? size.height - padV * 2.0 - iconSide
                            : iconLeft ? size.height - 8.0 - (name ? 15.0 : 0.0)
-                                      : size.height - (corner ? 32.0 : 6.0) - (showsIcon ? iconSide + 2.0 : 0.0) - (name ? 14.0 : 0.0);
+                                      : size.height - (corner ? cornerRoom * 2.0 : 6.0) - (showsIcon ? iconSide + 2.0 : 0.0) - (name ? 14.0 : 0.0);
         // Smaller until all of it fits, as long as it can be read
         for (CGFloat points = MIN(floor(number.font.pointSize), wide ? 14.0 : 12.0); points >= 10.0; points -= 1.0) {
             UIFont *smaller = [UIFont monospacedDigitSystemFontOfSize:points weight:UIFontWeightSemibold];
@@ -217,7 +239,7 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
         [constraints addObject:[all.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]];
     }
     if (corner) {
-        CGFloat side = wide ? 11.0 : 10.0, inset = wide ? 6.0 : 5.0;
+        CGFloat side = cornerSide, inset = wide ? 6.0 : 5.0;
         UIImageView *icon = [[UIImageView alloc] initWithImage:RCDrawnIconNamed(btn[@"icon"], side / 1.45) ?: [UIImage systemImageNamed:btn[@"icon"]] ?: [UIImage systemImageNamed:@"bolt.fill"]];
         icon.contentMode = UIViewContentModeScaleAspectFit;
         icon.translatesAutoresizingMaskIntoConstraints = NO;
@@ -229,8 +251,8 @@ const CGFloat RCWidgetHeaderHeight = 16.0;
             [icon.topAnchor constraintEqualToAnchor:self.topAnchor constant:inset],
             [icon.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-inset - 1.0],
         ]];
-        if (name && wide) [constraints addObject:[name.widthAnchor constraintLessThanOrEqualToConstant:size.width - padH * 2.0 - 14.0]];
-        if (!name && wide) trailing.constant = -padH - 14.0;
+        if (name && wide) [constraints addObject:[name.widthAnchor constraintLessThanOrEqualToConstant:size.width - padH * 2.0 - cornerRoom]];
+        if (!name && wide) trailing.constant = -padH - cornerRoom;
     }
     [NSLayoutConstraint activateConstraints:constraints];
     return self;
