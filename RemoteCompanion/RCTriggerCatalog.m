@@ -91,6 +91,96 @@ NSArray<NSString *> *RCMultiFingerAllKeys(void) {
     return keys;
 }
 
+// Status bar and bottom bar gestures: one key per (gesture, position), Anywhere first; empty where
+// there is none. The zones are RC_ZoneForProgress in the tweak, which runs a part's own trigger before
+// Anywhere.
+static NSString *const kBarKeys[RCBarKindCount][4] = {
+    { @"", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap" },
+    { @"trigger_statusbar_double_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap" },
+    { @"", @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold" },
+    { @"trigger_statusbar_swipe_left", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_right_swipe_left" },
+    { @"trigger_statusbar_swipe_right", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_right" },
+    { @"", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right" },
+    { @"", @"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right" },
+    { @"", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right" },
+};
+
+static NSString *const kBarKindTitles[RCBarKindCount] = {
+    @"Status Bar Tap",
+    @"Status Bar Double Tap",
+    @"Status Bar Hold",
+    @"Status Bar Swipe Left",
+    @"Status Bar Swipe Right",
+    @"Top Swipe Down",
+    @"Bottom Swipe Up",
+    @"Bottom Swipe Down",
+};
+
+static NSString *const kBarPositionTitles[RCBarPositionCount] = {
+    @"Anywhere",
+    @"Left",
+    @"Center",
+    @"Right",
+};
+
+NSString *RCBarKey(RCBarKind kind, RCBarPosition position) {
+    if (kind < 0 || kind >= RCBarKindCount || position < 0 || position >= RCBarPositionCount) return nil;
+    NSString *key = kBarKeys[kind][position];
+    return key.length ? key : nil;
+}
+
+BOOL RCBarParseKey(NSString *key, RCBarKind *outKind, RCBarPosition *outPosition) {
+    if (![key isKindOfClass:[NSString class]] || !key.length) return NO;
+    for (NSInteger kind = 0; kind < RCBarKindCount; kind++) {
+        for (NSInteger position = 0; position < RCBarPositionCount; position++) {
+            if (![key isEqualToString:kBarKeys[kind][position]]) continue;
+            if (outKind) *outKind = (RCBarKind)kind;
+            if (outPosition) *outPosition = (RCBarPosition)position;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+NSString *RCBarLabel(RCBarKind kind) {
+    return kind >= 0 && kind < RCBarKindCount ? kBarKindTitles[kind] : nil;
+}
+
+NSString *RCBarPositionTitle(RCBarPosition position) {
+    return position >= 0 && position < RCBarPositionCount ? kBarPositionTitles[position] : nil;
+}
+
+NSArray<NSString *> *RCBarKeysForKind(RCBarKind kind) {
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSInteger position = 0; position < RCBarPositionCount; position++) {
+        NSString *key = RCBarKey(kind, (RCBarPosition)position);
+        if (key) [keys addObject:key];
+    }
+    return keys;
+}
+
+NSString *RCBarName(RCBarKind kind) {
+    return kind == RCBarKindBottomSwipeUp || kind == RCBarKindBottomSwipeDown ? @"Bottom Bar" : @"Status Bar";
+}
+
+NSArray<NSString *> *RCTriggerVariantKeys(NSString *key) {
+    RCMultiFingerKind kind;
+    if (RCMultiFingerParseKey(key, &kind, NULL)) {
+        NSMutableArray *keys = [NSMutableArray array];
+        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) [keys addObject:RCMultiFingerKey(kind, n)];
+        return keys;
+    }
+    RCBarKind barKind;
+    return RCBarParseKey(key, &barKind, NULL) ? RCBarKeysForKind(barKind) : nil;
+}
+
+NSString *RCTriggerVariantTitle(NSString *key) {
+    NSInteger fingers = 0;
+    if (RCMultiFingerParseKey(key, NULL, &fingers)) return [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
+    RCBarPosition position;
+    return RCBarParseKey(key, NULL, &position) ? RCBarPositionTitle(position) : nil;
+}
+
 // The name a built-in trigger has. Two-finger (and 3, 4 and 5) gestures are named from their kind
 // and count, so adding a count never means adding nine names here.
 static NSDictionary<NSString *, NSString *> *RCBuiltInTitles(void) {

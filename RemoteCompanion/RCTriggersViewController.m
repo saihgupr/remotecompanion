@@ -360,6 +360,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 @property (nonatomic, assign) BOOL needsInitialScrollOffset;
 @property (nonatomic, assign) CGFloat lastSettledOffsetFromOpen;
 @property (nonatomic, assign) BOOL shouldTuckSearchOnReturn;
+@property (nonatomic, assign) BOOL leaving; // sliding out under a trigger being opened
+@property (nonatomic, assign) CGFloat leavingOffset;
 @property (nonatomic, assign) BOOL dragStartedAtTop;
 @property (nonatomic, assign) BOOL dragStartedWithSearchOpen;
 @property (nonatomic, assign) BOOL refreshLatched;
@@ -677,6 +679,14 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     self.grid = [[RCTriggersGrid alloc] initWithSource:self];
     self.grid.selectedKey = self.highlightedTriggerKey;
     self.grid.splitMaxPerRow = self.splitPaneOpen ? 3 : 0;
+    __weak typeof(self) weakSelf = self;
+    self.grid.onLayoutRestored = ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || ![self compactLayout] || [self isSearchFiltering]) return;
+        // Past the search bar from the start, not once the list has slid in
+        self.needsInitialScrollOffset = YES;
+        [self applyInitialScrollOffsetIfNeeded];
+    };
     UICollectionView *collection = self.grid.collectionView;
     collection.frame = self.view.bounds;
     collection.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -1434,6 +1444,10 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 }
 
 - (void)handleScrollViewDidScroll:(UIScrollView *)scrollView {
+    if (scrollView == [self activeScrollView]) {
+        [self keepOffsetWhileLeaving];
+        [self keepSearchTuckedOnReturn];
+    }
     if (scrollView != [self activeScrollView]) return;
     if (self.categoryBar.superview == scrollView) {
         [self.categoryBar scrollViewDidScroll:scrollView];
@@ -1715,31 +1729,35 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.leaving = NO;
     UIViewController *fromVC = [self.transitionCoordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
     if ([fromVC isKindOfClass:[RCNewTriggerViewController class]]) {
         self.shouldTuckSearchOnReturn = NO;
     }
     [self reloadTableData];
     [self updatePauseState];
+    [self keepSearchTuckedOnReturn];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    BOOL tuckOnReturn = self.shouldTuckSearchOnReturn;
-    self.shouldTuckSearchOnReturn = NO;
     [self syncCategoryBarAndInsets];
-    if (tuckOnReturn && ![self isSearchFiltering]) {
-        UIScrollView *active = [self activeScrollView];
-        if (active && active.window) {
-            CGFloat tuckedY = -active.adjustedContentInset.top + RCSearchBarHeight;
-            if (active.contentOffset.y < tuckedY - 0.5) {
-                [active setContentOffset:CGPointMake(active.contentOffset.x, tuckedY) animated:NO];
-                [self layoutSearchBar];
-                if (self.categoryBar.superview == active) [self.categoryBar layoutInScrollView:active];
-                [self layoutSectionIndexBar];
-            }
-        }
-    }
+    [self keepSearchTuckedOnReturn];
+    self.shouldTuckSearchOnReturn = NO;
+}
+
+// Coming back from a trigger, the list starts past the search bar, also when the bar was showing before.
+// It's moved before the list slides in: afterwards, the title would jump over the empty space.
+- (void)keepSearchTuckedOnReturn {
+    if (!self.shouldTuckSearchOnReturn || [self isSearchFiltering] || self.navigationController.topViewController != self) return;
+    UIScrollView *active = [self activeScrollView];
+    if ((!active.window && active.safeAreaInsets.top <= 0) || active.isTracking) return; // its insets aren't known yet
+    CGFloat tuckedY = -active.adjustedContentInset.top + RCSearchBarHeight;
+    if (active.contentOffset.y >= tuckedY - 0.5) return;
+    [active setContentOffset:CGPointMake(active.contentOffset.x, tuckedY) animated:NO];
+    [self layoutSearchBar];
+    if (self.categoryBar.superview == active) [self.categoryBar layoutInScrollView:active];
+    [self layoutSectionIndexBar];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -1749,7 +1767,24 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if (self.navigationController && self.navigationController.topViewController != self && ![self isSearchFiltering]) {
         if (self.searchField.isFirstResponder) [self.searchField resignFirstResponder];
         self.shouldTuckSearchOnReturn = (self.lastSettledOffsetFromOpen <= RCSearchBarHeight + 1.0);
+        UIScrollView *active = [self activeScrollView];
+        self.leavingOffset = active.contentOffset.y;
+        self.leaving = active != nil && !active.isDecelerating;
     }
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    self.leaving = NO;
+}
+
+// iOS 17 scrolls the list to its very top as a trigger opens, which showed as the title moving down
+// while the list slid out
+- (void)keepOffsetWhileLeaving {
+    if (!self.leaving) return;
+    UIScrollView *active = [self activeScrollView];
+    if (active.isTracking || fabs(active.contentOffset.y - self.leavingOffset) < 0.5) return;
+    [active setContentOffset:CGPointMake(active.contentOffset.x, self.leavingOffset) animated:NO];
 }
 
 // Paused button triggers (the Button Triggers action, or another tweak): a line above the title,
@@ -2449,33 +2484,57 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         [items addObject:item];
     };
 
-    for (NSString *section in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures"]) {
-        for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
-    }
-    for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
-        addBuiltIn(key, @"Bottom Bar Gestures");
-    }
-    // The nine gestures, by name only: tapping one asks how many fingers, so a three-finger Tap is
-    // added without a two-finger Tap having to exist first, and a row never reads "Added" for a count
-    // that was not chosen. The count is changed later from the trigger's More menu (Fingers).
-    for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
-        NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
-        NSMutableDictionary *item = [@{ @"title": RCMultiFingerLabel(kind),
+    // A gesture with several versions, by name only: tapping it asks which one, so a row never reads
+    // "Added" for a version that was not chosen. It is changed later on the trigger's page.
+    void (^addVariants)(NSString *, NSString *, NSString *, NSString *, NSString *, NSString *, NSString *) =
+        ^(NSString *key, NSString *drawing, NSString *title, NSString *section, NSString *subtitle, NSString *keywords, NSString *question) {
+        NSMutableDictionary *item = [@{ @"title": title,
                                         @"key": key, // What's New finds it by this
                                         @"icon": [RCTriggersViewController iconNameForTrigger:key],
-                                        @"section": @"Multi-Finger Gestures",
-                                        // The counts it can be added at: under the name in the list, and for searching
-                                        @"subtitle": [NSString stringWithFormat:@"%d–%d Fingers", RCMultiFingerCountMin, RCMultiFingerCountMax],
-                                        @"keywords": @"2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger",
+                                        @"section": section,
+                                        // What it can be added as: under the name in the list, and for searching
+                                        @"subtitle": subtitle,
+                                        @"keywords": keywords,
                                         @"handler": ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
-            [self chooseFingersForKind:kind replaceMenuWith:replaceMenuWith];
+            [self chooseVariantOfTrigger:key title:title question:question replaceMenuWith:replaceMenuWith];
         } } mutableCopy];
-        // Compact: the drawing it has in the Triggers list, one fingertip per finger at the base count
-        UIImage *compactImage = RCTriggerIconImage(key, 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
+        // Compact: a drawing as in the Triggers list
+        UIImage *compactImage = RCTriggerIconImage(drawing, 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
         if (compactImage) item[@"compactImage"] = compactImage;
         [items addObject:item];
+    };
+
+    for (NSString *section in @[@"Volume Buttons", @"Power Button"]) {
+        for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
+    }
+    // A bar's gesture, asking where on the bar
+    void (^addBarGesture)(RCBarKind, NSString *) = ^(RCBarKind kind, NSString *section) {
+        NSArray<NSString *> *keys = RCBarKeysForKind(kind);
+        NSMutableArray *names = [NSMutableArray array]; // every version's own name finds it
+        for (NSString *key in keys) [names addObject:RCTriggerBuiltInTitle(key)];
+        // A drawing without a part of the bar in it: Anywhere's, or one of its own
+        NSString *drawing = kind == RCBarKindStatusTap ? @"statusbar_gesture_tap"
+                          : kind == RCBarKindStatusHold ? @"statusbar_gesture_hold"
+                          : RCBarKey(kind, RCBarPositionAnywhere) ?: RCBarKey(kind, RCBarPositionCenter);
+        addVariants(keys.firstObject, drawing, RCBarLabel(kind), section,
+                    [NSString stringWithFormat:@"%lu Positions", (unsigned long)keys.count],
+                    [names componentsJoinedByString:@" "],
+                    [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind).lowercaseString]);
+    };
+    for (RCBarKind kind = 0; kind <= RCBarKindTopSwipeDown; kind++) addBarGesture(kind, @"Status Bar");
+    for (NSString *key in RCTriggerKeysForSection(@"Edge Gestures")) addBuiltIn(key, @"Edge Gestures");
+    for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
+        RCBarKind kind;
+        if (!RCBarParseKey(key, &kind, NULL)) addBuiltIn(key, @"Bottom Bar Gestures");
+        else if ([key isEqualToString:RCBarKeysForKind(kind).firstObject]) addBarGesture(kind, @"Bottom Bar Gestures");
+    }
+    for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
+        NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
+        addVariants(key, key, RCMultiFingerLabel(kind), @"Multi-Finger Gestures",
+                    [NSString stringWithFormat:@"%d–%d Fingers", RCMultiFingerCountMin, RCMultiFingerCountMax],
+                    @"2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger", @"How many fingers?");
     }
     if ([RCConfigManager hasHomeButton]) {
         for (NSString *key in RCTriggerKeysForSection(@"Home Button")) {
@@ -2556,17 +2615,16 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     return items;
 }
 
-// Which finger count to add a gesture at. A count that already has its trigger opens that one
-// instead of adding another, so "Added" only ever appears against a count that was chosen.
-- (void)chooseFingersForKind:(RCMultiFingerKind)kind replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
+// Which version of a gesture to add. One that already has its trigger opens that one instead of
+// adding another, so "Added" only ever appears against a version that was chosen.
+- (void)chooseVariantOfTrigger:(NSString *)anyKey title:(NSString *)gesture question:(NSString *)question replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
     RCConfigManager *config = [RCConfigManager sharedManager];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCMultiFingerLabel(kind)
-                                                                 message:@"How many fingers?"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:gesture
+                                                                 message:question
                                                           preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
-        NSString *key = RCMultiFingerKey(kind, fingers);
+    for (NSString *key in RCTriggerVariantKeys(anyKey)) {
         BOOL added = [config triggerDataForKey:key] != nil;
-        NSString *title = [NSString stringWithFormat:@"%ld Fingers%@", (long)fingers, added ? @" — Added" : @""];
+        NSString *title = [RCTriggerVariantTitle(key) stringByAppendingString:added ? @" — Added" : @""];
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             // A new trigger starts enabled, so it is ready as soon as an action is added
             if (![config triggerDataForKey:key]) {
@@ -2590,6 +2648,15 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     for (NSDictionary *item in [list newTriggerItemsPushing:none replacing:none]) {
         NSMutableDictionary *entry = [NSMutableDictionary dictionary];
         for (NSString *field in @[@"title", @"section", @"key", @"kind", @"icon"]) if (item[field]) entry[field] = item[field];
+        // Every part of a bar is a trigger of its own to test
+        if (RCBarParseKey(item[@"key"], NULL, NULL)) {
+            for (NSString *key in RCTriggerVariantKeys(item[@"key"])) {
+                entry[@"key"] = key;
+                entry[@"title"] = RCTriggerBuiltInTitle(key);
+                [catalog addObject:[entry copy]];
+            }
+            continue;
+        }
         [catalog addObject:entry];
     }
     return catalog;
@@ -2710,6 +2777,14 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     [self runTriggerNow:triggerKey view:[self.tableView cellForRowAtIndexPath:indexPath]];
 }
 
+// Off: it stays in the list with its actions, and does nothing until it's turned on again
+- (void)toggleTrigger:(NSString *)triggerKey {
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    [config setTriggerEnabled:[config isTriggerTurnedOff:triggerKey] forTrigger:triggerKey];
+    [self reloadTableData];
+}
+
 // Long press: runs the trigger now (as if it had fired), showing it on its row or tile
 - (void)runTriggerNow:(NSString *)triggerKey view:(UIView *)view {
     
@@ -2725,6 +2800,17 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         return;
     }
     
+    if ([config isTriggerTurnedOff:triggerKey]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Trigger Is Off" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        __weak typeof(self) weakSelf = self;
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Turn On" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [weakSelf toggleTrigger:triggerKey];
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
     UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [haptic impactOccurred];
     
@@ -2775,6 +2861,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         [self.categoryBar layoutInScrollView:[self activeScrollView]];
     }
     [self applyInitialScrollOffsetIfNeeded];
+    [self keepSearchTuckedOnReturn];
     [self layoutSearchBar];
     [self layoutPullIndicator];
     [self layoutSectionIndexBar];
@@ -2948,7 +3035,12 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ off · %@", offIntegration, cell.detailTextLabel.text ?: @""];
         cell.detailTextLabel.textColor = [UIColor tertiaryLabelColor];
     }
-    cell.contentView.alpha = offIntegration ? 0.5 : 1.0;
+    BOOL off = [config isTriggerTurnedOff:triggerKey];
+    if (off) {
+        cell.detailTextLabel.text = [@"Off · " stringByAppendingString:cell.detailTextLabel.text ?: @""];
+        cell.detailTextLabel.textColor = [UIColor tertiaryLabelColor];
+    }
+    cell.contentView.alpha = (offIntegration || off) ? 0.5 : 1.0;
 
     [self applySectionCardStyleToCell:cell atIndexPath:indexPath];
 
@@ -3216,9 +3308,26 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *triggerKey = [self triggerKeyAtIndexPath:indexPath];
 
+    NSMutableArray<UIContextualAction *> *swipes = [NSMutableArray array];
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    if ([config actionsForTrigger:triggerKey].count > 0) { // nothing to turn off without any
+        BOOL off = [config isTriggerTurnedOff:triggerKey];
+        __weak typeof(self) weakSelf = self;
+        UIContextualAction *powerAction = [UIContextualAction
+            contextualActionWithStyle:UIContextualActionStyleNormal
+            title:off ? @"Turn On" : @"Turn Off"
+            handler:^(UIContextualAction * _Nonnull action, __kindof UIView * _Nonnull sourceView, void (^ _Nonnull completionHandler)(BOOL)) {
+                [weakSelf toggleTrigger:triggerKey];
+                completionHandler(YES);
+            }];
+        powerAction.backgroundColor = off ? [UIColor systemGreenColor] : [UIColor systemGrayColor];
+        powerAction.image = [UIImage systemImageNamed:@"power"];
+        [swipes addObject:powerAction];
+    }
+
     // Only allow delete for NFC, WiFi, BT, App, Notif, Sched, MQTT, Device State, Multi-Finger triggers
     if (![self canDeleteTrigger:triggerKey]) {
-        return [UISwipeActionsConfiguration configurationWithActions:@[]];
+        return [UISwipeActionsConfiguration configurationWithActions:swipes];
     }
 
     UIContextualAction *deleteAction = [UIContextualAction
@@ -3231,7 +3340,8 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
         }];
 
     deleteAction.image = [UIImage systemImageNamed:@"trash.fill"];
-    return [UISwipeActionsConfiguration configurationWithActions:@[deleteAction]];
+    [swipes insertObject:deleteAction atIndex:0]; // at the edge, and the one a full swipe does
+    return [UISwipeActionsConfiguration configurationWithActions:swipes];
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -3649,6 +3759,18 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (BOOL)gridTriggerIsFavorite:(NSString *)key {
     return [[RCConfigManager sharedManager] isTriggerFavorite:key];
+}
+
+- (BOOL)gridTriggerIsOff:(NSString *)key {
+    return [[RCConfigManager sharedManager] isTriggerTurnedOff:key];
+}
+
+- (void)gridToggleTrigger:(NSString *)key {
+    [self toggleTrigger:key];
+}
+
+- (void)gridShareTrigger:(NSString *)key fromView:(UIView *)view {
+    [self shareTrigger:key sourceView:view];
 }
 
 - (BOOL)gridCanDeleteTrigger:(NSString *)key {

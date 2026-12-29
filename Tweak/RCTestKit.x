@@ -354,6 +354,9 @@ static NSDictionary *RCTKProbeWith(BOOL light) {
 
     dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
     probe[@"bluetoothPowered"] = RCTKSendBool(RCTKShared(@"BluetoothManager", @"sharedInstance"), @"powered") ?: [NSNull null];
+    // Control Center's Bluetooth button (the name differs by iOS version)
+    probe[@"bluetoothConnectionsOff"] = RCTKSendBool(RCTKShared(@"BluetoothManager", @"sharedInstance"), @"denylistEnabled")
+        ?: RCTKSendBool(RCTKShared(@"BluetoothManager", @"sharedInstance"), @"blacklistEnabled") ?: [NSNull null];
     probe[@"lowPowerMode"] = @([NSProcessInfo processInfo].isLowPowerModeEnabled);
 
     // The flashlight as RemoteCompanion reads it: it lights the torch through iOS's own flashlight
@@ -594,7 +597,8 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
         @[@"autolock", @[@"30S", @"1M", @"2M", @"3M", @"4M", @"5M", @"NEVER"], autolock ?: none],
         @[@"player", @[@"PLAYING", @"PAUSED", @"STOPPED"], p[@"player"] ?: none],
         @[@"wifi", @[@"ON", @"OFF"], RCTKOnOff(p[@"wifiEnabled"]) ?: none],
-        @[@"bluetooth", @[@"ON", @"OFF"], RCTKOnOff(p[@"bluetoothPowered"]) ?: none],
+        @[@"bluetooth", @[@"ON", @"OFF_UNTIL_TOMORROW", @"OFF"],
+          [p[@"bluetoothConnectionsOff"] isEqual:@YES] && [p[@"bluetoothPowered"] isEqual:@YES] ? @"OFF_UNTIL_TOMORROW" : (RCTKOnOff(p[@"bluetoothPowered"]) ?: none)],
         @[@"cellular", @[@"ON", @"OFF"], RCTKOnOff(status[@"cellular"]) ?: none],
         @[@"location", @[@"ON", @"OFF"], RCTKOnOff(status[@"location"]) ?: none],
         @[@"airplane", @[@"ON", @"OFF"], RCTKOnOff(status[@"airplane"]) ?: none],

@@ -4789,6 +4789,30 @@ function multiFingerPhoneIcons() {
   }));
   return icons;
 }
+
+// Status bar and bottom bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
+// position the gesture doesn't have.
+const BAR_KINDS = ['Status Bar Tap', 'Status Bar Double Tap', 'Status Bar Hold', 'Status Bar Swipe Left', 'Status Bar Swipe Right', 'Top Swipe Down', 'Bottom Swipe Up', 'Bottom Swipe Down'];
+const BAR_POSITIONS = ['Anywhere', 'Left', 'Center', 'Right'];
+const BAR_KEYS = [
+  ['', 'trigger_statusbar_left_tap', 'trigger_statusbar_center_tap', 'trigger_statusbar_right_tap'],
+  ['trigger_statusbar_double_tap', 'trigger_statusbar_left_double_tap', 'trigger_statusbar_center_double_tap', 'trigger_statusbar_right_double_tap'],
+  ['', 'trigger_statusbar_left_hold', 'trigger_statusbar_center_hold', 'trigger_statusbar_right_hold'],
+  ['trigger_statusbar_swipe_left', 'trigger_statusbar_left_swipe_left', 'trigger_statusbar_center_swipe_left', 'trigger_statusbar_right_swipe_left'],
+  ['trigger_statusbar_swipe_right', 'trigger_statusbar_left_swipe_right', 'trigger_statusbar_center_swipe_right', 'trigger_statusbar_right_swipe_right'],
+  ['', 'trigger_statusbar_swipe_down_left', 'trigger_statusbar_swipe_down_center', 'trigger_statusbar_swipe_down_right'],
+  ['', 'trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'],
+  ['', 'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right'],
+];
+
+// The versions of a gesture (finger counts, or parts of a bar) as { key, title }, or null
+// for a trigger that has only the one
+function triggerVariants(key) {
+  const multi = multiFingerParseKey(key);
+  if (multi) return MULTI_FINGER_FINGERS.map(n => ({ key: multiFingerKey(multi.kind, n), title: `${n} Fingers` }));
+  const row = key && BAR_KEYS.find(keys => keys.includes(key));
+  return row ? row.map((k, i) => ({ key: k, title: BAR_POSITIONS[i] })).filter(v => v.key) : null;
+}
 // ==== END GENERATED MULTI-FINGER CATALOG ====
 
 // ── Trigger metadata ──────────────────────────────────────────────────────────
@@ -5247,12 +5271,24 @@ function nameForKey(key) {
 }
 
 // A name of the user's own, or (left empty) back to the default
-// Move the trigger to another finger count. The whole entry moves (actions, name, exclusions, run
-// history), and chain steps and favorites follow it, as in the app.
-function setTriggerFingers(key, fingers) {
-  const parsed = multiFingerParseKey(key);
-  if (!parsed) return;
-  const newKey = multiFingerKey(parsed.kind, fingers);
+// value with every reference to a trigger pointed at its new key: the key itself (a chain's steps, a
+// rule's When, a widget button, Favorites) and an action that runs it ("trigger KEY"), at any depth
+function moveTriggerReferences(value, oldKey, newKey) {
+  if (typeof value === 'string') {
+    if (value === oldKey) return newKey;
+    for (const prefix of ['trigger ', 'trigger:']) if (value === prefix + oldKey) return prefix + newKey;
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(item => moveTriggerReferences(item, oldKey, newKey));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, item]) => [k, moveTriggerReferences(item, oldKey, newKey)]));
+  }
+  return value;
+}
+
+// Move the trigger to another version of its gesture (a finger count, a part of a bar). The
+// whole entry moves (actions, name, exclusions, run history), and whatever uses it follows, as in the app.
+function moveTriggerToVariant(key, newKey) {
   if (!newKey || newKey === key) return;
   if (config.triggers[newKey]) {
     showSheet('Already Added', [
@@ -5263,21 +5299,13 @@ function setTriggerFingers(key, fingers) {
   }
   const moving = config.triggers[key];
   if (!moving) return;
-  const oldDefault = defaultNameForKey(key);
   const moved = { ...moving };
-  if (!moved.name || moved.name === oldDefault) moved.name = defaultNameForKey(newKey);
+  if (!moved.name || moved.name === defaultNameForKey(key)) moved.name = defaultNameForKey(newKey);
   config.triggers[newKey] = moved;
   delete config.triggers[key];
-  Object.keys(config.triggers).forEach(chainKey => {
-    if (!chainKey.startsWith('chain_')) return;
-    const chain = config.triggers[chainKey] && config.triggers[chainKey].chain;
-    if (!chain || !Array.isArray(chain.steps)) return;
-    if (chain.steps.includes(key)) chain.steps = chain.steps.map(step => step === key ? newKey : step);
-  });
-  if (Array.isArray(config.favoriteTriggers)) {
-    config.favoriteTriggers = config.favoriteTriggers.map(favorite => favorite === key ? newKey : favorite);
-  }
+  Object.keys(config).forEach(section => { config[section] = moveTriggerReferences(config[section], key, newKey); });
   saveConfig();
+  renderAll();
   openActionsPanel(newKey);
 }
 
@@ -5361,6 +5389,7 @@ const CMD_NAMES = {
   'location on':'Location Services On','location off':'Location Services Off','location toggle':'Location Services Toggle',
   'wifi on':'WiFi On','wifi off':'WiFi Off','wifi toggle':'WiFi Toggle',
   'bluetooth on':'Bluetooth On','bluetooth off':'Bluetooth Off','bluetooth toggle':'Bluetooth Toggle',
+  'bluetooth off until tomorrow':'Bluetooth Off Until Tomorrow','bluetooth toggle until tomorrow':'Bluetooth Toggle Until Tomorrow',
   'airplane on':'Airplane On','airplane off':'Airplane Off','airplane toggle':'Airplane Toggle',
   'haptic':'Haptic Feedback','screenshot':'Screenshot',
   'screenrecord':'Screen Recording Toggle','screenrecord toggle':'Screen Recording Toggle','screenrecord start':'Start Screen Recording','screenrecord stop':'Stop Screen Recording','screenrecord status':'Screen Recording Status',
@@ -6076,6 +6105,7 @@ function iconForCmd(cmd) {
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
     'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
+    'bluetooth off until tomorrow':'bolt_horizontal','bluetooth toggle until tomorrow':'bolt_horizontal_fill',
     'airplane on':'airplane','airplane off':'airplane','airplane toggle':'airplane',
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
@@ -6360,7 +6390,7 @@ const CONDITION_DEFS = [
   { key:'volume',     title:'Volume Level', icon:'speaker_2_fill', section:'Sound', threshold:true },
   { key:'wifi',       title:'Wi-Fi',        icon:'wifi', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'wifi_network', title:'Wi-Fi Network', icon:'wifi', section:'Connectivity', freeText:true, hint:'Network name:' },
-  { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF_UNTIL_TOMORROW',title:'Off Until Tomorrow'},{value:'OFF',title:'Off'}] },
   { key:'variable', title:'Variable', icon:'function', section:'Variables' },
   { key:'bt_device', title:'Bluetooth Device Connected', icon:'headphones', section:'Connectivity', freeText:true, hint:'Device name:' },
   { key:'carplay',    title:'CarPlay', icon:'car_fill', section:'Connectivity', values:[{value:'CONNECTED',title:'Connected'},{value:'NOT_CONNECTED',title:'Not Connected'}] },
@@ -7342,7 +7372,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_') || key.startsWith('app_hold_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || key.startsWith('trigger_cc_button_') || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key.startsWith('trigger_cc_button_') || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || triggerVariants(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -7377,15 +7407,12 @@ function onEditTriggerSettings() {
       }
     }
   }
-  const multiFinger = multiFingerParseKey(key);
-  if (multiFinger) {
-    MULTI_FINGER_FINGERS.forEach(fingers => {
-      items.push({
-        label: `${fingers} Fingers${fingers === multiFinger.fingers ? ' ✓' : ''}`,
-        action: () => setTriggerFingers(key, fingers),
-      });
+  (triggerVariants(key) || []).forEach(variant => {
+    items.push({
+      label: `${variant.title}${variant.key === key ? ' ✓' : ''}`,
+      action: () => moveTriggerToVariant(key, variant.key),
     });
-  }
+  });
   if (canKeepDefault(key)) {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
@@ -7870,7 +7897,7 @@ function parseToggleCmd(cmd) {
     { key:'watch_alwayson', name:'Watch Always On', icon:'sun_max_fill', prefixes:['watch alwayson '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch alwayson':'toggle' } },
     { key:'wifi', name:'Wi-Fi', icon:'wifi', prefixes:['wifi '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'cellular', name:'Cellular Data', icon:'antenna_radiowaves_left_right', prefixes:['cellular ','cell '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
-    { key:'bluetooth', name:'Bluetooth', icon:'bolt_horizontal_fill', prefixes:['bluetooth ','bt '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
+    { key:'bluetooth', name:'Bluetooth', icon:'bolt_horizontal_fill', prefixes:['bluetooth ','bt '], suffixes:['on','off','off until tomorrow','toggle','toggle until tomorrow'], displaySuffixes:['On','Off','Off Until Tomorrow','Toggle','Toggle Until Tomorrow'] },
     { key:'location', name:'Location Services', icon:'location_fill', prefixes:['location ','locationservices ','location services ','gps '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'flashlight', name:'Flashlight', icon:'bolt_fill', prefixes:['flashlight ','flash '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
@@ -16472,19 +16499,13 @@ function addBuiltInTrigger(key) {
   openActionsPanel(key);
 }
 
-// Which finger count to add a gesture at. A count that already has its trigger opens that one
-// instead of adding another, so "Added" only appears against a count that was chosen.
-function showMultiFingerTriggerSheet(kind) {
-  const rows = MULTI_FINGER_FINGERS.map(fingers => {
-    const added = triggerIsAdded(multiFingerKey(kind, fingers));
-    return { label: `${fingers} Fingers${added ? ' — Added' : ''}`, action: () => addMultiFingerTrigger(kind, fingers) };
-  });
-  showSheet(multiFingerLabel(kind), rows);
-}
-
-// Add the gesture at that count, or open the trigger it already has, then its actions
-function addMultiFingerTrigger(kind, fingers) {
-  addBuiltInTrigger(multiFingerKey(kind, fingers));
+// Which version of a gesture to add. One that already has its trigger opens that one instead of
+// adding another, so "Added" only appears against a version that was chosen.
+function showTriggerVariantSheet(title, key) {
+  showSheet(title, triggerVariants(key).map(variant => ({
+    label: `${variant.title}${triggerIsAdded(variant.key) ? ' — Added' : ''}`,
+    action: () => addBuiltInTrigger(variant.key),
+  })));
 }
 
 function showBuiltInTriggerSheet() {
@@ -16497,14 +16518,19 @@ function showBuiltInTriggerSheet() {
     // without a two-finger Tap having to exist first
     if (group.kinds) {
       MULTI_FINGER_KINDS.forEach((_, kind) => {
-        rows.push({ label: multiFingerLabel(kind), action: () => showMultiFingerTriggerSheet(kind) });
+        rows.push({ label: multiFingerLabel(kind), action: () => showTriggerVariantSheet(multiFingerLabel(kind), MULTI_FINGER_KEYS_AT_2[kind]) });
       });
       return;
     }
-    group.keys.forEach(key => {
-      // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
-      if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
+    // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
+    const keys = group.keys.filter(key => !(key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true));
+    keys.filter(key => !triggerVariants(key)).forEach(key => {
       rows.push({ label: `${defaultNameForKey(key)}${triggerIsAdded(key) ? ' ✓' : ''}`, action: () => addBuiltInTrigger(key) });
+    });
+    // The gestures of a bar the same way: each asks where
+    BAR_KEYS.forEach((positions, kind) => {
+      const first = positions.find(key => key);
+      if (keys.includes(first)) rows.push({ label: BAR_KINDS[kind], action: () => showTriggerVariantSheet(BAR_KINDS[kind], first) });
     });
   });
   showSheet('Built-in Triggers', rows);
