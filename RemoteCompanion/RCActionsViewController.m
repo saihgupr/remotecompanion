@@ -1661,6 +1661,27 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     self.moreButton.menu = [self moreMenu];
 }
 
+// What a Bottom Swipe Up does on the lock screen: nothing stored (iOS's swipe, which unlocks),
+// "runAndUnlock", or "run" in place of it
+- (void)setOnLockScreen:(NSString *)mode {
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    NSMutableDictionary *data = [[config triggerDataForKey:_triggerKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+    if (mode) data[@"onLockScreen"] = mode; else [data removeObjectForKey:@"onLockScreen"];
+    [config updateTrigger:_triggerKey withData:data];
+    self.moreButton.menu = [self moreMenu];
+}
+
+// Run Only takes a swipe people unlock with, so it asks first
+- (void)warnBeforeRunOnlyOnLockScreen {
+    NSString *text = [RCConfigManager hasHomeButton]
+        ? @"On the Lock Screen, this swipe will run the trigger and won't open Control Center."
+        : @"On the Lock Screen, this swipe will run the trigger and won't unlock. Swipe up from another part of the bottom edge to unlock. With all three set to Run Only, the center still unlocks.";
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Run Only on Lock Screen" message:text preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Turn On" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { [self setOnLockScreen:@"run"]; }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (BOOL)isHapticsEnabledForTrigger {
     return [[RCConfigManager sharedManager] isHapticsEnabledForTrigger:_triggerKey];
 }
@@ -1796,6 +1817,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     NSArray *keepsDefault = [RCConfigManager hasHomeButton]
         ? @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_home_triple_click", @"trigger_home_double_click", @"trigger_home_hold", @"trigger_home_power"]
         : @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"power_long_press", @"power_triple_click", @"power_volume_up", @"power_double_tap", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"];
+    keepsDefault = [keepsDefault arrayByAddingObjectsFromArray:@[@"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"]]; // Home, unlocking, or Control Center with a Home button
     if ([keepsDefault containsObject:_triggerKey]) {
         id stored = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"keepDefault"];
         BOOL keep = stored ? [stored boolValue] : [_triggerKey isEqualToString:@"trigger_device_findmy_sound"];
@@ -1804,6 +1826,23 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         }];
         sound.state = keep ? UIMenuElementStateOn : UIMenuElementStateOff;
         [menuActions addObject:sound];
+    }
+    if ([@[@"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"] containsObject:_triggerKey ?: @""]) {
+        NSString *mode = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"onLockScreen"];
+        BOOL home = [RCConfigManager hasHomeButton];
+        UIAction *(^choice)(NSString *, NSString *) = ^UIAction *(NSString *title, NSString *value) {
+            UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *a) {
+                if ([value isEqualToString:@"run"] && ![mode isEqual:@"run"]) [weakSelf warnBeforeRunOnlyOnLockScreen];
+                else [weakSelf setOnLockScreen:value];
+            }];
+            action.state = (value ? [value isEqual:mode] : ![@[@"run", @"runAndUnlock"] containsObject:mode ?: @""]) ? UIMenuElementStateOn : UIMenuElementStateOff;
+            return action;
+        };
+        NSArray<UIAction *> *choices = @[choice(home ? @"Open Control Center" : @"Unlock", nil),
+                                         choice(home ? @"Run and Open Control Center" : @"Run and Unlock", @"runAndUnlock"), choice(@"Run Only", @"run")];
+        UIMenu *lockScreen = [UIMenu menuWithTitle:@"On Lock Screen" image:[UIImage systemImageNamed:@"lock"] identifier:nil options:0 children:choices];
+        if (@available(iOS 15.0, *)) for (UIAction *action in choices) if (action.state == UIMenuElementStateOn) lockScreen.subtitle = action.title;
+        [menuActions addObject:lockScreen];
     }
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);

@@ -7091,6 +7091,9 @@ function onEditTriggerSettings() {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
   }
+  if (key.startsWith('trigger_bottom_swipe_up_')) {
+    items.push({ label: `On Lock Screen: ${lockSwipeName(triggerData(key).onLockScreen)}`, action: () => chooseLockSwipe(key) });
+  }
   if (items.length === 1 && settings && items[0].action === settings) { settings(); return; }
   if (items.length) showSheet(nameForKey(key), items);
 }
@@ -7101,10 +7104,36 @@ function onEditTriggerSettings() {
 function keepDefaultKeys() {
   const pings = ['trigger_device_findmy_sound', 'trigger_watch_ping', 'trigger_watch_ping_hold'];
   const home = typeof serverCapabilities === 'undefined' || serverCapabilities.home_button !== false;
-  return pings.concat(home
+  const swipes = ['trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'];
+  return pings.concat(swipes, home
     ? ['trigger_home_triple_click', 'trigger_home_double_click', 'trigger_home_hold', 'trigger_home_power']
     : ['power_long_press', 'power_triple_click', 'power_volume_up', 'power_double_tap',
        'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right']);
+}
+// What a Bottom Swipe Up does on the lock screen: nothing stored (iOS's swipe, which unlocks),
+// 'runAndUnlock', or 'run' in place of it
+function lockSwipeName(mode) {
+  const usual = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true ? 'Open Control Center' : 'Unlock';
+  return mode === 'run' ? 'Run Only' : mode === 'runAndUnlock' ? `Run and ${usual}` : usual;
+}
+function chooseLockSwipe(key) {
+  const data = triggerData(key);
+  const current = lockSwipeName(data.onLockScreen);
+  const save = mode => {
+    if (mode) data.onLockScreen = mode; else delete data.onLockScreen;
+    saveConfig();
+  };
+  showSheet('On Lock Screen', [undefined, 'runAndUnlock', 'run'].map(mode => ({
+    label: lockSwipeName(mode) + (lockSwipeName(mode) === current ? ' ✓' : ''),
+    action: () => { if (mode === 'run' && data.onLockScreen !== 'run') warnBeforeRunOnly(() => save('run')); else save(mode); },
+  })));
+}
+// Run Only takes a swipe people unlock with, so it asks first
+function warnBeforeRunOnly(turnOn) {
+  const usual = lockSwipeName() === 'Unlock'
+    ? "won't unlock. Swipe up from another part of the bottom edge to unlock. With all three set to Run Only, the center still unlocks."
+    : "won't open Control Center.";
+  showConfirm('Run Only on Lock Screen', `On the Lock Screen, this swipe will run the trigger and ${usual}`, turnOn, 'Turn On');
 }
 function canKeepDefault(key) { return keepDefaultKeys().includes(key); }
 function keepsDefault(key) {
