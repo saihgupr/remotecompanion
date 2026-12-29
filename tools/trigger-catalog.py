@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Emit the Web UI's multi-finger and status bar catalogs from the one shared catalog.
+"""Emit the Web UI's multi-finger, status bar and bottom bar catalogs from the one shared catalog.
 
 RemoteCompanion/RCTriggerCatalog.m holds the nine gestures and their four keys each (two fingers
 keep the names they have always had). The Web UI cannot read Objective-C, so this mirrors that one
 table into a generated block in rc_webui.html: the lists, the title and the tiny-phone icon specs.
-No JavaScript in the page spells out a multi-finger key. The status bar gestures and the keys of
-their positions come from the same file.
+No JavaScript in the page spells out a multi-finger key. The gestures of the two bars and the keys
+of their positions come from the same file.
 
     python3 tools/trigger-catalog.py            # rewrite the block in rc_webui.html
     python3 tools/trigger-catalog.py --check    # fail if the block is missing or out of date
@@ -59,8 +59,8 @@ def parse_catalog():
     return titles, keys
 
 
-def parse_status_bar():
-    """The status bar gestures: their titles, the position titles and each gesture's keys ('' for none)."""
+def parse_bars():
+    """The gestures of the status bar and the bottom bar: their titles, the position titles and each gesture's keys ('' for none)."""
     source = CATALOG.read_text()
 
     def table(name):
@@ -69,11 +69,11 @@ def parse_status_bar():
             sys.exit("trigger-catalog: could not find %s in %s" % (name, CATALOG))
         return match.group(1)
 
-    keys = [re.findall(r'@"([^"]*)"', row) for row in re.findall(r"\{([^}]*)\}", table("kStatusBarKeys"))]
-    titles = re.findall(r'@"([^"]+)"', table("kStatusBarKindTitles"))
-    positions = re.findall(r'@"([^"]+)"', table("kStatusBarPositionTitles"))
+    keys = [re.findall(r'@"([^"]*)"', row) for row in re.findall(r"\{([^}]*)\}", table("kBarKeys"))]
+    titles = re.findall(r'@"([^"]+)"', table("kBarKindTitles"))
+    positions = re.findall(r'@"([^"]+)"', table("kBarPositionTitles"))
     if not keys or len(keys) != len(titles) or any(len(row) != len(positions) for row in keys):
-        sys.exit("trigger-catalog: the status bar tables do not match each other")
+        sys.exit("trigger-catalog: the bar tables do not match each other")
     return titles, positions, keys
 
 
@@ -81,8 +81,8 @@ def js_strings(values):
     return ", ".join("'%s'" % value.replace("\\", "\\\\").replace("'", "\\'") for value in values)
 
 
-def generated_block(titles, keys, status_bar):
-    bar_titles, bar_positions, bar_keys = status_bar
+def generated_block(titles, keys, bars_table):
+    bar_titles, bar_positions, bar_keys = bars_table
     bar_rows = ",\n  ".join("[%s]" % js_strings(row) for row in bar_keys)
     rows = ",\n  ".join("[%s]" % js_strings(row) for row in keys)
     bar_kinds = [i for i, title in enumerate(titles) if "Slide" in title]
@@ -149,21 +149,21 @@ function multiFingerPhoneIcons() {{
   return icons;
 }}
 
-// Status bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
+// Status bar and bottom bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
 // position the gesture doesn't have.
-const STATUS_BAR_KINDS = [{bar_titles}];
-const STATUS_BAR_POSITIONS = [{bar_positions}];
-const STATUS_BAR_KEYS = [
+const BAR_KINDS = [{bar_titles}];
+const BAR_POSITIONS = [{bar_positions}];
+const BAR_KEYS = [
   {bar_rows},
 ];
 
-// The versions of a gesture (finger counts, or parts of the status bar) as {{ key, title }}, or null
+// The versions of a gesture (finger counts, or parts of a bar) as {{ key, title }}, or null
 // for a trigger that has only the one
 function triggerVariants(key) {{
   const multi = multiFingerParseKey(key);
   if (multi) return MULTI_FINGER_FINGERS.map(n => ({{ key: multiFingerKey(multi.kind, n), title: `${{n}} Fingers` }}));
-  const row = key && STATUS_BAR_KEYS.find(keys => keys.includes(key));
-  return row ? row.map((k, i) => ({{ key: k, title: STATUS_BAR_POSITIONS[i] }})).filter(v => v.key) : null;
+  const row = key && BAR_KEYS.find(keys => keys.includes(key));
+  return row ? row.map((k, i) => ({{ key: k, title: BAR_POSITIONS[i] }})).filter(v => v.key) : null;
 }}
 {end}""".format(
         begin=BEGIN,
@@ -190,8 +190,8 @@ def existing_block(page):
 
 def main():
     titles, keys = parse_catalog()
-    status_bar = parse_status_bar()
-    block = generated_block(titles, keys, status_bar)
+    bars_table = parse_bars()
+    block = generated_block(titles, keys, bars_table)
     page = WEB.read_text()
     start, finish = existing_block(page)
 
@@ -205,7 +205,7 @@ def main():
                 "trigger-catalog: rc_webui.html's multi-finger block is out of date; "
                 "run python3 tools/trigger-catalog.py"
             )
-        print("trigger-catalog: up to date (%d gestures)" % (len(keys) + len(status_bar[0])))
+        print("trigger-catalog: up to date (%d gestures)" % (len(keys) + len(bars_table[0])))
         return
 
     if start is None:
@@ -216,7 +216,7 @@ def main():
     else:
         page = page[:start] + block + page[finish:]
     WEB.write_text(page)
-    print("trigger-catalog: wrote %d gestures into rc_webui.html" % (len(keys) + len(status_bar[0])))
+    print("trigger-catalog: wrote %d gestures into rc_webui.html" % (len(keys) + len(bars_table[0])))
 
 
 if __name__ == "__main__":

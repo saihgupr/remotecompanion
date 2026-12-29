@@ -845,7 +845,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, assign) BOOL titleInHeader;
 @property (nonatomic, assign) BOOL namePromptShown;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
-// A gesture's finger count, or the part of the status bar it's for, in the navigation bar
+// A gesture's finger count, or the part of the bar it's for, in the navigation bar
 @property (nonatomic, strong) UIBarButtonItem *variantButton;
 // Shown left of Play on an empty sequence when an action has been copied, so the copy can land
 // without a row to long-press
@@ -1896,7 +1896,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:excluded];
     }
 
-    // A gesture's finger count or status bar position. Changing it carries the whole trigger, so it
+    // A gesture's finger count or position on a bar. Changing it carries the whole trigger, so it
     // lives here and the New Trigger menu never needs a row per version.
     if (RCTriggerVariantKeys(key) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
         BOOL fingers = RCMultiFingerParseKey(key, NULL, NULL);
@@ -1951,7 +1951,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
 - (void)refreshVariantButton {
     if (!self.variantButton || !RCTriggerVariantKeys(self.triggerKey)) return;
     BOOL fingers = RCMultiFingerParseKey(self.triggerKey, NULL, NULL);
-    self.variantButton.menu = [UIMenu menuWithTitle:fingers ? @"How Many Fingers?" : @"Where on the Status Bar?" children:[self variantChoices]];
+    RCBarKind kind;
+    NSString *question = RCBarParseKey(self.triggerKey, &kind, NULL) ? [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind)] : @"How Many Fingers?";
+    self.variantButton.menu = [UIMenu menuWithTitle:question children:[self variantChoices]];
     self.variantButton.accessibilityLabel = fingers ? @"Fingers" : @"Position";
     self.variantButton.accessibilityValue = RCTriggerVariantTitle(self.triggerKey);
 }
@@ -1976,7 +1978,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     }
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
-    self.title = [cm displayNameForTrigger:newKey];
+    [self refreshTitle];
     [self refreshVariantButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];

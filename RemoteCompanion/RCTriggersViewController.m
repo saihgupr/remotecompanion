@@ -1298,21 +1298,26 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSString *section in @[@"Volume Buttons", @"Power Button"]) {
         for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
     }
-    for (RCStatusBarKind kind = 0; kind < RCStatusBarKindCount; kind++) {
-        NSArray<NSString *> *keys = RCStatusBarKeysForKind(kind);
+    // A bar's gesture, asking where on the bar
+    void (^addBarGesture)(RCBarKind, NSString *) = ^(RCBarKind kind, NSString *section) {
+        NSArray<NSString *> *keys = RCBarKeysForKind(kind);
         NSMutableArray *names = [NSMutableArray array]; // every version's own name finds it
         for (NSString *key in keys) [names addObject:RCTriggerBuiltInTitle(key)];
         // A drawing without a part of the bar in it: Anywhere's, or one of its own
-        NSString *drawing = kind == RCStatusBarKindTap ? @"statusbar_gesture_tap"
-                          : kind == RCStatusBarKindHold ? @"statusbar_gesture_hold"
-                          : RCStatusBarKey(kind, RCStatusBarPositionAnywhere) ?: RCStatusBarKey(kind, RCStatusBarPositionCenter);
-        addVariants(keys.firstObject, drawing, RCStatusBarLabel(kind), @"Status Bar",
+        NSString *drawing = kind == RCBarKindStatusTap ? @"statusbar_gesture_tap"
+                          : kind == RCBarKindStatusHold ? @"statusbar_gesture_hold"
+                          : RCBarKey(kind, RCBarPositionAnywhere) ?: RCBarKey(kind, RCBarPositionCenter);
+        addVariants(keys.firstObject, drawing, RCBarLabel(kind), section,
                     [NSString stringWithFormat:@"%lu Positions", (unsigned long)keys.count],
-                    [names componentsJoinedByString:@" "], @"Where on the status bar?");
-    }
+                    [names componentsJoinedByString:@" "],
+                    [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind).lowercaseString]);
+    };
+    for (RCBarKind kind = 0; kind <= RCBarKindTopSwipeDown; kind++) addBarGesture(kind, @"Status Bar");
     for (NSString *key in RCTriggerKeysForSection(@"Edge Gestures")) addBuiltIn(key, @"Edge Gestures");
     for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
-        addBuiltIn(key, @"Bottom Bar Gestures");
+        RCBarKind kind;
+        if (!RCBarParseKey(key, &kind, NULL)) addBuiltIn(key, @"Bottom Bar Gestures");
+        else if ([key isEqualToString:RCBarKeysForKind(kind).firstObject]) addBarGesture(kind, @"Bottom Bar Gestures");
     }
     for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
         NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
@@ -1432,8 +1437,8 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSDictionary *item in [list newTriggerItemsPushing:none replacing:none]) {
         NSMutableDictionary *entry = [NSMutableDictionary dictionary];
         for (NSString *field in @[@"title", @"section", @"key", @"kind", @"icon"]) if (item[field]) entry[field] = item[field];
-        // Every part of the status bar is a trigger of its own to test
-        if (RCStatusBarParseKey(item[@"key"], NULL, NULL)) {
+        // Every part of a bar is a trigger of its own to test
+        if (RCBarParseKey(item[@"key"], NULL, NULL)) {
             for (NSString *key in RCTriggerVariantKeys(item[@"key"])) {
                 entry[@"key"] = key;
                 entry[@"title"] = RCTriggerBuiltInTitle(key);

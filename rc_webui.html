@@ -4595,26 +4595,28 @@ function multiFingerPhoneIcons() {
   return icons;
 }
 
-// Status bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
+// Status bar and bottom bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
 // position the gesture doesn't have.
-const STATUS_BAR_KINDS = ['Status Bar Tap', 'Status Bar Double Tap', 'Status Bar Hold', 'Status Bar Swipe Left', 'Status Bar Swipe Right', 'Top Swipe Down'];
-const STATUS_BAR_POSITIONS = ['Anywhere', 'Left', 'Center', 'Right'];
-const STATUS_BAR_KEYS = [
+const BAR_KINDS = ['Status Bar Tap', 'Status Bar Double Tap', 'Status Bar Hold', 'Status Bar Swipe Left', 'Status Bar Swipe Right', 'Top Swipe Down', 'Bottom Swipe Up', 'Bottom Swipe Down'];
+const BAR_POSITIONS = ['Anywhere', 'Left', 'Center', 'Right'];
+const BAR_KEYS = [
   ['', 'trigger_statusbar_left_tap', 'trigger_statusbar_center_tap', 'trigger_statusbar_right_tap'],
   ['trigger_statusbar_double_tap', 'trigger_statusbar_left_double_tap', 'trigger_statusbar_center_double_tap', 'trigger_statusbar_right_double_tap'],
   ['', 'trigger_statusbar_left_hold', 'trigger_statusbar_center_hold', 'trigger_statusbar_right_hold'],
   ['trigger_statusbar_swipe_left', 'trigger_statusbar_left_swipe_left', 'trigger_statusbar_center_swipe_left', 'trigger_statusbar_right_swipe_left'],
   ['trigger_statusbar_swipe_right', 'trigger_statusbar_left_swipe_right', 'trigger_statusbar_center_swipe_right', 'trigger_statusbar_right_swipe_right'],
   ['', 'trigger_statusbar_swipe_down_left', 'trigger_statusbar_swipe_down_center', 'trigger_statusbar_swipe_down_right'],
+  ['', 'trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'],
+  ['', 'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right'],
 ];
 
-// The versions of a gesture (finger counts, or parts of the status bar) as { key, title }, or null
+// The versions of a gesture (finger counts, or parts of a bar) as { key, title }, or null
 // for a trigger that has only the one
 function triggerVariants(key) {
   const multi = multiFingerParseKey(key);
   if (multi) return MULTI_FINGER_FINGERS.map(n => ({ key: multiFingerKey(multi.kind, n), title: `${n} Fingers` }));
-  const row = key && STATUS_BAR_KEYS.find(keys => keys.includes(key));
-  return row ? row.map((k, i) => ({ key: k, title: STATUS_BAR_POSITIONS[i] })).filter(v => v.key) : null;
+  const row = key && BAR_KEYS.find(keys => keys.includes(key));
+  return row ? row.map((k, i) => ({ key: k, title: BAR_POSITIONS[i] })).filter(v => v.key) : null;
 }
 // ==== END GENERATED MULTI-FINGER CATALOG ====
 
@@ -5068,7 +5070,7 @@ function moveTriggerReferences(value, oldKey, newKey) {
   return value;
 }
 
-// Move the trigger to another version of its gesture (a finger count, a part of the status bar). The
+// Move the trigger to another version of its gesture (a finger count, a part of a bar). The
 // whole entry moves (actions, name, exclusions, run history), and whatever uses it follows, as in the app.
 function moveTriggerToVariant(key, newKey) {
   if (!newKey || newKey === key) return;
@@ -15650,17 +15652,15 @@ function showBuiltInTriggerSheet() {
       });
       return;
     }
-    // The status bar's gestures the same way: each asks where
-    if (group.title === 'Status Bar') {
-      STATUS_BAR_KINDS.forEach((title, kind) => {
-        rows.push({ label: title, action: () => showTriggerVariantSheet(title, STATUS_BAR_KEYS[kind].find(k => k)) });
-      });
-      return;
-    }
-    group.keys.forEach(key => {
-      // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
-      if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
+    // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
+    const keys = group.keys.filter(key => !(key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true));
+    keys.filter(key => !triggerVariants(key)).forEach(key => {
       rows.push({ label: `${defaultNameForKey(key)}${triggerIsAdded(key) ? ' ✓' : ''}`, action: () => addBuiltInTrigger(key) });
+    });
+    // The gestures of a bar the same way: each asks where
+    BAR_KEYS.forEach((positions, kind) => {
+      const first = positions.find(key => key);
+      if (keys.includes(first)) rows.push({ label: BAR_KINDS[kind], action: () => showTriggerVariantSheet(BAR_KINDS[kind], first) });
     });
   });
   showSheet('Built-in Triggers', rows);
