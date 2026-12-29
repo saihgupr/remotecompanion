@@ -32,6 +32,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
+- **Locks and screenshots after an overlapping Power press**: when the Power button was released while RC was repeating an earlier press, RC took it for still held. Locking by other tweaks, such as double tap to lock, then did nothing until the next Power press, which could also take a screenshot. RC also no longer looks for Home + Power on devices without a Home button ([#277](https://github.com/saihgupr/RemoteCompanion/issues/277)).
 - **Scrolling right after switching apps**: with Lock Scrolling During Gestures on, an app that was in the background during a gesture got the signal to hold its lists only when it was opened again, and didn't scroll or take taps for about 2 seconds ([#271](https://github.com/saihgupr/RemoteCompanion/issues/271)).
 - **Previous App**: goes to the right app after going Home and back to the same app, when used right after switching apps, and when an app was only open for a moment. It also works right after a respring, and skips apps that were removed and the call screen.
 - **NFC scanning no longer hangs the device**: while the NFC service of iOS did not answer, as can happen right after a restart, SpringBoard waited for it and was restarted every minute. RC now asks it in the background, so only NFC triggers wait.
