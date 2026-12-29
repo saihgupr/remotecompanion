@@ -76,6 +76,7 @@ All notable changes to this project will be documented in this file.
 - **What's New for 5.1**: 5.1 has its What's New entry and Version History highlights, and its new actions show under New in Select Action. It had no entry, which hid the What's New row in Settings. The 4.9 entry now matches the released 4.9.
 
 ### Changed
+- **Status bar and bottom bar triggers combined**: New Trigger lists each gesture once, such as Status Bar Tap or Bottom Swipe Up, and asks where on the bar. The position can be changed later on the trigger's page, and the trigger keeps its actions. The Web UI does the same. Triggers already set up stay as they are.
 - **Holiday Mode removed**: removed the Holiday Mode toggle, snowfall overlay, and Web UI assets.
 - **Inline trigger renaming**: removes the separate `Name (optional)` row on newly created triggers; tap the title of any renamable trigger to edit it directly in place, and clear it to restore the default name.
 - **Percentage slider and `40 pt` inline editor bars**: Set Volume, Set Ringer Volume, and Set Brightness now use a `40 pt` slider with `−` / `+` buttons and a tappable readout for typing exact numbers (dragging keeps the row open and ticks at quarter stops). Compact stepper and text bars match the `40 pt` icon tile height and `tertiarySystemFillColor` fill.
@@ -84,6 +85,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
 - **Trigger icons in lists**: the lists for picking a trigger (Stop Trigger, a rule's When and a widget button's Existing Trigger), the Running screen, chained trigger steps and the Layout previews now show the same icons as the Triggers screen, add-on icons included.
 - **Small button widgets on iOS 14 to 16**: one tap could run its button twice.

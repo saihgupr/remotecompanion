@@ -1705,20 +1705,50 @@ static NSString *RCActionCommand(id item) {
     return trigger;
 }
 
-// Moves a multi-finger trigger to another finger count in place: the whole entry moves, so its
-// actions, name, letter tag, excluded apps and run history go with it, and anything pointing at
-// the old key (a Chained Trigger's steps, Favorites) is pointed at the new one.
-- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey {
-    RCMultiFingerKind kind;
-    NSInteger current = 0;
-    if (!RCMultiFingerParseKey(triggerKey, &kind, &current)) return nil;
-    NSString *newKey = RCMultiFingerKey(kind, fingers);
+// A copy of value with every reference to a trigger pointed at its new key: the key itself (a Chained
+// Trigger's steps, a rule's When, a widget button, Favorites) and an action that runs it ("trigger
+// KEY"), at any depth. What holds no reference comes back as it is.
+static id RCMoveTriggerReferences(id value, NSString *oldKey, NSString *newKey) {
+    if ([value isKindOfClass:[NSString class]]) {
+        if ([value isEqualToString:oldKey]) return newKey;
+        for (NSString *prefix in @[@"trigger ", @"trigger:"]) {
+            if ([value isEqualToString:[prefix stringByAppendingString:oldKey]]) return [prefix stringByAppendingString:newKey];
+        }
+        return value;
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        NSMutableArray *moved = nil;
+        for (NSUInteger i = 0; i < [value count]; i++) {
+            id item = value[i], next = RCMoveTriggerReferences(item, oldKey, newKey);
+            if (next == item) continue;
+            if (!moved) moved = [value mutableCopy];
+            moved[i] = next;
+        }
+        return moved ?: value;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *moved = nil;
+        for (id key in [value allKeys]) {
+            id item = value[key], next = RCMoveTriggerReferences(item, oldKey, newKey);
+            if (next == item) continue;
+            if (!moved) moved = [value mutableCopy];
+            moved[key] = next;
+        }
+        return moved ?: value;
+    }
+    return value;
+}
+
+// Moves a trigger to another key in place: the whole entry moves, so its actions, name, letter tag,
+// excluded apps and run history go with it, and anything pointing at the old key is pointed at the
+// new one. nil when the new key already has a trigger.
+- (NSString *)moveTrigger:(NSString *)triggerKey toKey:(NSString *)newKey {
     if (!newKey) return nil;
     if ([newKey isEqualToString:triggerKey]) return triggerKey;
     NSMutableDictionary *triggers = _config[@"triggers"];
     NSDictionary *moving = [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
     if (![moving isKindOfClass:[NSDictionary class]]) return nil;
-    if (triggers[newKey]) return nil; // that count already has its own trigger
+    if (triggers[newKey]) return nil;
 
     NSMutableDictionary *moved = [moving mutableCopy];
     // The name follows the gesture while it is still the default one
@@ -1730,25 +1760,9 @@ static NSString *RCActionCommand(id item) {
     triggers[newKey] = moved;
     [triggers removeObjectForKey:triggerKey];
 
-    for (NSString *chainKey in [triggers allKeys]) {
-        if (![chainKey hasPrefix:@"chain_"]) continue;
-        NSDictionary *chain = triggers[chainKey][@"chain"];
-        NSArray *steps = [chain isKindOfClass:[NSDictionary class]] && [chain[@"steps"] isKindOfClass:[NSArray class]] ? chain[@"steps"] : nil;
-        if (![steps containsObject:triggerKey]) continue;
-        NSMutableDictionary *trigger = [triggers[chainKey] mutableCopy];
-        NSMutableDictionary *newChain = [chain mutableCopy];
-        NSMutableArray *newSteps = [steps mutableCopy];
-        [newSteps replaceObjectAtIndex:[newSteps indexOfObject:triggerKey] withObject:newKey];
-        newChain[@"steps"] = newSteps;
-        trigger[@"chain"] = newChain;
-        triggers[chainKey] = trigger;
-    }
-
-    NSArray *favorites = _config[@"favoriteTriggers"];
-    if ([favorites isKindOfClass:[NSArray class]] && [favorites containsObject:triggerKey]) {
-        NSMutableArray *movedFavorites = [favorites mutableCopy];
-        [movedFavorites replaceObjectAtIndex:[movedFavorites indexOfObject:triggerKey] withObject:newKey];
-        _config[@"favoriteTriggers"] = movedFavorites;
+    for (NSString *section in [_config allKeys]) {
+        id value = _config[section], next = RCMoveTriggerReferences(value, triggerKey, newKey);
+        if (next != value) _config[section] = next;
     }
 
     [self saveConfig];
