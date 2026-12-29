@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room.
 - **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. A selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. The Home Screen, the preview and Control Center show the same layout.
 - **What's New for 5.2**: 5.2 has its What's New entry and Version History highlights, and its new trigger and actions show under New in New Trigger and Select Action.
 - **Haptic patterns**: Haptic Feedback now has patterns: Light, Medium, Heavy, Double, Triple, Success, Warning, Error and Long, or your own, recorded by tapping a rhythm. They work as an action, as `rc haptic <name>` or `rc haptic pattern <steps>`, as `haptic("<name>")` in Lua, and as a trigger's own feedback (the trigger's `...` menu) in place of on or off. The Web UI has the same choices, with steps typed in. Existing actions and trigger settings keep working.

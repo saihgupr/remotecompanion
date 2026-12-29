@@ -219,6 +219,8 @@ struct RCWidgetButton: Codable, Identifiable {
     let targetType: String
     var hasValue: Bool? = nil
     var hideName: Bool? = nil
+    var iconScale: Int? = nil // percent
+    var iconFit: Bool? = nil  // as large as there is room for, whatever its size
     var iconStyle: String? = nil // "corner" or "none", else the normal one
     var cells: [[Int]]? = nil // for each size: column, row, columns, rows. Empty where it isn't shown.
     var value: String? = nil // from the values file

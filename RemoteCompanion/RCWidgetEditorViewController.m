@@ -34,6 +34,8 @@ static NSString *const RowControlCenter = @"controlCenter";
 static NSString *const RowName = @"name";
 static NSString *const RowShowName = @"showName";
 static NSString *const RowIconStyle = @"iconStyle";
+static NSString *const RowIconFit = @"iconFit";
+static NSString *const RowIconSize = @"iconSize";
 static NSString *const RowIcon = @"icon";
 static NSString *const RowColor = @"color";
 static NSString *const RowHaptic = @"haptic";
@@ -402,6 +404,17 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [self updateBarButtons];
 }
 
+- (void)iconSizeChanged:(UIStepper *)stepper {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    NSInteger scale = (NSInteger)stepper.value, section = [self settingsSection];
+    btn[@"iconScale"] = scale == 100 ? nil : @(scale);
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)[[self rows][(NSUInteger)section] indexOfObject:RowIconSize] inSection:section]];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld%%", (long)scale];
+    [cell setNeedsLayout];
+    [self persistSlotState];
+}
+
 - (void)moveButtonFrom:(NSInteger)from to:(NSInteger)to {
     if (from == to || from < 0 || to < 0 || MAX(from, to) >= (NSInteger)self.buttons.count) return;
     NSMutableDictionary *moved = self.buttons[(NSUInteger)from];
@@ -432,7 +445,10 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows, RowPosition], look, @[RowControlCenter], @[RowRemoveWidget]]
                                                               : @[@[RowColumns, RowRows, RowPosition], look, @[RowRemoveWidget]];
     }
-    NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle] : @[RowIconStyle, RowIcon, RowColor];
+    NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle]
+        : btn[@"iconStyle"] ? @[RowIconStyle, RowIconSize, RowIcon, RowColor] // in the corner it stays small
+        : [btn[@"iconFit"] boolValue] ? @[RowIconStyle, RowIconFit, RowIcon, RowColor]
+        : @[RowIconStyle, RowIconFit, RowIconSize, RowIcon, RowColor];
     // A button without its normal icon always has its name, and with Show Names off nothing has
     BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
     NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
@@ -470,7 +486,12 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (self.selectedId) return section == [self settingsSection] && [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : nil;
+    if (self.selectedId) {
+        if (section != [self settingsSection]) return nil;
+        NSString *icon = [[self selectedButton][@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @"" : @"The icon grows as far as its button has room.";
+        NSString *value = [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : @"";
+        return [[icon stringByAppendingString:icon.length && value.length ? @" " : @""] stringByAppendingString:value];
+    }
     if (section == 2 && [RCConfigManager supportsControlCenterButtons]) {
         return [RCConfigManager controlCenterSupportInstalled]
             ? @"Shows this widget in Control Center too. Choose a size, then add it under its title in Settings > Control Center."
@@ -671,6 +692,16 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         NSInteger style = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? 2 : [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner] ? 1 : 0;
         return [self choiceCellWithText:@"Icon Style" choices:@[@"Normal", @"Corner", @"None"] selected:style action:@selector(iconStyleChanged:)];
     }
+    if (row == RowIconFit) return [self switchCellWithText:@"Fit Icon to Button" on:[btn[@"iconFit"] boolValue] action:@selector(iconFitChanged:)];
+    if (row == RowIconSize) {
+        NSInteger scale = [btn[@"iconScale"] integerValue] ?: 100;
+        UITableViewCell *cell = [self stepperCellWithText:@"Icon Size" number:scale most:RCWidgetMostIconScale tag:0 action:@selector(iconSizeChanged:)];
+        UIStepper *stepper = (UIStepper *)cell.accessoryView;
+        stepper.minimumValue = RCWidgetLeastIconScale;
+        stepper.stepValue = 25;
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld%%", (long)scale];
+        return cell;
+    }
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
@@ -833,11 +864,27 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (void)iconStyleChanged:(UISegmentedControl *)sender {
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
+    // Show Name, Fit Icon to Button, Icon Size, Icon and Color come and go with it
+    [self changeRowsOfButton:^{
+        if (sender.selectedSegmentIndex == 0) [btn removeObjectForKey:@"iconStyle"];
+        else btn[@"iconStyle"] = sender.selectedSegmentIndex == 1 ? RCWidgetIconStyleCorner : RCWidgetIconStyleNone;
+    }];
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [self persistSlotState];
+}
+
+- (void)iconFitChanged:(UISwitch *)sender {
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn || [btn[@"iconFit"] boolValue] == sender.on) return;
+    [self changeRowsOfButton:^{ btn[@"iconFit"] = sender.on ? @YES : nil; }]; // Icon Size
+    [self persistSlotState];
+}
+
+// Adds and removes the rows of the selected button that a change shows or hides
+- (void)changeRowsOfButton:(void (^)(void))change {
     NSInteger section = [self settingsSection];
     NSArray<NSString *> *before = [self rows][(NSUInteger)section];
-    if (sender.selectedSegmentIndex == 0) [btn removeObjectForKey:@"iconStyle"];
-    else btn[@"iconStyle"] = sender.selectedSegmentIndex == 1 ? RCWidgetIconStyleCorner : RCWidgetIconStyleNone;
-    // Show Name, Icon and Color come and go with it
+    change();
     NSArray<NSString *> *after = [self rows][(NSUInteger)section];
     NSMutableArray *gone = [NSMutableArray array], *added = [NSMutableArray array];
     [before enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
@@ -850,8 +897,6 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         [self.tableView deleteRowsAtIndexPaths:gone withRowAnimation:UITableViewRowAnimationFade];
         [self.tableView insertRowsAtIndexPaths:added withRowAnimation:UITableViewRowAnimationFade];
     } completion:nil];
-    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
-    [self persistSlotState];
 }
 
 - (UITableViewCell *)controlCenterCell {

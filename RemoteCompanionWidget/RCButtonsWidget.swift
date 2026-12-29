@@ -124,9 +124,27 @@ struct RCButtonTileContent: View {
 
     private var corner: Bool { button.iconStyle == "corner" }
 
+    // The button's Icon Size, as far as there's room: base is the icon at 100%, which never gets smaller
+    // for that. All the room when it fits the button, unless it's in the corner (as iconZoom in RCWidgetTile).
+    private func zoom(_ base: CGFloat, room: CGFloat) -> CGFloat {
+        if button.iconFit == true && button.iconStyle == nil { return max(room / base, 1) }
+        let scale = CGFloat(button.iconScale ?? 100) / 100
+        return max(min(scale, room / base), min(scale, 1))
+    }
+
+    private var cornerSide: CGFloat {
+        let base: CGFloat = wide ? 11 : 10
+        return base * zoom(base, room: layout.side * 0.4)
+    }
+
+    // The part of a line it takes, or half of what's above and below
+    private var cornerRoom: CGFloat { cornerSide + (wide ? 3 : 6) }
+
+    private func nameHeight(_ size: CGFloat) -> CGFloat { size * 1.2 * CGFloat(labelLines) }
+
     @ViewBuilder private var cornerIcon: some View {
         if corner {
-            let side: CGFloat = wide ? 11 : 10
+            let side = cornerSide
             RCButtonIcon(name: button.icon, size: side * 0.85, weight: .semibold, side: side)
                 .foregroundColor(Color.rcGlyphTint(button.tint))
                 .frame(width: side, height: side)
@@ -140,8 +158,9 @@ struct RCButtonTileContent: View {
     @ViewBuilder private func valueBody(_ value: String, name: Bool) -> some View {
         let hidden = button.iconStyle != nil, isName = button.value == nil
         if wide && (layout.leftIcon || hidden) {
-            let side = min(36, layout.height - 12), named = name && layout.height >= 40
-            let clear: CGFloat = corner ? 14 : 0 // the first line stays clear of an icon in the corner
+            let base = min(36, layout.height - 12), named = name && layout.height >= 40
+            let side = base * zoom(base, room: min(layout.height - 12, layout.width * 0.5))
+            let clear: CGFloat = corner ? cornerRoom : 0 // the first line stays clear of an icon in the corner
             HStack(spacing: 8) {
                 if !hidden { valueIcon(side: side) }
                 VStack(alignment: .leading, spacing: 1) {
@@ -153,22 +172,25 @@ struct RCButtonTileContent: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
         } else if wide {
+            let base = min(24, layout.height * 0.42), padV: CGFloat = layout.height < 54 ? 5 : 7
+            let side = base * zoom(base, room: min(layout.width - 20, layout.height - padV * 2 - 2 - min(20, layout.height * 0.32) * 1.2))
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    valueIcon(side: min(24, layout.height * 0.42))
+                    valueIcon(side: side)
                     if name { valueName(size: 11.5) }
                 }
                 Spacer(minLength: 0)
-                valueText(value, size: min(20, layout.height * 0.32), width: layout.width - 20, height: layout.height - (layout.height < 54 ? 10 : 14) - min(24, layout.height * 0.42))
+                valueText(value, size: min(20, layout.height * 0.32), width: layout.width - 20, height: layout.height - padV * 2 - side)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .padding(.vertical, layout.height < 54 ? 5 : 7)
+            .padding(.vertical, padV)
         } else {
-            let side = min(22, layout.height * 0.4), shown = !hidden && layout.height >= 40, named = name && layout.height >= 62
+            let base = min(22, layout.height * 0.4), shown = !hidden && layout.height >= 40, named = name && layout.height >= 62
+            let side = base * zoom(base, room: min(layout.width - 8, layout.height - 25 - (named ? 14 : 0)))
             VStack(spacing: 2) {
                 if shown { valueIcon(side: side) }
-                valueText(value, size: isName ? 12 : 14, width: layout.width - 8, height: layout.height - (corner ? 32 : 6) - (shown ? side + 2 : 0) - (named ? 14 : 0))
+                valueText(value, size: isName ? 12 : 14, width: layout.width - 8, height: layout.height - (corner ? cornerRoom * 2 : 6) - (shown ? side + 2 : 0) - (named ? 14 : 0))
                 if named { valueName(size: 10) }
             }
             .padding(.horizontal, 4)
@@ -222,12 +244,14 @@ struct RCButtonTileContent: View {
     }
 
     private var neutralBody: some View {
-        let iconSize: CGFloat = tight ? 17 : (compact ? 20 : 22)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
+        let base: CGFloat = tight ? 20 : (compact ? 24 : 28)
+        let scale = zoom(base, room: min((layout.width - 8) / 1.25, layout.height - nameHeight(labelSize) - (tight ? 9 : (compact ? 10 : 15))))
+        let iconSize = (tight ? 17 : (compact ? 20 : 22)) * scale
         return VStack(spacing: tight ? 3 : (compact ? 4 : 5)) {
-            RCButtonIcon(name: button.icon, size: iconSize, weight: .medium, side: tight ? 20 : (compact ? 24 : 28))
+            RCButtonIcon(name: button.icon, size: iconSize, weight: .medium, side: base * scale)
                 .foregroundColor(Color.rcGlyphTint(button.tint))
-                .frame(height: tight ? 20 : (compact ? 24 : 28))
+                .frame(height: base * scale)
             Text(button.label)
                 .font(.system(size: labelSize, weight: .medium))
                 .foregroundColor(.primary)
@@ -241,9 +265,11 @@ struct RCButtonTileContent: View {
     }
 
     private var badgeBody: some View {
-        let discSize: CGFloat = tight ? 22 : (compact ? 27 : 30)
-        let iconSize: CGFloat = tight ? 11.5 : (compact ? 13.5 : 15)
         let labelSize: CGFloat = tight ? 10 : (compact ? 10.5 : 11.5)
+        let base: CGFloat = tight ? 22 : (compact ? 27 : 30)
+        let scale = zoom(base, room: min(layout.width - 14, layout.height - nameHeight(labelSize) - (tight ? 13 : (compact ? 12 : 21))))
+        let discSize = base * scale
+        let iconSize = (tight ? 11.5 : (compact ? 13.5 : 15)) * scale
         let padV: CGFloat = tight ? 5 : (compact ? 4.5 : 8)
         let padH: CGFloat = tight ? 6.5 : (compact ? 7 : 8)
         return VStack(spacing: tight || compact ? 3 : 5) {
@@ -251,7 +277,7 @@ struct RCButtonTileContent: View {
                 Circle()
                     .fill(Color.rcTint(button.tint))
                     .frame(width: discSize, height: discSize)
-                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: tight ? 15 : (compact ? 18 : 20))
+                RCButtonIcon(name: button.icon, size: iconSize, weight: .semibold, side: (tight ? 15 : (compact ? 18 : 20)) * scale)
                     .foregroundColor(Color.rcBadgeGlyph(button.tint))
             }
             Text(button.label)
@@ -291,7 +317,8 @@ struct RCButtonTileContent: View {
     // In the middle of the tile. Neutral icons have no background on small widgets, as with their names.
     private var iconOnlyBody: some View {
         let full: CGFloat = tight ? 36 : (compact ? 44 : 48)
-        let size = min(full, layout.side - 8)
+        let base = min(full, layout.side - 8)
+        let size = base * zoom(base, room: layout.side - 8)
         return well(size: size, iconSize: (tight ? 20 : (compact ? 24 : 27)) * size / full, side: (tight ? 24 : (compact ? 29 : 32)) * size / full)
             .accessibilityElement()
             .accessibilityLabel(Text(button.label))
@@ -300,7 +327,8 @@ struct RCButtonTileContent: View {
     // The icon beside the name, which leaves room for a larger one
     private var wideLeftBody: some View {
         let full: CGFloat = tight ? 32 : (compact ? 36 : 40)
-        let size = min(full, layout.side - 8)
+        let base = min(full, layout.side - 8)
+        let size = base * zoom(base, room: min(layout.side - 8, layout.width * 0.55))
         return HStack(spacing: 8) {
             well(size: size, iconSize: (tight ? 17 : (compact ? 19 : 21)) * size / full, side: (tight ? 21 : (compact ? 24 : 27)) * size / full)
             Text(button.label)
@@ -314,13 +342,15 @@ struct RCButtonTileContent: View {
     }
 
     private var wideBody: some View {
-        let wellSize: CGFloat = tight ? 20 : (compact ? 24 : 30)
-        let iconSize: CGFloat = tight ? 11 : (compact ? 12.5 : 15)
+        let base: CGFloat = tight ? 20 : (compact ? 24 : 30)
+        let scale = zoom(base, room: min(layout.width - 24, layout.height - (tight ? 28 : (compact ? 33 : 35))))
+        let wellSize = base * scale
+        let iconSize = (tight ? 11 : (compact ? 12.5 : 15)) * scale
         let labelSize: CGFloat = tight ? 12.5 : (compact ? 13.5 : 14)
         let padV: CGFloat = tight ? 5 : (compact ? 7 : 8)
         let padH: CGFloat = tight ? 8 : (compact ? 10 : 12)
         return VStack(alignment: .leading, spacing: 0) {
-            well(size: wellSize, iconSize: iconSize, side: tight ? 13 : (compact ? 16 : 20))
+            well(size: wellSize, iconSize: iconSize, side: (tight ? 13 : (compact ? 16 : 20)) * scale)
             Spacer(minLength: 2)
             Text(button.label)
                 .font(.system(size: labelSize, weight: .semibold))

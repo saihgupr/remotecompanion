@@ -25,6 +25,9 @@ extern NSString *const RCWidgetTargetTypeAssistant;
 // A button's "iconStyle", when its icon isn't the normal one: tiny in the corner, or none
 extern NSString *const RCWidgetIconStyleCorner;
 extern NSString *const RCWidgetIconStyleNone;
+// A button's "iconScale", in percent, when it isn't 100. "iconFit" makes the icon as large as there's room for.
+extern const NSInteger RCWidgetLeastIconScale;
+extern const NSInteger RCWidgetMostIconScale;
 extern NSString *const RCWidgetTargetTypeValue; // only shows a value; a tap reads it again
 // The app and the tweak: the values shown on widgets changed
 extern NSString *const RCWidgetValuesDarwinNotification;

@@ -29,6 +29,8 @@ NSString *const RCWidgetTargetTypeRoutine = @"routine";
 NSString *const RCWidgetTargetTypeAssistant = @"assistant";
 NSString *const RCWidgetTargetTypeValue = @"value";
 NSString *const RCWidgetIconStyleCorner = @"corner";
+const NSInteger RCWidgetLeastIconScale = 50;
+const NSInteger RCWidgetMostIconScale = 400;
 NSString *const RCWidgetIconStyleNone = @"none";
 NSString *const RCWidgetValuesDarwinNotification = @"com.saihgupr.remotecompanion.widgets.values";
 
@@ -458,6 +460,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
                 if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
                 if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"hideName"] boolValue]) button[@"hideName"] = @YES;
+                NSInteger iconScale = [rawBtn[@"iconScale"] respondsToSelector:@selector(integerValue)] ? [rawBtn[@"iconScale"] integerValue] : 0;
+                if (iconScale > 0 && iconScale != 100) button[@"iconScale"] = @(MAX(RCWidgetLeastIconScale, MIN(RCWidgetMostIconScale, iconScale)));
+                if ([rawBtn[@"iconFit"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"iconFit"] boolValue]) button[@"iconFit"] = @YES;
                 button[@"places"] = [self placesFrom:rawBtn[@"places"]];
                 [buttons addObject:button];
             }
@@ -627,6 +632,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             } mutableCopy];
             if ([btn[@"value"] length]) shown[@"hasValue"] = @YES; // not the command itself
             if (btn[@"iconStyle"]) shown[@"iconStyle"] = btn[@"iconStyle"];
+            if ([btn[@"iconFit"] boolValue]) shown[@"iconFit"] = @YES;
+            if (btn[@"iconScale"]) shown[@"iconScale"] = btn[@"iconScale"];
             if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
             if (manual) shown[@"cells"] = @[cells[0].count ? cells[0][index] : @[], cells[1].count ? cells[1][index] : @[], cells[2].count ? cells[2][index] : @[]];
             [buttonsSnapshot addObject:shown];
