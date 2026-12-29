@@ -14388,7 +14388,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"previous app", @"Switch to the previous app"],
             @[@"control-center", @"Open Control Center"],
             @[@"notification-center", @"Open Notification Center"],
-            @[@"url <url>", @"Open a link"],
+            @[@"url [--incognito] <url>", @"Open a link (incognito: Safari private tab)"],
             @[@"safari close-tabs", @"Close all Safari tabs"],
             @[@"safari clear-history <range>", @"last-hour, today, today-and-yesterday, all-time"],
             @[@"nav <panel>", @"triggers, settings, ha, km, mqtt, add"],
@@ -18715,6 +18715,48 @@ static NSString *rc_power_command(BOOL restart, BOOL ask) {
     return restart ? @"Asking to reboot...\n" : @"Asking to shut down...\n";
 }
 
+// Named pasteboard Safari's hook reads the incognito link from: both processes can reach the
+// pasteboard across their sandboxes, unlike another app's preferences file.
+static NSString *const kRCSafariIncognitoPasteboard = @"com.saihgupr.remotecompanion.safari.incognito";
+
+// Opens a URL in a new Safari private tab. The link is handed to the Safari hook
+// (com.apple.mobilesafari) through the named pasteboard and a Darwin notification, so Safari
+// can switch to private browsing before loading it.
+static void rc_open_url_incognito(NSString *urlString) {
+    if (urlString.length == 0) return;
+
+    UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariIncognitoPasteboard create:YES];
+    board.string = urlString;
+
+    NSString *frontBundle = nil;
+    @try {
+        id frontApp = [(SpringBoard *)[UIApplication sharedApplication] _accessibilityFrontMostApplication];
+        if (frontApp && [frontApp respondsToSelector:@selector(bundleIdentifier)]) frontBundle = [frontApp bundleIdentifier];
+    } @catch (__unused NSException *e) {}
+    BOOL alreadyFront = [frontBundle isEqualToString:@"com.apple.mobilesafari"];
+    if (!alreadyFront) {
+        Class fbsServiceClass = objc_getClass("FBSOpenApplicationService");
+        if (fbsServiceClass) {
+            FBSOpenApplicationService *service = [fbsServiceClass serviceWithDefaultShellEndpoint];
+            [service openApplication:@"com.apple.mobilesafari" withOptions:nil completion:^(__unused id response, NSError *error) {
+                if (error) {
+                    SRLog(@"[SmartURL] Incognito: could not open Safari: %@", error);
+                } else {
+                    notify_post("com.saihgupr.remotecompanion.safari.open_private_url");
+                }
+            }];
+        }
+    }
+    // Give the pasteboard write a moment to reach the pasteboard server before waking Safari,
+    // and nudge a few times so a cold-launching Safari catches it once its hook is up. The
+    // hook clears the pasteboard entry once the link has been taken, so later nudges do nothing.
+    for (NSNumber *delay in @[@0.2, @0.6, @1.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            notify_post("com.saihgupr.remotecompanion.safari.open_private_url");
+        });
+    }
+}
+
 static NSString *handle_command(NSString *cmd) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) {
         SRLogMin(@"ERROR: handle_command received nil or invalid command string");
@@ -19941,12 +19983,23 @@ static NSString *handle_command(NSString *cmd) {
         NSString *urlString = [cleanCmd substringFromIndex:4];
         urlString = [urlString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
+        // --incognito opens the link in a new Safari private tab.
+        BOOL incognito = NO;
+        if ([urlString hasPrefix:@"--incognito "]) {
+            incognito = YES;
+            urlString = [[urlString substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        } else if ([urlString hasSuffix:@" --incognito"]) {
+            incognito = YES;
+            urlString = [[urlString substringToIndex:urlString.length - 12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        }
+        if (urlString.length == 0) return @"Error: Usage: url <url> [--incognito]\n";
+
         // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
         // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
         // iPad keeps the web link, which already opens the app there. openString falls
         // back to the web link below when the app scheme cannot be opened.
         NSString *openString = urlString;
-        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
+        if (!incognito && [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
             NSURL *webURL = [NSURL URLWithString:urlString];
             NSString *host = [webURL.host lowercaseString];
             BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
@@ -19963,6 +20016,22 @@ static NSString *handle_command(NSString *cmd) {
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            void (^performOpen)(void) = ^{
+                if (incognito) {
+                    SRLog(@"[SmartURL] Opening URL in Safari private tab: %@", urlString);
+                    rc_open_url_incognito(urlString);
+                    return;
+                }
+                NSURL *url = [NSURL URLWithString:openString];
+                if (url) {
+                    SRLog(@"[SmartURL] Opening URL: %@", openString);
+                    NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                        if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                    }];
+                }
+            };
+
             Class SBLockScreenManagerClass = objc_getClass("SBLockScreenManager");
             SBLockScreenManager *manager = (SBLockScreenManagerClass) ? [SBLockScreenManagerClass sharedInstance] : nil;
             
@@ -20002,26 +20071,12 @@ static NSString *handle_command(NSString *cmd) {
                      
                      // 3. Wait another short moment for unlock animation/transition to finish
                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                         NSURL *url = [NSURL URLWithString:openString];
-                         if (url) {
-                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", openString);
-                             NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
-                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
-                                 if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
-                             }];
-                         }
+                         performOpen();
                      });
                  });
             } else {
                  // Device already unlocked, open immediately
-                 NSURL *url = [NSURL URLWithString:openString];
-                 if (url) {
-                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", openString);
-                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
-                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
-                         if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
-                     }];
-                 }
+                 performOpen();
             }
         });
         return @"url_opening_initiated\n";
@@ -31561,17 +31616,120 @@ static void rc_safari_perform_clear_history(NSString *range) {
     }
 }
 
-static void rc_safari_execute_action(NSString *action, NSString *range) {
+static void rc_safari_perform_open_private(NSURL *url, NSInteger attempt) {
+    UIApplication *app = [UIApplication sharedApplication];
+    id bc = nil;
+    if ([app respondsToSelector:@selector(primaryBrowserController)]) {
+        bc = ((id (*)(id, SEL))objc_msgSend)(app, @selector(primaryBrowserController));
+    }
+    if (!bc && [app respondsToSelector:@selector(browserControllers)]) {
+        NSArray *controllers = ((id (*)(id, SEL))objc_msgSend)(app, @selector(browserControllers));
+        if ([controllers isKindOfClass:[NSArray class]] && controllers.count) bc = controllers.firstObject;
+    }
+    if (!bc) {
+        if (attempt < 10) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                rc_safari_perform_open_private(url, attempt + 1);
+            });
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] No BrowserController available to open private tab");
+        }
+        return;
+    }
+
+    id tabController = nil;
+    if ([bc respondsToSelector:@selector(tabController)]) {
+        tabController = ((id (*)(id, SEL))objc_msgSend)(bc, @selector(tabController));
+    }
+
+    BOOL wasPrivate = NO;
+    if ([bc respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(bc, @selector(isPrivateBrowsingEnabled));
+    } else if (tabController && [tabController respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(tabController, @selector(isPrivateBrowsingEnabled));
+    }
+
+    if (!wasPrivate) {
+        if ([bc respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(setPrivateBrowsingEnabled:), YES);
+        } else if ([bc respondsToSelector:@selector(writePrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(writePrivateBrowsingEnabled:), YES);
+        } else if (tabController && [tabController respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(tabController, @selector(setPrivateBrowsingEnabled:), YES);
+        } else if ([bc respondsToSelector:@selector(openNewPrivateTab:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(bc, @selector(openNewPrivateTab:), nil);
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] Private browsing switch unavailable");
+            return;
+        }
+    }
+
+    void (^loadURL)(void) = ^{
+        UIApplication *a = [UIApplication sharedApplication];
+        id controller = nil;
+        if ([a respondsToSelector:@selector(primaryBrowserController)]) {
+            controller = ((id (*)(id, SEL))objc_msgSend)(a, @selector(primaryBrowserController));
+        }
+        if (!controller && [a respondsToSelector:@selector(browserControllers)]) {
+            NSArray *controllers = ((id (*)(id, SEL))objc_msgSend)(a, @selector(browserControllers));
+            if ([controllers isKindOfClass:[NSArray class]] && controllers.count) controller = controllers.firstObject;
+        }
+        if (!controller) controller = bc;
+
+        if ([controller respondsToSelector:@selector(loadURLInNewTab:inBackground:animated:)]) {
+            ((id (*)(id, SEL, NSURL *, BOOL, BOOL))objc_msgSend)(controller, @selector(loadURLInNewTab:inBackground:animated:), url, NO, YES);
+        } else if ([controller respondsToSelector:@selector(loadURLInNewTab:inBackground:)]) {
+            ((id (*)(id, SEL, NSURL *, BOOL))objc_msgSend)(controller, @selector(loadURLInNewTab:inBackground:), url, NO);
+        } else if ([controller respondsToSelector:@selector(loadURL:)]) {
+            ((void (*)(id, SEL, NSURL *))objc_msgSend)(controller, @selector(loadURL:), url);
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] No method to load URL");
+        }
+    };
+
+    if (wasPrivate) {
+        loadURL();
+    } else {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), loadURL);
+    }
+    NSLog(@"[RemoteCompanion][SafariHook] Opening URL in private tab (%@): %@", wasPrivate ? @"already private" : @"switched", url.absoluteString);
+}
+
+static void rc_safari_take_incognito_url(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariIncognitoPasteboard create:NO];
+        if (!board) return;
+        NSString *urlString = board.string;
+        if (urlString.length == 0) return;
+        board.string = nil;
+        NSURL *url = [NSURL URLWithString:urlString];
+        if (!url) {
+            NSLog(@"[RemoteCompanion][SafariHook] Invalid incognito URL: %@", urlString);
+            return;
+        }
+        rc_safari_perform_open_private(url, 0);
+    });
+}
+
+static void rc_safari_execute_action(NSString *action, NSString *range, NSString *urlString) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([action isEqualToString:@"close-tabs"]) {
             rc_safari_perform_close_tabs(0);
         } else if ([action isEqualToString:@"clear-history"]) {
             rc_safari_perform_clear_history(range);
+        } else if ([action isEqualToString:@"open-private-url"]) {
+            NSURL *url = urlString.length ? [NSURL URLWithString:urlString] : nil;
+            if (url) {
+                rc_safari_perform_open_private(url, 0);
+            } else {
+                NSLog(@"[RemoteCompanion][SafariHook] Invalid URL for private tab: %@", urlString);
+            }
         }
     });
 }
 
 static void rc_safari_process_intent(void) {
+    rc_safari_take_incognito_url();
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
     NSDictionary *intent = (__bridge_transfer NSDictionary *)CFPreferencesCopyAppValue(CFSTR("RCSafariPendingAction"), CFSTR("com.apple.mobilesafari"));
     if (![intent isKindOfClass:[NSDictionary class]]) return;
@@ -31586,24 +31744,28 @@ static void rc_safari_process_intent(void) {
     CFPreferencesSetAppValue(CFSTR("RCSafariPendingAction"), NULL, CFSTR("com.apple.mobilesafari"));
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
 
-    rc_safari_execute_action(intent[@"action"], intent[@"range"]);
+    rc_safari_execute_action(intent[@"action"], intent[@"range"], intent[@"url"]);
 }
 
 static void rc_safari_intent_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     NSString *notif = (__bridge NSString *)name;
+    if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.open_private_url"]) {
+        rc_safari_take_incognito_url();
+        return;
+    }
     // Clear any matching pending preference so it won't fire twice on next activate.
     CFPreferencesSetAppValue(CFSTR("RCSafariPendingAction"), NULL, CFSTR("com.apple.mobilesafari"));
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
     if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.close_tabs"]) {
-        rc_safari_execute_action(@"close-tabs", @"");
+        rc_safari_execute_action(@"close-tabs", @"", nil);
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.last_hour"]) {
-        rc_safari_execute_action(@"clear-history", @"last-hour");
+        rc_safari_execute_action(@"clear-history", @"last-hour", nil);
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.today"]) {
-        rc_safari_execute_action(@"clear-history", @"today");
+        rc_safari_execute_action(@"clear-history", @"today", nil);
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.today_and_yesterday"]) {
-        rc_safari_execute_action(@"clear-history", @"today-and-yesterday");
+        rc_safari_execute_action(@"clear-history", @"today-and-yesterday", nil);
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.all_time"]) {
-        rc_safari_execute_action(@"clear-history", @"all-time");
+        rc_safari_execute_action(@"clear-history", @"all-time", nil);
     } else {
         rc_safari_process_intent();
     }
@@ -33355,7 +33517,8 @@ static void rc_top_affordance_refresh(void) {
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.last_hour"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today_and_yesterday"),
-                CFSTR("com.saihgupr.remotecompanion.safari.clear_history.all_time")
+                CFSTR("com.saihgupr.remotecompanion.safari.clear_history.all_time"),
+                CFSTR("com.saihgupr.remotecompanion.safari.open_private_url")
             };
             for (size_t i = 0; i < sizeof(safariNotifs) / sizeof(safariNotifs[0]); i++) {
                 CFNotificationCenterAddObserver(

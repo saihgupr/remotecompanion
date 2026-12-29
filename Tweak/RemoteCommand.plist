@@ -1,1 +1,1 @@
-{ Filter = { Bundles = ( "com.apple.springboard", "com.apple.camera", "com.apple.UIKit" ); }; }
+{ Filter = { Bundles = ( "com.apple.springboard", "com.apple.camera", "com.apple.mobilesafari", "com.apple.UIKit" ); }; }

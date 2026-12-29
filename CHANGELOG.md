@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser.
 - **Swipe on trigger tiles**: in the Compact layout, swiping a trigger to the left shows its controls: Favorite, Turn Off, Share and Delete. They were only in Edit before, or not in Compact at all.
 - **Turn a trigger off**: a trigger can be turned off and on again without losing its actions, from a swipe in the Triggers list, in both layouts, or from the menu on its page. It is dimmed and marked Off, and editing its actions no longer turns it back on. It is the same setting as the switch in the Web UI.
 - **Bluetooth Off Until Tomorrow**: the Bluetooth action can turn Bluetooth off the way Control Center does, which disconnects accessories until the next day, and toggle it that way (`rc bluetooth off until tomorrow`, `rc bluetooth toggle until tomorrow`). The Bluetooth condition has Off Until Tomorrow too. In that state the condition's On no longer matches, and `rc bluetooth status` says OFF (until tomorrow).

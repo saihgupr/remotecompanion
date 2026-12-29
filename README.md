@@ -214,7 +214,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc kill current` - Force close the currently focused app.
 - `rc shortcut -r "Name" [-i] [-p "Input"]` - Run any Shortcut (`-i`: silently, without the Shortcuts progress on screen).
 - `rc open settings <page>` - Open a page of the Settings app, such as `wifi`, `battery` or `location`. `rc open settings list` lists them.
-- `rc url "https://google.com"` - Open any link (with smart unlock).
+- `rc url "https://google.com"` - Open any link (with smart unlock). Add `--incognito` to open it in a Safari private tab.
 - `rc safari close-tabs` - Close all Safari tabs.
 - `rc safari clear-history <last-hour|today|today-and-yesterday|all-time>` - Clear Safari browsing history for that range.
 - `rc spotify <playlist|album|artist> <id>` - Play specific Spotify content.
