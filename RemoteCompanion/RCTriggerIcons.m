@@ -29,6 +29,9 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"power_volume_up":         @{ @"buttons": @[@"power", @"volUp"], @"mark": @"+" },
             @"power_volume_down":       @{ @"buttons": @[@"power", @"volDown"], @"mark": @"+" },
             @"power_long_press":        @{ @"buttons": @[@"power"], @"mark": hold },
+            // New Trigger's rows for a gesture at any part of the bar (no trigger has these keys)
+            @"statusbar_gesture_tap":  @{ @"zone": @"top", @"mark": @"1×" },
+            @"statusbar_gesture_hold": @{ @"zone": @"top", @"mark": hold },
             @"trigger_statusbar_left_hold":   @{ @"zone": @"top", @"dot": @"L" },
             @"trigger_statusbar_center_hold": @{ @"zone": @"top", @"dot": @"C" },
             @"trigger_statusbar_right_hold":  @{ @"zone": @"top", @"dot": @"R" },

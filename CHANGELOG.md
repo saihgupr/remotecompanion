@@ -25,11 +25,13 @@ All notable changes to this project will be documented in this file.
 - **What's New for 5.1**: 5.1 has its What's New entry and Version History highlights, and its new actions show under New in Select Action. It had no entry, which hid the What's New row in Settings. The 4.9 entry now matches the released 4.9.
 
 ### Changed
+- **Status bar and bottom bar triggers combined**: New Trigger lists each gesture once, such as Status Bar Tap or Bottom Swipe Up, and asks where on the bar. The position can be changed later on the trigger's page, and the trigger keeps its actions. The Web UI does the same. Triggers already set up stay as they are.
 - **AudioMix support removed**: the AudioMix action and built-in `audiomix` command are gone from the app, tweak, Web UI, add-on built-in list, and `rc-mcp` commands.
 - **Multi-finger gesture icons redrawn**: three-, four- and five-finger icons used the two-finger layout stretched wider, so fingertips ran together or past the phone's outline. Every count now fits inside the phone with each fingertip apart, taps share one set of ripples, and rotations show two curved arrows around the fingertips. New Trigger shows these drawings too, and the Web UI matches.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
 - **Scrolling right after switching apps**: with Lock Scrolling During Gestures on, an app that was in the background during a gesture got the signal to hold its lists only when it was opened again, and didn't scroll or take taps for about 2 seconds ([#271](https://github.com/saihgupr/RemoteCompanion/issues/271)).
 - **Previous App**: goes to the right app after going Home and back to the same app, when used right after switching apps, and when an app was only open for a moment. It also works right after a respring, and skips apps that were removed and the call screen.
 - **NFC scanning no longer hangs the device**: while the NFC service of iOS did not answer, as can happen right after a restart, SpringBoard waited for it and was restarted every minute. RC now asks it in the background, so only NFC triggers wait.
