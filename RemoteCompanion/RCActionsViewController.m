@@ -407,6 +407,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipCenterY;
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipWidth;
 @property (nonatomic, assign) CGFloat rcValueChipWidthValue;
+@property (nonatomic, strong) NSLayoutConstraint *rcValueChipMaxWidth;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingTrailing;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingLeading;
 @property (nonatomic, assign) CGFloat rcSavedDimmedAlpha;
@@ -671,6 +672,9 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     chip.userInteractionEnabled = NO; // a tap on the chip is a tap on the row, which opens the editor
     chip.hidden = YES;
     chip.titleLabel.isAccessibilityElement = NO; // the row reads its value, so the chip doesn't stop on it too
+    chip.titleLabel.adjustsFontSizeToFitWidth = YES; // a value just too long for its chip
+    chip.titleLabel.minimumScaleFactor = 0.75;
+    chip.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
     [self.contentView addSubview:chip];
 
@@ -680,13 +684,14 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     NSLayoutConstraint *width = [chip.widthAnchor constraintEqualToConstant:0];
     width.priority = 999; // a long value truncates in the chip rather than squeezing the title
     self.rcValueChipWidth = width;
+    self.rcValueChipMaxWidth = [chip.widthAnchor constraintLessThanOrEqualToConstant:160.0]; // set with the row's layout
     CGFloat chipHeight = MAX(30.0, ceil(chip.titleLabel.font.lineHeight) + 12.0);
 
     [NSLayoutConstraint activateConstraints:@[
         self.rcValueChipCenterY,
         width,
         [chip.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10],
-        [chip.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.46],
+        self.rcValueChipMaxWidth,
         [chip.heightAnchor constraintEqualToConstant:chipHeight],
     ]];
 }
@@ -757,7 +762,12 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
         if (fabs(self.rcValueChipCenterY.constant - rowHeight / 2.0) > 0.5) {
             self.rcValueChipCenterY.constant = rowHeight / 2.0;
         }
-        chipWidth = MIN(self.rcValueChipWidthValue, self.contentView.bounds.size.width * 0.46);
+        // Up to 46% of the row, or all that a short title leaves free
+        CGFloat rowWidth = self.contentView.bounds.size.width;
+        CGFloat titleWidth = self.textLabel.text.length ? ceil([self.textLabel.text sizeWithAttributes:@{ NSFontAttributeName: RCActionCellTitleFont() }].width) + 2.0 : rowWidth;
+        CGFloat maxChipWidth = MAX(rowWidth * 0.46, rowWidth - 6.0 - 10.0 - titleWidth - textLeft);
+        if (fabs(self.rcValueChipMaxWidth.constant - maxChipWidth) > 0.5) self.rcValueChipMaxWidth.constant = maxChipWidth;
+        chipWidth = MIN(self.rcValueChipWidthValue, maxChipWidth);
     }
     CGFloat textRight = self.contentView.bounds.size.width - 6.0f;
     if (chipWidth > 0) textRight = MIN(textRight, self.contentView.bounds.size.width - 6 - chipWidth - 10);
@@ -4150,6 +4160,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"section": @"Connectivity",
             @"values": @[
                 @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF_UNTIL_TOMORROW", @"title": @"Off Until Tomorrow" },
                 @{ @"value": @"OFF", @"title": @"Off" }
             ]
         },

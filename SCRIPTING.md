@@ -121,6 +121,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 |---|---|
 | `wifi toggle` | Toggle Wi-Fi |
 | `bluetooth toggle` | Toggle Bluetooth |
+| `bluetooth off until tomorrow` | Turn Bluetooth off the way Control Center does |
+| `bluetooth toggle until tomorrow` | Toggle Bluetooth the way Control Center does |
 | `location toggle` | Toggle Location Services (GPS) |
 | `location on` | Turn on Location Services |
 | `location off` | Turn off Location Services |

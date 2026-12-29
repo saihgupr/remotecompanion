@@ -2450,6 +2450,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"bluetooth on": @"Bluetooth On",
         @"bluetooth off": @"Bluetooth Off",
         @"bluetooth toggle": @"Bluetooth Toggle",
+        @"bluetooth off until tomorrow": @"Bluetooth Off Until Tomorrow",
+        @"bluetooth toggle until tomorrow": @"Bluetooth Toggle Until Tomorrow",
         @"bt toggle": @"Bluetooth Toggle",
         @"location on": @"Location Services On",
         @"location off": @"Location Services Off",
@@ -3256,6 +3258,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"bluetooth on": @"bolt.horizontal.fill",
         @"bluetooth off": @"bolt.horizontal",
         @"bluetooth toggle": @"bolt.horizontal.fill",
+        @"bluetooth off until tomorrow": @"bolt.horizontal",
+        @"bluetooth toggle until tomorrow": @"bolt.horizontal.fill",
         @"bt toggle": @"bolt.horizontal.fill",
         @"location on": @"location.fill",
         @"location off": @"location.slash",
@@ -3728,8 +3732,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"name": @"Bluetooth",
             @"icon": @"bolt.horizontal.fill",
             @"prefixes": @[@"bluetooth ", @"bt "],
-            @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"suffixes": @[@"on", @"off", @"off until tomorrow", @"toggle", @"toggle until tomorrow"],
+            @"displaySuffixes": @[@"On", @"Off", @"Off Until Tomorrow", @"Toggle", @"Toggle Until Tomorrow"]
         },
         @{
             @"key": @"location",
