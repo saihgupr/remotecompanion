@@ -2229,6 +2229,7 @@ static RCAssistantStep * _Nullable RCTryTweaksWatchCameraControls(NSString *clau
         @"keep-audio": @[@"keep audio", @"keep audio playing", @"background audio"],
         @"hide-assistive-touch": @[@"hide assistive touch", @"hide assistive touch button"],
         @"hide-multitasking": @[@"hide multitasking", @"hide multitasking button", @"multitasking button", @"hide three dots"],
+        @"hide-watch-airplane-alerts": @[@"hide watch airplane alerts", @"watch airplane alerts", @"airplane mode watch alerts", @"airplane alerts"],
         @"all": @[@"all tweaks"]
     };
     for (NSString *key in tweakMap) {

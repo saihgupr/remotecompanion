@@ -2339,6 +2339,7 @@ static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
 static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
 static volatile BOOL g_rcHideMultitaskingButton = NO;
+static volatile BOOL g_rcHideWatchAirplaneAlerts = NO;
 static void rc_top_affordance_refresh(void);
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
@@ -2562,6 +2563,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
         g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
         g_rcHideMultitaskingButton = [config isKindOfClass:[NSDictionary class]] && [config[@"hideMultitaskingButton"] boolValue];
+        g_rcHideWatchAirplaneAlerts = [config isKindOfClass:[NSDictionary class]] && [config[@"hideWatchAirplaneAlerts"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
@@ -4065,6 +4067,20 @@ static BOOL rc_is_app_notifications_muted(NSString *sectionID, NSString *parentS
     return muted;
 }
 
+// ── Apple Watch Airplane Mode alert (5.3) ────────────────────────────────────
+// When Airplane Mode changes and the paired Apple Watch cannot follow, iOS posts a system
+// notification from NanoSystemSettings: "Airplane Mode" and "iPhone could not disable
+// Airplane Mode on Apple Watch. You'll need to disable it directly from Apple Watch."
+// (or "could not enable"). The switch hides that alert in either direction; other
+// notifications, Home Assistant's included, are left alone.
+static BOOL rc_is_watch_airplane_alert(NSString *title, NSString *subtitle, NSString *message) {
+    if (!g_rcHideWatchAirplaneAlerts) return NO;
+    NSString *body = message.length ? message : (subtitle.length ? subtitle : title);
+    if (body.length == 0) return NO;
+    if ([body rangeOfString:@"Airplane Mode on Apple Watch" options:NSCaseInsensitiveSearch].location == NSNotFound) return NO;
+    return [body rangeOfString:@"could not" options:NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
 static NSArray<NSDictionary *> *rc_muted_notifications_list(void) {
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
@@ -4348,9 +4364,10 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return NO;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) return NO;
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) return NO;
     }
     return %orig;
 }
@@ -4362,10 +4379,14 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) {
             SRLogMin(@"[AppNotif] Suppressed notification request from %@", sec ?: parent);
+            return;
+        }
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
+            SRLogMin(@"[WatchAlert] Suppressed Airplane Mode Watch alert from %@", sec ?: parent ?: @"system");
             return;
         }
     }
@@ -4382,9 +4403,12 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) {
+            return;
+        }
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
             return;
         }
     }
@@ -15948,6 +15972,8 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
           @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
           @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
+        @{@"key": @"hide-watch-airplane-alerts", @"aliases": @[@"watch airplane alerts", @"watch airplane alert", @"watch airplane", @"airplane mode watch alerts", @"airplane mode alert", @"hide watch airplane alerts", @"hide airplane alerts"],
+          @"config": @"hideWatchAirplaneAlerts", @"name": @"Hide Watch Airplane Alerts", @"requires": @"iphone"},
         @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
         @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
@@ -30961,6 +30987,13 @@ static NSString *g_rcReachabilitySwipeKey = nil;
         NSString *parent = [bulletin respondsToSelector:@selector(parentSectionID)] ? rc_clear_safe_string([bulletin performSelector:@selector(parentSectionID)]) : nil;
         if (rc_is_app_notifications_muted(sec, parent)) {
             SRLogMin(@"[AppNotif] Suppressed bulletin from %@", sec ?: parent);
+            return;
+        }
+        NSString *title = [bulletin respondsToSelector:@selector(title)] ? rc_clear_safe_string([bulletin performSelector:@selector(title)]) : nil;
+        NSString *subtitle = [bulletin respondsToSelector:@selector(subtitle)] ? rc_clear_safe_string([bulletin performSelector:@selector(subtitle)]) : nil;
+        NSString *message = [bulletin respondsToSelector:@selector(message)] ? rc_clear_safe_string([bulletin performSelector:@selector(message)]) : nil;
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
+            SRLogMin(@"[WatchAlert] Suppressed Airplane Mode Watch alert bulletin from %@", sec ?: parent ?: @"system");
             return;
         }
     }

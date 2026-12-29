@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Hide Watch Airplane Alerts**: Settings > iOS Tweaks has a Notifications switch that hides the notification saying the iPhone could not turn Airplane Mode on or off on Apple Watch ("iPhone could not disable Airplane Mode on Apple Watch..."), in either direction. Other notifications, Home Assistant's included, are unchanged. It is off until switched on; the Web UI and `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` control the same switch.
 - **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser; a regular `rc url` after one switches Safari back to normal browsing.
 - **Swipe on trigger tiles**: in the Compact layout, swiping a trigger to the left shows its controls: Favorite, Turn Off, Share and Delete. They were only in Edit before, or not in Compact at all.
 - **Turn a trigger off**: a trigger can be turned off and on again without losing its actions, from a swipe in the Triggers list, in both layouts, or from the menu on its page. It is dimmed and marked Off, and editing its actions no longer turns it back on. It is the same setting as the switch in the Web UI.
