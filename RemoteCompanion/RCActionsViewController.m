@@ -400,6 +400,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipCenterY;
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipWidth;
 @property (nonatomic, assign) CGFloat rcValueChipWidthValue;
+@property (nonatomic, strong) NSLayoutConstraint *rcValueChipMaxWidth;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingTrailing;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingLeading;
 @property (nonatomic, assign) CGFloat rcSavedDimmedAlpha;
@@ -664,6 +665,9 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     chip.userInteractionEnabled = NO; // a tap on the chip is a tap on the row, which opens the editor
     chip.hidden = YES;
     chip.titleLabel.isAccessibilityElement = NO; // the row reads its value, so the chip doesn't stop on it too
+    chip.titleLabel.adjustsFontSizeToFitWidth = YES; // a value just too long for its chip
+    chip.titleLabel.minimumScaleFactor = 0.75;
+    chip.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
     [self.contentView addSubview:chip];
 
@@ -673,13 +677,14 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     NSLayoutConstraint *width = [chip.widthAnchor constraintEqualToConstant:0];
     width.priority = 999; // a long value truncates in the chip rather than squeezing the title
     self.rcValueChipWidth = width;
+    self.rcValueChipMaxWidth = [chip.widthAnchor constraintLessThanOrEqualToConstant:160.0]; // set with the row's layout
     CGFloat chipHeight = MAX(30.0, ceil(chip.titleLabel.font.lineHeight) + 12.0);
 
     [NSLayoutConstraint activateConstraints:@[
         self.rcValueChipCenterY,
         width,
         [chip.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10],
-        [chip.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.46],
+        self.rcValueChipMaxWidth,
         [chip.heightAnchor constraintEqualToConstant:chipHeight],
     ]];
 }
@@ -750,7 +755,12 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
         if (fabs(self.rcValueChipCenterY.constant - rowHeight / 2.0) > 0.5) {
             self.rcValueChipCenterY.constant = rowHeight / 2.0;
         }
-        chipWidth = MIN(self.rcValueChipWidthValue, self.contentView.bounds.size.width * 0.46);
+        // Up to 46% of the row, or all that a short title leaves free
+        CGFloat rowWidth = self.contentView.bounds.size.width;
+        CGFloat titleWidth = self.textLabel.text.length ? ceil([self.textLabel.text sizeWithAttributes:@{ NSFontAttributeName: RCActionCellTitleFont() }].width) + 2.0 : rowWidth;
+        CGFloat maxChipWidth = MAX(rowWidth * 0.46, rowWidth - 6.0 - 10.0 - titleWidth - textLeft);
+        if (fabs(self.rcValueChipMaxWidth.constant - maxChipWidth) > 0.5) self.rcValueChipMaxWidth.constant = maxChipWidth;
+        chipWidth = MIN(self.rcValueChipWidthValue, maxChipWidth);
     }
     CGFloat textRight = self.contentView.bounds.size.width - 6.0f;
     if (chipWidth > 0) textRight = MIN(textRight, self.contentView.bounds.size.width - 6 - chipWidth - 10);
@@ -877,8 +887,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, assign) CGFloat titleHeaderExtraHeight;
 @property (nonatomic, strong) UITapGestureRecognizer *titleDismissTap;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
-// A multi-finger gesture's count, shown in the navigation bar as "3 Fingers"
-@property (nonatomic, strong) UIBarButtonItem *fingersButton;
+// A gesture's finger count, or the part of the bar it's for, in the navigation bar
+@property (nonatomic, strong) UIBarButtonItem *variantButton;
 // Shown left of Play on an empty sequence when an action has been copied, so the copy can land
 // without a row to long-press
 @property (nonatomic, strong) UIBarButtonItem *pasteButton;
@@ -1964,27 +1974,15 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:excluded];
     }
 
-    // A multi-finger gesture's count. Moving it carries the whole trigger, so the count lives here
-    // and the New Trigger menu never needs a row per count.
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(key, &multiKind, &multiFingers) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
-        NSMutableArray<UIMenuElement *> *fingerChoices = [NSMutableArray array];
-        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
-                                                   image:nil
-                                              identifier:nil
-                                                 handler:^(__unused UIAction *a) {
-                [weakSelf changeFingers:n];
-            }];
-            choice.state = (n == multiFingers) ? UIMenuElementStateOn : UIMenuElementStateOff;
-            [fingerChoices addObject:choice];
-        }
-        [items addObject:[UIMenu menuWithTitle:@"Fingers"
-                                         image:[UIImage systemImageNamed:@"hand.point.up.left.fill"]
+    // A gesture's finger count or position on a bar. Changing it carries the whole trigger, so it
+    // lives here and the New Trigger menu never needs a row per version.
+    if (RCTriggerVariantKeys(key) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
+        BOOL fingers = RCMultiFingerParseKey(key, NULL, NULL);
+        [items addObject:[UIMenu menuWithTitle:fingers ? @"Fingers" : @"Position"
+                                         image:[UIImage systemImageNamed:fingers ? @"hand.point.up.left.fill" : @"rectangle.split.3x1"]
                                     identifier:nil
                                        options:0
-                                      children:fingerChoices]];
+                                      children:[self variantChoices]]];
     }
 
     BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
@@ -2011,63 +2009,55 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     return items;
 }
 
-// The count of a multi-finger gesture: two through five
-- (UIMenu *)fingersMenu {
+// Every version of this trigger's gesture, the current one checked
+- (NSArray<UIMenuElement *> *)variantChoices {
     __weak typeof(self) weakSelf = self;
-    RCMultiFingerKind kind;
-    NSInteger current = 0;
-    RCMultiFingerParseKey(self.triggerKey, &kind, &current);
     NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
-    for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+    for (NSString *key in RCTriggerVariantKeys(self.triggerKey)) {
+        UIAction *choice = [UIAction actionWithTitle:RCTriggerVariantTitle(key)
                                                image:nil
                                           identifier:nil
                                              handler:^(__unused UIAction *a) {
-            [weakSelf changeFingers:n];
+            [weakSelf changeToVariant:key];
         }];
-        choice.state = (n == current) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        choice.state = [key isEqualToString:self.triggerKey] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
     }
-    return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
+    return choices;
 }
 
-- (void)refreshFingersButton {
-    NSInteger fingers = 0;
-    if (!self.fingersButton || !RCMultiFingerParseKey(self.triggerKey, NULL, &fingers)) return;
-    self.fingersButton.menu = [self fingersMenu];
-    self.fingersButton.accessibilityLabel = @"Fingers";
-    self.fingersButton.accessibilityValue = [NSString stringWithFormat:@"%ld", (long)fingers];
+- (void)refreshVariantButton {
+    if (!self.variantButton || !RCTriggerVariantKeys(self.triggerKey)) return;
+    BOOL fingers = RCMultiFingerParseKey(self.triggerKey, NULL, NULL);
+    RCBarKind kind;
+    NSString *question = RCBarParseKey(self.triggerKey, &kind, NULL) ? [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind)] : @"How Many Fingers?";
+    self.variantButton.menu = [UIMenu menuWithTitle:question children:[self variantChoices]];
+    self.variantButton.accessibilityLabel = fingers ? @"Fingers" : @"Position";
+    self.variantButton.accessibilityValue = RCTriggerVariantTitle(self.triggerKey);
 }
 
-// Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
-// excluded apps, run history), and chain steps and favorites follow it.
-- (void)changeFingers:(NSInteger)fingers {
+// Move the trigger to another finger count or position. The whole entry moves (actions, name,
+// letter tag, excluded apps, run history), and whatever uses the trigger follows it.
+- (void)changeToVariant:(NSString *)target {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSString *oldKey = self.triggerKey;
-    NSString *newKey = [cm setFingers:fingers forTrigger:oldKey];
+    NSString *newKey = [cm moveTrigger:oldKey toKey:target];
     if (!newKey) {
-        RCMultiFingerKind kind;
-        NSInteger current = 0;
-        RCMultiFingerParseKey(oldKey, &kind, &current);
-        NSString *target = RCMultiFingerKey(kind, fingers);
-        NSString *name = target ? [cm defaultNameForTrigger:target] : @"That gesture";
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Already Added"
-                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", name]
+                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", [cm defaultNameForTrigger:target]]
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        if (target) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-                if (!self.navigationController) return;
-                [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
-            }]];
-        }
+        [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            if (!self.navigationController) return;
+            [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
+        }]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
-    self.title = [cm displayNameForTrigger:newKey];
-    [self refreshFingersButton];
+    [self refreshTitle];
+    [self refreshVariantButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];
 }
@@ -2684,13 +2674,15 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
-    // A multi-finger gesture's count, in the navigation bar so it is found without a menu: the nine
-    // gestures stay nine, and the count changes here, carrying the whole trigger. Leftmost of the icons.
-    if (RCMultiFingerParseKey(_triggerKey, NULL, NULL)) {
-        UIImage *hand = [UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"];
-        self.fingersButton = [[UIBarButtonItem alloc] initWithImage:hand menu:nil];
-        [self refreshFingersButton];
-        [rightItems addObject:self.fingersButton];
+    // A gesture's finger count or status bar position, in the navigation bar so it is found without a
+    // menu. Leftmost of the icons.
+    if (RCTriggerVariantKeys(_triggerKey)) {
+        UIImage *icon = RCMultiFingerParseKey(_triggerKey, NULL, NULL)
+            ? ([UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"])
+            : [UIImage systemImageNamed:@"rectangle.split.3x1"];
+        self.variantButton = [[UIBarButtonItem alloc] initWithImage:icon menu:nil];
+        [self refreshVariantButton];
+        [rightItems addObject:self.variantButton];
     }
 
     self.navigationItem.rightBarButtonItems = rightItems;
@@ -4106,6 +4098,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"section": @"Connectivity",
             @"values": @[
                 @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF_UNTIL_TOMORROW", @"title": @"Off Until Tomorrow" },
                 @{ @"value": @"OFF", @"title": @"Off" }
             ]
         },
@@ -5909,10 +5902,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     } else {
         [items removeObject:paste];
     }
-    // Fingers stays leftmost
-    if (self.fingersButton && [items containsObject:self.fingersButton]) {
-        [items removeObject:self.fingersButton];
-        [items addObject:self.fingersButton];
+    // Fingers or Position stays leftmost
+    if (self.variantButton && [items containsObject:self.variantButton]) {
+        [items removeObject:self.variantButton];
+        [items addObject:self.variantButton];
     }
     self.navigationItem.rightBarButtonItems = items;
 }
