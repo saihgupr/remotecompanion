@@ -176,6 +176,8 @@
 - (void)setLetterTag:(NSString *)tag forTrigger:(NSString *)triggerKey;
 - (NSString *)defaultNameForTrigger:(NSString *)triggerKey;
 - (BOOL)isTriggerEnabled:(NSString *)triggerKey;
+// Turned off by the user: it has actions and doesn't run them. One without actions is only not set up yet
+- (BOOL)isTriggerTurnedOff:(NSString *)triggerKey;
 - (void)setTriggerEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey;
 - (BOOL)isTriggerFavorite:(NSString *)triggerKey;
 - (void)setTriggerFavorite:(BOOL)favorite forTrigger:(NSString *)triggerKey;

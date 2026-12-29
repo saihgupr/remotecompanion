@@ -1774,6 +1774,11 @@ static id RCMoveTriggerReferences(id value, NSString *oldKey, NSString *newKey) 
     return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"enabled"] boolValue];
 }
 
+- (BOOL)isTriggerTurnedOff:(NSString *)triggerKey {
+    id trigger = _config[@"triggers"][triggerKey];
+    return [trigger isKindOfClass:[NSDictionary class]] && [trigger[@"actions"] count] > 0 && ![trigger[@"enabled"] boolValue];
+}
+
 - (void)setTriggerEnabled:(BOOL)enabled forTrigger:(NSString *)triggerKey {
     [self triggerDict:triggerKey][@"enabled"] = @(enabled);
     [self saveConfig];
@@ -1891,12 +1896,13 @@ static id RCMoveTriggerReferences(id value, NSString *oldKey, NSString *newKey) 
 
 - (void)setActions:(NSArray *)actions forTrigger:(NSString *)triggerKey {
     NSMutableDictionary *trigger = [self triggerDict:triggerKey];
+    BOOL turnedOff = [self isTriggerTurnedOff:triggerKey];
     trigger[@"actions"] = [actions mutableCopy];
     
     // Auto-enable trigger if it has actions, auto-disable if empty. A rule's switch is its own:
-    // clearing a rule's actions must not turn the rule off.
+    // clearing a rule's actions must not turn the rule off. One the user turned off stays off.
     if (!RCTriggerIsRuleKey(triggerKey)) {
-        trigger[@"enabled"] = @(actions.count > 0);
+        trigger[@"enabled"] = @(actions.count > 0 && !turnedOff);
     }
     
     [self saveConfig];
