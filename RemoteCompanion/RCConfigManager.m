@@ -2,6 +2,7 @@
 #import "RCWidgetStore.h"
 #import "RCWidgetLookViewController.h"
 #import "RCConfigManager.h"
+#import "RCDocumentsPaths.h"
 #import "RCScreenActions.h"
 #import "RCHTTPAction.h"
 #import "RCDevAnnotateAction.h"
@@ -33,8 +34,7 @@ static NSDictionary *RCNativeQuickShortcutRequest(NSString *command) {
     return [value isKindOfClass:NSDictionary.class] ? value : nil;
 }
 
-// Use absolute path that both TrollStore app and tweak can access
-#define kConfigPath @"/var/mobile/Documents/rc_triggers.plist"
+#define kConfigPath RCDocsReadPath(@"rc_triggers.plist")
 #define kConfigChangedNotification "com.pizzaman.rc.configchanged"
 
 NSString *const RCConfigChangedNotification = @"RCConfigChangedNotification";
@@ -276,12 +276,13 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     self.notificationEntriesCache = nil;
     NSDictionary *saved = nil;
     
-    // 1. Try shared path first (persists across reinstalls)
-    saved = [NSDictionary dictionaryWithContentsOfFile:kConfigPath];
+    // 1. Try the active shared path first (persists across reinstalls)
+    NSString *sharedConfigPath = RCDocsReadPath(@"rc_triggers.plist");
+    saved = [NSDictionary dictionaryWithContentsOfFile:sharedConfigPath];
     if (saved) {
-        NSLog(@"[RCConfigManager] Loaded from shared path: %@", kConfigPath);
+        NSLog(@"[RCConfigManager] Loaded from shared path: %@", sharedConfigPath);
         struct timespec stamp;
-        if (RCConfigFileStamp(kConfigPath, &stamp)) {
+        if (RCConfigFileStamp(sharedConfigPath, &stamp)) {
             self.lastConfigFileStamp = stamp;
             self.hasConfigFileStamp = YES;
         }
@@ -293,7 +294,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
         if (saved) {
             NSLog(@"[RCConfigManager] Loaded from app Documents: %@", appConfigPath);
         } else {
-            NSLog(@"[RCConfigManager] No config file found at %@ or %@", kConfigPath, appConfigPath);
+            NSLog(@"[RCConfigManager] No config file found at %@ or %@", sharedConfigPath, appConfigPath);
         }
     }
     
@@ -1906,21 +1907,34 @@ static NSString *RCActionCommand(id item) {
     [data writeToFile:appConfigPath atomically:YES];
     NSLog(@"[RCConfigManager] Saved to app Documents: %@", appConfigPath);
     
-    // 2. Also save to shared path using POSIX (bypasses sandbox)
+    // 2. Also save to the active shared path using POSIX (bypasses sandbox)
     // 0600: config holds SSH passwords, tokens, and passcodes
-    const char *sharedPath = [kConfigPath UTF8String];
-    int fd = open(sharedPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    NSString *sharedConfigPath = RCDocsWritePath(@"rc_triggers.plist");
+    const char *sharedPath = [sharedConfigPath UTF8String];
+    int fd = open(sharedPath, O_WRONLY | O_CREAT, 0600);
     if (fd >= 0) {
-        write(fd, [data bytes], [data length]);
-        close(fd);
-        struct timespec stamp;
-        if (RCConfigFileStamp(kConfigPath, &stamp)) {
-            self.lastConfigFileStamp = stamp;
-            self.hasConfigFileStamp = YES;
+        BOOL saved = fchmod(fd, 0600) == 0 && ftruncate(fd, 0) == 0;
+        const uint8_t *bytes = data.bytes;
+        size_t remaining = data.length;
+        while (saved && remaining > 0) {
+            ssize_t count = write(fd, bytes, remaining);
+            if (count <= 0) { saved = NO; break; }
+            bytes += count;
+            remaining -= (size_t)count;
         }
-        NSLog(@"[RCConfigManager] Saved to shared path: %@", kConfigPath);
+        if (close(fd) != 0) saved = NO;
+        if (saved) {
+            struct timespec stamp;
+            if (RCConfigFileStamp(sharedConfigPath, &stamp)) {
+                self.lastConfigFileStamp = stamp;
+                self.hasConfigFileStamp = YES;
+            }
+            NSLog(@"[RCConfigManager] Saved to shared path: %@", sharedConfigPath);
+        } else {
+            NSLog(@"[RCConfigManager] Could not securely save shared path (errno=%d): %@", errno, sharedConfigPath);
+        }
     } else {
-        NSLog(@"[RCConfigManager] Could not open shared path (errno=%d): %@", errno, kConfigPath);
+        NSLog(@"[RCConfigManager] Could not open shared path (errno=%d): %@", errno, sharedConfigPath);
     }
     
     // Keep the secret-free WidgetKit snapshot in sync when triggers, routines, or widgets change

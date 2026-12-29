@@ -65,6 +65,7 @@
 #import "RCAssistantOverlay.h"
 #import "RCWidgetStore.h"
 #import "RCControlCenterWidget.h"
+#import "RCDocumentsPaths.h"
 
 // What widgets show as values (at the end, by the widget taps)
 static void rc_widget_values_config_changed(NSDictionary *config);
@@ -2188,7 +2189,7 @@ static int send_notification(RCNotifyCommand *notify, NSString *identifier, BOOL
 
 // ============ TRIGGER CONFIG SYSTEM ============
 #define kTriggerConfigFilename @"rc_triggers.plist"
-#define kTriggerConfigPath @"/var/mobile/Documents/rc_triggers.plist"
+#define kTriggerConfigPath RCDocsReadPath(kTriggerConfigFilename)
 #define kConfigChangedNotification "com.pizzaman.rc.configchanged"
 
 static NSDictionary *g_triggerConfig = nil;
@@ -2591,9 +2592,9 @@ static NSTimeInterval RC_StatusBarDoubleTapWindow(void) { return RC_ConfigTiming
 static NSString *find_config_path() {
     NSFileManager *fm = [NSFileManager defaultManager];
     
-    // First try the shared path
-    if ([fm fileExistsAtPath:kTriggerConfigPath]) {
-        return kTriggerConfigPath;
+    // Try the active shared path first, then the other path during the transition.
+    for (NSString *sharedPath in RCDocsPathCandidates(kTriggerConfigFilename)) {
+        if ([fm fileExistsAtPath:sharedPath]) return sharedPath;
     }
     
     // Search for RemoteCompanion app container. That lists every app's data folder, and this
@@ -3121,7 +3122,6 @@ static NSString *rc_read_file_base64(NSString *path) {
 // "restore backup" applies the bundle the app (or rc restore) leaves at the path
 // below. The app reads both, so there is one implementation of the format.
 
-#define kRCBackupRestorePath @"/var/mobile/Documents/rc_restore.json"
 #define kRCBackupFormat @"rc-backup"
 #define kRCBackupVersion 1
 
@@ -3209,7 +3209,7 @@ static NSString *rc_backup_json(BOOL secrets) {
         // token to read them, so an export without secrets leaves them out; importing it keeps the
         // device's own (a restore writes only the files a backup has)
         if (!secrets && [name isEqualToString:@"rc_variables.json"]) continue;
-        NSDictionary *entry = rc_backup_file_entry([@"/var/mobile/Documents" stringByAppendingPathComponent:name]);
+        NSDictionary *entry = rc_backup_file_entry(RCDocsReadPath(name));
         if (entry) files[[@"documents/" stringByAppendingString:name]] = entry;
     }
 
@@ -3276,11 +3276,12 @@ static BOOL rc_backup_install_root_file(NSString *path, NSData *data, mode_t mod
 }
 
 static NSString *rc_restore_backup(void) {
-    NSData *data = [NSData dataWithContentsOfFile:kRCBackupRestorePath];
+    NSString *restorePath = RCDocsReadPath(@"rc_restore.json");
+    NSData *data = [NSData dataWithContentsOfFile:restorePath];
     if (!data) return @"Error: No backup to restore\n";
 
     // Do not leave a bundle with all the passwords sitting in Documents
-    [[NSFileManager defaultManager] removeItemAtPath:kRCBackupRestorePath error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:restorePath error:NULL];
 
     id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     if (![parsed isKindOfClass:[NSDictionary class]]) return @"Error: Not a backup file\n";
@@ -3304,12 +3305,20 @@ static NSString *rc_restore_backup(void) {
     // Keep the current state next to it in case the wrong file was picked
     NSString *stamp = rc_backup_timestamp();
     NSFileManager *fm = [NSFileManager defaultManager];
-    [fm copyItemAtPath:@"/var/mobile/Documents/rc_triggers.plist"
-                toPath:[NSString stringWithFormat:@"/var/mobile/Documents/rc_triggers.plist.bak-%@", stamp]
-                 error:NULL];
-    [fm copyItemAtPath:@"/var/mobile/Documents/rc_addons.json"
-                toPath:[NSString stringWithFormat:@"/var/mobile/Documents/rc_addons.json.bak-%@", stamp]
-                 error:NULL];
+    [fm createDirectoryAtPath:RCDocumentsBackupsDir withIntermediateDirectories:YES
+                   attributes:@{NSFilePosixPermissions: @0700} error:NULL];
+    NSString *savedConfig = RCDocsReadPath(@"rc_triggers.plist");
+    NSString *savedAddOns = RCDocsReadPath(@"rc_addons.json");
+    if ([fm fileExistsAtPath:savedConfig]) {
+        [fm copyItemAtPath:savedConfig
+                    toPath:[RCDocumentsBackupsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"rc_triggers.plist.bak-%@", stamp]]
+                     error:NULL];
+    }
+    if ([fm fileExistsAtPath:savedAddOns]) {
+        [fm copyItemAtPath:savedAddOns
+                    toPath:[RCDocumentsBackupsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"rc_addons.json.bak-%@", stamp]]
+                     error:NULL];
+    }
 
     NSError *error = nil;
     NSData *plist = [NSPropertyListSerialization dataWithPropertyList:config
@@ -3317,7 +3326,7 @@ static NSString *rc_restore_backup(void) {
                                                               options:0
                                                                 error:&error];
     if (!plist) return [NSString stringWithFormat:@"Error: %@\n", error.localizedDescription ?: @"Could not read the configuration"];
-    if (!rc_write_file(@"/var/mobile/Documents/rc_triggers.plist", plist, 0600)) {
+    if (!rc_write_file(RCDocsWritePath(@"rc_triggers.plist"), plist, 0600)) {
         return @"Error: Could not write the configuration\n";
     }
 
@@ -3340,7 +3349,7 @@ static NSString *rc_restore_backup(void) {
                 // Only the files a backup holds (older backups also carried the two left out above)
                 if (![rc_backup_document_names() containsObject:name]) continue;
                 if (rc_backup_name_is_safe(name)) {
-                    ok = rc_write_file([@"/var/mobile/Documents" stringByAppendingPathComponent:name], fileData, mode);
+                    ok = rc_write_file(RCDocsWritePath(name), fileData, mode);
                 }
             } else if ([key hasPrefix:@"preferences/"]) {
                 NSString *name = [key substringFromIndex:12];
@@ -3977,7 +3986,7 @@ static NSString *rc_fill_placeholders(NSString *text);
 static void rc_clear_extract_fields(id request, NSString **sectionIDOut, NSString **parentSectionIDOut, NSString **titleOut, NSString **subtitleOut, NSString **messageOut, id *bulletinOut);
 
 // ── Per-app temporary notification muting (5.3) ──────────────────────────────
-static NSString *const kRCMutedNotificationsPath = @"/var/mobile/Documents/rc_muted_notifications.plist";
+#define kRCMutedNotificationsPath RCDocsWritePath(@"rc_muted_notifications.plist")
 static NSMutableDictionary<NSString *, NSNumber *> *g_rcMutedNotifications = nil;
 static BOOL g_rcMutedNotificationsLoaded = NO;
 static os_unfair_lock g_rcMutedNotifLock = OS_UNFAIR_LOCK_INIT;
@@ -5220,7 +5229,7 @@ static void save_trigger_config() {
     NSDictionary *config;
     @synchronized (rc_trigger_config_lock()) { config = g_triggerConfig; }
     if (!config) return;
-    NSString *sharedPath = @"/var/mobile/Documents/rc_triggers.plist";
+    NSString *sharedPath = RCDocsWritePath(@"rc_triggers.plist");
     NSError *error = nil;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:config
                                                               format:NSPropertyListXMLFormat_v1_0
@@ -5808,7 +5817,7 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
 // the run's thread instead, and that one wins over a saved variable of the same name for the rest
 // of the run. Names: letters, digits and _, not starting with a digit ("round" is taken).
 // ---------------------------------------------------------------------------
-#define kRCVariablesPath @"/var/mobile/Documents/rc_variables.json"
+#define kRCVariablesPath RCDocsWritePath(@"rc_variables.json")
 #define kRCVariablesChangedNotification "com.pizzaman.rc.variables_changed"
 #define RC_VARIABLE_MAX_LENGTH 10000
 static NSMutableDictionary<NSString *, NSString *> *g_variables;
@@ -7070,7 +7079,7 @@ static void rc_run_trace(NSInteger index, NSString *field, id value) {
 
 // Run History: the last runs of each trigger (newest first; how many is the runHistoryCount
 // setting, 10 unless set, 0 for none), kept in a file so they outlast a respring
-#define kRCRunHistoryPath @"/var/mobile/Documents/rc_run_history.json"
+#define kRCRunHistoryPath RCDocsWritePath(@"rc_run_history.json")
 static NSMutableDictionary<NSString *, NSMutableArray *> *g_runHistory;
 
 static NSInteger rc_run_history_count(void) {
@@ -9593,7 +9602,7 @@ static long rc_orientation_phone_held(void) {
 // While Set Orientation holds the lock, this file says so: SpringBoard saves the lock, and a respring or
 // crash in the meantime would otherwise bring the phone back locked in landscape (see
 // rc_orientation_clear_saved_hold, run as RemoteCompanion loads)
-#define RC_ORIENTATION_HOLD_FILE @"/var/mobile/Documents/rc_orientation_hold"
+#define RC_ORIENTATION_HOLD_FILE RCDocsWritePath(@"rc_orientation_hold")
 
 static void rc_orientation_set_held(BOOL held, long value) {
     g_rcOrientationHeldByLock = held;
@@ -14134,8 +14143,8 @@ static NSString *rc_iamlazy_root(void) {
     return access("/var/jb/usr/local/bin/ial", X_OK) == 0 ? @"/var/jb" : @"";
 }
 #define kRCIAmLazyBin [rc_iamlazy_root() stringByAppendingString:@"/usr/local/bin/ial"]
-#define kRCIAmLazyScript @"/var/mobile/Documents/rc_iamlazy.sh"
-#define kRCIAmLazyLog @"/var/mobile/Documents/rc_iamlazy.log"
+#define kRCIAmLazyScript RCDocsWritePath(@"rc_iamlazy.sh")
+#define kRCIAmLazyLog RCDocsWritePath(@"rc_iamlazy.log")
 
 static NSString *rc_iamlazy_dir(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -14199,7 +14208,7 @@ static NSString *rc_iamlazy_backup(void) {
     NSString *script =
         @"#!/bin/sh\n"
          "JB=@JB@\n"
-         "LOG=/var/mobile/Documents/rc_iamlazy.log\n"
+         "LOG=@RC_LOG_PATH@\n"
          "FIFO=/tmp/rc_iamlazy_$$.fifo\n"
          "rm -f \"$FIFO\"\n"
          "mkfifo \"$FIFO\"\n"
@@ -14232,6 +14241,7 @@ static NSString *rc_iamlazy_backup(void) {
          "echo \"exit=$STATUS $(date)\" >> \"$LOG\"\n"
          "exit \"$STATUS\"\n";
     script = [script stringByReplacingOccurrencesOfString:@"@JB@" withString:rc_iamlazy_root()];
+    script = [script stringByReplacingOccurrencesOfString:@"@RC_LOG_PATH@" withString:kRCIAmLazyLog];
     NSError *writeError = nil;
     if (![script writeToFile:kRCIAmLazyScript atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
         return [NSString stringWithFormat:@"Error: Could not write the backup script: %@\n",
@@ -15297,6 +15307,7 @@ static NSString *rc_ssh_share_trigger_script(void) {
     @"  *) echo \"RC_NOT_IOS:$OS/$ARCH\" >&2; exit 41 ;;\n"
     @"esac\n"
     @"TARGET_DIR=\"/var/mobile/Documents\"\n"
+    @"if [ \"$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)\" = 1 ]; then TARGET_DIR=\"/var/mobile/Documents/RemoteCompanion\"; fi\n"
     @"TARGET=\"$TARGET_DIR/rc_triggers.plist\"\n"
     @"if [ ! -d \"$TARGET_DIR\" ]; then\n"
     @"  echo \"RC_NO_MOBILE_DOCS\" >&2; exit 42\n"
@@ -23630,7 +23641,7 @@ static void start_web_server() {
                                     @{@"command": @"open <bundleId>", @"desc": @"System: Launch an application by bundle identifier"},
                                     @{@"command": @"nav <panel>", @"desc": @"Companion: Open app panel (triggers, settings, ha, km, mqtt, add)"},
                                     @{@"command": @"backup config [no-secrets]", @"desc": @"Companion: Save everything (settings, integrations, add-ons) as one backup JSON; no-secrets hides passwords, tokens and typed passcodes"},
-                                    @{@"command": @"restore backup", @"desc": @"Companion: Apply the full backup left at /var/mobile/Documents/rc_restore.json"},
+                                    @{@"command": @"restore backup", @"desc": @"Companion: Apply the full backup left at /var/mobile/Documents/RemoteCompanion/rc_restore.json"},
                                     @{@"command": @"export config", @"desc": @"Companion: Export the configuration as JSON"},
                                     @{@"command": @"kill <bundleId>", @"desc": @"System: Force-close an application"},
                                     @{@"command": @"kill current", @"desc": @"System: Force-close the currently focused app"},
@@ -23965,6 +23976,26 @@ static void start_web_server() {
     });
 }
 
+static BOOL rc_remove_stale_unix_socket(NSString *path) {
+    struct stat st;
+    if (lstat(path.fileSystemRepresentation, &st) != 0) return errno == ENOENT;
+    if (!S_ISSOCK(st.st_mode)) { errno = EEXIST; return NO; }
+
+    int probe = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (probe < 0) return NO;
+    struct sockaddr_un address;
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    strncpy(address.sun_path, path.fileSystemRepresentation, sizeof(address.sun_path) - 1);
+    int result = connect(probe, (struct sockaddr *)&address, sizeof(address));
+    int connectError = errno;
+    close(probe);
+    if (result == 0) { errno = EADDRINUSE; return NO; }
+    if (connectError == ENOENT) return YES;
+    if (connectError != ECONNREFUSED) { errno = connectError; return NO; }
+    return unlink(path.fileSystemRepresentation) == 0 || errno == ENOENT;
+}
+
 static void start_server() {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         // Server starts always, but will refuse commands if disabled in config
@@ -23973,7 +24004,8 @@ static void start_server() {
         struct sockaddr_un address;
         int addrlen = sizeof(address);
         
-        NSString *socketPath = @"/var/mobile/Documents/rc.sock";
+        NSString *socketPath = RCDocsWritePath(@"rc.sock");
+        NSString *legacySocketPath = RCDocsLegacyPath(@"rc.sock");
 
         if ((server_fd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
             SRLogMin(@"[RemoteCommand] ERROR: Failed to create socket (errno: %d)", errno);
@@ -23983,8 +24015,11 @@ static void start_server() {
         // Prevent socket file descriptor inheritance to child processes
         fcntl(server_fd, F_SETFD, FD_CLOEXEC);
 
-        // Unlink any existing socket file
-        unlink([socketPath UTF8String]);
+        if (!rc_remove_stale_unix_socket(socketPath)) {
+            SRLogMin(@"[RemoteCommand] ERROR: Existing socket path %@ could not be safely removed (%d - %s)", socketPath, errno, strerror(errno));
+            close(server_fd);
+            return;
+        }
         
         memset(&address, 0, sizeof(struct sockaddr_un));
         address.sun_family = AF_UNIX;
@@ -24005,6 +24040,9 @@ static void start_server() {
             return;
         }
 
+        if (![legacySocketPath isEqualToString:socketPath] && !rc_remove_stale_unix_socket(legacySocketPath)) {
+            SRLogMin(@"[RemoteCommand] Legacy socket path %@ was left in place (%d - %s)", legacySocketPath, errno, strerror(errno));
+        }
         SRLogMin(@"[RemoteCommand] Server listening on UNIX socket %@... Waiting for connections.", socketPath);
 
         while (1) {
@@ -32959,6 +32997,10 @@ static void rc_top_affordance_refresh(void) {
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
+        if (!RCDocumentsMigrateLegacy()) {
+            NSLog(@"[RemoteCommand] RemoteCompanion document migration failed; tweak startup is disabled");
+            return;
+        }
         g_powerGuardStart = CFAbsoluteTimeGetCurrent();
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });

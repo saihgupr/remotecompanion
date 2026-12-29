@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - **Check for the action lists**: `tools/action-lists.py` compares the app's action picker, names, icons and editors with the Web UI's and with the commands the tweak knows, and says where an action is missing. `build.sh` runs it and shows a warning. The differences there were already are listed in the script.
+- **Persistent data folder**: on the first SpringBoard start after this update, RemoteCompanion moves its allowlisted files, custom tones and Test Kit reports from `/var/mobile/Documents` into `/var/mobile/Documents/RemoteCompanion`. When both copies exist, the newer copy remains active and the other is kept under `Backups`; unrelated files stay put. Scripts and add-ons that hard-code the old RemoteCompanion paths, including `rc.sock`, need updating. Before downgrading to a build that predates this change, copy the managed files back to `/var/mobile/Documents`.
 
 ### Fixed
 - **Missing action names and icons**: in a trigger's list, the two Ask RC Assistant actions and IAmLazy: Back Up Tweaks now have their name and icon in the app and the Web UI. In the Web UI, so do Copy Text on Screen, Copy All Text on Screen and NFC Scanner, and App Switcher, Previous App, Soft Reboot, Userspace Reboot, Refresh Icon Cache and Disconnect AirPlay have their icon.

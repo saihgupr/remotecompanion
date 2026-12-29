@@ -1,13 +1,13 @@
 #import "RCBackup.h"
 #import "RCConfigManager.h"
+#import "RCDocumentsPaths.h"
 #include <fcntl.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
-static NSString *const kRCBackupSocketPath = @"/var/mobile/Documents/rc.sock";
-static NSString *const kRCBackupRestorePath = @"/var/mobile/Documents/rc_restore.json";
 static NSString *const kRCBackupFormat = @"rc-backup";
 
 @implementation RCBackup
@@ -19,22 +19,27 @@ static NSString *const kRCBackupFormat = @"rc-backup";
 + (NSString *)sendTweakCommand:(NSString *)command {
     if (command.length == 0) return nil;
 
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return nil;
+    int fd = -1;
+    for (NSString *socketPath in RCDocsPathCandidates(@"rc.sock")) {
+        int candidate = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (candidate < 0) continue;
 
-    struct timeval timeout = { .tv_sec = 10, .tv_usec = 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+        struct timeval timeout = { .tv_sec = 10, .tv_usec = 0 };
+        setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
-    struct sockaddr_un addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    strlcpy(addr.sun_path, kRCBackupSocketPath.UTF8String, sizeof(addr.sun_path));
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sun_family = AF_UNIX;
+        strlcpy(addr.sun_path, socketPath.UTF8String, sizeof(addr.sun_path));
 
-    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        close(fd);
-        return nil;
+        if (connect(candidate, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+            fd = candidate;
+            break;
+        }
+        close(candidate);
     }
+    if (fd < 0) return nil;
 
     NSData *commandData = [command dataUsingEncoding:NSUTF8StringEncoding];
     write(fd, commandData.bytes, commandData.length);
@@ -82,30 +87,31 @@ static NSString *const kRCBackupFormat = @"rc-backup";
 
     // The payload is too large for one socket command, so leave it where the tweak
     // reads it and remove it there. 0600: it holds every password and token.
-    int fd = open(kRCBackupRestorePath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    NSString *restorePath = RCDocsWritePath(@"rc_restore.json");
+    int fd = open(restorePath.fileSystemRepresentation, O_WRONLY | O_CREAT, 0600);
     if (fd < 0) {
-        if (error) *error = [self errorWithMessage:[NSString stringWithFormat:@"Could not write %@", kRCBackupRestorePath]];
+        if (error) *error = [self errorWithMessage:[NSString stringWithFormat:@"Could not write %@", restorePath]];
         return NO;
     }
+    BOOL written = fchmod(fd, 0600) == 0 && ftruncate(fd, 0) == 0;
     const uint8_t *bytes = data.bytes;
     size_t left = data.length;
-    BOOL written = YES;
-    while (left > 0) {
+    while (written && left > 0) {
         ssize_t count = write(fd, bytes, left);
         if (count <= 0) { written = NO; break; }
         bytes += count;
         left -= (size_t)count;
     }
-    close(fd);
+    if (close(fd) != 0) written = NO;
     if (!written) {
-        [[NSFileManager defaultManager] removeItemAtPath:kRCBackupRestorePath error:NULL];
+        [[NSFileManager defaultManager] removeItemAtPath:restorePath error:NULL];
         if (error) *error = [self errorWithMessage:@"Could not write the backup to the device"];
         return NO;
     }
 
     NSString *response = [self sendTweakCommand:@"restore backup"];
     if (response.length == 0) {
-        [[NSFileManager defaultManager] removeItemAtPath:kRCBackupRestorePath error:NULL];
+        [[NSFileManager defaultManager] removeItemAtPath:restorePath error:NULL];
         if (error) *error = [self errorWithMessage:@"The tweak is not running. Respring and try again."];
         return NO;
     }

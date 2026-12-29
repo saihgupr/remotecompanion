@@ -3,7 +3,7 @@
 // Recording watches the digitizer through the HID listener (Tweak.x), so touches still reach
 // whatever is on screen and the phone is used normally until the Stop pill is tapped. Touches
 // that start on the pill are left out. A recording is saved by name in the gesture library,
-// /var/mobile/Documents/rc_gestures.plist.
+// /var/mobile/Documents/RemoteCompanion/rc_gestures.plist.
 //
 // Playback sends each frame the way the touchscreen does: positions as fractions of the screen,
 // no target, and the touchscreen's own sender ID (learned from a real touch, kept per boot). iOS
@@ -17,6 +17,7 @@
 #import <objc/message.h>
 #import <sys/sysctl.h>
 #import "RCGestures.h"
+#import "RCDocumentsPaths.h"
 
 void SRLog(NSString *format, ...);
 void SRLogMin(NSString *format, ...);
@@ -52,7 +53,7 @@ typedef struct {
     double y;
 } RCTouchFinger;
 
-static NSString *const kRCGesturesPath = @"/var/mobile/Documents/rc_gestures.plist";
+#define kRCGesturesPath RCDocsWritePath(@"rc_gestures.plist")
 static const NSTimeInterval kRCGestureMaxSeconds = 600;
 enum { kRCGestureMaxFingers = 10 }; // enum so it is a constant array size, not a VLA
 

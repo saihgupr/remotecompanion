@@ -13,8 +13,8 @@ ADDITIONAL_CFLAGS += -fno-ptrauth-objc-class-ro
 
 BUNDLE_NAME = RCCCButtonProvider
 RCCCButtonProvider_BUNDLE_EXTENSION = bundle
-RCCCButtonProvider_FILES = RCCCButton.m
-RCCCButtonProvider_CFLAGS = -fobjc-arc
+RCCCButtonProvider_FILES = RCCCButton.m ../../RemoteCompanion/RCDocumentsPaths.m
+RCCCButtonProvider_CFLAGS = -fobjc-arc -I../../RemoteCompanion
 RCCCButtonProvider_FRAMEWORKS = UIKit
 RCCCButtonProvider_PRIVATE_FRAMEWORKS = ControlCenterUIKit
 RCCCButtonProvider_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks

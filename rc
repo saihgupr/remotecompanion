@@ -2,10 +2,14 @@
 
 # Configuration
 IP="${RC_IPHONE_IP:-iphone.local}"
-SOCKET_PATH="/var/mobile/Documents/rc.sock"
+DOCUMENTS_DIR="/var/mobile/Documents"
+if [[ "$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)" == "1" ]]; then
+    DOCUMENTS_DIR="/var/mobile/Documents/RemoteCompanion"
+fi
+SOCKET_PATH="$DOCUMENTS_DIR/rc.sock"
 
 # If on device, try to read config for IP if we are default
-if [[ "$IP" == "iphone.local" && -f "/var/mobile/Documents/rc_triggers.plist" ]]; then
+if [[ "$IP" == "iphone.local" && ( -f "/var/mobile/Documents/RemoteCompanion/rc_triggers.plist" || -f "/var/mobile/Documents/rc_triggers.plist" ) ]]; then
     # We are on the device, use localhost
     IP="127.0.0.1"
 fi
@@ -69,7 +73,7 @@ rc_send_command() {
     else
         # Buffer the command on the device and pass it to rc-client as one
         # argument, for the same single-write reason as the on-device path.
-        printf '%s' "$command" | ssh -o ConnectTimeout=3 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=no mobile@$IP 'f=/tmp/rc-cmd.$$; cat > "$f"; if [ -x /var/jb/usr/bin/rc-client ]; then /var/jb/usr/bin/rc-client "$(cat "$f")"; elif [ -x /usr/bin/rc-client ]; then /usr/bin/rc-client "$(cat "$f")"; else nc -U '"$SOCKET_PATH"' < "$f"; fi; rm -f "$f"' 2>/dev/null
+        printf '%s' "$command" | ssh -o ConnectTimeout=3 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=no mobile@$IP 'f=/tmp/rc-cmd.$$; cat > "$f"; if [ -x /var/jb/usr/bin/rc-client ]; then /var/jb/usr/bin/rc-client "$(cat "$f")"; elif [ -x /usr/bin/rc-client ]; then /usr/bin/rc-client "$(cat "$f")"; else d=/var/mobile/Documents; if [ "$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)" = 1 ]; then d="$d/RemoteCompanion"; fi; nc -U "$d/rc.sock" < "$f"; fi; rm -f "$f"' 2>/dev/null
     fi
 }
 
@@ -201,7 +205,7 @@ if [[ "$1" == "import" || "$1" == "restore" || "$1" == "restore-backup" ]]; then
         exit 1
     fi
 
-    REMOTE_RESTORE="/var/mobile/Documents/rc_restore.json"
+    REMOTE_RESTORE="$DOCUMENTS_DIR/rc_restore.json"
     if [[ "$IP" == "127.0.0.1" ]]; then
         if ! cp "$IMPORT_FILE" "$REMOTE_RESTORE"; then
             echo "Error: Could not write $REMOTE_RESTORE" >&2
@@ -209,7 +213,7 @@ if [[ "$1" == "import" || "$1" == "restore" || "$1" == "restore-backup" ]]; then
         fi
         chmod 600 "$REMOTE_RESTORE" 2>/dev/null || true
     else
-        if ! ssh -o ConnectTimeout=3 -o StrictHostKeyChecking=no mobile@$IP "umask 077; cat > $REMOTE_RESTORE" < "$IMPORT_FILE"; then
+        if ! ssh -o ConnectTimeout=3 -o StrictHostKeyChecking=no mobile@$IP 'd=/var/mobile/Documents; if [ "$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)" = 1 ]; then d="$d/RemoteCompanion"; fi; umask 077; cat > "$d/rc_restore.json"' < "$IMPORT_FILE"; then
             echo "Error: Could not copy the file to $IP" >&2
             exit 1
         fi
@@ -263,9 +267,9 @@ if [[ "$1" == "backup" ]]; then
 
         HAS_EXIT=0
         if [[ "$IP" == "127.0.0.1" ]]; then
-            grep -q '^exit=' /var/mobile/Documents/rc_iamlazy.log 2>/dev/null && HAS_EXIT=1
+            grep -q '^exit=' "$DOCUMENTS_DIR/rc_iamlazy.log" 2>/dev/null && HAS_EXIT=1
         else
-            ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no mobile@$IP "grep -q '^exit=' /var/mobile/Documents/rc_iamlazy.log 2>/dev/null" && HAS_EXIT=1
+            ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no mobile@$IP 'd=/var/mobile/Documents; if [ "$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)" = 1 ]; then d="$d/RemoteCompanion"; fi; grep -q "^exit=" "$d/rc_iamlazy.log" 2>/dev/null' && HAS_EXIT=1
         fi
 
         if [ "$HAS_EXIT" -eq 1 ]; then
@@ -291,9 +295,9 @@ if [[ "$1" == "backup" ]]; then
     if [ -z "$NAME" ] || [ "$NAME" = "none" ] || [ "$NAME" = "$BEFORE" ] || [[ "$NAME" == Error:* ]]; then
         echo "Error: The backup did not finish (no new archive created)" >&2
         if [[ "$IP" == "127.0.0.1" ]]; then
-            tail -n 20 /var/mobile/Documents/rc_iamlazy.log 2>/dev/null >&2 || true
+            tail -n 20 "$DOCUMENTS_DIR/rc_iamlazy.log" 2>/dev/null >&2 || true
         else
-            ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no mobile@$IP "tail -n 20 /var/mobile/Documents/rc_iamlazy.log 2>/dev/null" >&2 || true
+            ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no mobile@$IP 'd=/var/mobile/Documents; if [ "$(cat /var/mobile/Documents/RemoteCompanion/.migration-v1-complete 2>/dev/null)" = 1 ]; then d="$d/RemoteCompanion"; fi; tail -n 20 "$d/rc_iamlazy.log" 2>/dev/null' >&2 || true
         fi
         exit 1
     fi

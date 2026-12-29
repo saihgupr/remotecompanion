@@ -73,5 +73,6 @@ RemoteCompanion_FILES += RCAppNotificationsCommand.m RCAppNotificationsEditorVie
 RemoteCompanion_FILES += RCTimerCommand.m RCTimerEditorViewController.m RCTimerEditorVariants.m
 RemoteCompanion_FILES += RCConfigManager+AppExclusions.m RCExcludedAppsViewController.m
 RemoteCompanion_FILES += RCSetupShortcuts.m
+RemoteCompanion_FILES += RCDocumentsPaths.m
 
 include $(THEOS_MAKE_PATH)/application.mk

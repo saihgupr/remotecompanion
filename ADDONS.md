@@ -542,7 +542,7 @@ phone, or from anywhere RemoteCompanion takes commands.
   (`file` picks one of its other icons). Only images the add-on itself lists are served.
 
 Each time the add-ons change, RemoteCompanion also writes what loaded to
-`/var/mobile/Documents/rc_addons.json` (with `api`, `addons`, `disabled`, `absent` and `problems`)
+`/var/mobile/Documents/RemoteCompanion/rc_addons.json` (with `api`, `addons`, `disabled`, `absent` and `problems`)
 and posts `com.saihgupr.remotecompanion.addons-changed`. The app reads that file, so it offers
 exactly the add-ons that passed these checks.
 

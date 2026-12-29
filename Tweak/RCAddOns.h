@@ -2,7 +2,7 @@
 
 // Add-ons (ADDONS.md): JSON files that add actions, conditions and banners for other apps and
 // tweaks. Read from the Add-ons folders at start and again when they change (the folders are
-// watched). What loaded is written to /var/mobile/Documents/rc_addons.json for the app.
+// watched). What loaded is written to /var/mobile/Documents/RemoteCompanion/rc_addons.json for the app.
 
 // Runs an add-on command ("<add-on id> <action> [options]"), or "addons [reload]". Returns nil
 // when no add-on has that id. Called after the built-in commands, so they always come first.

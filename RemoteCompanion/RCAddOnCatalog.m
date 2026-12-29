@@ -1,11 +1,12 @@
 #import "RCAddOnCatalog.h"
 #import "RCAddOnOptionsViewController.h"
+#import "RCDocumentsPaths.h"
 #import <notify.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 
 // Written by the tweak (Tweak/RCAddOns.m) each time the add-ons change, then the notification is
 // posted. Only add-ons that passed the tweak's checks are in it, so the app offers exactly what runs.
-static NSString *const kRCAddOnCatalogPath = @"/var/mobile/Documents/rc_addons.json";
+#define kRCAddOnCatalogPath RCDocsReadPath(@"rc_addons.json")
 static const char *kRCAddOnsChanged = "com.saihgupr.remotecompanion.addons-changed";
 
 @implementation RCAddOnCatalog

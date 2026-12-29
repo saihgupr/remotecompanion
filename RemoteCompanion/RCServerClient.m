@@ -1,4 +1,5 @@
 #import "RCServerClient.h"
+#import "RCDocumentsPaths.h"
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -20,30 +21,34 @@
 
 - (void)executeCommand:(NSString *)command timeout:(NSTimeInterval)timeout completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        int sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
-        if (sockfd < 0) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Failed to create UNIX socket"}]);
-            });
-            return;
-        }
-        
-        NSString *socketPath = @"/var/mobile/Documents/rc.sock";
-        struct sockaddr_un serv_addr;
-        memset(&serv_addr, 0, sizeof(serv_addr));
-        serv_addr.sun_family = AF_UNIX;
-        strncpy(serv_addr.sun_path, [socketPath UTF8String], sizeof(serv_addr.sun_path) - 1);
-        
+        int sockfd = -1;
+        BOOL socketCreated = NO;
         struct timeval tv;
         tv.tv_sec = 0;
         tv.tv_usec = 500000; // 500ms timeout for connect
-        setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-        setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
-        
-        if (connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) < 0) {
-            close(sockfd);
+        for (NSString *socketPath in RCDocsPathCandidates(@"rc.sock")) {
+            int candidate = socket(AF_UNIX, SOCK_STREAM, 0);
+            if (candidate < 0) continue;
+            socketCreated = YES;
+
+            struct sockaddr_un serv_addr;
+            memset(&serv_addr, 0, sizeof(serv_addr));
+            serv_addr.sun_family = AF_UNIX;
+            strlcpy(serv_addr.sun_path, socketPath.UTF8String, sizeof(serv_addr.sun_path));
+            setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof tv);
+            setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof tv);
+
+            if (connect(candidate, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) == 0) {
+                sockfd = candidate;
+                break;
+            }
+            close(candidate);
+        }
+        if (sockfd < 0) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:2 userInfo:@{NSLocalizedDescriptionKey: @"Could not connect to RemoteCompanion tweak (UNIX socket)"}]);
+                NSInteger code = socketCreated ? 2 : 1;
+                NSString *message = socketCreated ? @"Could not connect to RemoteCompanion tweak (UNIX socket)" : @"Failed to create UNIX socket";
+                if (completion) completion(nil, [NSError errorWithDomain:@"RCServerClientError" code:code userInfo:@{NSLocalizedDescriptionKey: message}]);
             });
             return;
         }

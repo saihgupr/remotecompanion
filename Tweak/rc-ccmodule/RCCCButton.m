@@ -13,6 +13,7 @@
 #import <ControlCenterUIKit/CCUIToggleModule.h>
 #import <ControlCenterUIKit/CCUIContentModule-Protocol.h>
 #import <ControlCenterUIKit/CCUIContentModuleContentViewController-Protocol.h>
+#import "RCDocumentsPaths.h"
 
 @protocol CCSModuleProvider
 @required
@@ -32,7 +33,7 @@
 - (id)listControllerForModuleIdentifier:(NSString *)identifier;
 @end
 
-static NSString *const kRCCCConfigPath = @"/var/mobile/Documents/rc_triggers.plist";
+#define kRCCCConfigPath RCDocsReadPath(@"rc_triggers.plist")
 static NSString *const kRCCCTriggerPrefix = @"trigger_cc_button_";
 static NSString *const kRCCCHoldTriggerPrefix = @"trigger_cc_button_hold_";
 static NSString *const kRCCCModuleIdPrefix = @"com.saihgupr.remotecompanion.ccbutton";

@@ -1,5 +1,6 @@
 #import "RCAddOns.h"
 #import "RCAddOnsBuiltins.h"
+#import "RCDocumentsPaths.h"
 #import "RCToastPill.h"
 #import <UIKit/UIKit.h>
 #import <notify.h>
@@ -42,15 +43,15 @@ static NSMutableArray<NSNumber *> *rcao_eventTokens;
 
 // What loaded, for the app (RCAddOnCatalog reads it): {"api", "addons", "absent", "problems"}.
 // Rewritten on each change, then kRCAOChanged is posted.
-static NSString *const kRCAOCatalogPath = @"/var/mobile/Documents/rc_addons.json";
+#define kRCAOCatalogPath RCDocsWritePath(@"rc_addons.json")
 static const char *kRCAOChanged = "com.saihgupr.remotecompanion.addons-changed";
 
 // Ids of the add-ons the user turned off (addons disable <id>): a JSON list, kept by the tweak
-static NSString *const kRCAOOffPath = @"/var/mobile/Documents/rc_addons_off.json";
+#define kRCAOOffPath RCDocsWritePath(@"rc_addons_off.json")
 
 // Ids of the add-ons allowed to run programs as root ("root": true). Off until the user turns it
 // on for that add-on (the switch on its page in the app, or addons root <id> on).
-static NSString *const kRCAORootPath = @"/var/mobile/Documents/rc_addons_root.json";
+#define kRCAORootPath RCDocsWritePath(@"rc_addons_root.json")
 
 // A JSON list of add-on ids kept by the tweak (kRCAOOffPath, kRCAORootPath)
 static NSArray<NSString *> *rcao_ids_at(NSString *path) {

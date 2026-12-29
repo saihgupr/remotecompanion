@@ -35,32 +35,55 @@ static int rc_parent_is_springboard(void) {
 }
 
 // RemoteCommand's config, written by the app: Settings > Security
-#define RC_CONFIG_PATH "/var/mobile/Documents/rc_triggers.plist"
+#define RC_CONFIG_PATH "/var/mobile/Documents/RemoteCompanion/rc_triggers.plist"
+#define RC_CONFIG_PATH_LEGACY "/var/mobile/Documents/rc_triggers.plist"
+#define RC_MIGRATION_MARKER "/var/mobile/Documents/RemoteCompanion/.migration-v1-complete"
+
+static int rc_documents_migration_complete(void) {
+    FILE *marker = fopen(RC_MIGRATION_MARKER, "rb");
+    if (!marker) return 0;
+    char version[3] = {0};
+    size_t length = fread(version, 1, sizeof version, marker);
+    int failed = ferror(marker);
+    fclose(marker);
+    return !failed && ((length == 1 && version[0] == '1') ||
+                       (length == 2 && version[0] == '1' && version[1] == '\n'));
+}
 
 // "Allow Direct Root Helper Calls", off unless the user turns it on. Reading this file is safe:
 // a bad value just means the check below stays in force.
 static int rc_direct_calls_allowed(void) {
-    CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)RC_CONFIG_PATH, strlen(RC_CONFIG_PATH), false);
-    if (!url) return 0;
-    CFReadStreamRef stream = CFReadStreamCreateWithFile(kCFAllocatorDefault, url);
-    CFRelease(url);
-    if (!stream) return 0;
-    int allowed = 0;
-    if (CFReadStreamOpen(stream)) {
-        CFPropertyListRef plist = CFPropertyListCreateWithStream(kCFAllocatorDefault, stream, 0, kCFPropertyListImmutable, NULL, NULL);
-        if (plist) {
-            if (CFGetTypeID(plist) == CFDictionaryGetTypeID()) {
-                CFTypeRef value = CFDictionaryGetValue((CFDictionaryRef)plist, CFSTR("allowDirectRootHelper"));
-                if (value && CFGetTypeID(value) == CFBooleanGetTypeID()) {
-                    allowed = CFBooleanGetValue((CFBooleanRef)value) ? 1 : 0;
-                }
-            }
-            CFRelease(plist);
-        }
-        CFReadStreamClose(stream);
+    const char *paths[] = { RC_CONFIG_PATH, RC_CONFIG_PATH_LEGACY };
+    if (!rc_documents_migration_complete()) {
+        paths[0] = RC_CONFIG_PATH_LEGACY;
+        paths[1] = RC_CONFIG_PATH;
     }
-    CFRelease(stream);
-    return allowed;
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)paths[i], strlen(paths[i]), false);
+        if (!url) continue;
+        CFReadStreamRef stream = CFReadStreamCreateWithFile(kCFAllocatorDefault, url);
+        CFRelease(url);
+        if (!stream) continue;
+        int allowed = 0;
+        int validConfig = 0;
+        if (CFReadStreamOpen(stream)) {
+            CFPropertyListRef plist = CFPropertyListCreateWithStream(kCFAllocatorDefault, stream, 0, kCFPropertyListImmutable, NULL, NULL);
+            if (plist) {
+                if (CFGetTypeID(plist) == CFDictionaryGetTypeID()) {
+                    validConfig = 1;
+                    CFTypeRef value = CFDictionaryGetValue((CFDictionaryRef)plist, CFSTR("allowDirectRootHelper"));
+                    if (value && CFGetTypeID(value) == CFBooleanGetTypeID()) {
+                        allowed = CFBooleanGetValue((CFBooleanRef)value) ? 1 : 0;
+                    }
+                }
+                CFRelease(plist);
+            }
+            CFReadStreamClose(stream);
+        }
+        CFRelease(stream);
+        if (validConfig) return allowed;
+    }
+    return 0;
 }
 
 // IOHIDEvent types and private function pointers

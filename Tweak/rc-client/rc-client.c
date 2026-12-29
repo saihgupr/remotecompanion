@@ -2,31 +2,46 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 
 int main(int argc, char *argv[]) {
-    int sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (sockfd < 0) {
-        perror("socket");
-        return 1;
-    }
-    
-    struct sockaddr_un serv_addr;
-    memset(&serv_addr, 0, sizeof(serv_addr));
-    serv_addr.sun_family = AF_UNIX;
-    strncpy(serv_addr.sun_path, "/var/mobile/Documents/rc.sock", sizeof(serv_addr.sun_path) - 1);
-    
+    int sockfd = -1;
+    int connectError = 0;
+    const char *socketPaths[] = {
+        "/var/mobile/Documents/RemoteCompanion/rc.sock",
+        "/var/mobile/Documents/rc.sock",
+    };
+
     struct timeval tv;
     // A handoff waits up to 30 s for the other device's app to start, then lines the
     // position up before it answers; a full backup restore can also take a few seconds.
     // Long enough for both, short enough that a dead tweak does not hang a script forever.
     tv.tv_sec = 45;
     tv.tv_usec = 0;
-    setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-    setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
-    
-    if (connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) < 0) {
+    for (size_t i = 0; i < sizeof(socketPaths) / sizeof(socketPaths[0]); i++) {
+        int candidate = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (candidate < 0) {
+            perror("socket");
+            return 1;
+        }
+        setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
+        setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
+
+        struct sockaddr_un serv_addr;
+        memset(&serv_addr, 0, sizeof(serv_addr));
+        serv_addr.sun_family = AF_UNIX;
+        strncpy(serv_addr.sun_path, socketPaths[i], sizeof(serv_addr.sun_path) - 1);
+        if (connect(candidate, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) == 0) {
+            sockfd = candidate;
+            break;
+        }
+        connectError = errno;
+        close(candidate);
+    }
+    if (sockfd < 0) {
+        errno = connectError;
         perror("connect");
         return 1;
     }

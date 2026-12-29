@@ -296,7 +296,7 @@
   {"command": "stop run <runId>", "args": "run id", "description": "Stop a run by its id", "category": "Triggers & Config", "example": "stop run 3", "status": "running"},
   {"command": "delay <time>", "args": "time", "description": "Wait before the next action in a sequence (30 or 30s, 5m, 2h)", "category": "Triggers & Config", "example": "delay 5m", "status": ""},
   {"command": "backup config", "args": "", "description": "Save settings, integrations and triggers as one backup JSON", "category": "Triggers & Config", "example": "backup config", "status": ""},
-  {"command": "restore backup", "args": "", "description": "Apply the backup left at /var/mobile/Documents/rc_restore.json", "category": "Triggers & Config", "example": "restore backup", "status": ""},
+  {"command": "restore backup", "args": "", "description": "Apply the backup left at /var/mobile/Documents/RemoteCompanion/rc_restore.json", "category": "Triggers & Config", "example": "restore backup", "status": ""},
 
   {"command": "var list", "args": "", "description": "The saved variables", "category": "Variables", "example": "var list", "status": ""},
   {"command": "var get <name>", "args": "name", "description": "One variable's value", "category": "Variables", "example": "var get mood", "status": ""},
@@ -313,7 +313,7 @@
   {"command": "tweaks keep-audio <on|off|toggle>", "args": "on|off|toggle", "description": "Keep supported video app audio playing when the device locks", "category": "Tweaks", "example": "tweaks keep-audio on", "status": "tweaks keep-audio"},
   {"command": "tweaks all <on|off>", "args": "on|off", "description": "Set every Tweaks switch at once", "category": "Tweaks", "example": "tweaks all off", "status": "tweaks"},
 
-  {"command": "read file <path>", "args": "path", "description": "Read a file on the phone as base64", "category": "Files & Shell", "example": "read file /var/mobile/Documents/rc_triggers.plist", "status": ""},
+  {"command": "read file <path>", "args": "path", "description": "Read a file on the phone as base64", "category": "Files & Shell", "example": "read file /var/mobile/Documents/RemoteCompanion/rc_triggers.plist", "status": ""},
   {"command": "exec <command>", "args": "shell command", "description": "Run a shell command as the mobile user", "category": "Files & Shell", "example": "exec ls /var/mobile", "status": ""},
   {"command": "root <command>", "args": "shell command", "description": "Run a shell command as root", "category": "Files & Shell", "example": "root ls /var/jb", "status": ""},
   {"command": "sudo <command>", "args": "shell command", "description": "Alias of root", "category": "Files & Shell", "example": "sudo ls /var/jb", "status": ""},
@@ -326,7 +326,7 @@
 
   {"command": "addons", "args": "", "description": "List the installed add-ons and their commands", "category": "Add-ons", "example": "addons", "status": ""},
   {"command": "addons reload", "args": "", "description": "Reload add-ons from disk", "category": "Add-ons", "example": "addons reload", "status": ""},
-  {"command": "addons validate <file>", "args": "path", "description": "Check that a file is a valid add-on", "category": "Add-ons", "example": "addons validate /var/mobile/Documents/myaddon.json", "status": ""},
+  {"command": "addons validate <file>", "args": "path", "description": "Check that a file is a valid add-on", "category": "Add-ons", "example": "addons validate /var/mobile/Documents/RemoteCompanion/myaddon.json", "status": ""},
   {"command": "addons enable <id>", "args": "add-on id", "description": "Turn an add-on back on", "category": "Add-ons", "example": "addons enable myaddon", "status": "addons"},
   {"command": "addons disable <id>", "args": "add-on id", "description": "Turn an add-on off without uninstalling it", "category": "Add-ons", "example": "addons disable myaddon", "status": "addons"},
   {"command": "addons settings <id>", "args": "add-on id", "description": "An add-on's settings as JSON", "category": "Add-ons", "example": "addons settings myaddon", "status": ""},

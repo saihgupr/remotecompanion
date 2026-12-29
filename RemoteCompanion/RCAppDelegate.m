@@ -1,4 +1,5 @@
 #import "RCAppDelegate.h"
+#import "RCDocumentsPaths.h"
 #import "RCLocationTriggerViewController.h"
 #import "RCWhatsNew.h"
 #import "RCServerClient.h"
@@ -26,10 +27,11 @@
 
 #define RCLog(...) do { \
     NSString *msg__ = [NSString stringWithFormat:__VA_ARGS__]; \
-    NSFileHandle *fh__ = [NSFileHandle fileHandleForWritingAtPath:@"/var/mobile/Documents/rclog.txt"]; \
+    NSString *logPath__ = RCDocsWritePath(@"rclog.txt"); \
+    NSFileHandle *fh__ = [NSFileHandle fileHandleForWritingAtPath:logPath__]; \
     if (!fh__) { \
-        [@"" writeToFile:@"/var/mobile/Documents/rclog.txt" atomically:YES encoding:NSUTF8StringEncoding error:nil]; \
-        fh__ = [NSFileHandle fileHandleForWritingAtPath:@"/var/mobile/Documents/rclog.txt"]; \
+        [@"" writeToFile:logPath__ atomically:YES encoding:NSUTF8StringEncoding error:nil]; \
+        fh__ = [NSFileHandle fileHandleForWritingAtPath:logPath__]; \
     } \
     [fh__ seekToEndOfFile]; \
     NSString *line__ = [NSString stringWithFormat:@"%@\n", msg__]; \
@@ -62,7 +64,7 @@
 }
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    [@"--- APP LAUNCH ---" writeToFile:@"/var/mobile/Documents/rclog.txt" atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [@"--- APP LAUNCH ---" writeToFile:RCDocsWritePath(@"rclog.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
     RCLog(@"App launched! starting didFinishLaunchingWithOptions");
     
     // Notification actions post as this app; show them while it's open too

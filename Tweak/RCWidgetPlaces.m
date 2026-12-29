@@ -1,4 +1,5 @@
 #import "RCWidgetPlaces.h"
+#import "RCDocumentsPaths.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <fcntl.h>
@@ -8,7 +9,7 @@ void SRLogMin(NSString *format, ...);
 
 static NSString *const kLayoutFolder = @"/var/mobile/Library/SpringBoard";
 static NSString *const kLayoutPath = @"/var/mobile/Library/SpringBoard/IconState.plist";
-static NSString *const kSavedPath = @"/var/mobile/Documents/rc_widget_places.plist"; // @{ session, dropped, layout }
+#define kSavedPath RCDocsWritePath(@"rc_widget_places.plist") // @{ session, dropped, layout }
 static NSString *const kExtension = @"com.saihgupr.remotecompanion.widget";
 static const NSInteger kPageCells = 24;
 static const NSUInteger kStackWidgets = 10; // the most iOS allows

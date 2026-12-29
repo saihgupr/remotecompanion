@@ -1,4 +1,5 @@
 #import "RCToneCommand.h"
+#import "RCDocumentsPaths.h"
 
 static NSString *RCToneTrim(NSString *text) {
     if (![text isKindOfClass:[NSString class]]) return @"";
@@ -221,7 +222,7 @@ static NSSet<NSString *> *RCToneSupportedExtensions(void) {
 #pragma mark - Tone Catalog
 
 + (NSString *)customTonesDirectory {
-    return @"/var/mobile/Documents/rc_tones";
+    return RCDocsWritePath(@"rc_tones");
 }
 
 + (NSString *)displayNameForTonePath:(NSString *)path {
@@ -298,6 +299,15 @@ static NSSet<NSString *> *RCToneSupportedExtensions(void) {
 
     NSFileManager *fm = [NSFileManager defaultManager];
     BOOL isDir = NO;
+    NSString *legacyTonesDir = RCDocsLegacyPath(@"rc_tones");
+    NSString *legacyTonesPrefix = [legacyTonesDir stringByAppendingString:@"/"];
+    if ([query hasPrefix:legacyTonesPrefix]) {
+        NSString *relativePath = [query substringFromIndex:legacyTonesPrefix.length];
+        NSString *newTonesDir = [RCDocsPath(@"rc_tones") stringByStandardizingPath];
+        NSString *newPath = [[newTonesDir stringByAppendingPathComponent:relativePath] stringByStandardizingPath];
+        if ([newPath hasPrefix:[newTonesDir stringByAppendingString:@"/"]] &&
+            [fm fileExistsAtPath:newPath isDirectory:&isDir] && !isDir) return newPath;
+    }
     if ([query hasPrefix:@"/"] && [fm fileExistsAtPath:query isDirectory:&isDir] && !isDir) {
         return query;
     }

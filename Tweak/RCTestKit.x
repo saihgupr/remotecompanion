@@ -62,6 +62,7 @@
 #import <Security/Security.h>
 #import <sys/sysctl.h>
 #import "RCTestKit.h"
+#import "RCDocumentsPaths.h"
 
 extern void SRLog(NSString *format, ...);
 extern BOOL RCCommandFromLocalSocket(void);
@@ -73,7 +74,7 @@ extern void RCTouchSetBottomEdge(BOOL on);
 @end
 
 static const NSUInteger kRCTKJournalCapacity = 4000;
-static NSString *const kRCTKSnapshotPath = @"/var/mobile/Documents/rc_testkit_snapshot.plist";
+#define kRCTKSnapshotPath RCDocsWritePath(@"rc_testkit_snapshot.plist")
 
 static NSMutableArray<NSDictionary *> *g_tkEvents;
 static unsigned long long g_tkNextSeq = 1;
@@ -509,7 +510,7 @@ static NSDictionary *RCTKRestore(void) {
 // recorded as they happen (report, and test.result events in the journal), saved as JSON
 // under kRCTKReportsDir when done.
 
-static NSString *const kRCTKReportsDir = @"/var/mobile/Documents/rc_testkit_reports";
+#define kRCTKReportsDir RCDocsWritePath(@"rc_testkit_reports")
 static NSMutableDictionary *g_tkRun; // the run in progress, or the last one
 
 static void RCTKRecordResult(NSMutableDictionary *run, NSString *testId, NSString *status, NSDictionary *detail, double ms) {
@@ -3217,6 +3218,10 @@ NSString *RCTKHandleCommand(NSString *args) {
 
 %ctor {
     if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
+    if (!RCDocumentsMigrateLegacy()) {
+        NSLog(@"[TestKit] RemoteCompanion document migration failed; test kit startup is disabled");
+        return;
+    }
     %init;
     RCTKLock();
     g_tkSession = [[NSUUID UUID] UUIDString];

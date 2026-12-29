@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REMOTE = "/var/mobile/Documents/rc-lint-parity"
+REMOTE = "/tmp/rc-lint-parity"
 
 spec = importlib.util.spec_from_file_location("addon_lint", os.path.join(HERE, "addon-lint.py"))
 lint = importlib.util.module_from_spec(spec)
@@ -267,7 +267,8 @@ def main(argv):
                 print("DIFF  %s\n   phone: %s\n   mac:   %s" % (name, phone.replace("\n", " | "), mac.replace("\n", " | ")))
         # How commands read: the tweak ("addons parse") against rc_addon_commands.js (run here with
         # macOS's JavaScript for Automation), with the add-ons installed on the phone
-        catalog = json.loads(remote("cat /var/mobile/Documents/rc_addons.json") or "{}").get("addons", [])
+        catalog_path = 'd=/var/mobile/Documents; if [ "$(cat "$d/RemoteCompanion/.migration-v1-complete" 2>/dev/null)" = 1 ]; then d="$d/RemoteCompanion"; fi; cat "$d/rc_addons.json"'
+        catalog = json.loads(remote(catalog_path) or "{}").get("addons", [])
         commands = parse_commands(catalog)
         script = os.path.join(HERE, "..", "Tweak", "layout", "Library", "Application Support", "RemoteCompanion", "rc_addon_commands.js")
         with open(script) as f:
