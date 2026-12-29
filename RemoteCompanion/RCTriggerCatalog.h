@@ -45,6 +45,43 @@ NSArray<NSString *> *RCMultiFingerAllKeys(void);
 // Top Slide Down and Bottom Slide Up: the two that belong to a bar
 BOOL RCMultiFingerKindIsBarSlide(RCMultiFingerKind kind);
 
+// Status bar gestures: one gesture at a part of the bar, or anywhere on it. As with a finger count,
+// New Trigger lists the gesture once and asks where; every position keeps the key it has always had.
+typedef NS_ENUM(NSInteger, RCStatusBarKind) {
+    RCStatusBarKindTap = 0,
+    RCStatusBarKindDoubleTap,
+    RCStatusBarKindHold,
+    RCStatusBarKindSwipeLeft,
+    RCStatusBarKindSwipeRight,
+    RCStatusBarKindSwipeDown,
+    RCStatusBarKindCount
+};
+
+typedef NS_ENUM(NSInteger, RCStatusBarPosition) {
+    RCStatusBarPositionAnywhere = 0,
+    RCStatusBarPositionLeft,
+    RCStatusBarPositionCenter,
+    RCStatusBarPositionRight,
+    RCStatusBarPositionCount
+};
+
+// nil when the gesture has no trigger for that position (Tap, Hold and Top Swipe Down have no Anywhere)
+NSString *RCStatusBarKey(RCStatusBarKind kind, RCStatusBarPosition position);
+BOOL RCStatusBarParseKey(NSString *key, RCStatusBarKind *kind, RCStatusBarPosition *position);
+// "Status Bar Tap": the gesture without its position
+NSString *RCStatusBarLabel(RCStatusBarKind kind);
+// "Anywhere", "Left", "Center", "Right"
+NSString *RCStatusBarPositionTitle(RCStatusBarPosition position);
+// The keys a gesture has, in position order
+NSArray<NSString *> *RCStatusBarKeysForKind(RCStatusBarKind kind);
+
+// A gesture that comes in several versions (2-5 fingers, or parts of the status bar) is one row in
+// New Trigger and one menu on the trigger's page. These are its versions, for any key of it:
+// every version's key, or nil when the trigger has only the one
+NSArray<NSString *> *RCTriggerVariantKeys(NSString *key);
+// "3 Fingers", "Left"
+NSString *RCTriggerVariantTitle(NSString *key);
+
 // Fixed sections, in screen order, each with the keys it lists. Sections that collect whatever has
 // been created (NFC tags, networks...) have prefixes instead: their keys are in the config.
 NSArray<NSString *> *RCTriggerSectionTitles(void);

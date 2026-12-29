@@ -91,6 +91,87 @@ NSArray<NSString *> *RCMultiFingerAllKeys(void) {
     return keys;
 }
 
+// Status bar gestures: one key per (gesture, position), Anywhere first; empty where there is none.
+// The zones are RC_ZoneForProgress in the tweak, which runs a part's own trigger before Anywhere.
+static NSString *const kStatusBarKeys[RCStatusBarKindCount][4] = {
+    { @"", @"trigger_statusbar_left_tap", @"trigger_statusbar_center_tap", @"trigger_statusbar_right_tap" },
+    { @"trigger_statusbar_double_tap", @"trigger_statusbar_left_double_tap", @"trigger_statusbar_center_double_tap", @"trigger_statusbar_right_double_tap" },
+    { @"", @"trigger_statusbar_left_hold", @"trigger_statusbar_center_hold", @"trigger_statusbar_right_hold" },
+    { @"trigger_statusbar_swipe_left", @"trigger_statusbar_left_swipe_left", @"trigger_statusbar_center_swipe_left", @"trigger_statusbar_right_swipe_left" },
+    { @"trigger_statusbar_swipe_right", @"trigger_statusbar_left_swipe_right", @"trigger_statusbar_center_swipe_right", @"trigger_statusbar_right_swipe_right" },
+    { @"", @"trigger_statusbar_swipe_down_left", @"trigger_statusbar_swipe_down_center", @"trigger_statusbar_swipe_down_right" },
+};
+
+static NSString *const kStatusBarKindTitles[RCStatusBarKindCount] = {
+    @"Status Bar Tap",
+    @"Status Bar Double Tap",
+    @"Status Bar Hold",
+    @"Status Bar Swipe Left",
+    @"Status Bar Swipe Right",
+    @"Top Swipe Down",
+};
+
+static NSString *const kStatusBarPositionTitles[RCStatusBarPositionCount] = {
+    @"Anywhere",
+    @"Left",
+    @"Center",
+    @"Right",
+};
+
+NSString *RCStatusBarKey(RCStatusBarKind kind, RCStatusBarPosition position) {
+    if (kind < 0 || kind >= RCStatusBarKindCount || position < 0 || position >= RCStatusBarPositionCount) return nil;
+    NSString *key = kStatusBarKeys[kind][position];
+    return key.length ? key : nil;
+}
+
+BOOL RCStatusBarParseKey(NSString *key, RCStatusBarKind *outKind, RCStatusBarPosition *outPosition) {
+    if (![key isKindOfClass:[NSString class]] || !key.length) return NO;
+    for (NSInteger kind = 0; kind < RCStatusBarKindCount; kind++) {
+        for (NSInteger position = 0; position < RCStatusBarPositionCount; position++) {
+            if (![key isEqualToString:kStatusBarKeys[kind][position]]) continue;
+            if (outKind) *outKind = (RCStatusBarKind)kind;
+            if (outPosition) *outPosition = (RCStatusBarPosition)position;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+NSString *RCStatusBarLabel(RCStatusBarKind kind) {
+    return kind >= 0 && kind < RCStatusBarKindCount ? kStatusBarKindTitles[kind] : nil;
+}
+
+NSString *RCStatusBarPositionTitle(RCStatusBarPosition position) {
+    return position >= 0 && position < RCStatusBarPositionCount ? kStatusBarPositionTitles[position] : nil;
+}
+
+NSArray<NSString *> *RCStatusBarKeysForKind(RCStatusBarKind kind) {
+    NSMutableArray *keys = [NSMutableArray array];
+    for (NSInteger position = 0; position < RCStatusBarPositionCount; position++) {
+        NSString *key = RCStatusBarKey(kind, (RCStatusBarPosition)position);
+        if (key) [keys addObject:key];
+    }
+    return keys;
+}
+
+NSArray<NSString *> *RCTriggerVariantKeys(NSString *key) {
+    RCMultiFingerKind kind;
+    if (RCMultiFingerParseKey(key, &kind, NULL)) {
+        NSMutableArray *keys = [NSMutableArray array];
+        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) [keys addObject:RCMultiFingerKey(kind, n)];
+        return keys;
+    }
+    RCStatusBarKind barKind;
+    return RCStatusBarParseKey(key, &barKind, NULL) ? RCStatusBarKeysForKind(barKind) : nil;
+}
+
+NSString *RCTriggerVariantTitle(NSString *key) {
+    NSInteger fingers = 0;
+    if (RCMultiFingerParseKey(key, NULL, &fingers)) return [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
+    RCStatusBarPosition position;
+    return RCStatusBarParseKey(key, NULL, &position) ? RCStatusBarPositionTitle(position) : nil;
+}
+
 // The name a built-in trigger has. Two-finger (and 3, 4 and 5) gestures are named from their kind
 // and count, so adding a count never means adding nine names here.
 static NSDictionary<NSString *, NSString *> *RCBuiltInTitles(void) {
