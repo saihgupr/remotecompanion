@@ -5800,6 +5800,8 @@ static BOOL rc_evaluate_if_condition(NSDictionary *ifAction) {
     NSString *statusOutput = handle_command(statusCommand);
     NSString *actualValue = rc_canonical_status_value_for_condition_key(conditionKey, statusOutput);
     if (actualValue.length == 0 || expectedValue.length == 0) return NO;
+    // Wi-Fi's Off is also true when it is only off until tomorrow
+    if ([conditionKey isEqualToString:@"wifi"] && [expectedValue isEqualToString:@"OFF"]) return [actualValue hasPrefix:@"OFF"];
     
     return [actualValue isEqualToString:expectedValue];
 }
@@ -8569,6 +8571,20 @@ static BOOL rc_wifi_user_auto_join_enabled(void) {
     int state = getFn(client);
     CFRelease(client);
     return state != 0;
+}
+
+// Turns Wi-Fi off the way Control Center does: it disconnects, and iOS turns it back on by itself
+static BOOL rc_wifi_disable_user_auto_join(void) {
+    dlopen("/System/Library/PrivateFrameworks/WiFiKit.framework/WiFiKit", RTLD_NOW);
+    __block BOOL done = NO;
+    rc_dispatch_sync_main_safe(^{
+        Class clientClass = objc_getClass("WFClient");
+        id client = [clientClass respondsToSelector:@selector(sharedInstance)] ? ((id (*)(id, SEL))objc_msgSend)(clientClass, @selector(sharedInstance)) : nil;
+        SEL interfaceSel = NSSelectorFromString(@"cInterface"), disableSel = NSSelectorFromString(@"setUserAutoJoinDisabled:error:");
+        id interface = [client respondsToSelector:interfaceSel] ? ((id (*)(id, SEL))objc_msgSend)(client, interfaceSel) : nil;
+        if ([interface respondsToSelector:disableSel]) done = ((BOOL (*)(id, SEL, BOOL, NSError **))objc_msgSend)(interface, disableSel, YES, NULL);
+    });
+    return done;
 }
 
 static void rc_wifi_enable_user_auto_join(void) {
@@ -14366,6 +14382,7 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"Connectivity", @"rows": @[
             @[@"wifi [on|off|toggle|status]", @"Wi-Fi"],
+            @[@"wifi off|toggle until tomorrow", @"Disconnect Wi-Fi, as Control Center does"],
             @[@"places", @"Location triggers: permission and places watched"],
             @[@"bluetooth [on|off|toggle|status]", @"Bluetooth"],
             @[@"bluetooth list", @"List paired Bluetooth devices"],
@@ -21001,6 +21018,7 @@ static NSString *handle_command(NSString *cmd) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
             BOOL isEnabled = rc_wifi_is_effectively_on(manager);
+            if (!isEnabled && [manager wiFiEnabled]) return @"WiFi OFF (until tomorrow)\n";
             return [NSString stringWithFormat:@"WiFi %@\n", isEnabled ? @"ON" : @"OFF"];
         }
         return @"Error: SBWiFiManager not found\n";
@@ -21022,6 +21040,20 @@ static NSString *handle_command(NSString *cmd) {
             return @"WiFi Disabled\n";
         }
         return @"Error: SBWiFiManager not found\n";
+    } else if ([cleanCmd isEqualToString:@"wifi off until tomorrow"] || [cleanCmd isEqualToString:@"wifi toggle until tomorrow"]) {
+        SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
+        if (!manager) return @"Error: SBWiFiManager not found\n";
+        if (!rc_wifi_is_effectively_on(manager)) {
+            if ([cleanCmd containsString:@"toggle"]) return handle_command(@"wifi on");
+            return [manager wiFiEnabled] ? @"WiFi Off Until Tomorrow\n" : @"WiFi Already OFF\n";
+        }
+        // Deferred like `wifi off`, so the reply gets out first
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            RCNoteIntentionalWifiOff();
+            BOOL done = rc_wifi_disable_user_auto_join();
+            SRLog(@"WiFi off until tomorrow: %@", done ? @"done" : @"failed");
+        });
+        return @"WiFi Off Until Tomorrow\n";
     } else if ([cleanCmd isEqualToString:@"wifi-toggle"] || [cleanCmd isEqualToString:@"wi-toggle"] || [cleanCmd isEqualToString:@"wifi toggle"]) {
         SBWiFiManager *manager = [objc_getClass("SBWiFiManager") sharedInstance];
         if (manager) {
@@ -31652,7 +31684,7 @@ static NSString *rc_widget_value_answer(NSString *command) {
     if (label.location != NSNotFound) line = [line substringFromIndex:NSMaxRange(label)];
     if ([lower hasPrefix:@"battery"] || [lower hasPrefix:@"flashlight"] || [lower hasPrefix:@"torch"]) line = [line componentsSeparatedByString:@" ("].firstObject;
     if ([line hasSuffix:@" ON"]) return @"On";
-    if ([line hasSuffix:@" OFF"]) return @"Off";
+    if ([line hasSuffix:@" OFF"] || [line hasSuffix:@" OFF (until tomorrow)"]) return @"Off";
     // NOT_CONNECTED, SILENT, unlocked
     if ([line rangeOfString:@"^([A-Z_]+|[a-z_]+)$" options:NSRegularExpressionSearch].location != NSNotFound) {
         line = [line stringByReplacingOccurrencesOfString:@"_" withString:@" "].lowercaseString.capitalizedString;
