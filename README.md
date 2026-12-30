@@ -4,13 +4,13 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 > [!IMPORTANT]
 > **What's New in v5.0.0**
-> - **Rules for triggers**: attach When, If and Then rules to any trigger. A rule runs instead of the trigger's actions or as well as them, with its own conditions, sequence and switch.
-> - **Rules for commands and log lines**: a rule can watch any command, however it was run — from the CLI or Web UI, from a button or trigger, or from a test run — or a new line in the live log, matched on text without regard to case.
-> - **Three-, four- and five-finger gestures**: every multi-finger gesture now takes 2 to 5 fingers, each count with its own trigger and its own actions.
-> - **Playback between devices**: `rc player transfer` hands what's playing to another device and `rc player pull` brings it here, at the same position, for YouTube, Music and Spotify.
-> - **Audio to iPhone / iPad**: `rc airplay iphone` moves audio back to the device's own speaker from AirPlay, Bluetooth or CarPlay.
-> - **Rules from your editor**: the `rc-mcp` server reads and changes rules with `rc_rule`, so an agent can list, write, enable and delete them without opening the app.
-> - **Smaller polish**: the Power and Haptics switches are named for what the tweak does, and a favorited trigger stays in its own category too.
+> - **Rules**: add extra When, If, and Then automations in **Settings > Rules**. Watch any trigger to **Run Instead** (replace its actions) or **Run As Well** (run alongside them) when conditions match, or watch any command or live log line containing text you choose.
+> - **Rules from your editor**: the `rc-mcp` server adds `rc_rule` to list, read, write, enable and delete rules without opening the app.
+> - **RemoteCompanion Assistant (RC Assistant)**: control your device in plain English with `rc ask`, `rc chat`, `rc assistant` or `/api/assistant`, including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app audio (`Mixer`), routines and Settings pages in the app and Web UI.
+> - **App Menu Items**: add custom items with SF Symbol icons to any app icon's long-press menu without opening the app.
+> - **Wait and Wait Until improvements**: set delays in minutes and hours (`delay 5m`, `delay 2h`), keep the chosen unit on reopen, edit Wait Until time limits in place and choose Continue or Stop on timeout.
+> - **New Trigger index, iPad Portrait Top and NFC broadcast**: alphabetical New Trigger sections with the left-edge letter rail, an iPad portrait top-edge buffer in Swipe Triggers, and the `com.saihgupr.remotecompanion.nfc-tag` Darwin notification for other tweaks.
+> - **Fixes and polish**: YouTube links open in the YouTube app on iPhone, Control Center reopens during dismiss, swipe trigger overlays stay upright, add-on CLI replies wait 20 s and return resolved subtitles/errors, and Developer Mode is app-only.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -25,11 +25,10 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
-  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
-  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
-  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
-  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
+  <img src="docs/images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" />
+  <img src="docs/images/5.0.0/02-rules-list.png" width="180" alt="Rules list" />
+  <img src="docs/images/5.0.0/03-rule-editor.png" width="180" alt="Rule editor" />
+  <img src="docs/images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant settings" />
 </p>
 
 ## Features
@@ -93,6 +92,10 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 ---
 
 ## RemoteCompanion Assistant
+
+<p align="center">
+  <img src="docs/images/5.0.0/rc-assistant-demo.gif" width="760" alt="RC Assistant controlling an iPhone from Mac" />
+</p>
 
 Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. In a terminal, `rc chat` has a styled interface: a compact turn transcript, a live spinner while a command runs, a redrawn single-line prompt and footer, ghost-text suggestions, history between sessions and slash commands (`/help`, `/last`, `/repeat`, `/history`, `/clear`). RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 

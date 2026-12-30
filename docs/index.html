@@ -171,19 +171,18 @@
             </div>
         </section>
  
-        <!-- Screenshots Showcase (v4.1.0) -->
+        <!-- Screenshots Showcase (v5.0.0) -->
         <section id="screenshots" class="glass-card screenshots-section">
             <div class="section-title-group">
                 <div class="section-label">iOS Interface</div>
                 <h2 class="section-title">Interface & Experience</h2>
-                <p class="section-subtitle">Take a look at the modern iOS design, trigger builder, action pickers, and settings.</p>
+                <p class="section-subtitle">What's New in 5.0, Rules, the rule editor, and RC Assistant settings.</p>
             </div>
             <p align="center" class="screenshots-container">
-                <img src="images/4.1.0/01_dashboard.png" width="160" alt="Main Interface" class="app-screenshot" loading="lazy" />
-                <img src="images/4.1.0/02_add_trigger.png" width="160" alt="Add Trigger" class="app-screenshot" loading="lazy" />
-                <img src="images/4.1.0/03_action_conditions.png" width="160" alt="If Conditions" class="app-screenshot" loading="lazy" />
-                <img src="images/4.1.0/04_settings.png" width="160" alt="Settings & Web UI" class="app-screenshot" loading="lazy" />
-                <img src="images/4.1.0/05_home_assistant.png" width="160" alt="Home Assistant" class="app-screenshot" loading="lazy" />
+                <img src="images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" class="app-screenshot" loading="lazy" />
+                <img src="images/5.0.0/02-rules-list.png" width="180" alt="Rules" class="app-screenshot" loading="lazy" />
+                <img src="images/5.0.0/03-rule-editor.png" width="180" alt="Rule Editor" class="app-screenshot" loading="lazy" />
+                <img src="images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant Settings" class="app-screenshot" loading="lazy" />
             </p>
         </section>
  
@@ -480,35 +479,39 @@
             <div class="changelog-list">
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Rules for Triggers:</strong> Attach When, If and Then rules to any trigger. A rule runs instead of the trigger's actions or as well as them, with its own conditions, sequence and switch.</p>
+                    <p class="changelog-text"><strong>Rules:</strong> Add extra When, If, and Then automations in <strong>Settings &gt; Rules</strong>. Watch any trigger and choose <strong>Run Instead</strong> (replaces its actions) or <strong>Run As Well</strong> (runs alongside them) when all conditions match.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Command and Log Rules:</strong> A rule can watch any command, however it was run — from the CLI or Web UI, from a button or trigger, or from a test run — or a new line in the live log, matched on text without regard to case.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Three-, Four- and Five-Finger Gestures:</strong> Every multi-finger gesture now takes 2 to 5 fingers, each count with its own trigger and its own actions.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Playback Transfer and Pull:</strong> <code>rc player transfer</code> hands what's playing to another device and <code>rc player pull</code> brings it here, at the same position, for YouTube, Music and Spotify.</p>
-                </div>
-                <div class="changelog-item">
-                    <span class="changelog-tag tag-new">New</span>
-                    <p class="changelog-text"><strong>Audio to iPhone / iPad:</strong> <code>rc airplay iphone</code> moves audio back to the device's own speaker from AirPlay, Bluetooth or CarPlay.</p>
+                    <p class="changelog-text"><strong>Command and Log Rules:</strong> Also run a rule when any command (CLI, Web UI, trigger action, or test run) or live log line contains text you choose (case-insensitive).</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-new">New</span>
                     <p class="changelog-text"><strong>MCP Rules:</strong> <code>rc-mcp</code> reads and changes rules with <code>rc_rule</code>, so an editor agent can list, write, enable and delete them without opening the app.</p>
                 </div>
                 <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>RemoteCompanion Assistant (RC Assistant):</strong> Control your device in plain English with <code>rc ask</code>, <code>rc chat</code>, <code>rc assistant</code> or <code>/api/assistant</code>, including Spotify (Zefy Reborn), Apple Music (MusicRemote), per-app audio (Mixer), custom routines and Settings pages in the app and Web UI.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>App Menu Items:</strong> Add custom actions with SF Symbol icons to any app icon's long-press menu without opening the app.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>Wait in Minutes and Hours:</strong> Set Wait delays in minutes or hours (<code>delay 5m</code>, <code>delay 2h</code>), edit Wait Until time limits in place, and choose Continue or Stop on timeout.</p>
+                </div>
+                <div class="changelog-item">
+                    <span class="changelog-tag tag-new">New</span>
+                    <p class="changelog-text"><strong>New Trigger Index, iPad Portrait Top &amp; NFC Broadcast:</strong> Alphabetical New Trigger sections with the letter rail, an iPad portrait top-edge buffer in Swipe Triggers, and the <code>com.saihgupr.remotecompanion.nfc-tag</code> Darwin notification for other tweaks.</p>
+                </div>
+                <div class="changelog-item">
                     <span class="changelog-tag tag-improved">Improved</span>
-                    <p class="changelog-text"><strong>Clearer Power and Haptics Switches:</strong> Wake Screen on Power and Charging Haptics are named for what the tweak does, so on means on in the app, the Web UI and <code>rc tweaks</code>.</p>
+                    <p class="changelog-text"><strong>Cleaner Labels and Settings:</strong> Plain player action names, blank empty Letter Tag and Excluded Apps rows, RC Assistant naming and Listening Arcs icon, and Developer Mode moved to the app only.</p>
                 </div>
                 <div class="changelog-item">
                     <span class="changelog-tag tag-fix">Fixed</span>
-                    <p class="changelog-text"><strong>Favorites Stay in Their Category:</strong> A favorited trigger shows under Favorites and in its own section, in the app and the Web UI.</p>
+                    <p class="changelog-text"><strong>YouTube, Control Center, Overlays &amp; Add-ons:</strong> YouTube links open the app on iPhone, Control Center reopens while closing, swipe trigger overlays stay upright, add-on CLI replies wait 20 s and surface subtitles/errors, and bare Spotify/Music queue and genre queries work cleanly.</p>
                 </div>
             </div>
 
@@ -518,7 +521,7 @@
                 <div class="history-content">
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.9.0</span>
-                        <p class="changelog-text"><strong>Location Triggers, Brightness Up and Down, Version History, Category Bar Off, and Web UI multi-select with nested If cards.</strong></p>
+                        <p class="changelog-text"><strong>Location triggers, Transfer and Pull playback, 3–5 finger gestures, Authenticate, Audio to iPhone / iPad, Brightness Up and Down, Keep Audio When Locked, Hide AssistiveTouch, Control Center gap, rail styles, Version History, and iOS 14 arm64e / Watch iOS 17 fixes.</strong></p>
                     </div>
                     <div class="changelog-item">
                         <span class="changelog-tag tag-new">v4.8.0</span>
