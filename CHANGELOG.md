@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Choosing a condition from a search**: the choice was saved, but the list of conditions stayed open, so choosing it again added it twice. It now goes back to the actions. A condition found with a search in the Compact layout opens as it should.
+- **Choosing a tone from a search**: the tone was chosen, but the list of tones stayed open. It now goes back to Play Tone / Ringtone.
 - **Done while searching for an icon**: the icon page hid Done during a search, so the search had to be canceled first. Done now stays at the top.
 - **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Tiles per row after Split View**: in the Compact layout, rotating back to portrait with a trigger open in Split View could leave the tiles at their Split View size, with fewer per row than chosen.
