@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Thin widgets**: a button widget can be as low as one row of apps. Choose the size in the Add Widget screen, or for Control Center in the widget's settings. It has its own columns and positions, under Thin. In the Home Screen, Today View and Control Center, on iPhone with iOS 15 or later. While the jailbreak is off, iOS leaves the widget out.
 - **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room. Each widget size has its own.
 - **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. A selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. The Home Screen, the preview and Control Center show the same layout.
 - **Wi-Fi Off Until Tomorrow**: the Wi-Fi action can turn Wi-Fi off the way Control Center does, which disconnects it until the next day, and toggle it that way (`rc wifi off until tomorrow`, `rc wifi toggle until tomorrow`). The Wi-Fi condition has Off Until Tomorrow too; Off is true in that state as well.

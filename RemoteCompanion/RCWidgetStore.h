@@ -17,6 +17,8 @@ extern NSString *const RCWidgetKindButtonsPrefix;
 
 extern const NSInteger RCWidgetSlotCount;
 extern const NSInteger RCWidgetMaxButtons; // what the largest grid holds
+extern const NSInteger RCWidgetSizeCount;
+extern const NSInteger RCWidgetSizeRow; // "Thin": medium's width and one icon high: only with the tweak (RCRowWidget)
 
 extern NSString *const RCWidgetTargetTypeWidgetButton;
 extern NSString *const RCWidgetTargetTypeTrigger;
@@ -46,7 +48,7 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 /// Full path to the secret-free rc_widgets.json snapshot file.
 + (nullable NSString *)snapshotFilePath;
 
-/// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large.
+/// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large, 3 thin (RCWidgetSizeRow).
 /// Each size keeps its rows however many buttons there are, except a small widget whose rows were
 /// never set: it has as many as it needs, up to two (two with manual positions).
 + (NSInteger)columnsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;

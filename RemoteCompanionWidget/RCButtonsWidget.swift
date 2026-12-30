@@ -59,11 +59,11 @@ struct RCTileLayout {
     let names: Bool     // Show Names, whatever the room
     let leftIcon: Bool  // for a value, which needs less room beside its icon
 
-    init(slot: RCWidgetSlot, family: WidgetFamily, columns: Int, rows: Int, header: Bool, cell: RCWidgetCell) {
+    init(slot: RCWidgetSlot, family: WidgetFamily, row: Bool, columns: Int, rows: Int, header: Bool, cell: RCWidgetCell) {
         let small = family == .systemSmall, large = family == .systemLarge
-        let margin: CGFloat = small ? 10 : 12
+        let margin: CGFloat = row ? 6 : (small ? 10 : 12)
         let width = ((small ? 155 : 326) - margin * 2 + 8) / CGFloat(columns) * CGFloat(cell.columns) - 8
-        let height = ((large ? 345 : 155) - margin * 2 - (header ? 24 : 0) + 8) / CGFloat(rows) * CGFloat(cell.rows) - 8
+        let height = ((row ? 60 : (large ? 345 : 155)) - margin * 2 - (header ? 24 : 0) + 8) / CGFloat(rows) * CGFloat(cell.rows) - 8
         compact = !large || height < 66
         tight = height < 54
         wide = width >= 90
@@ -398,16 +398,19 @@ struct RCButtonTileView: View {
 
 struct RCButtonsEmptyView: View {
     let title: String
+    let row: Bool
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Circle()
-                    .fill(Color.accentColor.opacity(0.14))
-                    .frame(width: 38, height: 38)
-                Image(systemName: "square.grid.2x2.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.accentColor)
+        VStack(spacing: row ? 2 : 8) {
+            if !row {
+                ZStack {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.14))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.accentColor)
+                }
             }
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -419,7 +422,7 @@ struct RCButtonsEmptyView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
         }
-        .padding(14)
+        .padding(row ? 6 : 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -428,8 +431,14 @@ struct RCButtonsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: RCButtonsEntry
 
+    // Extra large, a size of the iPad, is one icon high on iPhone (RCRowWidget)
+    private var row: Bool {
+        if #available(iOS 15.0, *) { return family == .systemExtraLarge }
+        return false
+    }
+
     private var size: Int {
-        family == .systemSmall ? 0 : (family == .systemMedium ? 1 : 2)
+        row ? 3 : (family == .systemSmall ? 0 : (family == .systemMedium ? 1 : 2))
     }
 
     private var columnsCount: Int { entry.slot.columns[size] }
@@ -446,7 +455,7 @@ struct RCButtonsWidgetView: View {
         let columns = columnsCount, rows = rowsCount(for: Int(Int16.max))
         if entry.slot.manual[size] {
             return entry.slot.buttons.compactMap { button in
-                guard let cells = button.cells, cells.count == 3, cells[size].count == 4 else { return nil }
+                guard let cells = button.cells, cells.count > size, cells[size].count == 4 else { return nil }
                 let cell = cells[size]
                 guard cell[0] >= 0, cell[1] >= 0, cell[2] > 0, cell[3] > 0, cell[0] + cell[2] <= columns, cell[1] + cell[3] <= rows else { return nil }
                 return (button, RCWidgetCell(column: cell[0], row: cell[1], columns: cell[2], rows: cell[3]))
@@ -458,7 +467,7 @@ struct RCButtonsWidgetView: View {
     }
 
     private var showsHeader: Bool {
-        if family == .systemSmall { return false }
+        if family == .systemSmall || row { return false }
         return entry.slot.showHeader && !entry.slot.title.isEmpty
     }
 
@@ -466,7 +475,7 @@ struct RCButtonsWidgetView: View {
         let buttons = placed
         Group {
             if buttons.isEmpty {
-                RCButtonsEmptyView(title: RCWidgetsSnapshot.galleryName(slot: entry.slot.slot))
+                RCButtonsEmptyView(title: RCWidgetsSnapshot.galleryName(slot: entry.slot.slot), row: row)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     if showsHeader {
@@ -489,14 +498,14 @@ struct RCButtonsWidgetView: View {
                         let across = (area.size.width + 8) / CGFloat(columns), down = (area.size.height + 8) / CGFloat(rows)
                         ForEach(0..<buttons.count, id: \.self) { index in
                             let (button, cell) = buttons[index]
-                            let layout = RCTileLayout(slot: entry.slot, family: family, columns: columns, rows: rows, header: showsHeader, cell: cell)
+                            let layout = RCTileLayout(slot: entry.slot, family: family, row: row, columns: columns, rows: rows, header: showsHeader, cell: cell)
                             RCButtonTileView(slotNumber: entry.slot.slot, button: button.at(size: size), tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
                                 .frame(width: max(0, across * CGFloat(cell.columns) - 8), height: max(0, down * CGFloat(cell.rows) - 8))
                                 .offset(x: across * CGFloat(cell.column), y: down * CGFloat(cell.row))
                         }
                     }
                 }
-                .padding(family == .systemSmall ? 10 : 12)
+                .padding(row ? 6 : (family == .systemSmall ? 10 : 12))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

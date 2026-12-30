@@ -307,7 +307,7 @@ static CGFloat iconZoom(NSDictionary *btn, CGFloat base, CGFloat room) {
 }
 
 + (CGRect)frameForCell:(RCWidgetCell)cell columns:(NSInteger)columns rows:(NSInteger)rows header:(BOOL)header size:(NSInteger)size inCard:(CGSize)card {
-    CGFloat pad = size == 0 ? 10.0 : 12.0;
+    CGFloat pad = size == RCWidgetSizeRow ? 6.0 : (size == 0 ? 10.0 : 12.0);
     CGRect area = CGRectInset(CGRectMake(0, 0, card.width, card.height), pad, pad);
     if (header) {
         area.origin.y += RCWidgetHeaderHeight + RCWidgetTileSpacing;

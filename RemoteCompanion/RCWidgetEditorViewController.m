@@ -124,7 +124,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     } else {
         // A size too small to show it gives way to one that does
         NSInteger size = self.sizeControl.selectedSegmentIndex;
-        for (NSInteger other = 0; other < 3 && ![self showsButtonAtIndex:idx size:size]; other++) {
+        for (NSInteger other = 0; other < (NSInteger)self.sizeControl.numberOfSegments && ![self showsButtonAtIndex:idx size:size]; other++) {
             if ([self showsButtonAtIndex:idx size:other]) size = self.sizeControl.selectedSegmentIndex = other;
         }
     }
@@ -144,7 +144,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (void)updateBarButtons {
     // Full once no size has a place left
     BOOL room = NO;
-    for (NSInteger size = 0; size < 3; size++) room = room || [RCWidgetStore hasRoomInSlot:self.slotDict size:size];
+    for (NSInteger size = 0; size < RCWidgetSizeCount; size++) room = room || [RCWidgetStore hasRoomInSlot:self.slotDict size:size];
     self.addItem.enabled = room && (NSInteger)self.buttons.count < RCWidgetMaxButtons;
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(doneTapped)];
     self.navigationItem.rightBarButtonItems = self.selectedId ? @[done, self.addItem] : @[self.addItem];
@@ -260,10 +260,18 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 #pragma mark - Widget
 
+// The tweak adds this size to iOS 15 and later, on iPhone
+- (BOOL)offersThin {
+    if (@available(iOS 15.0, *)) return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    return NO;
+}
+
 - (void)buildPreviewHeader {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width ?: 390, 250)];
 
     self.sizeControl = [[UISegmentedControl alloc] initWithItems:@[@"Small", @"Medium", @"Large"]];
+    BOOL row = [self offersThin];
+    if (row) [self.sizeControl insertSegmentWithTitle:@"Thin" atIndex:(NSUInteger)RCWidgetSizeRow animated:NO];
     self.sizeControl.selectedSegmentIndex = 1;
     self.sizeControl.translatesAutoresizingMaskIntoConstraints = NO;
     [self.sizeControl addTarget:self action:@selector(sizeChanged:) forControlEvents:UIControlEventValueChanged];
@@ -308,7 +316,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [NSLayoutConstraint activateConstraints:@[
         [self.sizeControl.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
         [self.sizeControl.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
-        [self.sizeControl.widthAnchor constraintEqualToConstant:230],
+        [self.sizeControl.widthAnchor constraintEqualToConstant:row ? 310 : 230],
         [self.canvas.topAnchor constraintEqualToAnchor:self.sizeControl.bottomAnchor constant:12],
         [self.canvas.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
         [self.captionLabel.topAnchor constraintEqualToAnchor:self.canvas.bottomAnchor constant:10],
@@ -358,7 +366,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 // Keeps where every button is in a size. One that isn't shown gets the first place that comes free.
 - (void)setCells:(NSArray<RCWidgetCellArray *> *)cells size:(NSInteger)size {
     [self.buttons enumerateObjectsUsingBlock:^(NSMutableDictionary *btn, NSUInteger i, __unused BOOL *stop) {
-        NSMutableArray *places = [btn[@"places"] mutableCopy] ?: [@[@[], @[], @[]] mutableCopy];
+        NSMutableArray *places = [btn[@"places"] mutableCopy] ?: [NSMutableArray array];
+        while ((NSInteger)places.count < RCWidgetSizeCount) [places addObject:@[]];
         places[(NSUInteger)size] = cells[i];
         btn[@"places"] = places;
     }];
@@ -366,7 +375,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 // Before a button is added or removed, so that the others stay
 - (void)keepManualCells {
-    for (NSInteger size = 0; size < 3; size++) {
+    for (NSInteger size = 0; size < RCWidgetSizeCount; size++) {
         if ([RCWidgetStore isManualSlot:self.slotDict size:size]) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
     }
 }
@@ -377,7 +386,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     if ([RCWidgetStore isManualSlot:self.slotDict size:size] == manual) return;
     // It starts as it is now, or as it was when it was last manual
     BOOL placed = NO;
-    for (NSDictionary *btn in self.buttons) placed = placed || [btn[@"places"][(NSUInteger)size] count];
+    for (NSDictionary *btn in self.buttons) placed = placed || ((NSInteger)[btn[@"places"] count] > size && [btn[@"places"][(NSUInteger)size] count]);
     if (manual && !placed) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
     NSMutableArray *sizes = [self.slotDict[@"manual"] mutableCopy];
     sizes[(NSUInteger)size] = @(manual);
@@ -449,8 +458,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     if (!btn) {
         // Without names there's nothing to put the icon above or beside
         NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
-        return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows, RowPosition], look, @[RowControlCenter], @[RowRemoveWidget]]
-                                                              : @[@[RowColumns, RowRows, RowPosition], look, @[RowRemoveWidget]];
+        NSArray *layout = self.sizeControl.selectedSegmentIndex == RCWidgetSizeRow ? @[RowColumns, RowPosition] : @[RowColumns, RowRows, RowPosition];
+        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, @[RowControlCenter], @[RowRemoveWidget]] : @[layout, look, @[RowRemoveWidget]];
     }
     NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle]
         : btn[@"iconStyle"] ? @[RowIconStyle, RowIconSize, RowIcon, RowColor] // in the corner it stays small
@@ -489,7 +498,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (NSString *)layoutTitle {
-    return [NSString stringWithFormat:@"%@ Layout", @[@"Small", @"Medium", @"Large"][(NSUInteger)self.sizeControl.selectedSegmentIndex]];
+    return [[self.sizeControl titleForSegmentAtIndex:(NSUInteger)self.sizeControl.selectedSegmentIndex] stringByAppendingString:@" Layout"];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -911,7 +920,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (UITableViewCell *)controlCenterCell {
     UITableViewCell *cell = [self cellWithText:@"Control Center" detail:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    NSArray<NSString *> *sizes = @[@"Off", @"Small", @"Medium", @"Large"];
+    NSArray<NSString *> *sizes = @[@"Off", @"Small", @"Medium", @"Large", @"Thin"];
     NSInteger current = [self.slotDict[@"controlCenter"] integerValue];
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -919,7 +928,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [button sizeToFit];
     NSMutableArray<UIAction *> *choices = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
+    BOOL thin = [self offersThin];
     [sizes enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, __unused BOOL *stop) {
+        if ((NSInteger)i == RCWidgetSizeRow + 1 && !thin) return;
         UIAction *choice = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__unused UIAction *action) { [weakSelf setControlCenterSize:(NSInteger)i]; }];
         choice.state = (NSInteger)i == current ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
@@ -1266,7 +1277,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [self keepManualCells];
     [self.buttons addObject:btn];
     if (self.addPlace && [RCWidgetStore isManualSlot:self.slotDict size:self.addSize]) {
-        NSMutableArray *places = [@[@[], @[], @[]] mutableCopy];
+        NSMutableArray *places = [NSMutableArray array];
+        while ((NSInteger)places.count < RCWidgetSizeCount) [places addObject:@[]];
         places[(NSUInteger)self.addSize] = self.addPlace;
         btn[@"places"] = places;
     }

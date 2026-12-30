@@ -51,6 +51,7 @@
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import "RCWidgetPlaces.h"
+#import "RCRowWidget.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
@@ -30064,6 +30065,7 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
 static NSString *const kRCWidgetSettingsTypePrefix = @"rc.widgetsettings.";
+static NSString *rc_widget_kind_from_icon_view(UIView *iconView);
 
 // The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
 // and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
@@ -32622,7 +32624,7 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
 static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRect card) {
     CGFloat width = card.size.width, height = card.size.height;
     if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
-    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
+    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 3 ? RCWidgetSizeRow : (width > height * 1.5 ? 1 : 2));
     NSArray *buttons = slotDict[@"buttons"];
     NSUInteger index = 0;
     while (index < buttons.count && ![buttons[index][@"id"] isEqualToString:btnId]) index++;
@@ -32630,8 +32632,8 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
     RCWidgetCell cell = RCWidgetCellFromArray([RCWidgetStore cellsInSlot:slotDict size:size][index]);
     if (!cell.columns) return CGRectNull;
 
-    CGFloat margin = size == 0 ? 10 : 12, gap = 8, top = margin;
-    if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
+    CGFloat margin = size == RCWidgetSizeRow ? 6 : (size == 0 ? 10 : 12), gap = 8, top = margin;
+    if (size != 0 && size != RCWidgetSizeRow && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
         top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
     }
     NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:(NSInteger)buttons.count];
@@ -33233,6 +33235,7 @@ static void rc_top_affordance_refresh(void) {
         }
         g_powerGuardStart = CFAbsoluteTimeGetCurrent();
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
+        RCWidgetPlacesStart();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });
         %init(_ungrouped);
 
@@ -33277,6 +33280,7 @@ static void rc_top_affordance_refresh(void) {
         if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveApplicationShortcutItems"))) {
             %init(RCWidgetSettingsMenu);
         }
+        RCRowWidgetInstall();
         Class addSheetClass = objc_getClass("SBHAddWidgetSheetViewController");
         if (addSheetClass && class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetForGalleryCellAtIndexPath:")) &&
             class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"))) {

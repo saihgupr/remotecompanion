@@ -147,7 +147,7 @@
 @implementation RCWidgetCanvasView
 
 + (CGSize)cardSizeForSize:(NSInteger)size {
-    return CGSizeMake(size == 0 ? 155.0 : 326.0, size == 2 ? 345.0 : 155.0);
+    return CGSizeMake(size == 0 ? 155.0 : 326.0, size == RCWidgetSizeRow ? 60.0 : (size == 2 ? 345.0 : 155.0));
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -202,7 +202,7 @@
 
     NSArray<NSDictionary *> *buttons = slot[@"buttons"];
     NSString *title = [slot[@"title"] description];
-    self.headerShown = buttons.count > 0 && size != 0 && [slot[@"showHeader"] boolValue] && title.length > 0;
+    self.headerShown = buttons.count > 0 && size != 0 && size != RCWidgetSizeRow && [slot[@"showHeader"] boolValue] && title.length > 0;
     if (self.headerShown) [self addHeader:title];
 
     self.columns = [RCWidgetStore columnsInSlot:slot size:size];

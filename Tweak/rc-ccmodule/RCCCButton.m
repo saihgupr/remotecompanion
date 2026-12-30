@@ -186,7 +186,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCCCWidgetsInConfig(NSDictionar
 
 @implementation RCCCWidget {
     NSInteger _slot;
-    NSInteger _size; // the last one read
+    NSInteger _size; // the last one read: small, medium, large, thin from 1
     RCCCFileStat _sizeStat;
     RCCCWidgetViewController *_controller;
 }
@@ -221,7 +221,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCCCWidgetsInConfig(NSDictionar
         if (slot) _size = [slot[@"controlCenter"] integerValue];
         _sizeStat = current;
     }
-    return (RCCCLayoutSize){ _size == 1 ? 2 : 4, _size >= 3 ? 4 : 2 };
+    return (RCCCLayoutSize){ _size == 1 ? 2 : 4, _size == 4 ? 1 : (_size == 3 ? 4 : 2) };
 }
 
 @end
