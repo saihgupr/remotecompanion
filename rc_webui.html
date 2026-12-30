@@ -14797,7 +14797,7 @@ const RULE_PREFIX = 'rule_';
 const RULE_EVENT_KEYS = ['event_cli_command', 'event_log_entry'];
 const RULE_PICKER_SECTION_ORDER = ['Events', 'Volume Buttons', 'Power Button', 'Status Bar', 'Edge Gestures', 'Bottom Bar Gestures',
   'Multi-Finger Gestures', 'Home Button', 'Ringer Switch', 'Apple Watch', 'Device State', 'Physical Orientation', 'Motion Gestures',
-  'Control Center Buttons', 'Widget Buttons', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
+  'Control Center Buttons', 'Widget Triggers', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
   'Notification Triggers', 'App Launch Triggers', 'App Exit Triggers', 'App Long Press Triggers', 'Location Triggers',
   'Scheduled Triggers', 'Chained Triggers', 'MQTT Subscription Triggers', 'Add-on Triggers', 'Configuration', 'Other'];
 
@@ -15382,7 +15382,7 @@ function createdTriggerSectionTitle(key) {
   if (key.startsWith('trigger_device_focus_') || key.startsWith('trigger_device_battery_') || key.startsWith('trigger_device_') ||
       key.startsWith('trigger_power_') || key.startsWith('trigger_media_') || key.startsWith('trigger_carplay_')) return 'Device State';
   if (key.startsWith('trigger_cc_button_')) return 'Control Center Buttons';
-  if (key.startsWith('trigger_widget_button_')) return 'Widget Buttons';
+  if (key.startsWith('trigger_widget_button_')) return 'Widget Triggers';
   if (key.startsWith('nfc_')) return 'NFC Tags';
   if (key.startsWith('wifi_')) return 'WiFi Network Triggers';
   if (key.startsWith('bt_')) return 'Bluetooth Device Triggers';
@@ -16851,7 +16851,13 @@ function widgetLookName(cmd) {
 function promptWidgetLook(done) {
   const slots = widgetSlots();
   if (!slots.length) { showToast('Add a button to a widget first'); return; }
-  const pickColor = (title, picked) => showSheet(title, WIDGET_TINTS.map(t => ({ label: t[0].toUpperCase() + t.slice(1), action() { picked(t); } })));
+  const pickColor = (title, picked) => showSheet(title, [
+    ...WIDGET_TINTS.map(t => ({ label: t[0].toUpperCase() + t.slice(1), action() { picked(t); } })),
+    { label: 'Custom Color', action() { showDialog('Custom Color', 'Hex color:', '#ff8800', 'OK', raw => {
+      const hex = '#' + String(raw || '').trim().replace(/^#/, '').toLowerCase();
+      if (/^#[0-9a-f]{6}$/.test(hex)) picked(hex); else showToast('Use a color such as #ff8800');
+    }); } },
+  ]);
   const pickIcon = (current, picked) => openSymbolPicker({ current, onPick(name) { if (name) picked(name); } });
   showSheet('Widget Button', slots.flatMap(slot => [
     { header: slot.title || (slot.slot === 1 ? 'RC Buttons' : `RC Buttons ${slot.slot}`) },

@@ -5,8 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
+- **Show Name for each button**: a button can show or hide its name whatever the widget's Show Names says.
 - **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room. Each widget size has its own.
-- **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. A selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. The Home Screen, the preview and Control Center show the same layout.
+- **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. With Manual or Automatic, a selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. With Automatic the others follow in order. A larger button never hides another: the widget gets another column or row when it needs one. The Home Screen, the preview and Control Center show the same layout.
 - **Wi-Fi Off Until Tomorrow**: the Wi-Fi action can turn Wi-Fi off the way Control Center does, which disconnects it until the next day, and toggle it that way (`rc wifi off until tomorrow`, `rc wifi toggle until tomorrow`). The Wi-Fi condition has Off Until Tomorrow too; Off is true in that state as well.
 - **What's New for 5.2**: 5.2 has its What's New entry and Version History highlights, and its new trigger and actions show under New in New Trigger and Select Action.
 - **Haptic patterns**: Haptic Feedback now has patterns: Light, Medium, Heavy, Double, Triple, Success, Warning, Error and Long, or your own, recorded by tapping a rhythm. They work as an action, as `rc haptic <name>` or `rc haptic pattern <steps>`, as `haptic("<name>")` in Lua, and as a trigger's own feedback (the trigger's `...` menu) in place of on or off. The Web UI has the same choices, with steps typed in. Existing actions and trigger settings keep working.
@@ -58,6 +60,8 @@ All notable changes to this project will be documented in this file.
 - **What's New for 5.1**: 5.1 has its What's New entry and Version History highlights, and its new actions show under New in Select Action. It had no entry, which hid the What's New row in Settings. The 4.9 entry now matches the released 4.9.
 
 ### Changed
+- **Widget button settings**: a button's width and height come first, under the preview. Behavior shows its action and value with their icons, as in the Triggers list, and Appearance has its name, icon and color.
+- **Widget Trigger**: the trigger without a gesture, for widgets, was called Widget Button. In a widget's Add Button menu it comes first, followed by Existing Trigger, and Action is now Single Action.
 - **Holiday Mode removed**: removed the Holiday Mode toggle, snowfall overlay, and Web UI assets.
 - **Inline trigger renaming**: removes the separate `Name (optional)` row on newly created triggers; tap the title of any renamable trigger to edit it directly in place, and clear it to restore the default name.
 - **Percentage slider and `40 pt` inline editor bars**: Set Volume, Set Ringer Volume, and Set Brightness now use a `40 pt` slider with `−` / `+` buttons and a tappable readout for typing exact numbers (dragging keeps the row open and ticks at quarter stops). Compact stepper and text bars match the `40 pt` icon tile height and `tertiarySystemFillColor` fill.

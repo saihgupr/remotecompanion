@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Creates or edits a Widget Button trigger: a button placed in a Home Screen widget
+// Creates or edits a Widget Trigger: a button placed in a Home Screen widget
 // with its own name, SF Symbol, tint color, and full RemoteCompanion action sequence.
 // Keys: trigger_widget_button_<N>.
 @interface RCWidgetButtonTriggerViewController : UITableViewController

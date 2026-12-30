@@ -1960,7 +1960,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     [widgetButtonKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [a compare:b options:NSNumericSearch];
     }];
-    addSection(widgetButtonKeys, @"Widget Buttons", YES);
+    addSection(widgetButtonKeys, @"Widget Triggers", YES);
     addSection(@[@"shake"], @"Motion Gestures", YES);
 
     // Dynamic Sections (Hide if empty)
@@ -2404,7 +2404,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if ([RCConfigManager supportsControlCenterButtons]) {
         [items addObject:@{ @"title": @"Control Center Button", @"icon": @"switch.2", @"section": @"Device State", @"handler": ^{ push([[RCControlCenterTriggerViewController alloc] init]); } }];
     }
-    [items addObject:@{ @"title": @"Widget Button", @"icon": @"square.grid.2x2.fill", @"section": @"Device State", @"handler": ^{ push([[RCWidgetButtonTriggerViewController alloc] init]); } }];
+    [items addObject:@{ @"title": @"Widget Trigger", @"icon": @"square.grid.2x2.fill", @"section": @"Device State", @"handler": ^{ push([[RCWidgetButtonTriggerViewController alloc] init]); } }];
 
     // A trigger over the config itself: its settings screen adds it (and is where the debounce
     // lives), then opens the action list

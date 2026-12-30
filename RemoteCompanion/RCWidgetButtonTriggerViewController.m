@@ -1,5 +1,7 @@
 #import "RCWidgetButtonTriggerViewController.h"
 #import "RCWidgetStore.h"
+#import "RCColorPicker.h"
+#import "RCWidgetEditorViewController.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCConfigManager.h"
 #import "RCActionsViewController.h"
@@ -70,12 +72,12 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
     if (self.triggerKey) {
         return [[RCConfigManager sharedManager] defaultNameForTrigger:self.triggerKey];
     }
-    return [NSString stringWithFormat:@"Widget Button %ld", (long)self.nextNumber];
+    return [NSString stringWithFormat:@"Widget Trigger %ld", (long)self.nextNumber];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Widget Button";
+    self.title = @"Widget Trigger";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:self.triggerKey ? @"Save" : @"Add"
                                                                               style:UIBarButtonItemStyleDone
@@ -116,7 +118,7 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"Widget Buttons hold their own action sequence and can be placed in any RC Buttons widget under Settings > Widgets.";
+    return @"A widget trigger runs its actions in order. It has no gesture: place it in a widget under Settings > Widgets, or run it from the Web UI.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -134,10 +136,9 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
         cell.detailTextLabel.text = self.iconName;
         return cell;
     }
-    cell.textLabel.text = @"Color";
-    cell.imageView.image = [UIImage systemImageNamed:@"circle.fill"];
-    cell.imageView.tintColor = [RCWidgetStore uiColorForTintName:self.tintName];
-    cell.detailTextLabel.text = [RCWidgetStore displayNameForTintName:self.tintName];
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    [RCWidgetEditorViewController addColorGridToCell:cell tint:self.tintName target:self action:@selector(colorTapped:)];
     return cell;
 }
 
@@ -145,7 +146,6 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.row == 0) [self editName];
     else if (indexPath.row == 1) [self chooseIcon];
-    else [self chooseTint];
 }
 
 - (void)editName {
@@ -177,33 +177,24 @@ static NSString *const kRCDefaultWidgetButtonTint = @"blue";
     [self.navigationController pushViewController:picker animated:YES];
 }
 
-- (void)chooseTint {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Color" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *tint in [RCWidgetStore availableTintNames]) {
-        NSString *title = [RCWidgetStore displayNameForTintName:tint];
-        UIAlertAction *action = [UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            self.tintName = tint;
-            [self.tableView reloadData];
-        }];
-        UIImage *dot = [[UIImage systemImageNamed:@"circle.fill"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-        if (dot) [action setValue:[dot imageWithTintColor:[RCWidgetStore uiColorForTintName:tint] renderingMode:UIImageRenderingModeAlwaysOriginal] forKey:@"image"];
-        [sheet addAction:action];
+- (void)colorTapped:(UIButton *)sender {
+    if (sender.tag < (NSInteger)[RCWidgetStore availableTintNames].count) {
+        self.tintName = [RCWidgetStore availableTintNames][(NSUInteger)sender.tag];
+        [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+        [self.tableView reloadData];
+        return;
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    UIPopoverPresentationController *pop = sheet.popoverPresentationController;
-    if (pop) {
-        UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
-        pop.sourceView = cell ?: self.view;
-        pop.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
+    __weak typeof(self) weakSelf = self;
+    [RCColorPicker showFrom:self source:sender color:[RCWidgetStore uiColorForTintName:self.tintName] changed:^(NSString *tint) {
+        weakSelf.tintName = tint;
+    } settled:^{ [weakSelf.tableView reloadData]; }];
 }
 
 - (void)save {
     RCConfigManager *config = [RCConfigManager sharedManager];
     NSString *key = self.triggerKey ?: [self keyForNumber:[self nextButtonNumber]];
     NSString *trimmed = [self.buttonName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    NSString *defaultName = [NSString stringWithFormat:@"Widget Button %@", [key substringFromIndex:RCWidgetButtonKeyPrefix.length]];
+    NSString *defaultName = [NSString stringWithFormat:@"Widget Trigger %@", [key substringFromIndex:RCWidgetButtonKeyPrefix.length]];
     NSString *name = trimmed.length ? trimmed : defaultName;
 
     if (self.triggerKey) {
