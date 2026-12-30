@@ -534,6 +534,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if ([triggerKey isEqualToString:@"trigger_device_orientation_portrait_upside_down"]) return @"arrow.down";
     if ([triggerKey isEqualToString:@"trigger_device_lock"]) return @"lock.fill";
     if ([triggerKey isEqualToString:@"trigger_device_unlock"]) return @"lock.open.fill";
+    if ([triggerKey isEqualToString:@"trigger_device_lock_screen_shown"]) return @"lock.square";
     if ([triggerKey isEqualToString:@"trigger_media_play"]) return @"play.fill";
     if ([triggerKey isEqualToString:@"trigger_media_pause"]) return @"pause.fill";
     if ([triggerKey isEqualToString:@"trigger_media_track_change"]) return @"forward.fill";
@@ -1930,6 +1931,9 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     if ([configuredKeys containsObject:@"trigger_device_unlock"]) {
         [deviceStateKeys addObject:@"trigger_device_unlock"];
     }
+    if ([configuredKeys containsObject:@"trigger_device_lock_screen_shown"]) {
+        [deviceStateKeys addObject:@"trigger_device_lock_screen_shown"];
+    }
     if ([configuredKeys containsObject:@"trigger_power_connect"]) {
         [deviceStateKeys addObject:@"trigger_power_connect"];
     }
@@ -2546,7 +2550,7 @@ static void RCAppendSearchableActionObject(id object, RCConfigManager *config, N
     }
     addBuiltIn(@"shake", @"Motion Gestures");
 
-    for (NSString *key in @[@"trigger_device_lock", @"trigger_device_unlock", @"trigger_power_connect", @"trigger_power_disconnect", @"trigger_device_airplane_on", @"trigger_device_airplane_off", @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait", @"trigger_carplay_connect", @"trigger_carplay_disconnect", @"trigger_device_findmy_sound"]) {
+    for (NSString *key in @[@"trigger_device_lock", @"trigger_device_unlock", @"trigger_device_lock_screen_shown", @"trigger_power_connect", @"trigger_power_disconnect", @"trigger_device_airplane_on", @"trigger_device_airplane_off", @"trigger_device_rotated_landscape", @"trigger_device_rotated_portrait", @"trigger_carplay_connect", @"trigger_carplay_disconnect", @"trigger_device_findmy_sound"]) {
         addBuiltIn(key, @"Device State");
     }
     for (NSString *key in @[@"trigger_device_orientation_portrait_up", @"trigger_device_orientation_landscape_left", @"trigger_device_orientation_landscape_right", @"trigger_device_orientation_portrait_upside_down"]) {

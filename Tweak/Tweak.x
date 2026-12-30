@@ -10918,6 +10918,30 @@ static void register_system_event_observers() {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 
+    // Lock Screen Shown: fires when the screen wakes (blanked -> unblanked) while locked
+    static int g_rcLockScreenBlankedToken = -1;
+    static BOOL g_rcLockScreenWasBlanked = NO;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &g_rcLockScreenBlankedToken, dispatch_get_main_queue(), ^(int token) {
+        uint64_t blanked = 0;
+        if (notify_get_state(token, &blanked) != NOTIFY_STATUS_OK) return;
+        BOOL isBlanked = (blanked != 0);
+        BOOL woke = g_rcLockScreenWasBlanked && !isBlanked;
+        g_rcLockScreenWasBlanked = isBlanked;
+        if (!woke) return;
+        Class LSMClass = objc_getClass("SBLockScreenManager");
+        SBLockScreenManager *lsm = LSMClass ? [LSMClass sharedInstance] : nil;
+        if (lsm && rc_device_locked(lsm)) {
+            SRLog(@"🔓 [RCSystem] Screen woke on lock screen. Executing trigger_device_lock_screen_shown.");
+            RCExecuteTrigger(@"trigger_device_lock_screen_shown");
+        }
+    });
+    if (g_rcLockScreenBlankedToken != -1) {
+        uint64_t initialBlanked = 0;
+        if (notify_get_state(g_rcLockScreenBlankedToken, &initialBlanked) == NOTIFY_STATUS_OK) {
+            g_rcLockScreenWasBlanked = (initialBlanked != 0);
+        }
+    }
+
     // Watch Ping triggers (see RCWatchPingConfigChanged)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, rc_watch_ping_received,
                                     CFSTR(kRCWatchPing), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
@@ -19966,7 +19990,11 @@ static NSString *handle_command(NSString *cmd) {
                 if (pin.length > 0) {
                     BOOL success = NO;
                     SEL selFinishUI = NSSelectorFromString(@"_attemptUnlockWithPasscode:finishUIUnlock:");
-                    if ([manager respondsToSelector:selFinishUI]) {
+                    SEL selMesaFinishUI = @selector(_attemptUnlockWithPasscode:mesa:finishUIUnlock:);
+                    if ([manager respondsToSelector:selMesaFinishUI]) {
+                        SRLog(@"[SmartUnlock] Calling _attemptUnlockWithPasscode:mesa:finishUIUnlock:...");
+                        success = [manager _attemptUnlockWithPasscode:pin mesa:NO finishUIUnlock:YES];
+                    } else if ([manager respondsToSelector:selFinishUI]) {
                         SRLog(@"[SmartUnlock] Calling _attemptUnlockWithPasscode:finishUIUnlock:...");
                         success = ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(manager, selFinishUI, pin, YES);
                     } else if ([manager respondsToSelector:@selector(attemptUnlockWithPasscode:)]) {
@@ -19974,6 +20002,37 @@ static NSString *handle_command(NSString *cmd) {
                         success = [manager attemptUnlockWithPasscode:pin];
                     }
                     SRLog(@"[SmartUnlock] Passcode unlock attempt returned: %d", success);
+                    if (success) {
+                        // On iOS 14-17 (especially Face ID devices), accepting the passcode can leave
+                        // the lock screen presented waiting for a swipe-up. Once lockState clears the
+                        // passcode bit, dismiss the CoverSheet automatically (PassBy-style).
+                        BOOL (^isPasscodeLocked)(void) = ^BOOL{
+                            id aggregator = [objc_getClass("SBLockStateAggregator") respondsToSelector:@selector(sharedInstance)]
+                                ? [objc_getClass("SBLockStateAggregator") performSelector:@selector(sharedInstance)] : nil;
+                            if (![aggregator respondsToSelector:@selector(lockState)]) return NO;
+                            return ((((unsigned long long (*)(id, SEL))objc_msgSend)(aggregator, @selector(lockState)) & 2) != 0);
+                        };
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (![manager isUILocked] || isPasscodeLocked()) return;
+                            SRLog(@"[SmartUnlock] Passcode accepted but lock screen is still up; unlocking UI");
+                            SEL selFinishOnly = NSSelectorFromString(@"_finishUIUnlockFromSource:withOptions:");
+                            if ([manager respondsToSelector:@selector(unlockUIFromSource:withOptions:)]) {
+                                [manager unlockUIFromSource:0 withOptions:nil];
+                            } else if ([manager respondsToSelector:selFinishOnly]) {
+                                ((BOOL (*)(id, SEL, int, id))objc_msgSend)(manager, selFinishOnly, 0, nil);
+                            }
+                            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                if (![manager isUILocked] || isPasscodeLocked()) return;
+                                Class csCls = objc_getClass("SBCoverSheetPresentationManager");
+                                id cs = [csCls respondsToSelector:@selector(sharedInstance)] ? [csCls performSelector:@selector(sharedInstance)] : nil;
+                                SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
+                                if (cs && rc_cover_sheet_presented(cs) && [cs respondsToSelector:setPresented]) {
+                                    SRLog(@"[SmartUnlock] Dismissing CoverSheet directly");
+                                    ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(cs, setPresented, NO, YES, nil);
+                                }
+                            });
+                        });
+                    }
                     if (!success && usingSavedPasscode) {
                         // Still locked a moment later: the saved passcode is wrong (or iOS won't
                         // take one right now), so it's forgotten rather than tried again
