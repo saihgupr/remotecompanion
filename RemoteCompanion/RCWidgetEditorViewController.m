@@ -417,7 +417,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
     NSInteger scale = (NSInteger)stepper.value, section = [self settingsSection];
-    btn[@"iconScale"] = scale == 100 ? nil : @(scale);
+    NSMutableArray<NSNumber *> *scales = [[RCWidgetStore iconScalesOfButton:btn] mutableCopy];
+    scales[(NSUInteger)self.sizeControl.selectedSegmentIndex] = @(scale);
+    btn[@"iconScale"] = scales;
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)[[self rows][(NSUInteger)section] indexOfObject:RowIconSize] inSection:section]];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld%%", (long)scale];
     [cell setNeedsLayout];
@@ -446,6 +448,11 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     cell.layer.masksToBounds = YES;
 }
 
+// The selected button's Fit Icon to Button, at the size shown
+- (BOOL)fitsIcon {
+    return [[RCWidgetStore iconFitsOfButton:[self selectedButton]][(NSUInteger)self.sizeControl.selectedSegmentIndex] boolValue];
+}
+
 - (NSArray<NSArray<NSString *> *> *)rows {
     NSDictionary *btn = [self selectedButton];
     if (!btn) {
@@ -456,7 +463,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     }
     NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle]
         : btn[@"iconStyle"] ? @[RowIconStyle, RowIconSize, RowIcon, RowColor] // in the corner it stays small
-        : [btn[@"iconFit"] boolValue] ? @[RowIconStyle, RowIconFit, RowIcon, RowColor]
+        : [self fitsIcon] ? @[RowIconStyle, RowIconFit, RowIcon, RowColor]
         : @[RowIconStyle, RowIconFit, RowIconSize, RowIcon, RowColor];
     // A button without its normal icon always has its name, and with Show Names off nothing has
     BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
@@ -497,7 +504,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (self.selectedId) {
         if (section != [self settingsSection]) return nil;
-        NSString *icon = [[self selectedButton][@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @"" : @"The icon grows as far as its button has room.";
+        NSString *icon = [[self selectedButton][@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @"" : @"The icon grows as far as its button has room. Each widget size has its own icon size.";
         NSString *value = [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : @"";
         return [[icon stringByAppendingString:icon.length && value.length ? @" " : @""] stringByAppendingString:value];
     }
@@ -701,9 +708,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         NSInteger style = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? 2 : [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner] ? 1 : 0;
         return [self choiceCellWithText:@"Icon Style" choices:@[@"Normal", @"Corner", @"None"] selected:style action:@selector(iconStyleChanged:)];
     }
-    if (row == RowIconFit) return [self switchCellWithText:@"Fit Icon to Button" on:[btn[@"iconFit"] boolValue] action:@selector(iconFitChanged:)];
+    if (row == RowIconFit) return [self switchCellWithText:@"Fit Icon to Button" on:[self fitsIcon] action:@selector(iconFitChanged:)];
     if (row == RowIconSize) {
-        NSInteger scale = [btn[@"iconScale"] integerValue] ?: 100;
+        NSInteger scale = [[RCWidgetStore iconScalesOfButton:btn][(NSUInteger)self.sizeControl.selectedSegmentIndex] integerValue];
         UITableViewCell *cell = [self stepperCellWithText:@"Icon Size" number:scale most:RCWidgetMostIconScale tag:0 action:@selector(iconSizeChanged:)];
         UIStepper *stepper = (UIStepper *)cell.accessoryView;
         stepper.minimumValue = RCWidgetLeastIconScale;
@@ -884,8 +891,10 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (void)iconFitChanged:(UISwitch *)sender {
     NSMutableDictionary *btn = [self selectedButton];
-    if (!btn || [btn[@"iconFit"] boolValue] == sender.on) return;
-    [self changeRowsOfButton:^{ btn[@"iconFit"] = sender.on ? @YES : nil; }]; // Icon Size
+    if (!btn || [self fitsIcon] == sender.on) return;
+    NSMutableArray<NSNumber *> *fits = [[RCWidgetStore iconFitsOfButton:btn] mutableCopy];
+    fits[(NSUInteger)self.sizeControl.selectedSegmentIndex] = @(sender.on);
+    [self changeRowsOfButton:^{ btn[@"iconFit"] = fits; }]; // Icon Size
     [self persistSlotState];
 }
 

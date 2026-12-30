@@ -224,9 +224,19 @@ struct RCWidgetButton: Codable, Identifiable {
     var hideName: Bool? = nil
     var iconScale: Int? = nil // percent
     var iconFit: Bool? = nil  // as large as there is room for, whatever its size
+    var iconScales: [Int]? = nil // both for each size, see at(size:)
+    var iconFits: [Bool]? = nil
     var iconStyle: String? = nil // "corner" or "none", else the normal one
     var cells: [[Int]]? = nil // for each size: column, row, columns, rows. Empty where it isn't shown.
     var value: String? = nil // from the values file
+
+    // As it's drawn at this size
+    func at(size: Int) -> RCWidgetButton {
+        var button = self
+        if let scales = iconScales, scales.indices.contains(size) { button.iconScale = scales[size] }
+        if let fits = iconFits, fits.indices.contains(size) { button.iconFit = fits[size] }
+        return button
+    }
 }
 
 // The places a button covers on the grid
