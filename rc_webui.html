@@ -1196,14 +1196,123 @@
       background: var(--rc-fill-raised);
     }
     .dialog-row-icon {
-      width: 30px; display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
       flex-shrink: 0; margin-right: 14px; color: var(--rc-label-2);
     }
     .dialog-row-icon i { font-size: 22px; }
     .dialog-row-icon svg { width: 22px; height: 22px; }
+    /* New Trigger dialog: match iOS inset-grouped contrast, header, chips, and icon weight */
+    #newtrigger-dialog-backdrop .dialog-box {
+      background: var(--rc-panel-bg);
+      border: 0.5px solid var(--rc-border-strong);
+      border-radius: 18px;
+      max-height: 84vh; max-height: 84dvh;
+    }
+    .newtrigger-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 14px 10px 18px; flex-shrink: 0; gap: 8px;
+    }
+    .newtrigger-header .dialog-title {
+      padding: 0; text-align: left; font-size: 22px; font-weight: 700; letter-spacing: -0.02em;
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .newtrigger-header.subview {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      padding: 14px 14px 10px;
+    }
+    .newtrigger-header.subview .dialog-title {
+      text-align: center; font-size: 17px; font-weight: 600; letter-spacing: -0.01em;
+    }
+    .newtrigger-back {
+      display: none; align-items: center; gap: 2px; justify-self: start;
+      background: none; border: none; color: var(--rc-blue);
+      font-size: 15px; font-weight: 500; font-family: inherit;
+      padding: 4px 4px 4px 0; cursor: pointer; white-space: nowrap;
+    }
+    .newtrigger-back i { font-size: 17px; font-weight: 600; line-height: 1; }
+    .newtrigger-header.subview .newtrigger-back { display: inline-flex; }
+    .newtrigger-header.subview .newtrigger-close { justify-self: end; }
+    .newtrigger-subhead {
+      display: none; text-align: center; color: var(--rc-label-2);
+      font-size: 13px; padding: 0 12px 10px;
+    }
+    .newtrigger-subhead.visible { display: block; }
+    .nt-addon-group { position: relative; }
+    .nt-addon-group + .nt-addon-group::after {
+      content: ''; position: absolute; left: 58px; right: 0; top: 0; height: 0.5px;
+      background: var(--rc-fill-raised);
+    }
+    .nt-addon-group .picker-row { border-bottom: none; }
+    .nt-addon-chev {
+      color: var(--rc-label-3); font-size: 14px; font-weight: 600;
+      transition: transform 0.22s ease; flex-shrink: 0;
+    }
+    .nt-addon-group.open .nt-addon-chev { transform: rotate(90deg); }
+    .nt-addon-choices {
+      overflow: hidden; max-height: 0; transition: max-height 0.24s ease;
+    }
+    .nt-addon-group.open .nt-addon-choices { max-height: 600px; }
+    .nt-addon-choice {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 44px; padding: 8px 16px 8px 58px;
+      position: relative; cursor: pointer; font-size: 15px; color: var(--rc-label);
+    }
+    .nt-addon-choice::before {
+      content: ''; position: absolute; left: 58px; right: 0; top: 0; height: 0.5px;
+      background: var(--rc-fill-raised);
+    }
+    .nt-addon-choice:active { background: var(--rc-fill-tint); }
+    .nt-addon-choice .f7-icons { color: var(--rc-blue); font-size: 15px; font-weight: 600; visibility: hidden; flex-shrink: 0; margin-left: 8px; }
+    .nt-addon-choice.on .f7-icons { visibility: visible; }
+    .newtrigger-close {
+      width: 30px; height: 30px; border-radius: 50%; border: none;
+      background: var(--rc-fill-raised); color: var(--rc-label-2);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0; flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .newtrigger-close:hover { background: var(--rc-fill-strong); color: var(--rc-label); }
+    .newtrigger-close i { font-size: 14px; font-weight: 700; }
+    #newtrigger-dialog-backdrop .app-picker-search-wrap {
+      background: var(--rc-surface); border: 0.5px solid var(--rc-border);
+    }
+    #newtrigger-category-bar {
+      padding: 2px 22px 10px 0;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+    }
+    #newtrigger-category-bar .cat-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; font-size: 13px; font-weight: 600;
+    }
+    #newtrigger-category-bar .cat-chip i { font-size: 13px; line-height: 1; }
+    #newtrigger-category-bar .cat-chip svg { width: 13px; height: 13px; flex-shrink: 0; display: block; }
+    #newtrigger-content {
+      max-height: 60vh; max-height: 60dvh; padding-bottom: 14px;
+    }
+    #newtrigger-content .picker-section-header {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em;
+      padding: 0 10px; margin: 18px 0 6px;
+    }
+    #newtrigger-content .picker-section-header i { font-size: 13px; line-height: 1; flex-shrink: 0; }
+    #newtrigger-content .picker-section-header svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
+    #newtrigger-content .dialog-card {
+      margin: 0 0 6px; border-radius: 14px;
+    }
+    #newtrigger-content .picker-row {
+      padding: 10px 14px; min-height: 52px;
+    }
+    #newtrigger-content .picker-row + .picker-row::after { left: 58px; }
+    #newtrigger-content .dialog-row-icon {
+      color: var(--rc-label);
+    }
+    #newtrigger-content .dialog-row-icon svg { width: 25px; height: 25px; }
+    #newtrigger-content .dialog-row-icon img.addon-icon { width: 28px; height: 28px; border-radius: 7px; }
+    #newtrigger-content .picker-row-chevron { color: var(--rc-label-3); font-size: 14px; font-weight: 600; }
     /* New Trigger rows: a second line (what it can be added as) and an "Added" mark */
     .picker-row-sub { font-size: 13px; color: var(--rc-label-2); margin-top: 1px; }
-    .picker-row-detail { font-size: 15px; color: var(--rc-label-2); margin-right: 6px; flex-shrink: 0; }
+    .picker-row-detail { font-size: 15px; color: var(--rc-label-2); margin-right: 8px; flex-shrink: 0; }
     .picker-empty { text-align: center; color: var(--rc-label-2); font-size: 17px; padding: 40px 16px; }
 
     /* ── Picker action rows ── */
@@ -2727,17 +2836,19 @@
 <!-- ══ NEW TRIGGER DIALOG (mirrors the app's New Trigger screen) ═══════════ -->
 <div class="dialog-backdrop" id="newtrigger-dialog-backdrop" onclick="if (event.target === this) closeNewTrigger()">
   <div class="dialog-box app-launch-dialog" style="max-width: 480px; width: 90%;">
-    <div class="dialog-title">New Trigger</div>
-    <div style="padding:0 14px 10px; display:flex; flex-direction:column; flex:1; min-height:0;">
-      <div class="app-picker-search-wrap">
+    <div class="newtrigger-header" id="newtrigger-header">
+      <button type="button" class="newtrigger-back" id="newtrigger-back-btn" onclick="popNewTriggerView()"><i class="f7-icons">chevron_left</i><span>Back</span></button>
+      <div class="dialog-title" id="newtrigger-title">New Trigger</div>
+      <button type="button" class="newtrigger-close" aria-label="Close" onclick="closeNewTrigger()"><i class="f7-icons">xmark</i></button>
+    </div>
+    <div style="padding:0 14px 12px; display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div class="app-picker-search-wrap" id="newtrigger-search-wrap">
         <i class="f7-icons" style="font-size:16px;color:var(--rc-label-2);flex-shrink:0">search</i>
         <input class="app-picker-search" type="text" placeholder="Search Triggers" id="newtrigger-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderNewTrigger()">
       </div>
       <div class="picker-category-bar" id="newtrigger-category-bar"></div>
-      <div class="app-picker-list" id="newtrigger-content" style="max-height: 52vh; max-height: 52dvh; overflow-y: auto;"></div>
-    </div>
-    <div class="dialog-btns">
-      <button onclick="closeNewTrigger()">Cancel</button>
+      <div class="newtrigger-subhead" id="newtrigger-subhead"></div>
+      <div class="app-picker-list" id="newtrigger-content" style="overflow-y: auto;"></div>
     </div>
   </div>
 </div>
@@ -5188,10 +5299,84 @@ function letterForKey(key) {
   return c ? c[0].toUpperCase() : null;
 }
 
-// The icon square's inside: the phone drawing, or the symbol with a created trigger's letter
+// Inline SVGs for SF Symbols absent from Framework7 Icons v5.0.5 (watch, Bluetooth, puzzle, AirPlay, switches, bar outlines)
+function watchIconSVG(mark = null) {
+  const badgeMask = mark === 'hold' || mark === 'arrow_up' || mark === 'arrow_down' || mark === 'bolt' || mark === 'bolt_slash';
+  const body = `
+    <path d="M14.5 9.5L15.8 4.4A2 2 0 0 1 17.7 3h4.6a2 2 0 0 1 1.9 1.4l1.3 5.1" fill="currentColor"/>
+    <path d="M14.5 30.5l1.3 5.1a2 2 0 0 0 1.9 1.4h4.6a2 2 0 0 0 1.9-1.4l1.3-5.1" fill="currentColor"/>
+    <rect x="9.5" y="9" width="21" height="22" rx="6" fill="currentColor"/>
+    <rect x="30.5" y="15.5" width="3" height="6.2" rx="1.2" fill="currentColor"/>`;
+  let extra = '';
+  if (mark === 'face') {
+    extra = `<rect x="12.5" y="12" width="15" height="16" rx="3.4" fill="var(--rc-surface, #1c1c1e)"/>
+      <path d="M20 20V14.8M20 20l3.8 2.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`;
+  } else if (mark === 'slash') {
+    extra = `<path d="M7.5 32.5L32.5 7.5" stroke="var(--rc-surface, #1c1c1e)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M7.5 32.5L32.5 7.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>`;
+  } else if (badgeMask) {
+    let inner = '';
+    if (mark === 'hold') {
+      inner = `<path d="M29.2 26.2v3.3l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (mark === 'arrow_up') {
+      inner = `<path d="M29.2 33V26.2M26.2 29l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (mark === 'arrow_down') {
+      inner = `<path d="M29.2 26v6.8M26.2 30l3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (mark === 'bolt' || mark === 'bolt_slash') {
+      inner = `<path d="M30.2 24.4l-4.2 5.4h3.2l-1 4.8 4.2-5.4h-3.2z" fill="currentColor"/>`;
+      if (mark === 'bolt_slash') inner += `<path d="M25.2 25.2l8 8" stroke="var(--rc-surface, #1c1c1e)" stroke-width="2.6" stroke-linecap="round"/><path d="M25.2 25.2l8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`;
+    }
+    extra = `<circle cx="29.2" cy="29.2" r="8.2" fill="var(--rc-surface, #1c1c1e)"/>
+      <circle cx="29.2" cy="29.2" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/>${inner}`;
+  }
+  return `<svg viewBox="0 0 40 40" width="24" height="24" aria-hidden="true">${body}${extra}</svg>`;
+}
+
+const WATCH_ICONS = {
+  trigger_watch_ping: null,
+  trigger_watch_ping_hold: 'hold',
+  trigger_watch_connect: null,
+  trigger_watch_disconnect: 'slash',
+  trigger_watch_charging_start: 'bolt',
+  trigger_watch_charging_stop: 'bolt_slash',
+  trigger_watch_face: 'face',
+};
+
+function bluetoothIconSVG() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.6 7.05L16.4 15.6L12 19.88V4.12L16.4 8.4L7.6 16.95" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"/></svg>`;
+}
+
+function puzzleIconSVG() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13.3 4.2a2.1 2.1 0 0 1 2.1 2.1v1.1h2.2a1.8 1.8 0 0 1 1.8 1.8v2.2h-.9a2.2 2.2 0 1 0 0 4.4h.9V18a1.8 1.8 0 0 1-1.8 1.8h-2.5v-.9a2.2 2.2 0 1 0-4.4 0v.9H8.2A1.8 1.8 0 0 1 6.4 18v-2.4H5.3a2.1 2.1 0 1 1 0-4.2h1.1V9.2a1.8 1.8 0 0 1 1.8-1.8h3V6.3a2.1 2.1 0 0 1 2.1-2.1z" fill="currentColor"/></svg>`;
+}
+
+function airplayAudioIconSVG() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.3 15.7a8 8 0 1 1 11.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M8.8 13.4a4.5 4.5 0 1 1 6.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="10.2" r="1.4" fill="currentColor"/><path d="M7.2 19.8h9.6L12 14.3z" fill="currentColor"/></svg>`;
+}
+
+function switch2IconSVG() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4.5" width="18" height="6.2" rx="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.9" cy="7.6" r="2.2" fill="currentColor"/><rect x="3" y="13.3" width="18" height="6.2" rx="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.1" cy="16.4" r="2.2" fill="currentColor"/></svg>`;
+}
+
+function batteryHalfIconSVG() {
+  return `<svg viewBox="0 0 28 24" width="24" height="22" aria-hidden="true"><rect x="1.8" y="5.5" width="21.4" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="4.5" y="8.2" width="8.4" height="7.6" rx="1.2" fill="currentColor"/><path d="M25.2 9.7v4.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>`;
+}
+
+function barSectionIconSVG(side) {
+  const fill = side === 'top' ? '<rect x="5" y="5" width="14" height="4.5" rx="1.4" fill="currentColor"/>'
+             : side === 'bottom' ? '<rect x="5" y="14.5" width="14" height="4.5" rx="1.4" fill="currentColor"/>'
+             : '<rect x="5" y="5" width="5.5" height="14" rx="1.4" fill="currentColor"/>';
+  return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2.1"/>${fill}</svg>`;
+}
+
+// The icon square's inside: the phone or watch drawing, or the symbol with a created trigger's letter
 function triggerIconHTML(key) {
   const phone = PHONE_ICONS[key];
   if (phone) return phoneIconSVG(phone);
+  if (Object.prototype.hasOwnProperty.call(WATCH_ICONS, key)) return watchIconSVG(WATCH_ICONS[key]);
+  if (key.startsWith('trigger_watch_face_')) return watchIconSVG('face');
+  if (key.startsWith('trigger_watch_battery_above_')) return watchIconSVG('arrow_up');
+  if (key.startsWith('trigger_watch_battery_below_')) return watchIconSVG('arrow_down');
   const { icon } = iconForKey(key);
   const letter = letterForKey(key);
   const exit = key.startsWith('app_exit_');
@@ -6500,41 +6685,53 @@ function addOnSummary(m) {
   return parts.join(' · ');
 }
 
-// Triggers from add-on events: one for the event and one for each state its banner names
-// (the same keys and names as the app and the tweak)
-function addOnTriggerEvents() {
-  const items = [];
+// Triggers from add-on events, grouped by event with optional states (mirrors RCAddOnCatalog.addOnTriggerGroups)
+function addOnTriggerGroups(addOnId = null) {
+  const groups = [];
   for (const p of addOnCatalog) {
+    if (addOnId && p.id !== addOnId) continue;
+    const triggers = [];
     for (const ev of p.events || []) {
       const t = ev.trigger;
       if (!t || !t.id || !t.name) continue;
       const key = `addon_${p.id}_${t.id}`;
       const icon = ownSymbol(p, t.icon), iconUrl = ownImageUrl(p, t.icon);
-      items.push({ key, name: `${p.name}: ${t.name}`, icon, iconUrl });
       // The trigger's own states, else the banner's; "states": false offers none
-      const states = (t.states && typeof t.states === 'object') ? t.states : (t.states === false ? {} : ((ev.banner && ev.banner.states) || {}));
-      for (const st of Object.keys(states).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
-        items.push({ key: `${key}_${st}`, name: `${p.name}: ${t.name} (${states[st]})`, icon, iconUrl });
-      }
+      const rawStates = (t.states && typeof t.states === 'object') ? t.states : (t.states === false ? {} : ((ev.banner && ev.banner.states) || {}));
+      const states = Object.keys(rawStates)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(st => ({ key: `${key}_${st}`, label: rawStates[st], name: `${p.name}: ${t.name} (${rawStates[st]})` }));
+      triggers.push({ key, title: t.name, name: `${p.name}: ${t.name}`, icon, iconUrl, ownIcon: t.icon || null, states });
+    }
+    if (triggers.length) groups.push({ id: p.id, title: p.name, addOn: p, triggers });
+  }
+  return groups;
+}
+
+// Triggers from add-on events: one for the event and one for each state its banner names
+// (the same keys and names as the app and the tweak)
+function addOnTriggerEvents() {
+  const items = [];
+  for (const g of addOnTriggerGroups()) {
+    for (const tr of g.triggers) {
+      items.push({ key: tr.key, name: tr.name, icon: tr.icon, iconUrl: tr.iconUrl });
+      for (const st of tr.states) items.push({ key: st.key, name: st.name, icon: tr.icon, iconUrl: tr.iconUrl });
     }
   }
   return items;
 }
 
+function openAddOnTriggerKey(key, name) {
+  if (!config.triggers[key]) {
+    config.triggers[key] = { enabled: true, actions: [], name };
+    saveConfig();
+  }
+  renderAll();
+  openActionsPanel(key);
+}
+
 function promptAddOnTrigger(addOnId, title) {
-  const events = addOnTriggerEvents().filter(e => !addOnId || e.key.startsWith(`addon_${addOnId}_`));
-  if (!events.length) { showSheet(title || 'Add-on Trigger', [{ label: 'None Available', action() {} }]); return; }
-  showSheet(title || 'Add-on Trigger', events.map(e => ({
-    label: `${e.name}${triggerIsAdded(e.key) ? ' \u2713' : ''}`,
-    action() {
-      if (!config.triggers[e.key]) {
-        config.triggers[e.key] = { enabled: true, actions: [], name: e.name };
-        saveConfig();
-      }
-      renderAll();
-      openActionsPanel(e.key);
-    }
-  })));
+  openNewTriggerSubView({ kind: 'addon', id: addOnId, title: title || 'Add-on Triggers' });
 }
 
 async function loadAddOns() {
@@ -16470,6 +16667,53 @@ function promptBatteryLevel(mode, isWatch = false) {
 // Mirrors the app's New Trigger screen: one searchable list, sections A–Z with a chip for
 // each, every kind of trigger in it. A built-in one reads "Added" once it is on the list.
 let g_newTriggerCategory = null; // null = All
+let g_newTriggerView = null;     // null = main list, or { kind: 'addon'|'variant', ... }
+let g_newTriggerExpandedKey = null;
+
+// Letters and numbers only, diacritics stripped, so "wifi" matches "Wi-Fi Network" and "applaunch" matches "App Launch"
+function normalizeNewTriggerText(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function addOnTriggerIconHTML(p, icon = null) {
+  const imgUrl = ownImageUrl(p, icon);
+  if (imgUrl) return `<img class="addon-icon" src="${escapeHtml(imgUrl)}" alt="">`;
+  const sym = ownSymbol(p, icon);
+  if (typeof sym === 'string' && sym.startsWith('puzzlepiece')) return puzzleIconSVG();
+  return `<i class="f7-icons">${escapeHtml(symbolGlyph(sym))}</i>`;
+}
+
+function newTriggerSectionIcon(title) {
+  const glyph = name => `<i class="f7-icons">${name}</i>`;
+  const map = {
+    'Add-ons': () => puzzleIconSVG(),
+    'Apple Watch': () => watchIconSVG(),
+    'Apps': () => glyph('square_grid_2x2_fill'),
+    'Bottom Bar Gestures': () => barSectionIconSVG('bottom'),
+    'Calls': () => glyph('phone_fill'),
+    'Combinations': () => glyph('link'),
+    'Configuration': () => glyph('square_pencil'),
+    'Device State': () => glyph('device_phone_portrait'),
+    'Edge Gestures': () => barSectionIconSVG('left'),
+    'Home Button': () => glyph('smallcircle_circle'),
+    'Integrations': () => glyph('link'),
+    'Media': () => glyph('play_fill'),
+    'Motion Gestures': () => glyph('waveform_path_ecg'),
+    'Multi-Finger Gestures': () => glyph('hand_draw_fill'),
+    'Nearby': () => glyph('dot_radiowaves_left_right'),
+    'Physical Orientation': () => glyph('rotate_right'),
+    'Power Button': () => glyph('power'),
+    'Ringer Switch': () => glyph('bell_fill'),
+    'Status Bar': () => barSectionIconSVG('top'),
+    'Time': () => glyph('clock_fill'),
+    'Volume Buttons': () => glyph('speaker_2_fill'),
+  };
+  return map[title] ? map[title]() : '';
+}
 
 function newTriggerItems() {
   const items = [];
@@ -16477,24 +16721,24 @@ function newTriggerItems() {
   const glyph = name => `<i class="f7-icons">${name}</i>`;
 
   // Created kinds, sectioned and titled as in the app
-  add('Nearby', 'NFC Tag', glyph('dot_radiowaves_right'), () => promptNfcTrigger());
+  add('Nearby', 'NFC Tag', glyph('radiowaves_right'), () => promptNfcTrigger());
   add('Nearby', 'Wi-Fi Network', glyph('wifi'), () => promptComplexTrigger('wifi'));
-  add('Nearby', 'Bluetooth Device', glyph('dot_radiowaves_left_right'), () => promptComplexTrigger('bt'));
-  add('Nearby', 'Audio Output', glyph('speaker_2_fill'), () => promptAudioOutputTrigger());
+  add('Nearby', 'Bluetooth Device', bluetoothIconSVG(), () => promptComplexTrigger('bt'));
+  add('Nearby', 'Audio Output', airplayAudioIconSVG(), () => promptAudioOutputTrigger());
   add('Apps', 'App Launch', glyph('arrow_up_right_square_fill'), () => promptAppLaunchPicker());
   add('Apps', 'App Exit', glyph('xmark_square_fill'), () => promptAppLaunchPicker(null, 'exit'));
   add('Apps', 'Long Press App Icon', glyph('hand_point_left'), () => promptAppLaunchPicker(null, 'hold'));
   add('Apps', 'Notification', glyph('bell_circle_fill'), () => promptNotifTrigger());
-  add('Time', 'Scheduled Trigger', glyph('clock_fill'), () => promptSchedTrigger());
-  add('Device State', 'Battery Level', glyph('battery_100'), () => promptBatteryTrigger());
+  add('Time', 'Scheduled Trigger', glyph('calendar_badge_plus'), () => promptSchedTrigger());
+  add('Device State', 'Battery Level', batteryHalfIconSVG(), () => promptBatteryTrigger());
   add('Device State', 'Focus', glyph('moon_fill'), () => promptFocusTrigger());
-  add('Device State', 'Control Center Button', glyph('slider_horizontal_3'), () => promptControlCenterTrigger());
-  add('Device State', 'Widget Button', glyph('square_grid_2x2'), () => promptWidgetButtonTrigger());
+  add('Device State', 'Control Center Button', switch2IconSVG(), () => promptControlCenterTrigger());
+  add('Device State', 'Widget Button', glyph('square_grid_2x2_fill'), () => promptWidgetButtonTrigger());
   if (watchAvailable()) {
-    add('Apple Watch', 'Watch Battery Level', glyph('battery_100'), () => promptBatteryTrigger(true));
-    add('Apple Watch', 'Watch Face', glyph('timer'), () => promptWatchFaceTrigger());
+    add('Apple Watch', 'Watch Battery Level', watchIconSVG('arrow_down'), () => promptBatteryTrigger(true));
+    add('Apple Watch', 'Watch Face', watchIconSVG('face'), () => promptWatchFaceTrigger());
   }
-  add('Configuration', 'Action Sequence Edited', glyph('pencil'), () => promptSequenceEditedTrigger(),
+  add('Configuration', 'Action Sequence Edited', glyph('square_pencil'), () => promptSequenceEditedTrigger(),
     triggerIsAdded('trigger_sequence_edited') ? { detail: 'Added' } : {});
   // MQTT only once it is set up in Integrations
   if (config.mqttEnabled) add('Integrations', 'MQTT Topic', glyph('antenna_radiowaves_left_right'), () => promptMqttTrigger());
@@ -16511,9 +16755,10 @@ function newTriggerItems() {
         const title = multiFingerLabel(kind);
         const first = MULTI_FINGER_KEYS_AT_2[kind];
         const counts = MULTI_FINGER_FINGERS;
-        add(group.title, title, triggerIconHTML(first), () => showTriggerVariantSheet(title, first), {
+        add(group.title, title, triggerIconHTML(first), () => showTriggerVariantSheet(title, first, 'How many fingers?'), {
           subtitle: `${counts[0]}\u2013${counts[counts.length - 1]} Fingers`,
           keywords: '2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger',
+          inDialog: true,
         });
       });
       return;
@@ -16527,21 +16772,22 @@ function newTriggerItems() {
       const first = positions.find(key => key);
       if (!keys.includes(first)) return;
       const variants = triggerVariants(first);
-      add(group.title, BAR_KINDS[kind], triggerIconHTML(first), () => showTriggerVariantSheet(BAR_KINDS[kind], first), {
+      const question = group.title === 'Status Bar' ? 'Where on the status bar?' : group.title === 'Bottom Bar Gestures' ? 'Where on the bottom bar?' : '';
+      add(group.title, BAR_KINDS[kind], triggerIconHTML(first), () => showTriggerVariantSheet(BAR_KINDS[kind], first, question), {
         subtitle: `${variants.length} Positions`,
         keywords: variants.map(v => defaultNameForKey(v.key)).join(' '),
+        inDialog: true,
       });
     });
   });
 
-  // Add-ons: a row for each one that has triggers, opening its list
-  addOnCatalog.forEach(p => {
-    const events = addOnTriggerEvents().filter(e => e.key.startsWith(`addon_${p.id}_`));
-    if (!events.length) return;
-    const added = events.filter(e => triggerIsAdded(e.key)).length;
-    const first = events[0];
-    add('Add-ons', p.name, first.iconUrl ? `<img class="addon-icon" src="${first.iconUrl}" alt="">` : glyph(first.icon || 'puzzlepiece'),
-      () => promptAddOnTrigger(p.id, p.name), added ? { detail: `${added} added` } : {});
+  // Add-ons: a row for each one that has triggers, using the add-on's own icon (like RCAddOnCatalog)
+  addOnTriggerGroups().forEach(group => {
+    const added = group.triggers.reduce((n, tr) => n + (triggerIsAdded(tr.key) ? 1 : 0) + tr.states.filter(st => triggerIsAdded(st.key)).length, 0);
+    add('Add-ons', group.title, addOnTriggerIconHTML(group.addOn), () => promptAddOnTrigger(group.id, group.title), {
+      ...(added ? { detail: `${added} added` } : {}),
+      inDialog: true,
+    });
   });
   return items;
 }
@@ -16556,10 +16802,11 @@ function renderNewTriggerCategoryBar() {
   const bar = document.getElementById('newtrigger-category-bar');
   if (!bar) return;
   bar.innerHTML = '';
-  const mkChip = (label, title) => {
+  const mkChip = (label, title, iconHTML) => {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'cat-chip' + (title === g_newTriggerCategory ? ' active' : '');
-    btn.textContent = label;
+    btn.innerHTML = `${iconHTML || ''}<span>${escapeHtml(label)}</span>`;
     btn.addEventListener('click', () => {
       g_newTriggerCategory = title;
       bar.querySelectorAll('.cat-chip').forEach(el => el.classList.toggle('active', el === btn));
@@ -16570,16 +16817,129 @@ function renderNewTriggerCategoryBar() {
     });
     bar.appendChild(btn);
   };
-  mkChip('All', null);
-  newTriggerSections().forEach(title => mkChip(title, title));
+  mkChip('All', null, '<i class="f7-icons">square_grid_2x2_fill</i>');
+  newTriggerSections().forEach(title => mkChip(title, title, newTriggerSectionIcon(title)));
+}
+
+function syncNewTriggerChrome() {
+  const header = document.getElementById('newtrigger-header');
+  const titleEl = document.getElementById('newtrigger-title');
+  const searchWrap = document.getElementById('newtrigger-search-wrap');
+  const catBar = document.getElementById('newtrigger-category-bar');
+  const subhead = document.getElementById('newtrigger-subhead');
+  const subview = !!g_newTriggerView;
+  if (header) header.classList.toggle('subview', subview);
+  if (titleEl) titleEl.textContent = subview ? (g_newTriggerView.title || 'New Trigger') : 'New Trigger';
+  if (searchWrap) searchWrap.style.display = subview ? 'none' : '';
+  if (catBar) catBar.style.display = subview ? 'none' : '';
+  if (subhead) {
+    const text = subview && g_newTriggerView.question ? g_newTriggerView.question : '';
+    subhead.textContent = text;
+    subhead.classList.toggle('visible', !!text);
+  }
+}
+
+function openNewTriggerSubView(view) {
+  g_newTriggerView = view;
+  g_newTriggerExpandedKey = null;
+  const backdrop = document.getElementById('newtrigger-dialog-backdrop');
+  if (backdrop && !backdrop.classList.contains('visible')) {
+    renderNewTriggerCategoryBar();
+    backdrop.classList.add('visible');
+  }
+  renderNewTrigger();
+  const list = document.getElementById('newtrigger-content');
+  if (list) list.scrollTop = 0;
+}
+
+function popNewTriggerView() {
+  g_newTriggerView = null;
+  g_newTriggerExpandedKey = null;
+  renderNewTrigger();
+  const list = document.getElementById('newtrigger-content');
+  if (list) list.scrollTop = 0;
+}
+
+function renderNewTriggerAddOn(container, view) {
+  const groups = addOnTriggerGroups(view.id);
+  const triggers = groups.length ? groups[0].triggers : [];
+  if (!triggers.length) { container.innerHTML = '<div class="picker-empty">None Available</div>'; return; }
+  const addOn = groups[0].addOn;
+  const card = document.createElement('div');
+  card.className = 'dialog-card';
+  container.appendChild(card);
+  triggers.forEach(tr => {
+    const hasStates = tr.states.length > 0;
+    const choices = hasStates ? [{ key: tr.key, label: 'Any State', name: tr.name }, ...tr.states] : [];
+    const anyAdded = hasStates ? choices.some(c => triggerIsAdded(c.key)) : triggerIsAdded(tr.key);
+    const iconHTML = addOnTriggerIconHTML(addOn, tr.ownIcon);
+    const group = document.createElement('div');
+    group.className = 'nt-addon-group' + (hasStates && g_newTriggerExpandedKey === tr.key ? ' open' : '');
+    const row = document.createElement('div');
+    row.className = 'picker-row';
+    row.innerHTML = `
+      <div class="dialog-row-icon ${iconHTML.includes('addon-icon') ? 'icon-image' : ''}">${iconHTML}</div>
+      <div class="picker-row-text">${escapeHtml(tr.title)}</div>
+      ${anyAdded ? '<span class="picker-row-detail">Added</span>' : ''}
+      <i class="f7-icons ${hasStates ? 'nt-addon-chev' : 'picker-row-chevron'}">chevron_right</i>`;
+    if (!hasStates) {
+      row.onclick = () => { closeNewTrigger(); setTimeout(() => openAddOnTriggerKey(tr.key, tr.name), 0); };
+      group.appendChild(row);
+    } else {
+      row.onclick = () => {
+        const opening = g_newTriggerExpandedKey !== tr.key;
+        g_newTriggerExpandedKey = opening ? tr.key : null;
+        container.querySelectorAll('.nt-addon-group').forEach(el => el.classList.toggle('open', opening && el === group));
+      };
+      group.appendChild(row);
+      const list = document.createElement('div');
+      list.className = 'nt-addon-choices';
+      choices.forEach(c => {
+        const added = triggerIsAdded(c.key);
+        const item = document.createElement('div');
+        item.className = 'nt-addon-choice' + (added ? ' on' : '');
+        item.innerHTML = `<span>${escapeHtml(c.label)}</span><i class="f7-icons">checkmark</i>`;
+        item.onclick = () => { closeNewTrigger(); setTimeout(() => openAddOnTriggerKey(c.key, c.name), 0); };
+        list.appendChild(item);
+      });
+      group.appendChild(list);
+    }
+    card.appendChild(group);
+  });
+}
+
+function renderNewTriggerVariant(container, view) {
+  const variants = triggerVariants(view.key) || [];
+  if (!variants.length) { container.innerHTML = '<div class="picker-empty">None Available</div>'; return; }
+  const card = document.createElement('div');
+  card.className = 'dialog-card';
+  container.appendChild(card);
+  variants.forEach(variant => {
+    const added = triggerIsAdded(variant.key);
+    const row = document.createElement('div');
+    row.className = 'picker-row';
+    row.innerHTML = `
+      <div class="dialog-row-icon">${triggerIconHTML(variant.key)}</div>
+      <div class="picker-row-text">${escapeHtml(variant.title)}</div>
+      ${added ? '<span class="picker-row-detail">Added</span>' : ''}
+      <i class="f7-icons picker-row-chevron">chevron_right</i>`;
+    row.onclick = () => { closeNewTrigger(); setTimeout(() => addBuiltInTrigger(variant.key), 0); };
+    card.appendChild(row);
+  });
 }
 
 function renderNewTrigger() {
-  const query = document.getElementById('newtrigger-search').value.toLowerCase().trim();
+  syncNewTriggerChrome();
   const container = document.getElementById('newtrigger-content');
   container.innerHTML = '';
+  if (g_newTriggerView) {
+    if (g_newTriggerView.kind === 'addon') renderNewTriggerAddOn(container, g_newTriggerView);
+    else if (g_newTriggerView.kind === 'variant') renderNewTriggerVariant(container, g_newTriggerView);
+    return;
+  }
+  const query = normalizeNewTriggerText(document.getElementById('newtrigger-search').value);
   const items = newTriggerItems();
-  const matches = i => !query || [i.title, i.subtitle, i.keywords, i.section].some(f => f && f.toLowerCase().includes(query));
+  const matches = i => !query || [i.title, i.subtitle, i.keywords, i.section, i.detail].some(f => f && normalizeNewTriggerText(f).includes(query));
   let shown = 0;
   newTriggerSections().forEach(title => {
     if (g_newTriggerCategory && title !== g_newTriggerCategory) return;
@@ -16588,7 +16948,7 @@ function renderNewTrigger() {
     shown += rows.length;
     const hdr = document.createElement('div');
     hdr.className = 'picker-section-header';
-    hdr.textContent = title;
+    hdr.innerHTML = `${newTriggerSectionIcon(title)}<span>${escapeHtml(title)}</span>`;
     container.appendChild(hdr);
     const card = document.createElement('div');
     card.className = 'dialog-card';
@@ -16601,8 +16961,11 @@ function renderNewTrigger() {
         <div class="picker-row-text">${escapeHtml(item.title)}${item.subtitle ? `<div class="picker-row-sub">${escapeHtml(item.subtitle)}</div>` : ''}</div>
         ${item.detail ? `<span class="picker-row-detail">${escapeHtml(item.detail)}</span>` : ''}
         <i class="f7-icons picker-row-chevron">chevron_right</i>`;
-      // The screen closes first: what a row opens (a prompt, a sheet, the action list) replaces it
-      row.onclick = () => { closeNewTrigger(); setTimeout(item.handler, 0); };
+      // Drill-in rows stay inside the dialog; direct actions close first so their screen replaces it
+      row.onclick = () => {
+        if (item.inDialog) item.handler();
+        else { closeNewTrigger(); setTimeout(item.handler, 0); }
+      };
       card.appendChild(row);
     });
   });
@@ -16612,14 +16975,17 @@ function renderNewTrigger() {
 function showAddTriggerSheet() {
   document.getElementById('newtrigger-search').value = '';
   g_newTriggerCategory = null; // a fresh open starts at All
+  g_newTriggerView = null;
+  g_newTriggerExpandedKey = null;
   renderNewTriggerCategoryBar();
   renderNewTrigger();
   document.getElementById('newtrigger-dialog-backdrop').classList.add('visible');
-  setTimeout(() => document.getElementById('newtrigger-search').focus(), 100);
 }
 
 function closeNewTrigger() {
   document.getElementById('newtrigger-dialog-backdrop').classList.remove('visible');
+  g_newTriggerView = null;
+  g_newTriggerExpandedKey = null;
 }
 
 // The built-in triggers the app has, grouped like its Triggers screen. As there, a
@@ -16654,11 +17020,8 @@ function addBuiltInTrigger(key) {
 
 // Which version of a gesture to add. One that already has its trigger opens that one instead of
 // adding another, so "Added" only appears against a version that was chosen.
-function showTriggerVariantSheet(title, key) {
-  showSheet(title, triggerVariants(key).map(variant => ({
-    label: `${variant.title}${triggerIsAdded(variant.key) ? ' — Added' : ''}`,
-    action: () => addBuiltInTrigger(variant.key),
-  })));
+function showTriggerVariantSheet(title, key, question = '') {
+  openNewTriggerSubView({ kind: 'variant', title, key, question });
 }
 
 function promptMqttTrigger(editKey = null) {
