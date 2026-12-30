@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room. Each widget size has its own.
+- **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. A selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. The Home Screen, the preview and Control Center show the same layout.
 - **Wi-Fi Off Until Tomorrow**: the Wi-Fi action can turn Wi-Fi off the way Control Center does, which disconnects it until the next day, and toggle it that way (`rc wifi off until tomorrow`, `rc wifi toggle until tomorrow`). The Wi-Fi condition has Off Until Tomorrow too; Off is true in that state as well.
 - **What's New for 5.2**: 5.2 has its What's New entry and Version History highlights, and its new trigger and actions show under New in New Trigger and Select Action.
 - **Haptic patterns**: Haptic Feedback now has patterns: Light, Medium, Heavy, Double, Triple, Success, Warning, Error and Long, or your own, recorded by tapping a rhythm. They work as an action, as `rc haptic <name>` or `rc haptic pattern <steps>`, as `haptic("<name>")` in Lua, and as a trigger's own feedback (the trigger's `...` menu) in place of on or off. The Web UI has the same choices, with steps typed in. Existing actions and trigger settings keep working.
@@ -63,7 +65,11 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+<<<<<<< HEAD
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
+=======
+- **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
+>>>>>>> origin/pr-316
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
 - **Trigger icons in lists**: the lists for picking a trigger (Stop Trigger, a rule's When and a widget button's Existing Trigger), the Running screen, chained trigger steps and the Layout previews now show the same icons as the Triggers screen, add-on icons included.
 - **Small button widgets on iOS 14 to 16**: one tap could run its button twice.

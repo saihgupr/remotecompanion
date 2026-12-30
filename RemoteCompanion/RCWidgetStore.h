@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import "RCWidgetGrid.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -24,6 +25,10 @@ extern NSString *const RCWidgetTargetTypeAssistant;
 // A button's "iconStyle", when its icon isn't the normal one: tiny in the corner, or none
 extern NSString *const RCWidgetIconStyleCorner;
 extern NSString *const RCWidgetIconStyleNone;
+// A button's "iconScale", in percent, and "iconFit", which makes the icon as large as there's room for. Both have
+// a value for each size, and aren't there when none is set. A single value counts for every size.
+extern const NSInteger RCWidgetLeastIconScale;
+extern const NSInteger RCWidgetMostIconScale;
 extern NSString *const RCWidgetTargetTypeValue; // only shows a value; a tap reads it again
 // The app and the tweak: the values shown on widgets changed
 extern NSString *const RCWidgetValuesDarwinNotification;
@@ -43,11 +48,22 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large.
 /// Each size keeps its rows however many buttons there are, except a small widget whose rows were
-/// never set: it has as many as it needs, up to two.
+/// never set: it has as many as it needs, up to two (two with manual positions).
 + (NSInteger)columnsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 + (NSInteger)rowsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count;
-/// The most buttons the grid holds
-+ (NSInteger)placesInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Whether the buttons are where they were put ("manual" in the slot and "places" in each button, both
+/// with a value for each size), or else one after the other
++ (BOOL)isManualSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Where each button goes, @[] for one that isn't shown (see RCWidgetGrid)
++ (NSArray<RCWidgetCellArray *> *)cellsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
++ (NSInteger)shownInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Whether one more button would be shown
++ (BOOL)hasRoomInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// A button's icon settings, a value for each size
++ (NSArray<NSNumber *> *)iconScalesOfButton:(nullable NSDictionary *)btn;
++ (NSArray<NSNumber *> *)iconFitsOfButton:(nullable NSDictionary *)btn;
+/// The button as it's drawn at this size, with one "iconScale" and "iconFit"
++ (NSDictionary *)button:(NSDictionary *)btn atSize:(NSInteger)size;
 /// Rows there's room for, and columns
 + (NSInteger)mostRowsForSize:(NSInteger)size;
 + (NSInteger)mostColumnsForSize:(NSInteger)size;

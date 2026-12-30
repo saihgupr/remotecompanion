@@ -45,7 +45,7 @@ RemoteCommand_FILES += RCAssistantOverlay.m
 # Shared with the app: the one toast pill (editor preview uses the same file)
 RemoteCommand_FILES += ../RemoteCompanion/RCToastPill.m
 RemoteCommand_FILES += ../RemoteCompanion/RCTriggerCatalog.m
-RemoteCommand_FILES += ../RemoteCompanion/RCWidgetStore.m
+RemoteCommand_FILES += ../RemoteCompanion/RCWidgetStore.m ../RemoteCompanion/RCWidgetGrid.m
 # Button widgets as Control Center modules, drawn as in the app's widget editor
 RemoteCommand_FILES += RCControlCenterWidget.m ../RemoteCompanion/RCWidgetTile.m ../RemoteCompanion/RCTriggerIcons.m
 RemoteCommand_FILES += ../RemoteCompanion/RCHapticPattern.m

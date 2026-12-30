@@ -29,6 +29,8 @@ NSString *const RCWidgetTargetTypeRoutine = @"routine";
 NSString *const RCWidgetTargetTypeAssistant = @"assistant";
 NSString *const RCWidgetTargetTypeValue = @"value";
 NSString *const RCWidgetIconStyleCorner = @"corner";
+const NSInteger RCWidgetLeastIconScale = 50;
+const NSInteger RCWidgetMostIconScale = 400;
 NSString *const RCWidgetIconStyleNone = @"none";
 NSString *const RCWidgetValuesDarwinNotification = @"com.saihgupr.remotecompanion.widgets.values";
 
@@ -99,12 +101,83 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (NSInteger)rowsInSlot:(NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count {
     NSInteger rows = [[self sizesFrom:slot[@"rows"] defaults:@[@0, @2, @4] columns:NO][(NSUInteger)size] integerValue];
     if (rows > 0) return rows;
+    if ([self isManualSlot:slot size:size]) return 2;
     NSInteger columns = [self columnsInSlot:slot size:size];
     return MIN(2, MAX(1, (count + columns - 1) / columns));
 }
 
-+ (NSInteger)placesInSlot:(NSDictionary *)slot size:(NSInteger)size {
-    return [self columnsInSlot:slot size:size] * [self rowsInSlot:slot size:size count:RCWidgetMaxButtons];
++ (NSArray<NSNumber *> *)manualFrom:(id)raw {
+    NSMutableArray<NSNumber *> *manual = [NSMutableArray array];
+    for (NSUInteger size = 0; size < 3; size++) {
+        id value = [raw isKindOfClass:[NSArray class]] && [raw count] > size ? raw[size] : nil;
+        // A BOOL, for true or false in the snapshot: the widget doesn't take 1 or 0
+        BOOL on = [value respondsToSelector:@selector(boolValue)] && [value boolValue];
+        [manual addObject:@(on)];
+    }
+    return manual;
+}
+
++ (NSArray<NSNumber *> *)iconScalesOfButton:(NSDictionary *)btn {
+    id raw = btn[@"iconScale"];
+    NSMutableArray<NSNumber *> *scales = [NSMutableArray array];
+    for (NSUInteger size = 0; size < 3; size++) {
+        id value = [raw isKindOfClass:[NSArray class]] ? ([raw count] > size ? raw[size] : nil) : raw;
+        NSInteger scale = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 0;
+        [scales addObject:@(scale > 0 ? MAX(RCWidgetLeastIconScale, MIN(RCWidgetMostIconScale, scale)) : 100)];
+    }
+    return scales;
+}
+
++ (NSArray<NSNumber *> *)iconFitsOfButton:(NSDictionary *)btn {
+    id raw = btn[@"iconFit"];
+    if ([raw isKindOfClass:[NSArray class]]) return [self manualFrom:raw];
+    BOOL fit = [raw respondsToSelector:@selector(boolValue)] && [raw boolValue];
+    NSMutableArray<NSNumber *> *fits = [NSMutableArray array];
+    while (fits.count < 3) [fits addObject:@(fit)];
+    return fits;
+}
+
++ (NSDictionary *)button:(NSDictionary *)btn atSize:(NSInteger)size {
+    if (!btn[@"iconScale"] && !btn[@"iconFit"]) return btn;
+    NSMutableDictionary *sized = [btn mutableCopy];
+    sized[@"iconScale"] = [self iconScalesOfButton:btn][(NSUInteger)size];
+    sized[@"iconFit"] = [self iconFitsOfButton:btn][(NSUInteger)size];
+    return sized;
+}
+
+// A place for each size, @[] where the button was never put anywhere. nil when that's all of them.
++ (nullable NSArray<RCWidgetCellArray *> *)placesFrom:(id)raw {
+    NSMutableArray<RCWidgetCellArray *> *places = [NSMutableArray array];
+    BOOL any = NO;
+    for (NSUInteger size = 0; size < 3; size++) {
+        RCWidgetCell cell = RCWidgetCellFromArray([raw isKindOfClass:[NSArray class]] && [raw count] > size ? raw[size] : nil);
+        [places addObject:RCWidgetCellToArray(cell)];
+        any = any || cell.columns > 0;
+    }
+    return any ? places : nil;
+}
+
++ (BOOL)isManualSlot:(NSDictionary *)slot size:(NSInteger)size {
+    return [[self manualFrom:slot[@"manual"]][(NSUInteger)size] boolValue];
+}
+
++ (NSArray<RCWidgetCellArray *> *)cellsInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    NSArray<NSDictionary *> *buttons = [slot[@"buttons"] isKindOfClass:[NSArray class]] ? slot[@"buttons"] : @[];
+    NSInteger columns = [self columnsInSlot:slot size:size], rows = [self rowsInSlot:slot size:size count:RCWidgetMaxButtons];
+    if (![self isManualSlot:slot size:size]) return RCWidgetCellsInOrder((NSInteger)buttons.count, columns, rows);
+    NSMutableArray *places = [NSMutableArray array];
+    for (NSDictionary *button in buttons) [places addObject:[self placesFrom:button[@"places"]][(NSUInteger)size] ?: @[]];
+    return RCWidgetCellsForPlaces(places, columns, rows);
+}
+
++ (NSInteger)shownInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    NSInteger shown = 0;
+    for (NSArray *cell in [self cellsInSlot:slot size:size]) shown += cell.count > 0;
+    return shown;
+}
+
++ (BOOL)hasRoomInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    return RCWidgetFreeCells([self cellsInSlot:slot size:size], [self columnsInSlot:slot size:size], [self rowsInSlot:slot size:size count:RCWidgetMaxButtons]).count > 0;
 }
 
 + (nullable NSString *)snapshotFilePath {
@@ -314,6 +387,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"showNames": @YES,
         @"columns": @[@2, @2, @2], // small, medium and large
         @"rows": @[@0, @2, @4],    // 0: as many as needed
+        @"manual": @[@NO, @NO, @NO],
         @"controlCenter": @0, // its size as a Control Center module: 0 for none, then small, medium and large
         @"added": @NO,
         @"buttons": [NSMutableArray array],
@@ -374,6 +448,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             }
             entry[@"columns"] = [self sizesFrom:src[@"columns"] defaults:entry[@"columns"] columns:YES];
             entry[@"rows"] = [self sizesFrom:src[@"rows"] defaults:entry[@"rows"] columns:NO];
+            entry[@"manual"] = [self manualFrom:src[@"manual"]];
             NSMutableArray<NSMutableDictionary<NSString *, id> *> *buttons = [NSMutableArray array];
             NSArray *rawButtons = [src[@"buttons"] isKindOfClass:[NSArray class]] ? src[@"buttons"] : nil;
             for (id rawBtn in rawButtons) {
@@ -413,6 +488,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
                 if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
                 if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"hideName"] boolValue]) button[@"hideName"] = @YES;
+                NSArray<NSNumber *> *iconScales = [self iconScalesOfButton:rawBtn], *iconFits = [self iconFitsOfButton:rawBtn];
+                if ([NSSet setWithArray:iconScales].count > 1 || iconScales.firstObject.integerValue != 100) button[@"iconScale"] = iconScales;
+                if ([iconFits containsObject:@YES]) button[@"iconFit"] = iconFits;
+                button[@"places"] = [self placesFrom:rawBtn[@"places"]];
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
@@ -549,7 +628,12 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     for (NSDictionary *slotDict in normalized[@"slots"]) {
         NSInteger slot = [slotDict[@"slot"] integerValue];
         NSMutableArray<NSDictionary<NSString *, id> *> *buttonsSnapshot = [NSMutableArray array];
+        // The widget gets the cells worked out, for the sizes with manual positions
+        NSMutableArray<NSArray<RCWidgetCellArray *> *> *cells = [NSMutableArray array];
+        for (NSInteger size = 0; size < 3; size++) [cells addObject:[self isManualSlot:slotDict size:size] ? [self cellsInSlot:slotDict size:size] : @[]];
+        BOOL manual = [slotDict[@"manual"] containsObject:@YES];
         for (NSDictionary *btn in slotDict[@"buttons"]) {
+            NSUInteger index = buttonsSnapshot.count;
             NSString *targetType = btn[@"targetType"];
             NSString *targetRef = btn[@"targetRef"];
             NSString *label = btn[@"label"];
@@ -576,7 +660,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             } mutableCopy];
             if ([btn[@"value"] length]) shown[@"hasValue"] = @YES; // not the command itself
             if (btn[@"iconStyle"]) shown[@"iconStyle"] = btn[@"iconStyle"];
+            if (btn[@"iconFit"]) shown[@"iconFits"] = btn[@"iconFit"];
+            if (btn[@"iconScale"]) shown[@"iconScales"] = btn[@"iconScale"];
             if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
+            if (manual) shown[@"cells"] = @[cells[0].count ? cells[0][index] : @[], cells[1].count ? cells[1][index] : @[], cells[2].count ? cells[2][index] : @[]];
             [buttonsSnapshot addObject:shown];
         }
         [slotsSnapshot addObject:@{
@@ -590,6 +677,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"showNames": @([slotDict[@"showNames"] boolValue]),
             @"columns": slotDict[@"columns"],
             @"rows": slotDict[@"rows"],
+            @"manual": slotDict[@"manual"],
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];
@@ -791,7 +879,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (void)requestTimelineReloadOfKinds:(NSArray<NSString *> *)kinds {
-    notify_post(RCWidgetReloadDarwinNotification.UTF8String);
+    // SpringBoard does it then (rc_widget_reload_for_app)
+    if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.apple.springboard"]) notify_post(RCWidgetReloadDarwinNotification.UTF8String);
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         static dispatch_once_t loadOnce;

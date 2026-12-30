@@ -8,7 +8,9 @@
 
 @interface RCWidgetCanvasTile : RCWidgetTile
 @property (nonatomic, assign) BOOL chosen;
+@property (nonatomic, assign) NSInteger index; // of its button
 @property (nonatomic, copy) BOOL (^onStep)(RCWidgetCanvasTile *tile, NSInteger step);
+@property (nonatomic, copy) BOOL (^onShift)(RCWidgetCanvasTile *tile, NSInteger across, NSInteger down); // with manual positions
 @end
 
 @implementation RCWidgetCanvasTile
@@ -27,6 +29,21 @@
 
 - (BOOL)moveEarlier:(__unused UIAccessibilityCustomAction *)action { return self.onStep ? self.onStep(self, -1) : NO; }
 - (BOOL)moveLater:(__unused UIAccessibilityCustomAction *)action { return self.onStep ? self.onStep(self, 1) : NO; }
+
+- (void)setOnShift:(BOOL (^)(RCWidgetCanvasTile *, NSInteger, NSInteger))onShift {
+    _onShift = [onShift copy];
+    self.accessibilityCustomActions = @[
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Move Left" target:self selector:@selector(moveLeft:)],
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Move Right" target:self selector:@selector(moveRight:)],
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Move Up" target:self selector:@selector(moveUp:)],
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Move Down" target:self selector:@selector(moveDown:)],
+    ];
+}
+
+- (BOOL)moveLeft:(__unused UIAccessibilityCustomAction *)action { return self.onShift(self, -1, 0); }
+- (BOOL)moveRight:(__unused UIAccessibilityCustomAction *)action { return self.onShift(self, 1, 0); }
+- (BOOL)moveUp:(__unused UIAccessibilityCustomAction *)action { return self.onShift(self, 0, -1); }
+- (BOOL)moveDown:(__unused UIAccessibilityCustomAction *)action { return self.onShift(self, 0, 1); }
 
 - (UIAccessibilityTraits)accessibilityTraits {
     return UIAccessibilityTraitButton | (self.chosen ? UIAccessibilityTraitSelected : 0);
@@ -67,6 +84,7 @@
 @interface RCWidgetCanvasPlace : UIControl
 @property (nonatomic, strong) CAShapeLayer *outline;
 @property (nonatomic, assign) CGFloat radius;
+@property (nonatomic, copy) RCWidgetCellArray *cell;
 @end
 
 @implementation RCWidgetCanvasPlace
@@ -120,6 +138,10 @@
 @property (nonatomic, strong, nullable) RCWidgetCanvasTile *dragged;
 @property (nonatomic, assign) NSInteger dragStart;
 @property (nonatomic, assign) CGPoint dragOffset;
+@property (nonatomic, assign) BOOL manual;
+@property (nonatomic, copy) NSArray<RCWidgetCellArray *> *cells;        // of all buttons
+@property (nonatomic, copy, nullable) NSArray<RCWidgetCellArray *> *cellsAfterDrop; // nil when there's no room
+@property (nonatomic, strong, nullable) UIView *landing; // where the dragged one goes, with manual positions
 @end
 
 @implementation RCWidgetCanvasView
@@ -154,14 +176,23 @@
     return [RCWidgetCanvasView cardSizeForSize:self.size];
 }
 
-// Where the button at an index goes
-- (CGRect)frameForIndex:(NSInteger)index {
+- (CGRect)frameForCell:(RCWidgetCell)cell {
     CGSize card = [RCWidgetCanvasView cardSizeForSize:self.size];
-    return [RCWidgetTile frameForIndex:index columns:self.columns rows:self.rows header:self.headerShown size:self.size inCard:card];
+    return [RCWidgetTile frameForCell:cell columns:self.columns rows:self.rows header:self.headerShown size:self.size inCard:card];
+}
+
+// Where the button at an index goes, one after the other
+- (CGRect)frameForIndex:(NSInteger)index {
+    return [self frameForCell:(RCWidgetCell){index % self.columns, index / self.columns, 1, 1}];
+}
+
+- (CGFloat)radiusForWidth:(CGFloat)width {
+    return width >= 90.0 ? RCWidgetWideTileRadius : RCWidgetTileRadius; // as the tiles
 }
 
 - (void)showSlot:(NSDictionary<NSString *, id> *)slot size:(NSInteger)size selectedId:(NSString *)selectedId {
     self.dragged = nil;
+    self.landing = nil;
     [self.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
     [self.tiles removeAllObjects];
     self.size = size;
@@ -170,21 +201,26 @@
     self.layer.borderColor = [[UIColor separatorColor] resolvedColorWithTraitCollection:self.traitCollection].CGColor;
 
     NSArray<NSDictionary *> *buttons = slot[@"buttons"];
-    NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:slot size:size]);
     NSString *title = [slot[@"title"] description];
-    self.headerShown = count > 0 && size != 0 && [slot[@"showHeader"] boolValue] && title.length > 0;
+    self.headerShown = buttons.count > 0 && size != 0 && [slot[@"showHeader"] boolValue] && title.length > 0;
     if (self.headerShown) [self addHeader:title];
 
     self.columns = [RCWidgetStore columnsInSlot:slot size:size];
-    self.rows = [RCWidgetStore rowsInSlot:slot size:size count:count];
-    CGSize tileSize = [self frameForIndex:0].size;
+    self.rows = [RCWidgetStore rowsInSlot:slot size:size count:(NSInteger)buttons.count];
+    self.manual = [RCWidgetStore isManualSlot:slot size:size];
+    self.cells = [RCWidgetStore cellsInSlot:slot size:size];
     __weak typeof(self) weakSelf = self;
-    for (NSInteger i = 0; i < count; i++) {
-        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[(NSUInteger)i] ofSlot:slot size:size tileSize:tileSize];
-        tile.frame = [self frameForIndex:i];
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        RCWidgetCell cell = RCWidgetCellFromArray(self.cells[i]);
+        if (!cell.columns) continue;
+        CGRect frame = [self frameForCell:cell];
+        RCWidgetCanvasTile *tile = [[RCWidgetCanvasTile alloc] initWithButton:buttons[i] ofSlot:slot size:size tileSize:frame.size];
+        tile.index = (NSInteger)i;
+        tile.frame = frame;
         tile.chosen = selectedId && [tile.buttonId isEqualToString:selectedId];
         [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
         tile.onStep = ^BOOL(RCWidgetCanvasTile *stepped, NSInteger step) { return [weakSelf stepTile:stepped by:step]; };
+        if (self.manual) tile.onShift = ^BOOL(RCWidgetCanvasTile *shifted, NSInteger across, NSInteger down) { return [weakSelf shiftTile:shifted across:across down:down]; };
         UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(tileHeld:)];
         hold.minimumPressDuration = 0.25;
         [tile addGestureRecognizer:hold];
@@ -193,10 +229,11 @@
     }
 
     // The places the layout leaves empty
-    NSInteger places = self.columns * self.rows;
-    for (NSInteger i = count; i < places; i++) {
-        RCWidgetCanvasPlace *place = [[RCWidgetCanvasPlace alloc] initWithFrame:[self frameForIndex:i]];
-        place.radius = tileSize.width >= 90.0 ? RCWidgetWideTileRadius : RCWidgetTileRadius; // as the tiles
+    for (RCWidgetCellArray *cell in RCWidgetFreeCells(self.cells, self.columns, self.rows)) {
+        RCWidgetCanvasPlace *place = [[RCWidgetCanvasPlace alloc] initWithFrame:[self frameForCell:RCWidgetCellFromArray(cell)]];
+        place.cell = cell;
+        place.radius = [self radiusForWidth:place.bounds.size.width];
+        if (self.manual) place.accessibilityValue = [self nameOfCell:RCWidgetCellFromArray(cell)];
         [place addTarget:self action:@selector(placeTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:place];
     }
@@ -218,8 +255,8 @@
     if (self.onEditTitle) self.onEditTitle();
 }
 
-- (void)placeTapped:(UIControl *)place {
-    if (self.onAdd) self.onAdd(place);
+- (void)placeTapped:(RCWidgetCanvasPlace *)place {
+    if (self.onAdd) self.onAdd(place, place.cell);
 }
 
 - (void)tileTapped:(RCWidgetCanvasTile *)tile {
@@ -232,6 +269,21 @@
     if (from == NSNotFound || to < 0 || to >= (NSInteger)self.tiles.count || !self.onMove) return NO;
     self.onMove(from, to);
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, [NSString stringWithFormat:@"Position %ld of %lu", (long)to + 1, (unsigned long)self.tiles.count]);
+    return YES;
+}
+
+- (NSString *)nameOfCell:(RCWidgetCell)cell {
+    return [NSString stringWithFormat:@"Column %ld, Row %ld", (long)cell.column + 1, (long)cell.row + 1];
+}
+
+- (BOOL)shiftTile:(RCWidgetCanvasTile *)tile across:(NSInteger)across down:(NSInteger)down {
+    RCWidgetCell cell = RCWidgetCellFromArray(self.cells[(NSUInteger)tile.index]);
+    if (cell.column + across < 0 || cell.row + down < 0) return NO;
+    NSArray *after = RCWidgetCellsByMoving(self.cells, tile.index, cell.column + across, cell.row + down, self.columns, self.rows);
+    if (!after || [after isEqual:self.cells] || !self.onPlace) return NO;
+    NSString *place = [self nameOfCell:RCWidgetCellFromArray(after[(NSUInteger)tile.index])];
+    self.onPlace(after);
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, place);
     return YES;
 }
 
@@ -248,10 +300,12 @@
     CGPoint point = [hold locationInView:self];
     switch (hold.state) {
         case UIGestureRecognizerStateBegan: {
-            if (self.dragged || self.tiles.count < 2) return;
+            if (self.dragged || (self.tiles.count < 2 && !self.manual)) return;
             self.dragged = tile;
             self.dragStart = (NSInteger)[self.tiles indexOfObjectIdenticalTo:tile];
+            self.cellsAfterDrop = self.cells;
             self.dragOffset = CGPointMake(tile.center.x - point.x, tile.center.y - point.y);
+            if (self.manual) [self addLandingForTile:tile];
             [self bringSubviewToFront:tile];
             [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
             tile.layer.shadowOpacity = 0.35;
@@ -263,16 +317,71 @@
         case UIGestureRecognizerStateChanged:
             if (self.dragged != tile) return;
             tile.center = CGPointMake(point.x + self.dragOffset.x, point.y + self.dragOffset.y);
-            [self makeRoomForDraggedTile];
+            if (self.manual) [self placeDraggedTile];
+            else [self makeRoomForDraggedTile];
             break;
         case UIGestureRecognizerStateEnded:
         case UIGestureRecognizerStateCancelled:
         case UIGestureRecognizerStateFailed:
-            if (self.dragged == tile) [self dropDraggedTile:hold.state == UIGestureRecognizerStateEnded];
+            if (self.dragged != tile) break;
+            if (self.manual) [self dropPlacedTile:hold.state == UIGestureRecognizerStateEnded];
+            else [self dropDraggedTile:hold.state == UIGestureRecognizerStateEnded];
             break;
         default:
             break;
     }
+}
+
+- (void)addLandingForTile:(RCWidgetCanvasTile *)tile {
+    UIView *landing = [[UIView alloc] initWithFrame:tile.frame];
+    landing.backgroundColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.18];
+    landing.layer.cornerRadius = [self radiusForWidth:tile.bounds.size.width];
+    landing.layer.cornerCurve = kCACornerCurveContinuous;
+    landing.userInteractionEnabled = NO;
+    [self addSubview:landing];
+    self.landing = landing;
+}
+
+// Shows the buttons as they'd be with the dragged one dropped here
+- (void)placeDraggedTile {
+    RCWidgetCanvasTile *tile = self.dragged;
+    CGRect first = [self frameForCell:(RCWidgetCell){0, 0, 1, 1}];
+    CGFloat across = first.size.width + RCWidgetTileSpacing, down = first.size.height + RCWidgetTileSpacing;
+    NSInteger column = lround((tile.center.x - tile.bounds.size.width / 2 - first.origin.x) / across);
+    NSInteger row = lround((tile.center.y - tile.bounds.size.height / 2 - first.origin.y) / down);
+    NSArray *after = RCWidgetCellsByMoving(self.cells, tile.index, column, row, self.columns, self.rows);
+    if (after == self.cellsAfterDrop || [after isEqual:self.cellsAfterDrop]) return;
+    self.cellsAfterDrop = after;
+    if (after) [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    [self animate:^{
+        for (RCWidgetCanvasTile *other in self.tiles) {
+            CGRect frame = [self frameForCell:RCWidgetCellFromArray((after ?: self.cells)[(NSUInteger)other.index])];
+            if (other == tile) self.landing.frame = frame;
+            else other.frame = frame;
+        }
+    } completion:nil];
+}
+
+- (void)dropPlacedTile:(BOOL)keep {
+    RCWidgetCanvasTile *tile = self.dragged;
+    NSArray<RCWidgetCellArray *> *after = keep && self.cellsAfterDrop ? self.cellsAfterDrop : self.cells;
+    self.dragged = nil;
+    [self.landing removeFromSuperview];
+    self.landing = nil;
+    // Saved right away, which draws the tiles again, as in dropDraggedTile
+    if (![after isEqual:self.cells] && self.onPlace) self.onPlace(after);
+    RCWidgetCanvasTile *settling = tile;
+    for (RCWidgetCanvasTile *drawn in self.tiles) if (drawn.index == tile.index) settling = drawn;
+    if (settling != tile) {
+        settling.center = tile.center;
+        settling.transform = tile.transform;
+        [self bringSubviewToFront:settling];
+    }
+    tile.layer.shadowOpacity = 0.0;
+    [self animate:^{
+        settling.transform = CGAffineTransformIdentity;
+        for (RCWidgetCanvasTile *drawn in self.tiles) drawn.frame = [self frameForCell:RCWidgetCellFromArray(self.cells[(NSUInteger)drawn.index])];
+    } completion:nil];
 }
 
 - (void)makeRoomForDraggedTile {

@@ -31973,7 +31973,21 @@ static void rc_widget_values_update_timer(void) {
 }
 
 // What iOS posts when something a value shows changes, and the commands that tell about it
+// The app changed widgets. iOS puts off a reload the app asks for, so SpringBoard does it, a second after the
+// last of several changes.
+static void rc_widget_reload_for_app(void) {
+    int token;
+    notify_register_dispatch(RCWidgetReloadDarwinNotification.UTF8String, &token, dispatch_get_main_queue(), ^(__unused int t) {
+        static NSUInteger latest;
+        NSUInteger number = ++latest;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (number == latest) [RCWidgetStore requestTimelineReload];
+        });
+    });
+}
+
 static void rc_widget_values_observe_changes(void) {
+    rc_widget_reload_for_app();
     NSArray *wifi = @[@"wifi", @"wi-fi", @"webui wifi"], *bluetooth = @[@"bt", @"bluetooth"], *lowPower = @[@"low power", @"low-power"], *vibration = @[@"vibration", @"haptics"];
     NSDictionary<NSString *, NSArray *> *darwin = @{
         @"com.apple.managedconfiguration.effectivesettingschanged": @[@"autolock", @"auto-lock", @"display sleep"],
@@ -32284,18 +32298,17 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
         load_trigger_config();
         NSDictionary *slotDict = [RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig];
         NSArray *buttons = [slotDict[@"buttons"] isKindOfClass:[NSArray class]] ? slotDict[@"buttons"] : @[];
-        NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:slotDict size:0]);
-        if (count == 0) {
+        if (buttons.count == 0) {
             return nil; // Empty widget: let WidgetKit open remotecompanion://widgets.
         }
-        NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:0], rows = [RCWidgetStore rowsInSlot:slotDict size:0 count:count];
+        NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:0], rows = [RCWidgetStore rowsInSlot:slotDict size:0 count:(NSInteger)buttons.count];
         // The gap between two buttons is split in the middle
         CGFloat edge = 10.0 - 8.0 / 2;
         NSInteger col = (NSInteger)floor((pt.x - card.origin.x - edge) / (card.size.width - 2 * edge) * columns);
         NSInteger row = (NSInteger)floor((pt.y - card.origin.y - edge) / (card.size.height - 2 * edge) * rows);
-        NSInteger idx = MAX(0, MIN(rows - 1, row)) * columns + MAX(0, MIN(columns - 1, col));
+        NSInteger idx = RCWidgetIndexAtPlace([RCWidgetStore cellsInSlot:slotDict size:0], MAX(0, MIN(columns - 1, col)), MAX(0, MIN(rows - 1, row)));
         if (outHandled) *outHandled = YES;
-        if (idx >= count) {
+        if (idx == NSNotFound) {
             return nil; // An empty place: swallow tap without opening app.
         }
         NSDictionary *btn = [buttons[(NSUInteger)idx] isKindOfClass:[NSDictionary class]] ? buttons[(NSUInteger)idx] : nil;
@@ -32321,23 +32334,23 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
     CGFloat width = card.size.width, height = card.size.height;
     if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
     NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
-    NSInteger most = [RCWidgetStore placesInSlot:slotDict size:size];
     NSArray *buttons = slotDict[@"buttons"];
-    NSInteger count = MIN((NSInteger)buttons.count, most);
-    NSInteger index = 0;
-    while (index < count && ![buttons[(NSUInteger)index][@"id"] isEqualToString:btnId]) index++;
-    if (index >= count) return CGRectNull;
+    NSUInteger index = 0;
+    while (index < buttons.count && ![buttons[index][@"id"] isEqualToString:btnId]) index++;
+    if (index >= buttons.count) return CGRectNull;
+    RCWidgetCell cell = RCWidgetCellFromArray([RCWidgetStore cellsInSlot:slotDict size:size][index]);
+    if (!cell.columns) return CGRectNull;
 
     CGFloat margin = size == 0 ? 10 : 12, gap = 8, top = margin;
     if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
         top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
     }
-    NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:count];
+    NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:(NSInteger)buttons.count];
     CGFloat tileWidth = (width - 2 * margin - (columns - 1) * gap) / columns;
     CGFloat tileHeight = (height - top - margin - (rows - 1) * gap) / rows;
     if (tileWidth <= 0 || tileHeight <= 0) return CGRectNull;
-    return CGRectMake(card.origin.x + margin + (index % columns) * (tileWidth + gap),
-                      card.origin.y + top + (index / columns) * (tileHeight + gap), tileWidth, tileHeight);
+    return CGRectMake(card.origin.x + margin + cell.column * (tileWidth + gap), card.origin.y + top + cell.row * (tileHeight + gap),
+                      cell.columns * (tileWidth + gap) - gap, cell.rows * (tileHeight + gap) - gap);
 }
 
 // The tapped button shrinks for a moment and its background changes shade. Widgets can't show a touch

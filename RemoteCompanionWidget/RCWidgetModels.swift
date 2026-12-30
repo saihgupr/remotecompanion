@@ -153,14 +153,15 @@ struct RCWidgetSlot: Codable, Identifiable {
     let showNames: Bool
     let columns: [Int] // small, medium and large
     let rows: [Int]    // 0: as many as needed
+    let manual: [Bool] // the buttons have their own cells
     let added: Bool
     var buttons: [RCWidgetButton]
 
     enum CodingKeys: String, CodingKey {
-        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, added, buttons
+        case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, manual, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2], rows: [Int] = [0, 2, 4], added: Bool = false, buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2], rows: [Int] = [0, 2, 4], manual: [Bool] = [false, false, false], added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
@@ -171,6 +172,7 @@ struct RCWidgetSlot: Codable, Identifiable {
         self.showNames = showNames
         self.columns = columns
         self.rows = rows
+        self.manual = manual
         self.added = added
         self.buttons = buttons
     }
@@ -200,6 +202,8 @@ struct RCWidgetSlot: Codable, Identifiable {
         columns = savedColumns.count == 3 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns : [2, 2, 2]
         let savedRows = try container.decodeIfPresent([Int].self, forKey: .rows) ?? []
         rows = savedRows.count == 3 && savedRows[1] > 0 && savedRows[2] > 0 ? savedRows : [0, 2, 4]
+        let savedManual = (try? container.decodeIfPresent([Bool].self, forKey: .manual)) ?? []
+        manual = savedManual.count == 3 ? savedManual : [false, false, false]
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)
@@ -215,8 +219,29 @@ struct RCWidgetButton: Codable, Identifiable {
     let targetType: String
     var hasValue: Bool? = nil
     var hideName: Bool? = nil
+    var iconScale: Int? = nil // percent
+    var iconFit: Bool? = nil  // as large as there is room for, whatever its size
+    var iconScales: [Int]? = nil // both for each size, see at(size:)
+    var iconFits: [Bool]? = nil
     var iconStyle: String? = nil // "corner" or "none", else the normal one
+    var cells: [[Int]]? = nil // for each size: column, row, columns, rows. Empty where it isn't shown.
     var value: String? = nil // from the values file
+
+    // As it's drawn at this size
+    func at(size: Int) -> RCWidgetButton {
+        var button = self
+        if let scales = iconScales, scales.indices.contains(size) { button.iconScale = scales[size] }
+        if let fits = iconFits, fits.indices.contains(size) { button.iconFit = fits[size] }
+        return button
+    }
+}
+
+// The places a button covers on the grid
+struct RCWidgetCell {
+    let column: Int
+    let row: Int
+    let columns: Int
+    let rows: Int
 }
 
 enum RCWidgetURL {

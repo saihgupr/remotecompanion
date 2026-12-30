@@ -76,8 +76,7 @@
     // While its size changes, Control Center keeps the old shape for a moment: go by the shape itself
     NSInteger size = card.width < card.height * 1.5 ? (card.width < 220.0 ? 0 : 2) : 1;
     NSArray<NSDictionary *> *buttons = _settings[@"buttons"];
-    NSInteger count = MIN((NSInteger)buttons.count, [RCWidgetStore placesInSlot:_settings size:size]);
-    if (count == 0) {
+    if (buttons.count == 0) {
         UILabel *label = [[UILabel alloc] initWithFrame:CGRectInset(self.bounds, 12, 12)];
         label.text = @"No Buttons";
         label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
@@ -93,10 +92,13 @@
         [RCWidgetTile addTitle:title toHeader:head];
         [self addSubview:head];
     }
-    NSInteger columns = [RCWidgetStore columnsInSlot:_settings size:size], rows = [RCWidgetStore rowsInSlot:_settings size:size count:count];
-    for (NSInteger i = 0; i < count; i++) {
-        CGRect frame = [RCWidgetTile frameForIndex:i columns:columns rows:rows header:header size:size inCard:card];
-        RCControlCenterWidgetTile *tile = [[RCControlCenterWidgetTile alloc] initWithButton:buttons[(NSUInteger)i] ofSlot:_settings size:size tileSize:frame.size];
+    NSInteger columns = [RCWidgetStore columnsInSlot:_settings size:size], rows = [RCWidgetStore rowsInSlot:_settings size:size count:(NSInteger)buttons.count];
+    NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:_settings size:size];
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        RCWidgetCell cell = RCWidgetCellFromArray(cells[i]);
+        if (!cell.columns) continue;
+        CGRect frame = [RCWidgetTile frameForCell:cell columns:columns rows:rows header:header size:size inCard:card];
+        RCControlCenterWidgetTile *tile = [[RCControlCenterWidgetTile alloc] initWithButton:buttons[i] ofSlot:_settings size:size tileSize:frame.size];
         tile.frame = frame;
         [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:tile];
