@@ -55,8 +55,11 @@ static const CGFloat RCSplitSwapDrift = 10.0;
 @property (nonatomic, strong) UIView *handle;
 @property (nonatomic, strong) UIView *handlePill;
 @property (nonatomic, assign) CGFloat dualSplitFraction;
+@property (nonatomic, assign) CGFloat dragStartSplitFraction;
 @property (nonatomic, assign) CGFloat dragStartLeftWidth;
+@property (nonatomic, assign) BOOL draggingHandle;
 @property (nonatomic, assign) BOOL dragHitLimit;
+@property (nonatomic, assign) BOOL dragWillCollapse;
 // The one running open, swap or close, stopped when another takes over
 @property (nonatomic, strong) UIViewPropertyAnimator *animator;
 @property (nonatomic, assign) BOOL paneShown;
@@ -146,7 +149,7 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     [super viewDidLayoutSubviews];
     // The rotation's coordinator and the running animation place the panes; a layout pass in
     // the middle of either would snap them to their end
-    if (self.rotating || self.animator) return;
+    if (self.rotating || self.animator || self.draggingHandle) return;
     [self layoutPanes];
 }
 
@@ -576,25 +579,114 @@ static const CGFloat RCSplitSwapDrift = 10.0;
     return _dualSplitFraction;
 }
 
+// Lays out the split while dragging past maxLeft so the list widens and the pane slides off
+// toward the right edge (keeping its minimum width instead of squishing its contents).
+- (void)layoutSplitWithLeftWidth:(CGFloat)leftWidth paneAlpha:(CGFloat)paneAlpha {
+    UINavigationController *paneNav = self.paneNavigationController;
+    UINavigationController *primary = self.primaryNavigationController;
+    if (!paneNav) return;
+    CGRect bounds = self.view.bounds;
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGFloat leftX = safe.left + RCSplitPanelMargin;
+    CGFloat rightEdge = bounds.size.width - safe.right - RCSplitPanelMargin;
+    CGFloat top = safe.top + RCSplitPanelMargin;
+    CGFloat panelHeight = MAX(0.0, bounds.size.height - safe.top - safe.bottom - 2.0 * RCSplitPanelMargin);
+    CGFloat minLeft = 0.0, maxLeft = 0.0, usable = 0.0;
+    [self dualPanelRangeMin:&minLeft max:&maxLeft usable:&usable];
+    CGFloat paneWidth = MAX(0.0, rightEdge - (leftX + maxLeft + RCSplitDualGap));
+    CGRect listFrame = CGRectMake(leftX, top, leftWidth, panelHeight);
+    CGFloat paneX = CGRectGetMaxX(listFrame) + RCSplitDualGap;
+    CGRect paneFrame = CGRectMake(paneX, top, paneWidth, panelHeight);
+    CGFloat handleX = MIN(rightEdge - RCSplitHandleWidth, CGRectGetMaxX(listFrame) + (RCSplitDualGap - RCSplitHandleWidth) / 2.0);
+    CGRect handleFrame = CGRectMake(handleX,
+                                    top + (panelHeight - RCSplitHandleHeight) / 2.0,
+                                    RCSplitHandleWidth, RCSplitHandleHeight);
+    primary.view.frame = listFrame;
+    paneNav.view.frame = paneFrame;
+    paneNav.view.alpha = paneAlpha;
+    [self applyCardStyleToView:primary.view panel:YES radius:RCSplitPanelCornerRadius];
+    [self applyCardStyleToView:paneNav.view panel:YES radius:RCSplitPanelCornerRadius];
+    [self placeShadow:self.sidebarShadow behindView:primary.view radius:RCSplitPanelCornerRadius];
+    [self placeShadow:self.shadow behindView:paneNav.view radius:RCSplitPanelCornerRadius];
+    self.shadow.alpha = paneAlpha;
+    self.handle.frame = handleFrame;
+    self.handle.hidden = NO;
+    [self.view bringSubviewToFront:self.handle];
+}
+
 - (void)handlePanned:(UIPanGestureRecognizer *)pan {
     if (!self.paneShown) return;
     CGFloat minLeft = 0.0, maxLeft = 0.0, usable = 0.0;
     [self dualPanelRangeMin:&minLeft max:&maxLeft usable:&usable];
     if (usable <= 0.0) return;
     if (pan.state == UIGestureRecognizerStateBegan) {
+        self.dragStartSplitFraction = self.dualSplitFraction;
         self.dragStartLeftWidth = round(usable * self.dualSplitFraction);
+        self.draggingHandle = YES;
         self.dragHitLimit = NO;
+        self.dragWillCollapse = NO;
     }
     CGFloat proposed = self.dragStartLeftWidth + [pan translationInView:self.view].x;
-    BOOL atLimit = proposed <= minLeft || proposed >= maxLeft;
-    CGFloat clamped = MAX(minLeft, MIN(maxLeft, proposed));
-    self.dualSplitFraction = clamped / usable;
-    [self layoutPanes];
-    if (atLimit && !self.dragHitLimit) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    self.dragHitLimit = atLimit;
-    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled || pan.state == UIGestureRecognizerStateFailed) {
-        [[NSUserDefaults standardUserDefaults] setDouble:self.dualSplitFraction forKey:RCSplitDualFractionKey];
+    CGFloat collapseDistance = MIN(96.0, MAX(48.0, (usable - maxLeft) * 0.4));
+    CGFloat collapseThreshold = maxLeft + collapseDistance;
+
+    if (proposed <= minLeft) {
+        self.dualSplitFraction = minLeft / usable;
+        [self layoutPanes];
+        self.paneNavigationController.view.alpha = 1.0;
+        self.shadow.alpha = 1.0;
+        if (!self.dragHitLimit) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+        self.dragHitLimit = YES;
+        self.dragWillCollapse = NO;
+    } else if (proposed < maxLeft) {
+        self.dualSplitFraction = proposed / usable;
+        [self layoutPanes];
+        self.paneNavigationController.view.alpha = 1.0;
+        self.shadow.alpha = 1.0;
         self.dragHitLimit = NO;
+        self.dragWillCollapse = NO;
+    } else {
+        CGFloat overDrag = proposed - maxLeft;
+        CGFloat visualLeftWidth = MIN(usable + RCSplitDualGap, proposed);
+        CGFloat progress = collapseDistance > 0.0 ? MIN(1.0, overDrag / collapseDistance) : 1.0;
+        CGFloat paneAlpha = 1.0 - (progress * 0.45);
+        [self layoutSplitWithLeftWidth:visualLeftWidth paneAlpha:paneAlpha];
+        BOOL willCollapse = (proposed >= collapseThreshold);
+        if (willCollapse && !self.dragWillCollapse) {
+            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+        } else if (!willCollapse && !self.dragHitLimit) {
+            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+        }
+        self.dragWillCollapse = willCollapse;
+        self.dragHitLimit = YES;
+    }
+
+    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled || pan.state == UIGestureRecognizerStateFailed) {
+        BOOL shouldCollapse = (pan.state == UIGestureRecognizerStateEnded) && self.dragWillCollapse;
+        self.draggingHandle = NO;
+        self.dragWillCollapse = NO;
+        self.dragHitLimit = NO;
+        if (shouldCollapse) {
+            // Keep the user's preferred split width for the next trigger they tap;
+            // the Landscape Split setting itself stays enabled.
+            self.dualSplitFraction = self.dragStartSplitFraction;
+            [self closePaneAnimated:YES];
+        } else if (proposed >= maxLeft) {
+            self.dualSplitFraction = maxLeft / usable;
+            [[NSUserDefaults standardUserDefaults] setDouble:self.dualSplitFraction forKey:RCSplitDualFractionKey];
+            __weak typeof(self) weakSelf = self;
+            [self animateSplit:0.22 damping:RCSplitOpenDamping animations:^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (!self) return;
+                [self layoutPanes];
+                self.paneNavigationController.view.alpha = 1.0;
+                self.shadow.alpha = 1.0;
+            } completion:nil];
+        } else {
+            self.paneNavigationController.view.alpha = 1.0;
+            self.shadow.alpha = 1.0;
+            [[NSUserDefaults standardUserDefaults] setDouble:self.dualSplitFraction forKey:RCSplitDualFractionKey];
+        }
     }
 }
 

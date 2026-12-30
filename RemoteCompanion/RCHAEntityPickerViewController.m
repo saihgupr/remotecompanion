@@ -437,10 +437,6 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
 - (void)presentChoicesForEntity:(NSString *)eid fromIndexPath:(NSIndexPath *)indexPath {
     NSString *domain = [eid componentsSeparatedByString:@"."].firstObject;
     NSString *friendlyName = [RCHAEntityPickerViewController friendlyNameForEntity:eid];
-    // Adding keeps the original "Toggle (Friendly Name)" labels; editing uses the sheet's
-    // title for the name so the ticked choice stays short.
-    NSString *suffix = self.editingCommand.length > 0 ? @"" : [NSString stringWithFormat:@" (%@)", friendlyName];
-    
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:friendlyName
                                                                    message:eid
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
@@ -453,9 +449,9 @@ static void rc_ha_mark_action_selected(UIAlertAction *action, BOOL selected) {
     } else if ([domain isEqualToString:@"automation"]) {
         [self addChoiceToSheet:sheet title:@"Trigger Automation" entity:eid action:@"automation.trigger"];
     } else {
-        [self addChoiceToSheet:sheet title:[@"Toggle" stringByAppendingString:suffix] entity:eid action:@"toggle"];
-        [self addChoiceToSheet:sheet title:[@"Turn On" stringByAppendingString:suffix] entity:eid action:@"turn_on"];
-        [self addChoiceToSheet:sheet title:[@"Turn Off" stringByAppendingString:suffix] entity:eid action:@"turn_off"];
+        [self addChoiceToSheet:sheet title:@"Toggle" entity:eid action:@"toggle"];
+        [self addChoiceToSheet:sheet title:@"Turn On" entity:eid action:@"turn_on"];
+        [self addChoiceToSheet:sheet title:@"Turn Off" entity:eid action:@"turn_off"];
     }
     
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {

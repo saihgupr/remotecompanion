@@ -203,6 +203,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc tweaks power-haptics [on|off|toggle]` - Stop the charging vibration and chime when power connects.
 - `rc tweaks unlocked-vibration [on|off|toggle]` - Stop notification vibration while the phone is unlocked; banners, sounds, and urgent alerts still work.
 - `rc tweaks watch-notify [on|off|toggle]` - Send notifications to the Apple Watch while the iPhone is unlocked.
+- `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` - Hide the notification that says the iPhone could not turn Airplane Mode on or off on Apple Watch.
 - `rc tweaks keep-audio [on|off|toggle]` - Keep supported video app audio playing when the phone or iPad locks, the way Picture in Picture does.
 - `rc tweaks hide-assistive-touch [on|off|toggle]` - Keep AssistiveTouch running but hide its floating button, so a connected accessory keeps working without the button on screen.
 - `rc tweaks all on|off` - Set every switch at once.
@@ -214,7 +215,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 - `rc kill current` - Force close the currently focused app.
 - `rc shortcut -r "Name" [-i] [-p "Input"]` - Run any Shortcut (`-i`: silently, without the Shortcuts progress on screen).
 - `rc open settings <page>` - Open a page of the Settings app, such as `wifi`, `battery` or `location`. `rc open settings list` lists them.
-- `rc url "https://google.com"` - Open any link (with smart unlock).
+- `rc url "https://google.com"` - Open any link (with smart unlock). Add `--incognito` to open it in a Safari private tab.
 - `rc safari close-tabs` - Close all Safari tabs.
 - `rc safari clear-history <last-hour|today|today-and-yesterday|all-time>` - Clear Safari browsing history for that range.
 - `rc spotify <playlist|album|artist> <id>` - Play specific Spotify content.

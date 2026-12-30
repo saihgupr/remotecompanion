@@ -470,6 +470,12 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
+        // Auto-add hideWatchAirplaneAlerts (default to NO: the Watch Airplane Mode alert shows as usual)
+        if (_config[@"hideWatchAirplaneAlerts"] == nil) {
+            _config[@"hideWatchAirplaneAlerts"] = @NO;
+            [self saveConfig];
+        }
+
     } else {
         // Default config: no triggers until one is added from the New Trigger screen
         NSLog(@"[RCConfigManager] Using default config");
@@ -490,6 +496,7 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"hideAssistiveTouchButton": @NO,
             @"removeControlCenterTopGap": @NO,
             @"hideMultitaskingButton": @NO,
+            @"hideWatchAirplaneAlerts": @NO,
             @"nfcEnabled": @YES,
             @"rootEnabled": @YES,
             @"sshHosts": [NSMutableArray array],
@@ -892,6 +899,15 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (void)setHideMultitaskingButton:(BOOL)hideMultitaskingButton {
     _config[@"hideMultitaskingButton"] = @(hideMultitaskingButton);
+    [self saveConfig];
+}
+
+- (BOOL)hideWatchAirplaneAlerts {
+    return [_config[@"hideWatchAirplaneAlerts"] boolValue];
+}
+
+- (void)setHideWatchAirplaneAlerts:(BOOL)hideWatchAirplaneAlerts {
+    _config[@"hideWatchAirplaneAlerts"] = @(hideWatchAirplaneAlerts);
     [self saveConfig];
 }
 

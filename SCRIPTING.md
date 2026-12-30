@@ -91,6 +91,7 @@ A sequence is a **JSON array** of actions. Each action is either:
 | `accessibility shortcut` | Run the Accessibility Shortcut |
 | `assistive touch [on|off|toggle|status]` | AssistiveTouch on-screen button |
 | `tweaks hide-assistive-touch [on|off|toggle]` | Hide the AssistiveTouch floating button while AssistiveTouch stays on |
+| `tweaks hide-watch-airplane-alerts [on|off|toggle]` | Hide the notification that says Airplane Mode could not be turned on or off on Apple Watch |
 | `night shift [on|off|toggle|status]` | Night Shift |
 | `night shift warmth [0-100]` | Print or set how warm Night Shift is |
 | `widget refresh` | Read the values on widgets again now |

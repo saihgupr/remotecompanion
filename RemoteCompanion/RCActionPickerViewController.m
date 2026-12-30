@@ -389,7 +389,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         ({
             NSMutableArray *integrations = [NSMutableArray array];
             if (cm.haEnabled) {
-                [integrations addObject:@{ @"name": @"Home Assistant: Control Entity...", @"command": @"__HA_PICKER__", @"icon": @"house.fill" }];
+                [integrations addObject:@{ @"name": @"Home Assistant", @"command": @"__HA_PICKER__", @"icon": @"house.fill", @"keywords": @"ha control entity" }];
             }
             if (cm.kmEnabled) {
                 [integrations addObject:@{ @"name": @"Keyboard Maestro: Trigger Macro...", @"command": @"__KM_TRIGGER__", @"icon": @"command" }];

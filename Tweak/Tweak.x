@@ -2346,6 +2346,7 @@ static volatile BOOL g_rcSendNotificationsToWatchWhenUnlocked = NO;
 static volatile BOOL g_rcKeepAudioPlayingWhenLocked = NO;
 static volatile BOOL g_rcRemoveControlCenterTopGap = NO;
 static volatile BOOL g_rcHideMultitaskingButton = NO;
+static volatile BOOL g_rcHideWatchAirplaneAlerts = NO;
 static void rc_top_affordance_refresh(void);
 #define kRCWatchNotifyUnlocked "com.pizzaman.rc.watch_notify_unlocked" // state 1: forward all notifications to Watch even while iPhone is unlocked
 #define kRCKeepAudioPlayingLocked "com.pizzaman.rc.keep_audio_playing" // state 1: keep audio playing when the device is locked
@@ -2569,6 +2570,7 @@ static void rc_set_trigger_config(NSDictionary *config) {
         hideAssistiveTouch = [config isKindOfClass:[NSDictionary class]] && [config[@"hideAssistiveTouchButton"] boolValue];
         g_rcRemoveControlCenterTopGap = [config isKindOfClass:[NSDictionary class]] && [config[@"removeControlCenterTopGap"] boolValue];
         g_rcHideMultitaskingButton = [config isKindOfClass:[NSDictionary class]] && [config[@"hideMultitaskingButton"] boolValue];
+        g_rcHideWatchAirplaneAlerts = [config isKindOfClass:[NSDictionary class]] && [config[@"hideWatchAirplaneAlerts"] boolValue];
     }
     rc_sync_watch_notify_unlocked_state(watchNotifyUnlocked);
     rc_sync_keep_audio_playing_state(keepAudioPlaying);
@@ -3187,11 +3189,25 @@ static NSDictionary *rc_backup_file_entry(NSString *path) {
     return @{ @"data": [data base64EncodedStringWithOptions:0], @"mode": mode };
 }
 
+static NSArray<NSString *> *rc_backup_tone_extensions(void) {
+    return @[@"m4r", @"caf", @"mp3", @"wav", @"m4a", @"aiff", @"aif"];
+}
+
+// Custom tone files are written directly as mobile (never through a shell), so
+// spaces and punctuation are allowed while paths, dotfiles and unknown types are not.
+static BOOL rc_backup_tone_name_is_safe(NSString *name) {
+    if (name.length == 0 || name.length > 255) return NO;
+    if ([name hasPrefix:@"."]) return NO;
+    if ([name rangeOfString:@"/"].location != NSNotFound || [name rangeOfString:@"\\"].location != NSNotFound) return NO;
+    if ([name rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location != NSNotFound) return NO;
+    return [rc_backup_tone_extensions() containsObject:name.pathExtension.lowercaseString];
+}
+
 // Not in it: rc_addons.json, which RemoteCompanion rebuilds from the add-on files, and
 // rc_addons_root.json, the add-ons allowed to run as root, which are turned on again on each
 // device (a backup from elsewhere must not be able to grant root)
 static NSArray<NSString *> *rc_backup_document_names(void) {
-    return @[@"rc_addons_off.json", @"rc_gestures.plist", @"rc_notify.plist", @"rc_variables.json"];
+    return @[@"rc_addons_off.json", @"rc_gestures.plist", @"rc_notify.plist", @"rc_variables.json", @"rc_widget_places.plist"];
 }
 
 // Add-on definitions are root-owned, so they are read from the same folders the
@@ -3228,6 +3244,17 @@ static NSString *rc_backup_json(BOOL secrets) {
     NSString *blacklist = @"/var/mobile/Library/Preferences/com.saihgupr.remotecompanion.blacklist.plist";
     NSDictionary *blacklistEntry = rc_backup_file_entry(blacklist);
     if (blacklistEntry) files[@"preferences/com.saihgupr.remotecompanion.blacklist.plist"] = blacklistEntry;
+
+    NSString *tonesFolder = RCDocsReadPath(@"rc_tones");
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:tonesFolder error:NULL]) {
+        if (!rc_backup_tone_name_is_safe(name)) continue;
+        NSString *tonePath = [tonesFolder stringByAppendingPathComponent:name];
+        NSDictionary *attrs = [fm attributesOfItemAtPath:tonePath error:NULL];
+        if (![attrs[NSFileType] isEqual:NSFileTypeRegular]) continue;
+        NSDictionary *entry = rc_backup_file_entry(tonePath);
+        if (entry) files[[@"tones/" stringByAppendingString:name]] = entry;
+    }
 
     for (NSString *folder in rc_backup_addon_folders()) {
         for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL]) {
@@ -3369,6 +3396,11 @@ static NSString *rc_restore_backup(void) {
                 if (![name isEqualToString:@"com.saihgupr.remotecompanion.blacklist.plist"]) continue;
                 if (rc_backup_name_is_safe(name)) {
                     ok = rc_write_file([@"/var/mobile/Library/Preferences" stringByAppendingPathComponent:name], fileData, mode);
+                }
+            } else if ([key hasPrefix:@"tones/"]) {
+                NSString *name = [key substringFromIndex:6];
+                if (rc_backup_tone_name_is_safe(name)) {
+                    ok = rc_write_file([RCDocsWritePath(@"rc_tones") stringByAppendingPathComponent:name], fileData, mode);
                 }
             } else if ([key hasPrefix:@"addons/"]) {
                 NSString *name = [key substringFromIndex:7];
@@ -4072,6 +4104,20 @@ static BOOL rc_is_app_notifications_muted(NSString *sectionID, NSString *parentS
     return muted;
 }
 
+// ── Apple Watch Airplane Mode alert (5.3) ────────────────────────────────────
+// When Airplane Mode changes and the paired Apple Watch cannot follow, iOS posts a system
+// notification from NanoSystemSettings: "Airplane Mode" and "iPhone could not disable
+// Airplane Mode on Apple Watch. You'll need to disable it directly from Apple Watch."
+// (or "could not enable"). The switch hides that alert in either direction; other
+// notifications, Home Assistant's included, are left alone.
+static BOOL rc_is_watch_airplane_alert(NSString *title, NSString *subtitle, NSString *message) {
+    if (!g_rcHideWatchAirplaneAlerts) return NO;
+    NSString *body = message.length ? message : (subtitle.length ? subtitle : title);
+    if (body.length == 0) return NO;
+    if ([body rangeOfString:@"Airplane Mode on Apple Watch" options:NSCaseInsensitiveSearch].location == NSNotFound) return NO;
+    return [body rangeOfString:@"could not" options:NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
 static NSArray<NSDictionary *> *rc_muted_notifications_list(void) {
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
@@ -4355,9 +4401,10 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return NO;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) return NO;
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) return NO;
     }
     return %orig;
 }
@@ -4369,10 +4416,14 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) {
             SRLogMin(@"[AppNotif] Suppressed notification request from %@", sec ?: parent);
+            return;
+        }
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
+            SRLogMin(@"[WatchAlert] Suppressed Airplane Mode Watch alert from %@", sec ?: parent ?: @"system");
             return;
         }
     }
@@ -4389,9 +4440,12 @@ static NSString *rc_handle_tone_command(NSString *cleanCmd) {
         return;
     }
     if (request && !rc_is_rc_notification(request)) {
-        NSString *sec = nil, *parent = nil;
-        rc_clear_extract_fields(request, &sec, &parent, NULL, NULL, NULL, NULL);
+        NSString *sec = nil, *parent = nil, *title = nil, *subtitle = nil, *message = nil;
+        rc_clear_extract_fields(request, &sec, &parent, &title, &subtitle, &message, NULL);
         if (rc_is_app_notifications_muted(sec, parent)) {
+            return;
+        }
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
             return;
         }
     }
@@ -10887,6 +10941,30 @@ static void register_system_event_observers() {
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 
+    // Lock Screen Shown: fires when the screen wakes (blanked -> unblanked) while locked
+    static int g_rcLockScreenBlankedToken = -1;
+    static BOOL g_rcLockScreenWasBlanked = NO;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &g_rcLockScreenBlankedToken, dispatch_get_main_queue(), ^(int token) {
+        uint64_t blanked = 0;
+        if (notify_get_state(token, &blanked) != NOTIFY_STATUS_OK) return;
+        BOOL isBlanked = (blanked != 0);
+        BOOL woke = g_rcLockScreenWasBlanked && !isBlanked;
+        g_rcLockScreenWasBlanked = isBlanked;
+        if (!woke) return;
+        Class LSMClass = objc_getClass("SBLockScreenManager");
+        SBLockScreenManager *lsm = LSMClass ? [LSMClass sharedInstance] : nil;
+        if (lsm && rc_device_locked(lsm)) {
+            SRLog(@"🔓 [RCSystem] Screen woke on lock screen. Executing trigger_device_lock_screen_shown.");
+            RCExecuteTrigger(@"trigger_device_lock_screen_shown");
+        }
+    });
+    if (g_rcLockScreenBlankedToken != -1) {
+        uint64_t initialBlanked = 0;
+        if (notify_get_state(g_rcLockScreenBlankedToken, &initialBlanked) == NOTIFY_STATUS_OK) {
+            g_rcLockScreenWasBlanked = (initialBlanked != 0);
+        }
+    }
+
     // Watch Ping triggers (see RCWatchPingConfigChanged)
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, rc_watch_ping_received,
                                     CFSTR(kRCWatchPing), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
@@ -14412,7 +14490,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"previous app", @"Switch to the previous app"],
             @[@"control-center", @"Open Control Center"],
             @[@"notification-center", @"Open Notification Center"],
-            @[@"url <url>", @"Open a link"],
+            @[@"url [--incognito] <url>", @"Open a link (incognito: Safari private tab)"],
             @[@"safari close-tabs", @"Close all Safari tabs"],
             @[@"safari clear-history <range>", @"last-hour, today, today-and-yesterday, all-time"],
             @[@"nav <panel>", @"triggers, settings, ha, km, mqtt, add"],
@@ -15973,6 +16051,8 @@ static NSArray<NSDictionary *> *rc_tweaks_specs(void) {
           @"config": @"disableUnlockedNotificationVibration", @"name": @"Disable Vibration When Unlocked", @"requires": @"iphone"},
         @{@"key": @"watch-notify", @"aliases": @[@"watch notify", @"send to watch", @"watch notifications", @"notifications to watch"],
           @"config": @"sendNotificationsToWatchWhenUnlocked", @"name": @"Send to Watch When Unlocked", @"requires": @"iphone"},
+        @{@"key": @"hide-watch-airplane-alerts", @"aliases": @[@"watch airplane alerts", @"watch airplane alert", @"watch airplane", @"airplane mode watch alerts", @"airplane mode alert", @"hide watch airplane alerts", @"hide airplane alerts"],
+          @"config": @"hideWatchAirplaneAlerts", @"name": @"Hide Watch Airplane Alerts", @"requires": @"iphone"},
         @{@"key": @"keep-audio", @"aliases": @[@"keep audio", @"keep audio playing", @"background audio", @"audio when locked", @"audio locked"],
           @"config": @"keepAudioPlayingWhenLocked", @"name": @"Keep Audio Playing When Locked"},
         @{@"key": @"hide-assistive-touch", @"aliases": @[@"hide assistive touch", @"assistive touch button", @"hide assistive touch button", @"assistive touch nub", @"hide assistive touch nub"],
@@ -18740,6 +18820,71 @@ static NSString *rc_power_command(BOOL restart, BOOL ask) {
     return restart ? @"Asking to reboot...\n" : @"Asking to shut down...\n";
 }
 
+// Named pasteboard Safari's hook reads a link to open from: both processes can reach the
+// pasteboard across their sandboxes, unlike another app's preferences file. The value is
+// "private|<url>" or "normal|<url>".
+static NSString *const kRCSafariURLPasteboard = @"com.saihgupr.remotecompanion.safari.url";
+
+static BOOL rc_safari_is_frontmost(void) {
+    NSString *frontBundle = nil;
+    @try {
+        id frontApp = [(SpringBoard *)[UIApplication sharedApplication] _accessibilityFrontMostApplication];
+        if (frontApp && [frontApp respondsToSelector:@selector(bundleIdentifier)]) frontBundle = [frontApp bundleIdentifier];
+    } @catch (__unused NSException *e) {}
+    return [frontBundle isEqualToString:@"com.apple.mobilesafari"];
+}
+
+// Best-effort check whether Safari is first in LaunchServices' list for this web URL.
+static BOOL rc_safari_is_url_handler(NSURL *url) {
+    NSString *scheme = [url.scheme lowercaseString];
+    if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) return NO;
+    Class workspaceClass = objc_getClass("LSApplicationWorkspace");
+    if (!workspaceClass || ![workspaceClass respondsToSelector:@selector(defaultWorkspace)]) return NO;
+    id workspace = ((id (*)(id, SEL))objc_msgSend)(workspaceClass, @selector(defaultWorkspace));
+    SEL availableSel = NSSelectorFromString(@"applicationsAvailableForOpeningURL:");
+    if (![workspace respondsToSelector:availableSel]) return NO;
+    NSArray *apps = ((id (*)(id, SEL, NSURL *))objc_msgSend)(workspace, availableSel, url);
+    if (![apps isKindOfClass:[NSArray class]] || apps.count == 0) return NO;
+    id first = apps.firstObject;
+    SEL bundleSel = NSSelectorFromString(@"bundleIdentifier");
+    if (![first respondsToSelector:bundleSel]) return NO;
+    NSString *bundleID = ((id (*)(id, SEL))objc_msgSend)(first, bundleSel);
+    return [bundleID isEqualToString:@"com.apple.mobilesafari"];
+}
+
+// Opens a URL in Safari, in a new private tab or in a new normal tab. The link is handed to the
+// Safari hook (com.apple.mobilesafari) through the named pasteboard and a Darwin notification,
+// so Safari can set the browsing mode before loading it.
+static void rc_open_url_in_safari(NSString *urlString, BOOL incognito) {
+    if (urlString.length == 0) return;
+
+    UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariURLPasteboard create:YES];
+    board.string = [NSString stringWithFormat:@"%@|%@", incognito ? @"private" : @"normal", urlString];
+
+    BOOL alreadyFront = rc_safari_is_frontmost();
+    if (!alreadyFront) {
+        Class fbsServiceClass = objc_getClass("FBSOpenApplicationService");
+        if (fbsServiceClass) {
+            FBSOpenApplicationService *service = [fbsServiceClass serviceWithDefaultShellEndpoint];
+            [service openApplication:@"com.apple.mobilesafari" withOptions:nil completion:^(__unused id response, NSError *error) {
+                if (error) {
+                    SRLog(@"[SmartURL] Could not open Safari: %@", error);
+                } else {
+                    notify_post("com.saihgupr.remotecompanion.safari.open_url");
+                }
+            }];
+        }
+    }
+    // Give the pasteboard write a moment to reach the pasteboard server before waking Safari,
+    // and nudge a few times so a cold-launching Safari catches it once its hook is up. The
+    // hook clears the pasteboard entry once the link has been taken, so later nudges do nothing.
+    for (NSNumber *delay in @[@0.2, @0.6, @1.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            notify_post("com.saihgupr.remotecompanion.safari.open_url");
+        });
+    }
+}
+
 static NSString *handle_command(NSString *cmd) {
     if (!cmd || ![cmd isKindOfClass:[NSString class]]) {
         SRLogMin(@"ERROR: handle_command received nil or invalid command string");
@@ -19870,7 +20015,11 @@ static NSString *handle_command(NSString *cmd) {
                 if (pin.length > 0) {
                     BOOL success = NO;
                     SEL selFinishUI = NSSelectorFromString(@"_attemptUnlockWithPasscode:finishUIUnlock:");
-                    if ([manager respondsToSelector:selFinishUI]) {
+                    SEL selMesaFinishUI = @selector(_attemptUnlockWithPasscode:mesa:finishUIUnlock:);
+                    if ([manager respondsToSelector:selMesaFinishUI]) {
+                        SRLog(@"[SmartUnlock] Calling _attemptUnlockWithPasscode:mesa:finishUIUnlock:...");
+                        success = [manager _attemptUnlockWithPasscode:pin mesa:NO finishUIUnlock:YES];
+                    } else if ([manager respondsToSelector:selFinishUI]) {
                         SRLog(@"[SmartUnlock] Calling _attemptUnlockWithPasscode:finishUIUnlock:...");
                         success = ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(manager, selFinishUI, pin, YES);
                     } else if ([manager respondsToSelector:@selector(attemptUnlockWithPasscode:)]) {
@@ -19878,6 +20027,37 @@ static NSString *handle_command(NSString *cmd) {
                         success = [manager attemptUnlockWithPasscode:pin];
                     }
                     SRLog(@"[SmartUnlock] Passcode unlock attempt returned: %d", success);
+                    if (success) {
+                        // On iOS 14-17 (especially Face ID devices), accepting the passcode can leave
+                        // the lock screen presented waiting for a swipe-up. Once lockState clears the
+                        // passcode bit, dismiss the CoverSheet automatically (PassBy-style).
+                        BOOL (^isPasscodeLocked)(void) = ^BOOL{
+                            id aggregator = [objc_getClass("SBLockStateAggregator") respondsToSelector:@selector(sharedInstance)]
+                                ? [objc_getClass("SBLockStateAggregator") performSelector:@selector(sharedInstance)] : nil;
+                            if (![aggregator respondsToSelector:@selector(lockState)]) return NO;
+                            return ((((unsigned long long (*)(id, SEL))objc_msgSend)(aggregator, @selector(lockState)) & 2) != 0);
+                        };
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (![manager isUILocked] || isPasscodeLocked()) return;
+                            SRLog(@"[SmartUnlock] Passcode accepted but lock screen is still up; unlocking UI");
+                            SEL selFinishOnly = NSSelectorFromString(@"_finishUIUnlockFromSource:withOptions:");
+                            if ([manager respondsToSelector:@selector(unlockUIFromSource:withOptions:)]) {
+                                [manager unlockUIFromSource:0 withOptions:nil];
+                            } else if ([manager respondsToSelector:selFinishOnly]) {
+                                ((BOOL (*)(id, SEL, int, id))objc_msgSend)(manager, selFinishOnly, 0, nil);
+                            }
+                            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                if (![manager isUILocked] || isPasscodeLocked()) return;
+                                Class csCls = objc_getClass("SBCoverSheetPresentationManager");
+                                id cs = [csCls respondsToSelector:@selector(sharedInstance)] ? [csCls performSelector:@selector(sharedInstance)] : nil;
+                                SEL setPresented = @selector(setCoverSheetPresented:animated:withCompletion:);
+                                if (cs && rc_cover_sheet_presented(cs) && [cs respondsToSelector:setPresented]) {
+                                    SRLog(@"[SmartUnlock] Dismissing CoverSheet directly");
+                                    ((void (*)(id, SEL, BOOL, BOOL, id))objc_msgSend)(cs, setPresented, NO, YES, nil);
+                                }
+                            });
+                        });
+                    }
                     if (!success && usingSavedPasscode) {
                         // Still locked a moment later: the saved passcode is wrong (or iOS won't
                         // take one right now), so it's forgotten rather than tried again
@@ -19966,12 +20146,23 @@ static NSString *handle_command(NSString *cmd) {
         NSString *urlString = [cleanCmd substringFromIndex:4];
         urlString = [urlString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
+        // --incognito opens the link in a new Safari private tab.
+        BOOL incognito = NO;
+        if ([urlString hasPrefix:@"--incognito "]) {
+            incognito = YES;
+            urlString = [[urlString substringFromIndex:12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        } else if ([urlString hasSuffix:@" --incognito"]) {
+            incognito = YES;
+            urlString = [[urlString substringToIndex:urlString.length - 12] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        }
+        if (urlString.length == 0) return @"Error: Usage: url <url> [--incognito]\n";
+
         // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
         // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
         // iPad keeps the web link, which already opens the app there. openString falls
         // back to the web link below when the app scheme cannot be opened.
         NSString *openString = urlString;
-        if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
+        if (!incognito && [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
             NSURL *webURL = [NSURL URLWithString:urlString];
             NSString *host = [webURL.host lowercaseString];
             BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
@@ -19988,6 +20179,32 @@ static NSString *handle_command(NSString *cmd) {
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            void (^performOpen)(void) = ^{
+                NSURL *url = [NSURL URLWithString:openString];
+                NSString *scheme = [url.scheme lowercaseString];
+                BOOL isWebURL = [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
+                if (incognito) {
+                    SRLog(@"[SmartURL] Opening URL in Safari private tab: %@", urlString);
+                    rc_open_url_in_safari(urlString, YES);
+                    return;
+                }
+                // If Safari is already frontmost, an ordinary openURL would keep using its Private group.
+                // Route web links through Safari's controller to explicitly select normal browsing first.
+                if (url && isWebURL && [openString isEqualToString:urlString] &&
+                    (rc_safari_is_frontmost() || rc_safari_is_url_handler(url))) {
+                    SRLog(@"[SmartURL] Opening URL in Safari: %@", urlString);
+                    rc_open_url_in_safari(urlString, NO);
+                    return;
+                }
+                if (url) {
+                    SRLog(@"[SmartURL] Opening URL: %@", openString);
+                    NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
+                    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                        if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
+                    }];
+                }
+            };
+
             Class SBLockScreenManagerClass = objc_getClass("SBLockScreenManager");
             SBLockScreenManager *manager = (SBLockScreenManagerClass) ? [SBLockScreenManagerClass sharedInstance] : nil;
             
@@ -20027,26 +20244,12 @@ static NSString *handle_command(NSString *cmd) {
                      
                      // 3. Wait another short moment for unlock animation/transition to finish
                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                         NSURL *url = [NSURL URLWithString:openString];
-                         if (url) {
-                             SRLog(@"[SmartURL] Opening URL after unlock attempt: %@", openString);
-                             NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
-                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
-                                 if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
-                             }];
-                         }
+                         performOpen();
                      });
                  });
             } else {
                  // Device already unlocked, open immediately
-                 NSURL *url = [NSURL URLWithString:openString];
-                 if (url) {
-                     SRLog(@"[SmartURL] Device already unlocked. Opening URL: %@", openString);
-                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
-                     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
-                         if (!success && fallback) [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
-                     }];
-                 }
+                 performOpen();
             }
         });
         return @"url_opening_initiated\n";
@@ -31035,6 +31238,13 @@ static NSString *g_rcReachabilitySwipeKey = nil;
             SRLogMin(@"[AppNotif] Suppressed bulletin from %@", sec ?: parent);
             return;
         }
+        NSString *title = [bulletin respondsToSelector:@selector(title)] ? rc_clear_safe_string([bulletin performSelector:@selector(title)]) : nil;
+        NSString *subtitle = [bulletin respondsToSelector:@selector(subtitle)] ? rc_clear_safe_string([bulletin performSelector:@selector(subtitle)]) : nil;
+        NSString *message = [bulletin respondsToSelector:@selector(message)] ? rc_clear_safe_string([bulletin performSelector:@selector(message)]) : nil;
+        if (rc_is_watch_airplane_alert(title, subtitle, message)) {
+            SRLogMin(@"[WatchAlert] Suppressed Airplane Mode Watch alert bulletin from %@", sec ?: parent ?: @"system");
+            return;
+        }
     }
     %orig;
     if (!bulletin) return;
@@ -31721,6 +31931,138 @@ static void rc_safari_perform_clear_history(NSString *range) {
     }
 }
 
+// The local tab group for a browsing mode (the Private group, or the normal group) on iOS 15+,
+// where Safari keeps normal and private tabs in separate WBTabGroups. nil if there is none.
+static id rc_safari_tab_group_for_mode(id tabController, BOOL incognito) {
+    if (![tabController respondsToSelector:@selector(localTabGroups)]) return nil;
+    NSArray *groups = ((id (*)(id, SEL))objc_msgSend)(tabController, @selector(localTabGroups));
+    if (![groups isKindOfClass:[NSArray class]]) return nil;
+    for (id group in groups) {
+        if (![group respondsToSelector:@selector(isPrivate)]) continue;
+        BOOL isPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(group, @selector(isPrivate));
+        if (isPrivate == incognito) return group;
+    }
+    return nil;
+}
+
+static void rc_safari_perform_open(NSURL *url, BOOL incognito, NSInteger attempt) {
+    UIApplication *app = [UIApplication sharedApplication];
+    id bc = nil;
+    if ([app respondsToSelector:@selector(primaryBrowserController)]) {
+        bc = ((id (*)(id, SEL))objc_msgSend)(app, @selector(primaryBrowserController));
+    }
+    if (!bc && [app respondsToSelector:@selector(browserControllers)]) {
+        NSArray *controllers = ((id (*)(id, SEL))objc_msgSend)(app, @selector(browserControllers));
+        if ([controllers isKindOfClass:[NSArray class]] && controllers.count) bc = controllers.firstObject;
+    }
+    if (!bc) {
+        if (attempt < 10) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                rc_safari_perform_open(url, incognito, attempt + 1);
+            });
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] No BrowserController available to open URL");
+        }
+        return;
+    }
+
+    id tabController = nil;
+    if ([bc respondsToSelector:@selector(tabController)]) {
+        tabController = ((id (*)(id, SEL))objc_msgSend)(bc, @selector(tabController));
+    }
+
+    BOOL wasPrivate = NO;
+    if (tabController && [tabController respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(tabController, @selector(isPrivateBrowsingEnabled));
+    } else if ([bc respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(bc, @selector(isPrivateBrowsingEnabled));
+    }
+    // On iOS 15+ the selected tab group is what decides whether the next tab is private, while
+    // setPrivateBrowsingEnabled: only flips the controllers' cached flag. Trust the active group.
+    id activeGroup = nil;
+    if (tabController && [tabController respondsToSelector:@selector(activeTabGroup)]) {
+        activeGroup = ((id (*)(id, SEL))objc_msgSend)(tabController, @selector(activeTabGroup));
+    }
+    if (activeGroup && [activeGroup respondsToSelector:@selector(isPrivate)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(activeGroup, @selector(isPrivate));
+    }
+
+    BOOL needsModeSwitch = wasPrivate != incognito;
+    BOOL modeRequested = NO;
+    if (needsModeSwitch) {
+        id targetGroup = rc_safari_tab_group_for_mode(tabController, incognito);
+        if (targetGroup && tabController && [tabController respondsToSelector:@selector(setActiveTabGroup:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(tabController, @selector(setActiveTabGroup:), targetGroup);
+            modeRequested = YES;
+        } else if ([bc respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(setPrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
+        } else if ([bc respondsToSelector:@selector(writePrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(writePrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
+        } else if (tabController && [tabController respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(tabController, @selector(setPrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
+        } else if (incognito && [bc respondsToSelector:@selector(openNewPrivateTab:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(bc, @selector(openNewPrivateTab:), nil);
+            modeRequested = YES;
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] Browsing mode switch unavailable");
+            return;
+        }
+    }
+
+    void (^loadURL)(void) = ^{
+        UIApplication *a = [UIApplication sharedApplication];
+        id controller = nil;
+        if ([a respondsToSelector:@selector(primaryBrowserController)]) {
+            controller = ((id (*)(id, SEL))objc_msgSend)(a, @selector(primaryBrowserController));
+        }
+        if (!controller && [a respondsToSelector:@selector(browserControllers)]) {
+            NSArray *controllers = ((id (*)(id, SEL))objc_msgSend)(a, @selector(browserControllers));
+            if ([controllers isKindOfClass:[NSArray class]] && controllers.count) controller = controllers.firstObject;
+        }
+        if (!controller) controller = bc;
+
+        if ([controller respondsToSelector:@selector(loadURLInNewTab:inBackground:animated:)]) {
+            ((id (*)(id, SEL, NSURL *, BOOL, BOOL))objc_msgSend)(controller, @selector(loadURLInNewTab:inBackground:animated:), url, NO, YES);
+        } else if ([controller respondsToSelector:@selector(loadURLInNewTab:inBackground:)]) {
+            ((id (*)(id, SEL, NSURL *, BOOL))objc_msgSend)(controller, @selector(loadURLInNewTab:inBackground:), url, NO);
+        } else if ([controller respondsToSelector:@selector(loadURL:)]) {
+            ((void (*)(id, SEL, NSURL *))objc_msgSend)(controller, @selector(loadURL:), url);
+        } else {
+            NSLog(@"[RemoteCompanion][SafariHook] No method to load URL");
+        }
+    };
+
+    if (modeRequested) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), loadURL);
+    } else {
+        loadURL();
+    }
+    NSLog(@"[RemoteCompanion][SafariHook] Opening URL in %@ tab (%@): %@", incognito ? @"private" : @"normal", modeRequested ? @"mode switched" : @"same mode", url.absoluteString);
+}
+
+static void rc_safari_take_pending_url(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariURLPasteboard create:NO];
+        if (!board) return;
+        NSString *entry = board.string;
+        if (entry.length == 0) return;
+        board.string = nil;
+        NSRange bar = [entry rangeOfString:@"|"];
+        if (bar.location == NSNotFound) return;
+        NSString *mode = [entry substringToIndex:bar.location];
+        NSString *urlString = [entry substringFromIndex:bar.location + 1];
+        NSURL *url = [NSURL URLWithString:urlString];
+        if (!url) {
+            NSLog(@"[RemoteCompanion][SafariHook] Invalid URL: %@", urlString);
+            return;
+        }
+        rc_safari_perform_open(url, [mode isEqualToString:@"private"], 0);
+    });
+}
+
 static void rc_safari_execute_action(NSString *action, NSString *range) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([action isEqualToString:@"close-tabs"]) {
@@ -31732,6 +32074,7 @@ static void rc_safari_execute_action(NSString *action, NSString *range) {
 }
 
 static void rc_safari_process_intent(void) {
+    rc_safari_take_pending_url();
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
     NSDictionary *intent = (__bridge_transfer NSDictionary *)CFPreferencesCopyAppValue(CFSTR("RCSafariPendingAction"), CFSTR("com.apple.mobilesafari"));
     if (![intent isKindOfClass:[NSDictionary class]]) return;
@@ -31751,6 +32094,10 @@ static void rc_safari_process_intent(void) {
 
 static void rc_safari_intent_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     NSString *notif = (__bridge NSString *)name;
+    if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.open_url"]) {
+        rc_safari_take_pending_url();
+        return;
+    }
     // Clear any matching pending preference so it won't fire twice on next activate.
     CFPreferencesSetAppValue(CFSTR("RCSafariPendingAction"), NULL, CFSTR("com.apple.mobilesafari"));
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
@@ -31768,7 +32115,6 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
         rc_safari_process_intent();
     }
 }
-
 %end
 
 static NSString *rc_find_saved_routine_phrase(NSString *rawPhrase) {
@@ -33565,7 +33911,8 @@ static void rc_top_affordance_refresh(void) {
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.last_hour"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today_and_yesterday"),
-                CFSTR("com.saihgupr.remotecompanion.safari.clear_history.all_time")
+                CFSTR("com.saihgupr.remotecompanion.safari.clear_history.all_time"),
+                CFSTR("com.saihgupr.remotecompanion.safari.open_url")
             };
             for (size_t i = 0; i < sizeof(safariNotifs) / sizeof(safariNotifs[0]); i++) {
                 CFNotificationCenterAddObserver(

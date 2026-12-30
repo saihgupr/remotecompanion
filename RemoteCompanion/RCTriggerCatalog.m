@@ -191,6 +191,7 @@ static NSDictionary<NSString *, NSString *> *RCBuiltInTitles(void) {
             @"shake": @"Shake Device",
             @"trigger_device_lock": @"Device Locked",
             @"trigger_device_unlock": @"Device Unlocked",
+            @"trigger_device_lock_screen_shown": @"Lock Screen Shown",
             @"trigger_power_connect": @"Power Connected",
             @"trigger_power_disconnect": @"Power Disconnected",
             @"trigger_device_airplane_on": @"Airplane Mode On",

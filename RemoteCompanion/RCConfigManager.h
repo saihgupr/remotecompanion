@@ -114,6 +114,9 @@
 // Hide the ••• multitasking button at the top center of the screen in landscape on iPad, so it
 // no longer sits over the split view. Off by default (Settings > iOS Tweaks).
 @property (nonatomic, assign) BOOL hideMultitaskingButton;
+// Hide the notification that says the iPhone could not turn Airplane Mode on or off on a
+// paired Apple Watch. Off by default (Settings > iOS Tweaks).
+@property (nonatomic, assign) BOOL hideWatchAirplaneAlerts;
 @property (nonatomic, assign) BOOL haEnabled;
 @property (nonatomic, copy) NSString *haUrl;
 @property (nonatomic, copy) NSString *haToken;
