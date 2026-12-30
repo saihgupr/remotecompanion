@@ -504,9 +504,13 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         [slots addObject:entry];
     }
 
+    NSInteger interval = [dict[@"updateInterval"] respondsToSelector:@selector(integerValue)] ? [dict[@"updateInterval"] integerValue] : 0;
+    NSInteger limit = [dict[@"refreshLimit"] respondsToSelector:@selector(integerValue)] ? [dict[@"refreshLimit"] integerValue] : 0;
     return [@{
         @"assistant": assistant,
         @"slots": slots,
+        @"updateInterval": @(interval > 0 ? MAX(2, MIN(60, interval)) : 5), // seconds between automatic updates
+        @"refreshLimit": @(limit > 0 ? MAX(5, MIN(60, limit)) : 20), // times a minute, for Refresh Widgets
     } mutableCopy];
 }
 
