@@ -319,6 +319,9 @@ static NSDictionary *RCTKProbeWith(BOOL light) {
 
         id wifi = RCTKShared(@"SBWiFiManager", @"sharedInstance");
         ui[@"wifiEnabled"] = RCTKSendBool(wifi, @"wiFiEnabled") ?: [NSNull null];
+        // Control Center's Wi-Fi button turns this off and leaves the radio on
+        dlopen("/System/Library/PrivateFrameworks/WiFiKit.framework/WiFiKit", RTLD_NOW);
+        ui[@"wifiAutoJoinOff"] = RCTKSendBool(RCTKSend(RCTKShared(@"WFClient", @"sharedInstance"), @"cInterface"), @"userAutoJoinDisabled") ?: [NSNull null];
 
         // What's playing, from SpringBoard's media controller (the condition asks MediaRemote)
         id media = RCTKShared(@"SBMediaController", @"sharedInstance");
@@ -595,7 +598,7 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
         @[@"on_home_screen", @[@"YES", @"NO"], onHomeTruth],
         @[@"autolock", @[@"30S", @"1M", @"2M", @"3M", @"4M", @"5M", @"NEVER"], autolock ?: none],
         @[@"player", @[@"PLAYING", @"PAUSED", @"STOPPED"], p[@"player"] ?: none],
-        @[@"wifi", @[@"ON", @"OFF"], RCTKOnOff(p[@"wifiEnabled"]) ?: none],
+        @[@"wifi", @[@"ON", @"OFF"], [p[@"wifiAutoJoinOff"] isEqual:@YES] ? @"OFF" : (RCTKOnOff(p[@"wifiEnabled"]) ?: none)],
         @[@"bluetooth", @[@"ON", @"OFF_UNTIL_TOMORROW", @"OFF"],
           [p[@"bluetoothConnectionsOff"] isEqual:@YES] && [p[@"bluetoothPowered"] isEqual:@YES] ? @"OFF_UNTIL_TOMORROW" : (RCTKOnOff(p[@"bluetoothPowered"]) ?: none)],
         @[@"cellular", @[@"ON", @"OFF"], RCTKOnOff(status[@"cellular"]) ?: none],
@@ -645,6 +648,14 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
             RCTKRecordResult(run, [NSString stringWithFormat:@"conditions.%@.matchesState", key], @"skip",
                              @{ @"reason": @"the probe can't read this state" }, -1);
         }
+    }
+
+    // Wi-Fi off until tomorrow is a kind of Off, so it isn't one of the exclusive values above
+    if ([p[@"wifiEnabled"] isKindOfClass:[NSNumber class]] && [p[@"wifiAutoJoinOff"] isKindOfClass:[NSNumber class]]) {
+        BOOL expected = [p[@"wifiEnabled"] boolValue] && [p[@"wifiAutoJoinOff"] boolValue];
+        double start = RCTKNowMs();
+        BOOL got = RCTKCondition(@"wifi", @"OFF_UNTIL_TOMORROW");
+        RCTKRecordResult(run, @"conditions.wifi.offUntilTomorrow", got == expected ? @"pass" : @"fail", @{ @"expected": @(expected) }, RCTKNowMs() - start);
     }
 
     // One expectation: the condition with this value should read `expected`

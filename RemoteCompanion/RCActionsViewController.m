@@ -4080,6 +4080,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"section": @"Connectivity",
             @"values": @[
                 @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF_UNTIL_TOMORROW", @"title": @"Off Until Tomorrow" },
                 @{ @"value": @"OFF", @"title": @"Off" }
             ]
         },
