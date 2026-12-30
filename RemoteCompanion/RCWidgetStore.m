@@ -879,7 +879,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (void)requestTimelineReloadOfKinds:(NSArray<NSString *> *)kinds {
-    notify_post(RCWidgetReloadDarwinNotification.UTF8String);
+    // SpringBoard does it then (rc_widget_reload_for_app)
+    if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.apple.springboard"]) notify_post(RCWidgetReloadDarwinNotification.UTF8String);
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         static dispatch_once_t loadOnce;

@@ -31941,7 +31941,21 @@ static void rc_widget_values_update_timer(void) {
 }
 
 // What iOS posts when something a value shows changes, and the commands that tell about it
+// The app changed widgets. iOS puts off a reload the app asks for, so SpringBoard does it, a second after the
+// last of several changes.
+static void rc_widget_reload_for_app(void) {
+    int token;
+    notify_register_dispatch(RCWidgetReloadDarwinNotification.UTF8String, &token, dispatch_get_main_queue(), ^(__unused int t) {
+        static NSUInteger latest;
+        NSUInteger number = ++latest;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (number == latest) [RCWidgetStore requestTimelineReload];
+        });
+    });
+}
+
 static void rc_widget_values_observe_changes(void) {
+    rc_widget_reload_for_app();
     NSArray *wifi = @[@"wifi", @"wi-fi", @"webui wifi"], *bluetooth = @[@"bt", @"bluetooth"], *lowPower = @[@"low power", @"low-power"], *vibration = @[@"vibration", @"haptics"];
     NSDictionary<NSString *, NSArray *> *darwin = @{
         @"com.apple.managedconfiguration.effectivesettingschanged": @[@"autolock", @"auto-lock", @"display sleep"],
