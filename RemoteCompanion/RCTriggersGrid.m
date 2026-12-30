@@ -657,7 +657,7 @@ static void RCMarqueeSetRunning(RCIconMarquee *marquee, BOOL running) {
     CGFloat minimum = perRow == 2 ? 170 : perRow == 3 ? 104 : 76;
     CGFloat height = perRow == 2 ? 64 : perRow == 3 ? 92 : 84;
     NSInteger columns = MAX(perRow, (NSInteger)floor((usable + 8) / (minimum + 8)));
-    CGFloat width = floor((usable - 8 * (columns - 1)) / columns);
+    CGFloat width = MAX(1, floor((usable - 8 * (columns - 1)) / columns)); // iOS stops the app over a negative size
     // Compact Titles: Hide - square tiles around a larger icon
     if (RCLayoutNamesHidden(RCLayoutTriggers)) return CGSizeMake(width, width);
     return CGSizeMake(width, height);

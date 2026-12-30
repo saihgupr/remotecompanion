@@ -63,6 +63,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
 - **Trigger icons in lists**: the lists for picking a trigger (Stop Trigger, a rule's When and a widget button's Existing Trigger), the Running screen, chained trigger steps and the Layout previews now show the same icons as the Triggers screen, add-on icons included.
 - **Small button widgets on iOS 14 to 16**: one tap could run its button twice.
