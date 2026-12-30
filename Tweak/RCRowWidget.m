@@ -3,6 +3,7 @@
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#include <sys/sysctl.h>
 
 #ifdef RC_ROW_SIMULATOR
 static void rc_row_hook(Class c, SEL s, IMP n, IMP *o) {
@@ -156,6 +157,10 @@ static void rc_row_hook_gallery(Class descriptor) {
 
 void RCRowWidgetInstall(void) {
     if (sRow) return;
+    // On iPad, extra large is a size of its own. Too early here to ask UIDevice.
+    char model[32] = { 0 };
+    size_t length = sizeof(model) - 1;
+    if (sysctlbyname("hw.machine", model, &length, NULL, 0) != 0 || strncmp(model, "iPad", 4) == 0) return;
     Class layout = objc_getClass("SBIconListGridLayout"), config = objc_getClass("SBIconListGridLayoutConfiguration"), icon = objc_getClass("SBWidgetIcon");
     SEL init = @selector(initWithLayoutConfiguration:), supported = @selector(supportedGridSizeClasses);
     if (![layout instancesRespondToSelector:init] || ![icon instancesRespondToSelector:supported] ||

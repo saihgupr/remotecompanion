@@ -33063,6 +33063,7 @@ static void rc_top_affordance_refresh(void) {
         }
         g_powerGuardStart = CFAbsoluteTimeGetCurrent();
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
+        RCWidgetPlacesStart();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ RCWidgetPlacesWatch(); });
         %init(_ungrouped);
 

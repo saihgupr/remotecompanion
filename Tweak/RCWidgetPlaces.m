@@ -4,7 +4,9 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/xattr.h>
 
 void SRLogMin(NSString *format, ...);
 
@@ -265,13 +267,35 @@ static void rc_places_restore(NSDictionary *saved) {
     });
 }
 
+// Notes on the layout's file that it was saved with RC running: what's missing from it was removed by hand.
+// The note names the file, as a new one may take it over.
+static const char *const kSeenName = "com.saihgupr.remotecompanion.seen";
+
+static NSString *rc_places_file(void) {
+    struct stat info;
+    if (stat(kLayoutPath.fileSystemRepresentation, &info) != 0) return nil;
+    return [NSString stringWithFormat:@"%llu %ld.%ld", (unsigned long long)info.st_ino, (long)info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec];
+}
+
+static void rc_places_mark_seen(void) {
+    const char *file = rc_places_file().UTF8String;
+    if (file) setxattr(kLayoutPath.fileSystemRepresentation, kSeenName, file, strlen(file), 0, 0);
+}
+
+static BOOL sSeen; // as the layout was when SpringBoard started
+
+void RCWidgetPlacesStart(void) {
+    char text[96] = { 0 };
+    sSeen = getxattr(kLayoutPath.fileSystemRepresentation, kSeenName, text, sizeof(text) - 1, 0, 0) > 0 && [@(text) isEqual:rc_places_file()];
+}
+
 static void rc_places_check(BOOL appWasGone, BOOL first) {
     NSDictionary *layout = [NSDictionary dictionaryWithContentsOfFile:kLayoutPath];
     if (![layout[@"iconLists"] isKindOfClass:[NSArray class]]) return;
     NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:kSavedPath];
     // Without the tweak, as in safe mode, iOS can remove the ones of one row and keep the others
     BOOL running = rc_places_app_exists() && [saved[@"session"] isEqual:rc_places_session()] && ![saved[@"dropped"] boolValue];
-    if (first && saved && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && (running || rc_places_has_ours(layout))) {
+    if (first && saved && !(running && sSeen) && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && (running || rc_places_has_ours(layout))) {
         NSDictionary *rows = rc_places_rows(saved[@"layout"]);
         if (RCWidgetPlacesMerged(layout, rows)) {
             rc_places_restore(@{ @"layout": rows });
@@ -310,6 +334,8 @@ void RCWidgetPlacesWatch(void) {
     source = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)folder, DISPATCH_VNODE_WRITE, queue);
     dispatch_source_set_event_handler(source, ^{
         if (!rc_places_app_exists()) appWasGone = YES; // it may be back in a moment, as when it's reinstalled
+        // Right away: a respring can come before the check below
+        if (!appWasGone) rc_places_mark_seen();
         if (waiting) return;
         waiting = YES;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), queue, ^{
@@ -318,6 +344,6 @@ void RCWidgetPlacesWatch(void) {
             appWasGone = NO;
         });
     });
+    dispatch_async(queue, ^{ rc_places_check(NO, YES); }); // before the first change is noted
     dispatch_resume(source);
-    dispatch_async(queue, ^{ rc_places_check(NO, YES); });
 }
