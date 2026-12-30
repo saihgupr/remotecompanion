@@ -65,7 +65,7 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize card = self.bounds.size;
-    if (card.width < 60.0 || card.height < 60.0 || CGSizeEqualToSize(card, _drawnSize)) return;
+    if (card.width < 60.0 || card.height < 40.0 || CGSizeEqualToSize(card, _drawnSize)) return;
     _drawnSize = card;
     [self draw];
 }
@@ -74,7 +74,7 @@
     [self.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
     CGSize card = self.bounds.size;
     // While its size changes, Control Center keeps the old shape for a moment: go by the shape itself
-    NSInteger size = card.width < card.height * 1.5 ? (card.width < 220.0 ? 0 : 2) : 1;
+    NSInteger size = card.width < card.height * 1.5 ? (card.width < 220.0 ? 0 : 2) : (card.width < card.height * 3.0 ? 1 : RCWidgetSizeRow);
     NSArray<NSDictionary *> *buttons = _settings[@"buttons"];
     if (buttons.count == 0) {
         UILabel *label = [[UILabel alloc] initWithFrame:CGRectInset(self.bounds, 12, 12)];
@@ -86,7 +86,7 @@
         return;
     }
     NSString *title = [_settings[@"title"] description];
-    BOOL header = size != 0 && [_settings[@"showHeader"] boolValue] && title.length > 0;
+    BOOL header = size != 0 && size != RCWidgetSizeRow && [_settings[@"showHeader"] boolValue] && title.length > 0;
     if (header) {
         UIView *head = [[UIView alloc] initWithFrame:CGRectMake(12, 12, card.width - 24, RCWidgetHeaderHeight)];
         [RCWidgetTile addTitle:title toHeader:head];

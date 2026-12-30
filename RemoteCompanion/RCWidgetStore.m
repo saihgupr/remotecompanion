@@ -359,10 +359,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"tapEffect": @YES,
         @"iconLeft": @NO,
         @"showNames": @YES,
-        @"columns": @[@2, @2, @2, @4], // small, medium, large and one row
+        @"columns": @[@2, @2, @2, @4], // small, medium, large and thin
         @"rows": @[@0, @2, @4, @1],    // 0: as many as needed
         @"manual": @[@NO, @NO, @NO, @NO],
-        @"controlCenter": @0, // its size as a Control Center module: 0 for none, then small, medium and large
+        @"controlCenter": @0, // its size as a Control Center module: 0 for none, then small, medium, large and thin
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -418,7 +418,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 entry[@"showNames"] = @([src[@"showNames"] boolValue]);
             }
             if ([src[@"controlCenter"] respondsToSelector:@selector(integerValue)]) {
-                entry[@"controlCenter"] = @(MAX(0, MIN(3, [src[@"controlCenter"] integerValue])));
+                entry[@"controlCenter"] = @(MAX(0, MIN(RCWidgetSizeCount, [src[@"controlCenter"] integerValue])));
             }
             entry[@"columns"] = [self sizesFrom:src[@"columns"] defaults:entry[@"columns"] columns:YES];
             entry[@"rows"] = [self sizesFrom:src[@"rows"] defaults:entry[@"rows"] columns:NO];

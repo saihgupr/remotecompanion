@@ -260,14 +260,18 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 #pragma mark - Widget
 
+// The tweak adds this size to iOS 15 and later, on iPhone
+- (BOOL)offersThin {
+    if (@available(iOS 15.0, *)) return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    return NO;
+}
+
 - (void)buildPreviewHeader {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width ?: 390, 250)];
 
     self.sizeControl = [[UISegmentedControl alloc] initWithItems:@[@"Small", @"Medium", @"Large"]];
-    // The tweak adds this size to iOS 15 and later, on iPhone
-    BOOL row = NO;
-    if (@available(iOS 15.0, *)) row = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
-    if (row) [self.sizeControl insertSegmentWithTitle:@"One Row" atIndex:(NSUInteger)RCWidgetSizeRow animated:NO];
+    BOOL row = [self offersThin];
+    if (row) [self.sizeControl insertSegmentWithTitle:@"Thin" atIndex:(NSUInteger)RCWidgetSizeRow animated:NO];
     self.sizeControl.selectedSegmentIndex = 1;
     self.sizeControl.translatesAutoresizingMaskIntoConstraints = NO;
     [self.sizeControl addTarget:self action:@selector(sizeChanged:) forControlEvents:UIControlEventValueChanged];
@@ -907,7 +911,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (UITableViewCell *)controlCenterCell {
     UITableViewCell *cell = [self cellWithText:@"Control Center" detail:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    NSArray<NSString *> *sizes = @[@"Off", @"Small", @"Medium", @"Large"];
+    NSArray<NSString *> *sizes = @[@"Off", @"Small", @"Medium", @"Large", @"Thin"];
     NSInteger current = [self.slotDict[@"controlCenter"] integerValue];
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -915,7 +919,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [button sizeToFit];
     NSMutableArray<UIAction *> *choices = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
+    BOOL thin = [self offersThin];
     [sizes enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, __unused BOOL *stop) {
+        if ((NSInteger)i == RCWidgetSizeRow + 1 && !thin) return;
         UIAction *choice = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__unused UIAction *action) { [weakSelf setControlCenterSize:(NSInteger)i]; }];
         choice.state = (NSInteger)i == current ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
