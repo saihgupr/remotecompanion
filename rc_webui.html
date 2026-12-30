@@ -2549,26 +2549,31 @@
     .assistant-send-btn i { font-size: 17px; font-weight: 700; }
 
     /* ── RC Assistant icon motion (Twin Comets) ──
-       Animates the icon inside the open assistant panel only. Each ring is a
-       closed circle spun by dash offset, with its radius animated on the
-       circle itself, so the rings stay concentric with the centre dot. */
+       Animates the icon in the navbar and inside the open assistant panel. Each
+       ring is a closed circle spun by dash offset, with its radius animated on
+       the circle itself, so the rings stay concentric with the centre dot. */
     @media (prefers-reduced-motion: no-preference) {
+      #nav-assistant-btn .rc-as-u-outer,
       #assistant-panel.active .assistant-title-icon .rc-as-u-outer,
       #assistant-panel.active .assistant-empty-badge .rc-as-u-outer {
         animation: rcAsOuterR 11.6s ease-in-out infinite alternate;
       }
+      #nav-assistant-btn .rc-as-comet.rc-as-u-outer,
       #assistant-panel.active .assistant-title-icon .rc-as-comet.rc-as-u-outer,
       #assistant-panel.active .assistant-empty-badge .rc-as-comet.rc-as-u-outer {
         animation: rcAsOuterR 11.6s ease-in-out infinite alternate, rcAsSpinFwd 9.2s linear infinite;
       }
+      #nav-assistant-btn .rc-as-u-inner,
       #assistant-panel.active .assistant-title-icon .rc-as-u-inner,
       #assistant-panel.active .assistant-empty-badge .rc-as-u-inner {
         animation: rcAsInnerR 9.2s ease-in-out infinite alternate -4.6s;
       }
+      #nav-assistant-btn .rc-as-comet.rc-as-u-inner,
       #assistant-panel.active .assistant-title-icon .rc-as-comet.rc-as-u-inner,
       #assistant-panel.active .assistant-empty-badge .rc-as-comet.rc-as-u-inner {
         animation: rcAsInnerR 9.2s ease-in-out infinite alternate -4.6s, rcAsSpinRev 6.8s linear infinite;
       }
+      #nav-assistant-btn .rc-as-core,
       #assistant-panel.active .assistant-title-icon .rc-as-core,
       #assistant-panel.active .assistant-empty-badge .rc-as-core {
         animation: rcAsCore 6.8s ease-in-out infinite alternate;
