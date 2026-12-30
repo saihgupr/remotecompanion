@@ -3,6 +3,7 @@
 #import "RCCategoryBar.h"
 #import "RCActionTile.h"
 #import "RCTriggerIcons.h"
+#import "RCSearchClose.h"
 
 // Categories of symbols: title, names. Names a system doesn't have are left out when shown.
 static NSArray<NSArray *> *RCSymbolCategories(void) {
@@ -184,6 +185,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
+    self.searchController.hidesNavigationBarDuringPresentation = NO; // Done stays in reach
     self.searchController.searchBar.placeholder = @"Search or Type a Symbol Name";
     self.searchController.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.navigationItem.searchController = self.searchController;
@@ -321,8 +323,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
 - (void)donePressed {
     void (^onPick)(NSString *) = self.onPick;
     if (onPick && self.selected) onPick(self.selected);
-    if (self.searchController.isActive) self.searchController.active = NO;
-    [self.navigationController popViewControllerAnimated:YES];
+    RCCloseSearchThen(self.searchController, self, ^{ [self.navigationController popViewControllerAnimated:YES]; });
 }
 
 @end

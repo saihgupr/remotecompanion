@@ -120,6 +120,8 @@ A sequence is a **JSON array** of actions. Each action is either:
 | Command | What it does |
 |---|---|
 | `wifi toggle` | Toggle Wi-Fi |
+| `wifi off until tomorrow` | Turn Wi-Fi off the way Control Center does |
+| `wifi toggle until tomorrow` | Toggle Wi-Fi the way Control Center does |
 | `bluetooth toggle` | Toggle Bluetooth |
 | `bluetooth off until tomorrow` | Turn Bluetooth off the way Control Center does |
 | `bluetooth toggle until tomorrow` | Toggle Bluetooth the way Control Center does |

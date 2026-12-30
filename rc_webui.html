@@ -5387,7 +5387,7 @@ const CMD_NAMES = {
   'safari close-tabs':'Safari: Close All Tabs','safari close tabs':'Safari: Close All Tabs','safari close all tabs':'Safari: Close All Tabs','safari close-all-tabs':'Safari: Close All Tabs',
   'safari clear-history last-hour':'Safari: Clear History (Last Hour)','safari clear-history today':'Safari: Clear History (Today)','safari clear-history today-and-yesterday':'Safari: Clear History (Today and Yesterday)','safari clear-history all-time':'Safari: Clear History (All Time)',
   'location on':'Location Services On','location off':'Location Services Off','location toggle':'Location Services Toggle',
-  'wifi on':'WiFi On','wifi off':'WiFi Off','wifi toggle':'WiFi Toggle',
+  'wifi on':'WiFi On','wifi off':'WiFi Off','wifi toggle':'WiFi Toggle','wifi off until tomorrow':'WiFi Off Until Tomorrow','wifi toggle until tomorrow':'WiFi Toggle Until Tomorrow',
   'bluetooth on':'Bluetooth On','bluetooth off':'Bluetooth Off','bluetooth toggle':'Bluetooth Toggle',
   'bluetooth off until tomorrow':'Bluetooth Off Until Tomorrow','bluetooth toggle until tomorrow':'Bluetooth Toggle Until Tomorrow',
   'airplane on':'Airplane On','airplane off':'Airplane Off','airplane toggle':'Airplane Toggle',
@@ -6103,7 +6103,7 @@ function iconForCmd(cmd) {
     'appearance dark':'moon_fill','appearance light':'sun_max_fill','appearance toggle':'circle_lefthalf_fill',
     'night shift on':'moon_stars_fill','night shift off':'moon_stars_fill','night shift toggle':'moon_stars_fill',
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
-    'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
+    'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi','wifi off until tomorrow':'wifi_slash','wifi toggle until tomorrow':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
     'bluetooth off until tomorrow':'bolt_horizontal','bluetooth toggle until tomorrow':'bolt_horizontal_fill',
     'airplane on':'airplane','airplane off':'airplane','airplane toggle':'airplane',
@@ -6388,7 +6388,7 @@ const CONDITION_DEFS = [
   { key:'ring_vibration',   title:'Ring Vibration',   icon:'bell', section:'Sound', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'haptics',    title:'Haptics', icon:'waveform_path_ecg', section:'Sound', values:[{value:'ALWAYS',title:'Always Play'},{value:'SILENT_ONLY',title:'Play in Silent Mode'},{value:'RING_ONLY',title:"Don't Play in Silent Mode"},{value:'NEVER',title:'Never Play'}] },
   { key:'volume',     title:'Volume Level', icon:'speaker_2_fill', section:'Sound', threshold:true },
-  { key:'wifi',       title:'Wi-Fi',        icon:'wifi', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'wifi',       title:'Wi-Fi',        icon:'wifi', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF_UNTIL_TOMORROW',title:'Off Until Tomorrow'},{value:'OFF',title:'Off'}] },
   { key:'wifi_network', title:'Wi-Fi Network', icon:'wifi', section:'Connectivity', freeText:true, hint:'Network name:' },
   { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF_UNTIL_TOMORROW',title:'Off Until Tomorrow'},{value:'OFF',title:'Off'}] },
   { key:'variable', title:'Variable', icon:'function', section:'Variables' },
@@ -7417,6 +7417,9 @@ function onEditTriggerSettings() {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
   }
+  if (key.startsWith('trigger_bottom_swipe_up_')) {
+    items.push({ label: `On Lock Screen: ${lockSwipeName(triggerData(key).onLockScreen)}`, action: () => chooseLockSwipe(key) });
+  }
   if (items.length === 1 && settings && items[0].action === settings) { settings(); return; }
   if (items.length) showSheet(nameForKey(key), items);
 }
@@ -7427,10 +7430,36 @@ function onEditTriggerSettings() {
 function keepDefaultKeys() {
   const pings = ['trigger_device_findmy_sound', 'trigger_watch_ping', 'trigger_watch_ping_hold'];
   const home = typeof serverCapabilities === 'undefined' || serverCapabilities.home_button !== false;
-  return pings.concat(home
+  const swipes = ['trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'];
+  return pings.concat(swipes, home
     ? ['trigger_home_triple_click', 'trigger_home_double_click', 'trigger_home_hold', 'trigger_home_power']
     : ['power_long_press', 'power_triple_click', 'power_volume_up', 'power_double_tap',
        'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right']);
+}
+// What a Bottom Swipe Up does on the lock screen: nothing stored (iOS's swipe, which unlocks),
+// 'runAndUnlock', or 'run' in place of it
+function lockSwipeName(mode) {
+  const usual = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true ? 'Open Control Center' : 'Unlock';
+  return mode === 'run' ? 'Run Only' : mode === 'runAndUnlock' ? `Run and ${usual}` : usual;
+}
+function chooseLockSwipe(key) {
+  const data = triggerData(key);
+  const current = lockSwipeName(data.onLockScreen);
+  const save = mode => {
+    if (mode) data.onLockScreen = mode; else delete data.onLockScreen;
+    saveConfig();
+  };
+  showSheet('On Lock Screen', [undefined, 'runAndUnlock', 'run'].map(mode => ({
+    label: lockSwipeName(mode) + (lockSwipeName(mode) === current ? ' ✓' : ''),
+    action: () => { if (mode === 'run' && data.onLockScreen !== 'run') warnBeforeRunOnly(() => save('run')); else save(mode); },
+  })));
+}
+// Run Only takes a swipe people unlock with, so it asks first
+function warnBeforeRunOnly(turnOn) {
+  const usual = lockSwipeName() === 'Unlock'
+    ? "won't unlock. Swipe up from another part of the bottom edge to unlock. With all three set to Run Only, the center still unlocks."
+    : "won't open Control Center.";
+  showConfirm('Run Only on Lock Screen', `On the Lock Screen, this swipe will run the trigger and ${usual}`, turnOn, 'Turn On');
 }
 function canKeepDefault(key) { return keepDefaultKeys().includes(key); }
 function keepsDefault(key) {
@@ -7895,7 +7924,7 @@ function parseToggleCmd(cmd) {
     { key:'watch_wake', name:'Watch Wake on Wrist Raise', icon:'hand_point_left', prefixes:['watch wake '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch wake':'toggle' } },
     { key:'watch_water', name:'Watch Water Lock', icon:'lock_fill', prefixes:['watch water '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch water':'toggle' } },
     { key:'watch_alwayson', name:'Watch Always On', icon:'sun_max_fill', prefixes:['watch alwayson '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch alwayson':'toggle' } },
-    { key:'wifi', name:'Wi-Fi', icon:'wifi', prefixes:['wifi '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
+    { key:'wifi', name:'Wi-Fi', icon:'wifi', prefixes:['wifi '], suffixes:['on','off','off until tomorrow','toggle','toggle until tomorrow'], displaySuffixes:['On','Off','Off Until Tomorrow','Toggle','Toggle Until Tomorrow'] },
     { key:'cellular', name:'Cellular Data', icon:'antenna_radiowaves_left_right', prefixes:['cellular ','cell '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'bluetooth', name:'Bluetooth', icon:'bolt_horizontal_fill', prefixes:['bluetooth ','bt '], suffixes:['on','off','off until tomorrow','toggle','toggle until tomorrow'], displaySuffixes:['On','Off','Off Until Tomorrow','Toggle','Toggle Until Tomorrow'] },
     { key:'location', name:'Location Services', icon:'location_fill', prefixes:['location ','locationservices ','location services ','gps '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },

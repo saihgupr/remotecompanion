@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "RCWidgetGrid.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -17,8 +18,8 @@ extern const CGFloat RCWidgetHeaderHeight;
 // btn and slot as RCWidgetStore keeps them. size: 0 small, 1 medium, 2 large.
 - (instancetype)initWithButton:(NSDictionary *)btn ofSlot:(NSDictionary *)slot size:(NSInteger)size tileSize:(CGSize)tileSize;
 
-// Where the button at an index goes on a card
-+ (CGRect)frameForIndex:(NSInteger)index columns:(NSInteger)columns rows:(NSInteger)rows header:(BOOL)header size:(NSInteger)size inCard:(CGSize)card;
+// Where a cell of the grid is on a card
++ (CGRect)frameForCell:(RCWidgetCell)cell columns:(NSInteger)columns rows:(NSInteger)rows header:(BOOL)header size:(NSInteger)size inCard:(CGSize)card;
 
 // The bolt and the title, in a view as wide as the card's content and RCWidgetHeaderHeight tall
 + (void)addTitle:(NSString *)title toHeader:(UIView *)header;

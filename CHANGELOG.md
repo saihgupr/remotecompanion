@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room. Each widget size has its own.
+- **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. A selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. The Home Screen, the preview and Control Center show the same layout.
+- **Wi-Fi Off Until Tomorrow**: the Wi-Fi action can turn Wi-Fi off the way Control Center does, which disconnects it until the next day, and toggle it that way (`rc wifi off until tomorrow`, `rc wifi toggle until tomorrow`). The Wi-Fi condition has Off Until Tomorrow too; Off is true in that state as well.
+- **Bottom Swipe Up on the Lock Screen**: On Lock Screen, in the menu of a Bottom Swipe Up trigger, sets what the swipe does there: Unlock, as before, Run and Unlock, or Run Only ([#272](https://github.com/saihgupr/RemoteCompanion/issues/272)). Run Only shows a warning first. One swipe always unlocks: with all three set to Run Only, the center still does. A swipe that opens Control Center unlocks as usual when iOS doesn't allow Control Center on the Lock Screen.
+- **Keep Default Action for Bottom Swipe Up**: outside the Lock Screen, the trigger runs and the swipe still goes Home or opens the App Switcher. It goes Home as well when iOS doesn't take the swipe: one that starts too high, or the first swipe in an app that asks for two.
 - **Swipe on trigger tiles**: in the Compact layout, swiping a trigger to the left shows its controls: Favorite, Turn Off, Share and Delete. They were only in Edit before, or not in Compact at all.
 - **Turn a trigger off**: a trigger can be turned off and on again without losing its actions, from a swipe in the Triggers list, in both layouts, or from the menu on its page. It is dimmed and marked Off, and editing its actions no longer turns it back on. It is the same setting as the switch in the Web UI.
 - **Bluetooth Off Until Tomorrow**: the Bluetooth action can turn Bluetooth off the way Control Center does, which disconnects accessories until the next day, and toggle it that way (`rc bluetooth off until tomorrow`, `rc bluetooth toggle until tomorrow`). The Bluetooth condition has Off Until Tomorrow too. In that state the condition's On no longer matches, and `rc bluetooth status` says OFF (until tomorrow).
@@ -20,6 +25,9 @@ All notable changes to this project will be documented in this file.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).
 
 ### Fixed
+- **Choosing a condition from a search**: the choice was saved, but the list of conditions stayed open, so choosing it again added it twice. It now goes back to the actions. A condition found with a search in the Compact layout opens as it should.
+- **Done while searching for an icon**: the icon page hid Done during a search, so the search had to be canceled first. Done now stays at the top.
+- **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Tiles per row after Split View**: in the Compact layout, rotating back to portrait with a trigger open in Split View could leave the tiles at their Split View size, with fewer per row than chosen.
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Title moving when opening a trigger**: the title of the Triggers screen no longer shifts as a trigger opens, or after coming back from one.

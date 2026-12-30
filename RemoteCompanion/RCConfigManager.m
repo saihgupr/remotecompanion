@@ -2441,6 +2441,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"wifi on": @"WiFi On",
         @"wifi off": @"WiFi Off",
         @"wifi toggle": @"WiFi Toggle",
+        @"wifi off until tomorrow": @"WiFi Off Until Tomorrow",
+        @"wifi toggle until tomorrow": @"WiFi Toggle Until Tomorrow",
         @"cellular on": @"Cellular On",
         @"cellular off": @"Cellular Off",
         @"cellular toggle": @"Cellular Toggle",
@@ -3247,6 +3249,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"wifi on": @"wifi",
         @"wifi off": @"wifi.slash",
         @"wifi toggle": @"wifi",
+        @"wifi off until tomorrow": @"wifi.slash",
+        @"wifi toggle until tomorrow": @"wifi",
         @"cellular on": @"antenna.radiowaves.left.and.right",
         @"cellular off": @"antenna.radiowaves.left.and.right",
         @"cellular toggle": @"antenna.radiowaves.left.and.right",
@@ -3716,8 +3720,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"name": @"Wi-Fi",
             @"icon": @"wifi",
             @"prefixes": @[@"wifi "],
-            @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"suffixes": @[@"on", @"off", @"off until tomorrow", @"toggle", @"toggle until tomorrow"],
+            @"displaySuffixes": @[@"On", @"Off", @"Off Until Tomorrow", @"Toggle", @"Toggle Until Tomorrow"]
         },
         @{
             @"key": @"cellular",

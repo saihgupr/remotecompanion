@@ -277,7 +277,9 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"wi status",
     @"widget refresh",
     @"wifi off",
+    @"wifi off until tomorrow",
     @"wifi on",
     @"wifi status",
-    @"wifi toggle"
+    @"wifi toggle",
+    @"wifi toggle until tomorrow"
 };
