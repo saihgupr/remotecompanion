@@ -5,6 +5,7 @@
 #import "RCActionTile.h"
 #import "RCCategoryBar.h"
 #import "RCTriggerIcons.h"
+#import "RCSearchClose.h"
 
 // Day of the Week: stored as a list of day codes ("MON,WED,FRI"), Monday first
 static NSArray<NSString *> *RCDayCodes(void) { return @[@"MON", @"TUE", @"WED", @"THU", @"FRI", @"SAT", @"SUN"]; }
@@ -521,13 +522,14 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
 
 // Run the next step once we're off screen, so it presents from the If editor
 - (void)popThen:(void (^)(void))next {
-    if (self.searchController.isActive) self.searchController.active = NO;
-    UINavigationController *nav = self.navigationController;
-    [CATransaction begin];
-    [CATransaction setCompletionBlock:next];
-    if (self.returnTo && [nav.viewControllers containsObject:self.returnTo]) [nav popToViewController:self.returnTo animated:YES];
-    else [nav popViewControllerAnimated:YES];
-    [CATransaction commit];
+    RCCloseSearchThen(self.searchController, self, ^{
+        UINavigationController *nav = self.navigationController;
+        [CATransaction begin];
+        [CATransaction setCompletionBlock:next];
+        if (self.returnTo && [nav.viewControllers containsObject:self.returnTo]) [nav popToViewController:self.returnTo animated:YES];
+        else [nav popViewControllerAnimated:YES];
+        [CATransaction commit];
+    });
 }
 
 @end
@@ -689,8 +691,7 @@ static RCCategoryBar *RCConditionCategoryBar(CGFloat width, NSArray<NSString *> 
     NSArray *stack = self.navigationController.viewControllers;
     NSUInteger at = [stack indexOfObject:self];
     page.returnTo = (at != NSNotFound && at > 0) ? stack[at - 1] : nil;
-    if (self.searchController.isActive) self.searchController.active = NO;
-    [self.navigationController pushViewController:page animated:YES];
+    RCCloseSearchThen(self.searchController, self, ^{ [self.navigationController pushViewController:page animated:YES]; });
 }
 
 @end

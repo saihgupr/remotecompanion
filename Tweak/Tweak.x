@@ -1884,9 +1884,15 @@ static BOOL rc_has_home_button(void);
 // below); a bare one is enough for this call.
 static id g_rcHomeActions = nil;
 
+static void rc_go_home(void);
+
 static void simulate_home_press() {
     // Like the real button: the press answers with a tap before the screen changes
     trigger_haptic();
+    rc_go_home();
+}
+
+static void rc_go_home(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         SRLog(@"Executing Home simulation...");
 
@@ -13985,6 +13991,7 @@ static NSString *rc_handle_snapper(NSString *arg) {
 @interface MCProfileConnection : NSObject
 + (instancetype)sharedConnection;
 - (id)userValueForSetting:(NSString *)setting;
+- (int)effectiveBoolValueForSetting:(NSString *)setting; // 1 is yes, 2 is no
 - (void)setValue:(id)value forSetting:(NSString *)setting;
 @end
 
@@ -27543,6 +27550,9 @@ static NSString *g_pendingBottomBarSwipeUpTrigger = nil;
 static BOOL g_bottomBarSwipeUpTriggered = NO;
 static CGFloat g_bottomBarUserDX = 0; // latest movement of the bottom bar touch, as the user sees it
 static CGFloat g_bottomBarUserDY = 0;
+// Bottom Swipe Up with Keep Default Action. On the Home Screen a finger comes as two touches, one in
+// the system gesture window and one in the Home Screen's, and iOS cancels the second when it takes the swipe.
+static __weak UITouch *g_bottomSwipeSystemTouch = nil;
 
 // Status Bar Extended State
 static BOOL g_statusBarSwipeHapticFired = NO;
@@ -28337,8 +28347,108 @@ static BOOL rc_cover_sheet_showing(void) {
     return [lockScreen respondsToSelector:@selector(isUILocked)] && [lockScreen isUILocked];
 }
 
+// The lock screen itself, not the cover sheet only pulled down over the home screen or an app:
+// isUILocked is YES for both, but the cover sheet counts as not dismissed from locking until the
+// lock screen goes away. Main thread.
+static BOOL rc_on_lock_screen(void) {
+    SBLockScreenManager *lockScreen = [objc_getClass("SBLockScreenManager") sharedInstance];
+    if (![lockScreen respondsToSelector:@selector(isUILocked)] || ![lockScreen isUILocked]) return NO;
+    Class coverSheetClass = objc_getClass("SBCoverSheetPresentationManager");
+    id coverSheet = [coverSheetClass respondsToSelector:@selector(sharedInstance)] ? [coverSheetClass performSelector:@selector(sharedInstance)] : nil;
+    SEL dismissedSel = NSSelectorFromString(@"hasBeenDismissedSinceKeybagLock");
+    return [coverSheet respondsToSelector:dismissedSel] && !((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, dismissedSel);
+}
+
+// A Bottom Swipe Up trigger's On Lock Screen choice ("onLockScreen"): not there (the default),
+// RCLockSwipeRun in place of iOS's swipe, or RCLockSwipeRunAndUnlock along with it
+typedef NS_ENUM(NSInteger, RCLockSwipe) { RCLockSwipeOff, RCLockSwipeRun, RCLockSwipeRunAndUnlock };
+static RCLockSwipe rc_lock_swipe_mode(NSString *key) {
+    id trigger = g_triggerConfig[@"triggers"][key];
+    id mode = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"onLockScreen"] : nil;
+    if ([mode isEqual:@"run"]) return RCLockSwipeRun;
+    return [mode isEqual:@"runAndUnlock"] ? RCLockSwipeRunAndUnlock : RCLockSwipeOff;
+}
+
+// The one that counts where the swipe started: a swipe that unlocks leaves the lock screen midway
+static BOOL g_bottomSwipeKeepsDefault = NO;
+static BOOL rc_bottom_swipe_keeps_default(NSString *key) {
+    if (g_bottomBarTouchActive && [key isEqualToString:g_pendingBottomBarSwipeUpTrigger]) return g_bottomSwipeKeepsDefault;
+    return rc_on_lock_screen() ? (rc_lock_swipe_mode(key) == RCLockSwipeRunAndUnlock) : RC_TriggerKeepsDefault(key);
+}
+
+static NSString *rc_front_app(void);
+
+// iOS cancelled the other copy of a swipe that's still going
+static BOOL rc_bottom_swipe_goes_on(UITouch *cancelled) {
+    UITouch *touch = g_bottomSwipeSystemTouch;
+    if (!g_bottomBarTouchActive || !g_bottomSwipeKeepsDefault || !touch || touch == cancelled) return NO;
+    return touch.phase == UITouchPhaseBegan || touch.phase == UITouchPhaseMoved || touch.phase == UITouchPhaseStationary;
+}
+
+// The zone reaches higher than where iOS starts its own swipe. When the trigger ran on one iOS didn't
+// take, Keep Default Action goes Home from here. (With a Home button the swipe is Control Center's.)
+static void rc_finish_kept_bottom_swipe(void) {
+    if (!g_bottomBarSwipeUpTriggered || !g_bottomSwipeKeepsDefault || rc_cover_sheet_showing()) return;
+    NSString *app = rc_front_app();
+    // In an app that has iOS wait for a second swipe, a plain edge recognizer takes the first one, only to
+    // show the Home bar. The trigger ran already and shouldn't need a second swipe, so that goes Home too.
+    Class homeSwipe = objc_getClass("SBFluidSwitcherScreenEdgePanGestureRecognizer") ?: [UIScreenEdgePanGestureRecognizer class];
+    BOOL taken = NO;
+    NSMutableArray<NSString *> *began = [NSMutableArray array];
+    for (UIGestureRecognizer *recognizer in g_bottomSwipeSystemTouch.gestureRecognizers) {
+        UIGestureRecognizerState state = recognizer.state;
+        if (state != UIGestureRecognizerStateBegan && state != UIGestureRecognizerStateChanged && state != UIGestureRecognizerStateEnded) continue;
+        [began addObject:NSStringFromClass([recognizer class])];
+        if ([recognizer isKindOfClass:homeSwipe]) taken = YES;
+    }
+    BOOL goHome = !taken && app.length && ![app isEqualToString:@"com.apple.springboard"] && !rc_has_home_button();
+    SRLogMin(@"[RCBottom] Kept swipe from y=%.0f: iOS took it=%d, going Home here=%d (%@)", g_bottomBarSwipeStartY, taken, goHome, [began componentsJoinedByString:@", "]);
+    if (goHome) rc_go_home();
+}
+
+static BOOL rc_bottom_swipe_blocks_default(NSString *key) {
+    return RC_TriggerIsActionable(key) && !rc_bottom_swipe_keeps_default(key);
+}
+
+// Whether a Bottom Swipe Up trigger runs on the lock screen. One swipe always unlocks: with all
+// three set to run only, the center stays with iOS. So does a swipe whose trigger opens Control
+// Center when iOS doesn't allow that there. Main thread.
+static BOOL rc_lock_screen_takes_bottom_swipe(NSString *key) {
+    load_trigger_config();
+    RCLockSwipe mode = rc_lock_swipe_mode(key);
+    if (mode == RCLockSwipeOff) return NO;
+    if (mode == RCLockSwipeRun && [key isEqualToString:@"trigger_bottom_swipe_up_center"]) {
+        NSString *left = @"trigger_bottom_swipe_up_left", *right = @"trigger_bottom_swipe_up_right";
+        if (rc_lock_swipe_mode(left) == RCLockSwipeRun && rc_lock_swipe_mode(right) == RCLockSwipeRun &&
+            rc_lock_screen_takes_bottom_swipe(left) && rc_lock_screen_takes_bottom_swipe(right)) return NO;
+    }
+    if (!rc_on_lock_screen()) return NO;
+    if (!RC_TriggerIsActionable(key)) return NO;
+    id trigger = g_triggerConfig[@"triggers"][key];
+    NSArray *actions = [trigger isKindOfClass:[NSDictionary class]] ? trigger[@"actions"] : nil;
+    if ([actions isKindOfClass:[NSArray class]] && [actions containsObject:@"open control center"]) {
+        MCProfileConnection *profile = [objc_getClass("MCProfileConnection") sharedConnection];
+        if ([profile respondsToSelector:@selector(effectiveBoolValueForSetting:)] &&
+            [profile effectiveBoolValueForSetting:@"allowLockScreenControlCenter"] == 2) return NO;
+    }
+    return YES;
+}
+
+// The Bottom Swipe Up zone a touch on the lock screen starts in. The middle third is the center
+// there whatever the zones' sizes are, so wide side zones can't take the whole edge.
+static NSString *rc_lock_screen_bottom_swipe_key(CGFloat progress) {
+    NSString *center = @"trigger_bottom_swipe_up_center";
+    BOOL middle = progress > 0.33 && progress < 0.67;
+    NSString *key = middle ? center : RC_BottomSwipeTriggerForProgress(progress);
+    if (!middle && [key isEqualToString:center]) return nil; // beside a small side zone: iOS's
+    return rc_lock_screen_takes_bottom_swipe(key) ? key : nil;
+}
+
 static BOOL has_any_bottom_swipe_trigger_enabled() {
-    if (rc_cover_sheet_showing()) return NO;
+    if (rc_cover_sheet_showing()) {
+        return rc_lock_screen_takes_bottom_swipe(@"trigger_bottom_swipe_up_left") || rc_lock_screen_takes_bottom_swipe(@"trigger_bottom_swipe_up_right") ||
+               rc_lock_screen_takes_bottom_swipe(@"trigger_bottom_swipe_up_center");
+    }
     if (!g_triggerConfig) {
         load_trigger_config();
     }
@@ -28451,15 +28561,22 @@ static inline BOOL rc_is_bottom_gesture_active(void) {
     // The touch counts only when its own zone will do something. Using "any bottom trigger
     // enabled" made a center swipe-up swallow the bottom-right swipe that opens Control Center.
     BOOL inLiveZone = g_bottomBarTouchActive && g_pendingBottomBarSwipeUpTrigger &&
-                      RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger);
-    BOOL oneFinger = (inLiveZone || g_bottomBarSwipeUpTriggered || (now - g_lastBottomSwipeTriggerTime < 0.8)) && has_any_bottom_swipe_trigger_enabled();
+                      rc_bottom_swipe_blocks_default(g_pendingBottomBarSwipeUpTrigger);
+    // With Keep Default Action the swipe is iOS's as well
+    BOOL fired = g_bottomBarSwipeUpTriggered && !rc_bottom_swipe_keeps_default(g_pendingBottomBarSwipeUpTrigger);
+    BOOL oneFinger = (inLiveZone || fired || (now - g_lastBottomSwipeTriggerTime < 0.8)) && has_any_bottom_swipe_trigger_enabled();
     BOOL twoFinger = (g_twoFingerBottomActive || g_twoFingerBottomTriggered || (now - g_lastTwoFingerBottomSwipeTriggerTime < 0.8)) && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up");
     // A 3-5 finger bottom slide the engine is tracking: the Home swipe stays held back too
     return oneFinger || twoFinger || rc_multi_finger_bar_active(NO);
 }
 
 static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientation orientation) {
-    if (rc_cover_sheet_showing()) return NO;
+    if (rc_cover_sheet_showing()) {
+        CGFloat S = 0, L = 0;
+        RC_ScreenSL(&S, &L);
+        NSString *key = RC_InBottomRegion(loc, orientation, S, L) ? rc_lock_screen_bottom_swipe_key(RC_ProgressAlongEdge(loc, orientation, S, L)) : nil;
+        return key && !rc_bottom_swipe_keeps_default(key);
+    }
     if (!g_triggerConfig) {
         load_trigger_config();
     }
@@ -28483,7 +28600,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         return NO;
     }
     
-    return RC_TriggerIsActionable(triggerKey);
+    return rc_bottom_swipe_blocks_default(triggerKey);
 }
 
 %hook UIApplication
@@ -28695,6 +28812,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 RC_SnapshotGestureOffsets();
                 g_bottomBarSwipeStartX = loc.x;
                 g_bottomBarSwipeStartY = loc.y;
+                if ([wcls isEqualToString:@"_UISystemGestureWindow"]) g_bottomSwipeSystemTouch = touch;
                 g_bottomBarTouchActive = YES;
                 g_bottomBarHapticFired = NO;
                 g_bottomBarSwipeUpTriggered = NO;
@@ -28706,10 +28824,11 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 CGFloat progress = RC_ProgressAlongEdge(loc, touchOrientation, S, L);
 
                 if (rc_cover_sheet_showing()) {
-                    g_pendingBottomBarSwipeUpTrigger = nil; // iOS keeps this swipe (see rc_cover_sheet_showing)
+                    g_pendingBottomBarSwipeUpTrigger = rc_lock_screen_bottom_swipe_key(progress); // nil: iOS keeps this swipe
                 } else {
                     g_pendingBottomBarSwipeUpTrigger = RC_BottomSwipeTriggerForProgress(progress);
                 }
+                g_bottomSwipeKeepsDefault = rc_on_lock_screen() ? (rc_lock_swipe_mode(g_pendingBottomBarSwipeUpTrigger) == RCLockSwipeRunAndUnlock) : RC_TriggerKeepsDefault(g_pendingBottomBarSwipeUpTrigger);
                 SRLog(@"[RCBottom] Bottom Touch began at progress=%.2f -> Zone: %@", progress, g_pendingBottomBarSwipeUpTrigger);
             }
         }
@@ -28888,7 +29007,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 // trigger is actionable, hold the list still for the rest
                 // of the touch (firing itself happens at the Bottom Swipe Up distance below, 45pt by default).
                 if (g_bottomBarTouchActive && !g_bottomBarSwipeUpTriggered && isVertUp && abs_udy > 10) {
-                    if (g_pendingBottomBarSwipeUpTrigger && RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger)) {
+                    if (g_pendingBottomBarSwipeUpTrigger && rc_bottom_swipe_blocks_default(g_pendingBottomBarSwipeUpTrigger)) {
                         RC_FreezeGestureScrolling();
                     }
                 }
@@ -28899,9 +29018,9 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                        rc_trigger_on(g_pendingBottomBarSwipeUpTrigger);
                         if (enabled) {
                             g_bottomBarSwipeUpTriggered = YES;
-                            g_lastBottomSwipeTriggerTime = [[NSDate date] timeIntervalSince1970];
+                            if (!rc_bottom_swipe_keeps_default(g_pendingBottomBarSwipeUpTrigger)) g_lastBottomSwipeTriggerTime = [[NSDate date] timeIntervalSince1970];
                             RCTriggerHapticFor(g_pendingBottomBarSwipeUpTrigger);
-                            if (RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger)) RC_FreezeGestureScrolling();
+                            if (rc_bottom_swipe_blocks_default(g_pendingBottomBarSwipeUpTrigger)) RC_FreezeGestureScrolling();
                             RCExecuteTrigger(g_pendingBottomBarSwipeUpTrigger);
                             SRLog(@"[RCBottom] %@ FIRED during move!", g_pendingBottomBarSwipeUpTrigger);
                         }
@@ -28966,9 +29085,9 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                                            rc_trigger_on(g_pendingBottomBarSwipeUpTrigger);
                             if (enabled) {
                                 g_bottomBarSwipeUpTriggered = YES;
-                                g_lastBottomSwipeTriggerTime = [[NSDate date] timeIntervalSince1970];
+                                if (!rc_bottom_swipe_keeps_default(g_pendingBottomBarSwipeUpTrigger)) g_lastBottomSwipeTriggerTime = [[NSDate date] timeIntervalSince1970];
                                 RCTriggerHapticFor(g_pendingBottomBarSwipeUpTrigger);
-                                if (RC_TriggerIsActionable(g_pendingBottomBarSwipeUpTrigger)) RC_FreezeGestureScrolling();
+                                if (rc_bottom_swipe_blocks_default(g_pendingBottomBarSwipeUpTrigger)) RC_FreezeGestureScrolling();
                                 RCExecuteTrigger(g_pendingBottomBarSwipeUpTrigger);
                                 SRLog(@"[RCBottom] %@ FIRED on ended!", g_pendingBottomBarSwipeUpTrigger);
                             }
@@ -28980,6 +29099,8 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                             RCExecuteTrigger(trigger);
                         }
                     }
+                    if (g_bottomBarTouchActive) rc_finish_kept_bottom_swipe();
+                    g_bottomSwipeSystemTouch = nil;
                     g_statusBarTouchActive = NO;
                     g_bottomBarTouchActive = NO;
                     g_statusBarHoldTriggered = NO;
@@ -28992,7 +29113,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
                 }
             }
         }
-        else if (touch && touch.phase == UITouchPhaseCancelled) {
+        else if (touch && touch.phase == UITouchPhaseCancelled && !rc_bottom_swipe_goes_on(touch)) {
             if (g_statusBarHoldTimer) {
                 [g_statusBarHoldTimer invalidate];
                 g_statusBarHoldTimer = nil;
@@ -29130,17 +29251,22 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
-    if (rc_cover_sheet_showing()) {
-        // The lock screen keeps its own swipe up (matches trigger gating).
-        self.state = UIGestureRecognizerStateFailed;
-        return;
-    }
     UITouch *touch = [touches anyObject];
     CGPoint loc = RC_TouchPoint(touch);
     UIInterfaceOrientation orientation = get_current_interface_orientation();
+    if (rc_cover_sheet_showing()) {
+        // The lock screen keeps its own swipe up (matches trigger gating).
+        CGFloat S = 0, L = 0;
+        RC_ScreenSL(&S, &L);
+        if (!rc_lock_screen_bottom_swipe_key(RC_ProgressAlongEdge(loc, orientation, S, L))) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
+        }
+    }
     BOOL inBottom = NO;
     NSString *key = get_bottom_swipe_trigger_for_touch(loc, orientation, &inBottom);
-    if (!inBottom || !key || !RC_TriggerIsActionable(key)) {
+    // (with Keep Default Action too: the app shouldn't scroll under a swipe that goes Home)
+    if (!inBottom || !key || !(rc_on_lock_screen() ? rc_bottom_swipe_blocks_default(key) : RC_TriggerIsActionable(key))) {
         if (inBottom && RC_TriggerIsActionable(@"trigger_bottom_two_finger_swipe_up")) {
             self.zoneTriggerKey = @"trigger_bottom_two_finger_swipe_up";
             self.startPoint = loc;
@@ -29187,7 +29313,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
     // itself stays in the sendEvent path.
     CGFloat minUp = MAX(20.0, RC_BOTTOM_UP_DISTANCE() * 0.55);
     if (dy < -minUp && ay > ax * 1.5) {
-        if (self.zoneTriggerKey && RC_TriggerIsActionable(self.zoneTriggerKey)) {
+        if (self.zoneTriggerKey && rc_bottom_swipe_blocks_default(self.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
         self.state = UIGestureRecognizerStateRecognized;
@@ -29396,7 +29522,7 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
 - (void)handleBottomUpGesture:(SRBottomUpGestureRecognizer *)gesture {
     if (gesture.state == UIGestureRecognizerStateRecognized) {
         SRLogMin(@"[RCBottom] System bottom-up recognized, app touches cancelled");
-        if (gesture.zoneTriggerKey && RC_TriggerIsActionable(gesture.zoneTriggerKey)) {
+        if (gesture.zoneTriggerKey && rc_bottom_swipe_blocks_default(gesture.zoneTriggerKey)) {
             RC_FreezeGestureScrolling();
         }
     }
