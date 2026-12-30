@@ -104,6 +104,8 @@ struct RCWidgetsSnapshot: Codable {
     // the Add Widget screen. While none are added, the first one shows there, empty, to say where.
     static func families(slot number: Int) -> [WidgetFamily] {
         if !isShown(slot: number) { return [] }
+        // Extra large is the one of one row, which only the tweak offers (RCRowWidget)
+        if #available(iOS 15.0, *), UIDevice.current.userInterfaceIdiom == .phone { return [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge] }
         return [.systemSmall, .systemMedium, .systemLarge]
     }
 
@@ -151,7 +153,7 @@ struct RCWidgetSlot: Codable, Identifiable {
     let tapEffect: Bool
     let iconLeft: Bool
     let showNames: Bool
-    let columns: [Int] // small, medium and large
+    let columns: [Int] // small, medium, large and one row
     let rows: [Int]    // 0: as many as needed
     let manual: [Bool] // the buttons have their own cells
     let added: Bool
@@ -161,7 +163,7 @@ struct RCWidgetSlot: Codable, Identifiable {
         case slot, id, title, showHeader, tileStyle, tapEffect, iconLeft, showNames, columns, rows, manual, added, buttons
     }
 
-    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2], rows: [Int] = [0, 2, 4], manual: [Bool] = [false, false, false], added: Bool = false, buttons: [RCWidgetButton]) {
+    init(slot: Int, id: String, title: String, showHeader: Bool, tileStyle: String = "neutral", tapEffect: Bool = true, iconLeft: Bool = false, showNames: Bool = true, columns: [Int] = [2, 2, 2, 4], rows: [Int] = [0, 2, 4, 1], manual: [Bool] = [false, false, false, false], added: Bool = false, buttons: [RCWidgetButton]) {
         self.slot = slot
         self.id = id
         self.title = title
@@ -199,11 +201,12 @@ struct RCWidgetSlot: Codable, Identifiable {
         iconLeft = try container.decodeIfPresent(Bool.self, forKey: .iconLeft) ?? false
         showNames = try container.decodeIfPresent(Bool.self, forKey: .showNames) ?? true
         let savedColumns = try container.decodeIfPresent([Int].self, forKey: .columns) ?? []
-        columns = savedColumns.count == 3 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns : [2, 2, 2]
+        // A file from before the one row size has three of each
+        columns = savedColumns.count == 3 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns + [4] : savedColumns.count == 4 && savedColumns.allSatisfy { $0 > 0 } ? savedColumns : [2, 2, 2, 4]
         let savedRows = try container.decodeIfPresent([Int].self, forKey: .rows) ?? []
-        rows = savedRows.count == 3 && savedRows[1] > 0 && savedRows[2] > 0 ? savedRows : [0, 2, 4]
+        rows = savedRows.count == 3 && savedRows.dropFirst().allSatisfy { $0 > 0 } ? savedRows + [1] : savedRows.count == 4 && savedRows.dropFirst().allSatisfy { $0 > 0 } ? savedRows : [0, 2, 4, 1]
         let savedManual = (try? container.decodeIfPresent([Bool].self, forKey: .manual)) ?? []
-        manual = savedManual.count == 3 ? savedManual : [false, false, false]
+        manual = savedManual.count == 3 ? savedManual + [false] : savedManual.count == 4 ? savedManual : [false, false, false, false]
         buttons = try container.decode([RCWidgetButton].self, forKey: .buttons)
         // A file from before widgets were added one by one: the ones that were set up
         added = try container.decodeIfPresent(Bool.self, forKey: .added)

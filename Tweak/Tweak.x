@@ -51,6 +51,7 @@
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import "RCWidgetPlaces.h"
+#import "RCRowWidget.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
@@ -29906,6 +29907,9 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
 static NSString *const kRCWidgetSettingsTypePrefix = @"rc.widgetsettings.";
+static NSString *const kRCWidgetRowTypePrefix = @"rc.widgetrow.";
+static __weak UIView *g_widgetRowMenuView; // the widget whose menu has the item
+static NSString *rc_widget_kind_from_icon_view(UIView *iconView);
 
 // The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
 // and the symbol ones are made by UIApplicationShortcutIcon, which hands out the SpringBoard icon it
@@ -29975,6 +29979,20 @@ static BOOL RC_AppMenuRun(id item) {
         lastAssistantFired = now;
         SRLogMin(@"[AppMenu] RC Assistant");
         RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
+        return YES;
+    }
+
+    // One Row and Two Rows in the same menu. The menu has to close first.
+    if ([type hasPrefix:kRCWidgetRowTypePrefix]) {
+        UIView *iconView = g_widgetRowMenuView;
+        g_widgetRowMenuView = nil;
+        BOOL row = [type hasSuffix:@"on"];
+        SRLogMin(@"[RCWidget] Changing a widget to %@", row ? @"one row" : @"two rows");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSString *kind = rc_widget_kind_from_icon_view(iconView);
+            RCRowWidgetSet(iconView, row);
+            if (kind) [RCWidgetStore requestTimelineReloadOfKinds:@[kind]]; // it can show the last size's buttons
+        });
         return YES;
     }
 
@@ -32450,7 +32468,7 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
 static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRect card) {
     CGFloat width = card.size.width, height = card.size.height;
     if (rc_widget_is_small_card_size(CGSizeMake(width, MIN(width, height)))) height = MIN(width, height); // without the name under it
-    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 1.5 ? 1 : 2);
+    NSInteger size = rc_widget_is_small_card_size(CGSizeMake(width, height)) ? 0 : (width > height * 3 ? RCWidgetSizeRow : (width > height * 1.5 ? 1 : 2));
     NSArray *buttons = slotDict[@"buttons"];
     NSUInteger index = 0;
     while (index < buttons.count && ![buttons[index][@"id"] isEqualToString:btnId]) index++;
@@ -32458,8 +32476,8 @@ static CGRect rc_widget_tile_rect(NSDictionary *slotDict, NSString *btnId, CGRec
     RCWidgetCell cell = RCWidgetCellFromArray([RCWidgetStore cellsInSlot:slotDict size:size][index]);
     if (!cell.columns) return CGRectNull;
 
-    CGFloat margin = size == 0 ? 10 : 12, gap = 8, top = margin;
-    if (size != 0 && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
+    CGFloat margin = size == RCWidgetSizeRow ? 6 : (size == 0 ? 10 : 12), gap = 8, top = margin;
+    if (size != 0 && size != RCWidgetSizeRow && [slotDict[@"showHeader"] boolValue] && [slotDict[@"title"] length]) {
         top += ceil([UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold].lineHeight) + gap;
     }
     NSInteger columns = [RCWidgetStore columnsInSlot:slotDict size:size], rows = [RCWidgetStore rowsInSlot:slotDict size:size count:(NSInteger)buttons.count];
@@ -32858,11 +32876,31 @@ static id RC_WidgetSettingsItem(UIView *iconView) {
     return item;
 }
 
+// Changes a medium button widget to one row and back (RCRowWidget)
+static id RC_WidgetRowItem(UIView *iconView) {
+    if (![iconView respondsToSelector:@selector(icon)] || rc_widget_view_is_preview(iconView)) return nil;
+    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, @selector(icon));
+    BOOL row = RCRowWidgetIsRow(icon);
+    if (!row && !RCRowWidgetIsMedium(icon)) return nil;
+    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
+    @try {
+        [item setValue:[kRCWidgetRowTypePrefix stringByAppendingString:row ? @"off" : @"on"] forKey:@"type"];
+        [item setValue:row ? @"Two Rows" : @"One Row" forKey:@"localizedTitle"];
+        id symbol = RC_AppMenuIcon(row ? @"rectangle.expand.vertical" : @"rectangle.compress.vertical");
+        if (symbol) [item setValue:symbol forKey:@"icon"];
+    } @catch (NSException *exception) {
+        return nil;
+    }
+    if (item) g_widgetRowMenuView = iconView;
+    return item;
+}
+
 %group RCWidgetSettingsMenu
 %hook SBIconView
 - (NSArray *)effectiveApplicationShortcutItems {
     NSArray *items = %orig;
-    id ours = RC_WidgetSettingsItem((UIView *)self);
+    id row = RC_WidgetRowItem((UIView *)self), ours = RC_WidgetSettingsItem((UIView *)self);
+    if (row) items = [(items ?: @[]) arrayByAddingObject:row];
     return ours ? [(items ?: @[]) arrayByAddingObject:ours] : items;
 }
 %end
@@ -33105,6 +33143,7 @@ static void rc_top_affordance_refresh(void) {
         if (iconViewClass && class_getInstanceMethod(iconViewClass, sel_registerName("effectiveApplicationShortcutItems"))) {
             %init(RCWidgetSettingsMenu);
         }
+        RCRowWidgetInstall();
         Class addSheetClass = objc_getClass("SBHAddWidgetSheetViewController");
         if (addSheetClass && class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetForGalleryCellAtIndexPath:")) &&
             class_getInstanceMethod(addSheetClass, sel_registerName("_presentDetailSheetViewControllerForApplicationWidgetCollection:"))) {

@@ -1,5 +1,6 @@
 #import "RCWidgetPlaces.h"
 #import "RCDocumentsPaths.h"
+#import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <fcntl.h>
@@ -35,7 +36,9 @@ static NSArray<NSString *> *rc_places_ids(id icon, BOOL onlyOurs) {
 }
 
 static NSInteger rc_places_cells(NSArray *page) {
-    NSDictionary *sizes = @{ @"small": @4, @"medium": @8, @"large": @16, @"newsLargeTall": @24, @"extraLarge": @32 };
+    // On iPhone, extra large is RC's widget of one row (RCRowWidget)
+    BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    NSDictionary *sizes = @{ @"small": @4, @"medium": @8, @"large": @16, @"newsLargeTall": @24, @"extraLarge": phone ? @4 : @32 };
     NSInteger cells = 0;
     for (id icon in page) {
         NSString *size = [icon isKindOfClass:[NSDictionary class]] ? icon[@"gridSize"] : nil;
@@ -87,6 +90,21 @@ static BOOL rc_places_fix_icon(NSArray<NSMutableArray *> *pages, NSDictionary *i
         }
     }
     return NO;
+}
+
+// The layout with only the widgets of one row left of ours, everything else at its place
+static NSDictionary *rc_places_rows(NSDictionary *layout) {
+    NSArray *(^rows)(NSArray *) = ^NSArray *(NSArray *page) {
+        NSMutableArray *kept = [NSMutableArray array];
+        for (id icon in page) [kept addObject:rc_places_ids(icon, YES).count && ![icon[@"gridSize"] isEqual:@"extraLarge"] ? @"" : icon];
+        return kept;
+    };
+    NSMutableArray *pages = [NSMutableArray array];
+    for (NSArray *page in rc_places_list(layout, @"iconLists")) [pages addObject:rows(page)];
+    NSMutableDictionary *only = [layout mutableCopy];
+    only[@"iconLists"] = pages;
+    only[@"today"] = rows(rc_places_list(layout, @"today"));
+    return only;
 }
 
 NSDictionary *RCWidgetPlacesMerged(NSDictionary *now, NSDictionary *before) {
@@ -147,6 +165,11 @@ NSDictionary *RCWidgetPlacesMerged(NSDictionary *now, NSDictionary *before) {
 }
 
 #pragma mark - SpringBoard
+
+static void rc_places_resize_lists(UIView *view) {
+    if ([view isKindOfClass:objc_getClass("SBIconListView")]) [view invalidateIntrinsicContentSize];
+    else for (UIView *inner in view.subviews) rc_places_resize_lists(inner);
+}
 
 // Different after every restart, the same after a respring
 static NSString *rc_places_session(void) {
@@ -224,6 +247,13 @@ static void rc_places_restore(NSDictionary *saved) {
             if (merged) {
                 ((void (*)(id, SEL, id))objc_msgSend)(model, importSel, merged);
                 SRLogMin(@"[RCWidget] Put back the widgets iOS removed while RC wasn't there");
+                // Today View on iOS 15 keeps its height, and what's below covers the widgets
+                SEL todaySel = sel_registerName("todayViewControllers");
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                    id today = [manager respondsToSelector:todaySel] ? ((id (*)(id, SEL))objc_msgSend)(manager, todaySel) : nil;
+                    if (![today conformsToProtocol:@protocol(NSFastEnumeration)]) return;
+                    for (UIViewController *controller in today) rc_places_resize_lists(controller.viewIfLoaded);
+                });
                 rc_places_refresh(merged);
             } else if (layout && !rc_places_has_ours(layout)) {
                 // There's no place left for them: they don't appear out of nowhere some day
@@ -235,10 +265,19 @@ static void rc_places_restore(NSDictionary *saved) {
     });
 }
 
-static void rc_places_check(BOOL appWasGone) {
+static void rc_places_check(BOOL appWasGone, BOOL first) {
     NSDictionary *layout = [NSDictionary dictionaryWithContentsOfFile:kLayoutPath];
     if (![layout[@"iconLists"] isKindOfClass:[NSArray class]]) return;
     NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:kSavedPath];
+    // Without the tweak, as in safe mode, iOS can remove the ones of one row and keep the others
+    BOOL running = rc_places_app_exists() && [saved[@"session"] isEqual:rc_places_session()] && ![saved[@"dropped"] boolValue];
+    if (first && saved && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && (running || rc_places_has_ours(layout))) {
+        NSDictionary *rows = rc_places_rows(saved[@"layout"]);
+        if (RCWidgetPlacesMerged(layout, rows)) {
+            rc_places_restore(@{ @"layout": rows });
+            return;
+        }
+    }
     if (rc_places_has_ours(layout)) {
         NSDictionary *next = @{ @"session": rc_places_session(), @"dropped": @NO, @"layout": layout };
         if (![next isEqual:saved]) rc_places_write(next, kSavedPath);
@@ -275,10 +314,10 @@ void RCWidgetPlacesWatch(void) {
         waiting = YES;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), queue, ^{
             waiting = NO;
-            rc_places_check(appWasGone);
+            rc_places_check(appWasGone, NO);
             appWasGone = NO;
         });
     });
     dispatch_resume(source);
-    dispatch_async(queue, ^{ rc_places_check(NO); });
+    dispatch_async(queue, ^{ rc_places_check(NO, YES); });
 }
