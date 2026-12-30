@@ -36,6 +36,15 @@ int main(void) {
         CHECK("nothing free", [RCWidgetCellsForPlaces(@[C(0,0,2,2), @[]], 2, 2) isEqual:(@[C(0,0,2,2), @[]])]);
         CHECK("unusable places", sound(RCWidgetCellsForPlaces(@[@"x", @[@1], C(-1,0,1,1), C(0,0,0,1), C(0,0,99,1), NSNull.null], 3, 2), 3, 2));
 
+        NSArray *one = @[], *wide = @[@2, @1];
+        CHECK("sizes: none is as in order", [RCWidgetCellsForSpans(@[one, one, one, one, one], 2, 2) isEqual:RCWidgetCellsInOrder(5, 2, 2)]);
+        CHECK("sizes: the others follow", [RCWidgetCellsForSpans(@[wide, one, one], 4, 1) isEqual:(@[C(0,0,2,1), C(2,0,1,1), C(3,0,1,1)])]);
+        CHECK("sizes: a large one down a row, the next fills the gap", [RCWidgetCellsForSpans(@[one, wide, one], 2, 2) isEqual:(@[C(0,0,1,1), C(0,1,2,1), C(1,0,1,1)])]);
+        CHECK("sizes: the last one wider hides the one before", [RCWidgetCellsForSpans(@[one, one, one, wide], 4, 1) isEqual:(@[C(0,0,1,1), C(1,0,1,1), @[], C(2,0,2,1)])]);
+        CHECK("sizes: too many large ones", [RCWidgetCellsForSpans(@[wide, wide, wide, one], 5, 1) isEqual:(@[C(0,0,2,1), C(2,0,2,1), C(4,0,1,1), @[]])]);
+        CHECK("sizes: larger than the grid", [RCWidgetCellsForSpans(@[@[@6, @3], one], 3, 1) isEqual:(@[C(0,0,3,1), @[]])]);
+        CHECK("sizes: unusable", [RCWidgetCellsForSpans(@[@"x", @[@1], @[@0, @1], NSNull.null], 4, 1) isEqual:RCWidgetCellsInOrder(4, 4, 1)]);
+
         NSArray *four = RCWidgetCellsInOrder(4, 2, 2);
         CHECK("swap", [RCWidgetCellsByMoving(four, 0, 1, 1, 2, 2) isEqual:(@[C(1,1,1,1), C(1,0,1,1), C(0,1,1,1), C(0,0,1,1)])]);
         CHECK("to a free place", [RCWidgetCellsByMoving(@[C(0,0,1,1), C(1,0,1,1)], 0, 1, 1, 2, 2) isEqual:(@[C(1,1,1,1), C(1,0,1,1)])]);
@@ -79,6 +88,17 @@ int main(void) {
                 if (![RCWidgetCellsForPlaces(cells, columns, rows) isEqual:cells]) stable = NO;
             }
         }
+        BOOL spansSound = YES, filled = YES;
+        for (int round = 0; round < 20000; round++) {
+            NSInteger columns = 1 + random() % 6, rows = 1 + random() % 6, count = 1 + random() % 12;
+            NSMutableArray *spans = [NSMutableArray array];
+            for (NSInteger i = 0; i < count; i++) [spans addObject:random() % 2 ? @[] : @[@(1 + random() % 6), @(1 + random() % 6)]];
+            NSArray *cells = RCWidgetCellsForSpans(spans, columns, rows);
+            if ((NSInteger)cells.count != count || !sound(cells, columns, rows)) spansSound = NO;
+            if (shown(cells) < count && RCWidgetFreeCells(cells, columns, rows).count) filled = NO;
+        }
+        CHECK("20000 sizes: sound", spansSound);
+        CHECK("20000 sizes: none hidden while a place is free", filled);
         CHECK("36000 changes: sound", allSound);
         CHECK("36000 changes: moves hide nothing", noneLost);
         CHECK("saved places come back the same", stable);

@@ -103,7 +103,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (NSInteger)rowsInSlot:(NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count {
     NSInteger rows = [[self sizesFrom:slot[@"rows"] defaults:@[@0, @2, @4, @1] columns:NO][(NSUInteger)size] integerValue];
     if (rows > 0) return rows;
-    if ([self isManualSlot:slot size:size]) return 2;
+    if ([self hasOwnCellsInSlot:slot size:size]) return 2;
     NSInteger columns = [self columnsInSlot:slot size:size];
     return MIN(2, MAX(1, (count + columns - 1) / columns));
 }
@@ -159,6 +159,35 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return any ? places : nil;
 }
 
+// Columns and rows for each size, @[] where they were never set. nil when that's all of them.
++ (nullable NSArray<NSArray<NSNumber *> *> *)spansFrom:(id)raw {
+    NSMutableArray<NSArray<NSNumber *> *> *spans = [NSMutableArray array];
+    BOOL any = NO;
+    for (NSUInteger size = 0; size < (NSUInteger)RCWidgetSizeCount; size++) {
+        id span = [raw isKindOfClass:[NSArray class]] && [raw count] > size ? raw[size] : nil;
+        BOOL given = [span isKindOfClass:[NSArray class]] && [span count] == 2;
+        RCWidgetCell cell = RCWidgetCellFromArray(given ? @[@0, @0, span[0], span[1]] : nil);
+        [spans addObject:cell.columns ? @[@(cell.columns), @(cell.rows)] : @[]];
+        any = any || cell.columns > 0;
+    }
+    return any ? spans : nil;
+}
+
++ (NSArray<NSNumber *> *)spanOfButton:(NSDictionary *)btn size:(NSInteger)size {
+    return [self spansFrom:btn[@"spans"]][(NSUInteger)size] ?: @[];
+}
+
+// Whether the buttons are anywhere but one after the other in a single place each
++ (BOOL)hasOwnCellsInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    if ([self isManualSlot:slot size:size]) return YES;
+    NSArray<NSDictionary *> *buttons = [slot[@"buttons"] isKindOfClass:[NSArray class]] ? slot[@"buttons"] : @[];
+    for (NSDictionary *button in buttons) {
+        NSArray<NSNumber *> *span = [self spanOfButton:button size:size];
+        if (span.count && (span[0].integerValue > 1 || span[1].integerValue > 1)) return YES;
+    }
+    return NO;
+}
+
 + (BOOL)isManualSlot:(NSDictionary *)slot size:(NSInteger)size {
     return [[self manualFrom:slot[@"manual"]][(NSUInteger)size] boolValue];
 }
@@ -166,8 +195,11 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (NSArray<RCWidgetCellArray *> *)cellsInSlot:(NSDictionary *)slot size:(NSInteger)size {
     NSArray<NSDictionary *> *buttons = [slot[@"buttons"] isKindOfClass:[NSArray class]] ? slot[@"buttons"] : @[];
     NSInteger columns = [self columnsInSlot:slot size:size], rows = [self rowsInSlot:slot size:size count:RCWidgetMaxButtons];
-    if (![self isManualSlot:slot size:size]) return RCWidgetCellsInOrder((NSInteger)buttons.count, columns, rows);
     NSMutableArray *places = [NSMutableArray array];
+    if (![self isManualSlot:slot size:size]) {
+        for (NSDictionary *button in buttons) [places addObject:[self spanOfButton:button size:size]];
+        return RCWidgetCellsForSpans(places, columns, rows);
+    }
     for (NSDictionary *button in buttons) [places addObject:[self placesFrom:button[@"places"]][(NSUInteger)size] ?: @[]];
     return RCWidgetCellsForPlaces(places, columns, rows);
 }
@@ -494,6 +526,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 if ([NSSet setWithArray:iconScales].count > 1 || iconScales.firstObject.integerValue != 100) button[@"iconScale"] = iconScales;
                 if ([iconFits containsObject:@YES]) button[@"iconFit"] = iconFits;
                 button[@"places"] = [self placesFrom:rawBtn[@"places"]];
+                button[@"spans"] = [self spansFrom:rawBtn[@"spans"]];
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
@@ -634,10 +667,14 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     for (NSDictionary *slotDict in normalized[@"slots"]) {
         NSInteger slot = [slotDict[@"slot"] integerValue];
         NSMutableArray<NSDictionary<NSString *, id> *> *buttonsSnapshot = [NSMutableArray array];
-        // The widget gets the cells worked out, for the sizes with manual positions
+        // The widget gets the cells worked out, for the sizes with manual positions or larger buttons
         NSMutableArray<NSArray<RCWidgetCellArray *> *> *cells = [NSMutableArray array];
-        for (NSInteger size = 0; size < RCWidgetSizeCount; size++) [cells addObject:[self isManualSlot:slotDict size:size] ? [self cellsInSlot:slotDict size:size] : @[]];
-        BOOL manual = [slotDict[@"manual"] containsObject:@YES];
+        NSMutableArray<NSNumber *> *ownCells = [NSMutableArray array];
+        for (NSInteger size = 0; size < RCWidgetSizeCount; size++) {
+            BOOL own = [self hasOwnCellsInSlot:slotDict size:size];
+            [ownCells addObject:@(own)];
+            [cells addObject:own ? [self cellsInSlot:slotDict size:size] : @[]];
+        }
         for (NSDictionary *btn in slotDict[@"buttons"]) {
             NSUInteger index = buttonsSnapshot.count;
             NSString *targetType = btn[@"targetType"];
@@ -669,7 +706,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if (btn[@"iconFit"]) shown[@"iconFits"] = btn[@"iconFit"];
             if (btn[@"iconScale"]) shown[@"iconScales"] = btn[@"iconScale"];
             if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
-            if (manual) {
+            if ([ownCells containsObject:@YES]) {
                 NSMutableArray<RCWidgetCellArray *> *places = [NSMutableArray array];
                 for (NSArray<RCWidgetCellArray *> *all in cells) [places addObject:all.count ? all[index] : @[]];
                 shown[@"cells"] = places;
@@ -687,7 +724,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"showNames": @([slotDict[@"showNames"] boolValue]),
             @"columns": slotDict[@"columns"],
             @"rows": slotDict[@"rows"],
-            @"manual": slotDict[@"manual"],
+            @"manual": ownCells,
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];

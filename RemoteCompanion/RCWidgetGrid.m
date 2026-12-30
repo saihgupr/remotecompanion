@@ -59,6 +59,46 @@ NSArray<RCWidgetCellArray *> *RCWidgetCellsInOrder(NSInteger count, NSInteger co
     return cells;
 }
 
+NSArray<RCWidgetCellArray *> *RCWidgetCellsForSpans(NSArray *spans, NSInteger columns, NSInteger rows) {
+    NSMutableArray<NSNumber *> *single = [NSMutableArray array]; // the ones that give way, last one first
+    NSMutableArray *sizes = [NSMutableArray array];
+    for (NSUInteger i = 0; i < spans.count; i++) {
+        BOOL given = [spans[i] isKindOfClass:[NSArray class]] && [spans[i] count] == 2;
+        RCWidgetCell cell = given ? RCWidgetCellFromArray(@[@0, @0, spans[i][0], spans[i][1]]) : (RCWidgetCell){0, 0, 1, 1};
+        if (!cell.columns) cell = (RCWidgetCell){0, 0, 1, 1};
+        cell = fitted(cell, columns, rows);
+        if (cell.columns * cell.rows == 1) [single addObject:@(i)];
+        [sizes addObject:RCWidgetCellToArray(cell)];
+    }
+    NSMutableIndexSet *left = [NSMutableIndexSet indexSet];
+    NSMutableArray *cells = [NSMutableArray array];
+    uint64_t taken = 0;
+    BOOL largeOnesFit = NO;
+    while (!largeOnesFit) {
+        [cells removeAllObjects];
+        taken = 0;
+        largeOnesFit = YES;
+        for (NSUInteger i = 0; i < sizes.count; i++) {
+            RCWidgetCell cell = RCWidgetCellFromArray(sizes[i]);
+            BOOL found = ![left containsIndex:i] && findFree(&cell, taken, columns, rows);
+            if (found) taken |= placesOf(cell);
+            else if (cell.columns * cell.rows > 1) largeOnesFit = NO;
+            [cells addObject:found ? RCWidgetCellToArray(cell) : @[]];
+        }
+        if (largeOnesFit || !single.count) break;
+        [left addIndex:single.lastObject.unsignedIntegerValue];
+        [single removeLastObject];
+    }
+    // What's still free goes to the ones left over
+    for (NSUInteger i = 0; i < cells.count; i++) {
+        RCWidgetCell cell = {0, 0, 1, 1};
+        if ([cells[i] count] || !findFree(&cell, taken, columns, rows)) continue;
+        taken |= placesOf(cell);
+        cells[i] = RCWidgetCellToArray(cell);
+    }
+    return cells;
+}
+
 NSArray<RCWidgetCellArray *> *RCWidgetCellsForPlaces(NSArray *places, NSInteger columns, NSInteger rows) {
     NSMutableArray *cells = [NSMutableArray array];
     uint64_t taken = 0;

@@ -16,6 +16,10 @@ RCWidgetCellArray *RCWidgetCellToArray(RCWidgetCell cell);
 // One place each, in order: those past the last place aren't shown
 NSArray<RCWidgetCellArray *> *RCWidgetCellsInOrder(NSInteger count, NSInteger columns, NSInteger rows);
 
+// In order too, each in its size: @[columns, rows], or @[] for a single place. When they don't all fit,
+// the last ones with a single place aren't shown, so that a larger one keeps its size.
+NSArray<RCWidgetCellArray *> *RCWidgetCellsForSpans(NSArray *spans, NSInteger columns, NSInteger rows);
+
 // From the saved places. A button without one, or whose place is taken or off the grid, takes the first
 // free one, in its size if that fits and else in a single place.
 NSArray<RCWidgetCellArray *> *RCWidgetCellsForPlaces(NSArray *places, NSInteger columns, NSInteger rows);

@@ -155,7 +155,7 @@ struct RCWidgetSlot: Codable, Identifiable {
     let showNames: Bool
     let columns: [Int] // small, medium, large and one row
     let rows: [Int]    // 0: as many as needed
-    let manual: [Bool] // the buttons have their own cells
+    let manual: [Bool] // the buttons have their own cells: manual positions, or larger buttons
     let added: Bool
     var buttons: [RCWidgetButton]
 

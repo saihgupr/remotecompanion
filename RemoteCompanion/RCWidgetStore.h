@@ -50,12 +50,15 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large, 3 thin (RCWidgetSizeRow).
 /// Each size keeps its rows however many buttons there are, except a small widget whose rows were
-/// never set: it has as many as it needs, up to two (two with manual positions).
+/// never set: it has as many as it needs, up to two (two with manual positions
+/// or a larger button).
 + (NSInteger)columnsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 + (NSInteger)rowsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count;
 /// Whether the buttons are where they were put ("manual" in the slot and "places" in each button, both
 /// with a value for each size), or else one after the other
 + (BOOL)isManualSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// The columns and rows a button covers with automatic positions ("spans" in the button), @[] for one of each
++ (NSArray<NSNumber *> *)spanOfButton:(nullable NSDictionary *)btn size:(NSInteger)size;
 /// Where each button goes, @[] for one that isn't shown (see RCWidgetGrid)
 + (NSArray<RCWidgetCellArray *> *)cellsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 + (NSInteger)shownInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;

@@ -346,7 +346,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         return;
     }
     [self updateCanvas];
-    if (self.selectedId) [self.tableView reloadData]; // its width and height, with manual positions
+    if (self.selectedId) [self.tableView reloadData]; // its width and height
     else [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone]; // its columns and rows
 }
 
@@ -380,6 +380,33 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     }
 }
 
+// The buttons keep their sizes when the positions change between manual and automatic
+- (void)setSpansFromCells:(NSArray<RCWidgetCellArray *> *)cells size:(NSInteger)size {
+    [self.buttons enumerateObjectsUsingBlock:^(NSMutableDictionary *btn, NSUInteger i, __unused BOOL *stop) {
+        RCWidgetCell cell = RCWidgetCellFromArray(cells[i]);
+        if (cell.columns) [self setSpan:@[@(cell.columns), @(cell.rows)] ofButton:btn size:size];
+    }];
+}
+
+- (void)setSpan:(NSArray<NSNumber *> *)span ofButton:(NSMutableDictionary *)btn size:(NSInteger)size {
+    NSMutableArray *spans = [btn[@"spans"] mutableCopy] ?: [NSMutableArray array];
+    while ((NSInteger)spans.count < RCWidgetSizeCount) [spans addObject:@[]];
+    spans[(NSUInteger)size] = span;
+    btn[@"spans"] = spans;
+}
+
+- (void)resizeCellsToSpansAtSize:(NSInteger)size {
+    NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:self.slotDict size:size];
+    for (NSUInteger i = 0; i < self.buttons.count; i++) {
+        NSArray<NSNumber *> *span = [RCWidgetStore spanOfButton:self.buttons[i] size:size];
+        RCWidgetCell cell = RCWidgetCellFromArray(cells[i]);
+        if (!span.count || !cell.columns || (span[0].integerValue == cell.columns && span[1].integerValue == cell.rows)) continue;
+        cells = RCWidgetCellsByResizing(cells, (NSInteger)i, span[0].integerValue, span[1].integerValue,
+                                        [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]);
+    }
+    [self setCells:cells size:size];
+}
+
 - (void)positionChanged:(UISegmentedControl *)sender {
     NSInteger size = self.sizeControl.selectedSegmentIndex;
     BOOL manual = sender.selectedSegmentIndex == 1;
@@ -388,9 +415,11 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     BOOL placed = NO;
     for (NSDictionary *btn in self.buttons) placed = placed || ((NSInteger)[btn[@"places"] count] > size && [btn[@"places"][(NSUInteger)size] count]);
     if (manual && !placed) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
+    if (!manual) [self setSpansFromCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
     NSMutableArray *sizes = [self.slotDict[@"manual"] mutableCopy];
     sizes[(NSUInteger)size] = @(manual);
     self.slotDict[@"manual"] = sizes;
+    if (manual && placed) [self resizeCellsToSpansAtSize:size];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
     [self updateBarButtons];
@@ -403,9 +432,20 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     BOOL wide = stepper.tag;
     NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:self.slotDict size:size];
     RCWidgetCell cell = RCWidgetCellFromArray(cells[idx]);
-    NSInteger number = (NSInteger)stepper.value;
-    [self setCells:RCWidgetCellsByResizing(cells, (NSInteger)idx, wide ? number : cell.columns, wide ? cell.rows : number,
-                                           [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]) size:size];
+    NSInteger number = (NSInteger)stepper.value, columns = wide ? number : cell.columns, rows = wide ? cell.rows : number;
+    if ([RCWidgetStore isManualSlot:self.slotDict size:size]) {
+        [self setCells:RCWidgetCellsByResizing(cells, (NSInteger)idx, columns, rows, [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]) size:size];
+    } else {
+        NSMutableDictionary *btn = self.buttons[idx];
+        NSArray *before = btn[@"spans"];
+        [self setSpan:@[@(columns), @(rows)] ofButton:btn size:size];
+        RCWidgetCell after = RCWidgetCellFromArray([RCWidgetStore cellsInSlot:self.slotDict size:size][idx]);
+        if (after.columns != columns || after.rows != rows) { // other larger buttons leave no room
+            btn[@"spans"] = before;
+            stepper.value = wide ? cell.columns : cell.rows;
+            return;
+        }
+    }
     UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:wide ? 0 : 1 inSection:0]];
     row.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)number];
     [row setNeedsLayout];
@@ -469,8 +509,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
     NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
     NSArray *settings = [[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:@[RowHaptic, RowActions, RowValue]];
-    BOOL manual = [RCWidgetStore isManualSlot:self.slotDict size:self.sizeControl.selectedSegmentIndex];
-    return manual ? @[@[RowWidth, RowHeight], settings, @[RowRemove]] : @[settings, @[RowRemove]];
+    // Thin has one row
+    NSArray *span = self.sizeControl.selectedSegmentIndex == RCWidgetSizeRow ? @[RowWidth] : @[RowWidth, RowHeight];
+    return @[span, settings, @[RowRemove]];
 }
 
 // The section with a button's own settings
@@ -514,7 +555,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
             : @"Shows this widget in Control Center too, which needs CCSupport. Install it from Havoc or your package manager, choose a size here, then add the widget in Settings > Control Center.";
     }
     if (section > 1) return nil;
-    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them. With Manual, buttons can go anywhere and cover more than one place.";
+    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them. With Manual, buttons can go anywhere. Tap a button to change its size.";
     return @"The header applies to medium and large widgets, and the icon position to wide buttons. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle. Plain shows icons without a background.";
 }
 
