@@ -31765,7 +31765,11 @@ static NSArray<NSDictionary *> *g_widgetValueButtons;
 static NSMutableDictionary<NSString *, NSString *> *g_widgetAnswers;
 static NSMutableDictionary<NSString *, NSNumber *> *g_widgetAnswerTimes;
 static NSMutableSet<NSString *> *g_widgetAnswering, *g_widgetAskAgain, *g_widgetSecondRun;
-static BOOL g_widgetPublishing = NO;
+static NSMutableSet<NSString *> *g_widgetLater; // over the limit, so read when the wait is over
+static NSMutableSet<NSString *> *g_widgetUrgent; // asked for with a refresh, so shown at once
+static BOOL g_widgetPublishing = NO, g_widgetPublishUrgent = NO;
+static int g_widgetRefreshLimit = 20;
+static double g_widgetUpdateInterval = 5; // seconds
 
 static NSObject *rc_widget_values_lock(void) {
     static NSObject *lock;
@@ -31776,6 +31780,8 @@ static NSObject *rc_widget_values_lock(void) {
         g_widgetAnswering = [NSMutableSet set];
         g_widgetAskAgain = [NSMutableSet set];
         g_widgetSecondRun = [NSMutableSet set];
+        g_widgetUrgent = [NSMutableSet set];
+        g_widgetLater = [NSMutableSet set];
         lock = [NSObject new];
     });
     return lock;
@@ -31823,22 +31829,45 @@ static NSString *rc_widget_value_answer(NSString *command) {
     return line;
 }
 
-// The Home Screen's widgets, redrawn at most every five seconds
-static void rc_widget_values_reload_kinds(NSArray<NSString *> *kinds) {
+// Whether a refresh may still do this at once, or has to wait as usual: as many times a minute as the
+// Refresh Limit in the settings, so commands or scripts that keep asking for one can't go on without end.
+// what: one of the user's own commands, or @"" for redrawing the widgets. Called with the lock held.
+static BOOL rc_widget_value_may_hurry(NSString *what) {
+    static NSMutableDictionary<NSString *, NSNumber *> *counts;
+    static CFAbsoluteTime since;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (!counts || now - since > 60 || now < since) {
+        counts = [NSMutableDictionary dictionary];
+        since = now;
+    }
+    int count = counts[what].intValue + 1;
+    counts[what] = @(count);
+    return count <= g_widgetRefreshLimit;
+}
+
+// The Home Screen's widgets, redrawn no more often than the Update Interval in the settings, or at once
+// when urgent. That takes along the ones already waiting, also with no kinds of its own.
+static void rc_widget_values_reload_kinds(NSArray<NSString *> *kinds, BOOL urgent) {
     static NSMutableSet<NSString *> *waiting;
     static CFAbsoluteTime last;
+    static NSUInteger latest;
     NSTimeInterval wait;
+    NSUInteger number;
     @synchronized (rc_widget_values_lock()) {
-        if (waiting) {
-            [waiting addObjectsFromArray:kinds];
-            return;
-        }
-        waiting = [NSMutableSet setWithArray:kinds];
-        wait = MIN(5.0, MAX(0.0, last + 5.0 - CFAbsoluteTimeGetCurrent()));
+        BOOL scheduled = waiting != nil;
+        if (!scheduled && !kinds.count) return;
+        wait = MIN(g_widgetUpdateInterval, MAX(0.0, last + g_widgetUpdateInterval - CFAbsoluteTimeGetCurrent()));
+        BOOL hurry = urgent && wait > 0 && rc_widget_value_may_hurry(@"");
+        if (!waiting) waiting = [NSMutableSet set];
+        [waiting addObjectsFromArray:kinds];
+        if (scheduled && !hurry) return;
+        if (hurry) wait = 0;
+        number = ++latest;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSArray *due;
         @synchronized (rc_widget_values_lock()) {
+            if (number != latest) return; // an urgent one went first
             due = waiting.allObjects;
             waiting = nil;
             last = CFAbsoluteTimeGetCurrent();
@@ -31849,8 +31878,9 @@ static void rc_widget_values_reload_kinds(NSArray<NSString *> *kinds) {
 
 // Hands the answers to the widgets when one changed: a file and a reload for the Home Screen, a
 // notification for Control Center and the app. Several that come together go out once.
-static void rc_widget_values_publish_soon(void) {
+static void rc_widget_values_publish_soon(BOOL urgent) {
     @synchronized (rc_widget_values_lock()) {
+        g_widgetPublishUrgent = g_widgetPublishUrgent || urgent;
         if (g_widgetPublishing) return;
         g_widgetPublishing = YES;
     }
@@ -31858,8 +31888,10 @@ static void rc_widget_values_publish_soon(void) {
         NSMutableDictionary *values = [NSMutableDictionary dictionary];
         NSMutableOrderedSet *kinds = [NSMutableOrderedSet orderedSet];
         NSDictionary *saved = [RCWidgetStore savedValues];
+        BOOL now;
         @synchronized (rc_widget_values_lock()) {
-            g_widgetPublishing = NO;
+            now = g_widgetPublishUrgent;
+            g_widgetPublishing = g_widgetPublishUrgent = NO;
             for (NSDictionary *button in g_widgetValueButtons) {
                 NSString *answer = g_widgetAnswers[button[@"value"]] ?: saved[button[@"id"]];
                 if (!answer) continue;
@@ -31869,7 +31901,7 @@ static void rc_widget_values_publish_soon(void) {
         }
         if (![RCWidgetStore saveValues:values] || !kinds.count) return;
         SRLog(@"[RCWidget] Values changed on %lu widget(s)", (unsigned long)kinds.count);
-        rc_widget_values_reload_kinds(kinds.array);
+        rc_widget_values_reload_kinds(kinds.array, now);
         notify_post(RCWidgetValuesDarwinNotification.UTF8String);
         dispatch_async(dispatch_get_main_queue(), ^{
             [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
@@ -31925,7 +31957,7 @@ static NSString *rc_widget_look_command(NSString *command) {
         if (kinds.count && ![RCWidgetStore saveLooks:looks]) return @"Error: could not save the change\n";
     }
     if (kinds.count) {
-        rc_widget_values_reload_kinds(kinds.allObjects);
+        rc_widget_values_reload_kinds(kinds.allObjects, NO);
         notify_post(RCWidgetValuesDarwinNotification.UTF8String);
         dispatch_async(dispatch_get_main_queue(), ^{
             [[NSNotificationCenter defaultCenter] postNotificationName:RCWidgetValuesDarwinNotification object:nil];
@@ -31937,21 +31969,6 @@ static NSString *rc_widget_look_command(NSString *command) {
 static BOOL rc_widget_value_is_one_of(NSString *command, NSArray<NSString *> *commands) {
     for (NSString *start in commands) if ([command.lowercaseString hasPrefix:start]) return YES;
     return NO;
-}
-
-// Whether one of the user's own commands may still be asked at once: 20 times a minute, so commands or
-// scripts that keep asking for a refresh can't run it without end. Called with the lock held.
-static BOOL rc_widget_value_may_hurry(NSString *command) {
-    static NSMutableDictionary<NSString *, NSNumber *> *counts;
-    static CFAbsoluteTime since;
-    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (!counts || now - since > 60 || now < since) {
-        counts = [NSMutableDictionary dictionary];
-        since = now;
-    }
-    int count = counts[command].intValue + 1;
-    counts[command] = @(count);
-    return count <= 20;
 }
 
 // Asks for the values last read at least minAge seconds ago: all, or only those whose command starts with
@@ -31972,6 +31989,7 @@ static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAg
                 // One of the user's own runs again only once, in case it asks for the refresh itself
                 BOOL custom = rc_widget_value_is_custom(command);
                 if (minAge <= 0 && (!custom || (forced && ![g_widgetSecondRun containsObject:command]))) [g_widgetAskAgain addObject:command];
+                if (forced) [g_widgetUrgent addObject:command];
                 continue;
             }
             NSNumber *time = g_widgetAnswerTimes[command];
@@ -31979,10 +31997,20 @@ static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAg
             if (!forced && custom && rc_screen_is_blanked()) continue;
             BOOL patient = custom && !(forced && rc_widget_value_may_hurry(command));
             NSTimeInterval wait = patient ? MAX(minAge, 10.0) : minAge;
-            if (time && CFAbsoluteTimeGetCurrent() - time.doubleValue < wait) continue;
+            NSTimeInterval left = time ? time.doubleValue + wait - CFAbsoluteTimeGetCurrent() : 0;
+            if (left > 0) {
+                if (!forced || [g_widgetLater containsObject:command]) continue;
+                [g_widgetLater addObject:command];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((MIN(left, wait) + 0.1) * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                    @synchronized (rc_widget_values_lock()) { [g_widgetLater removeObject:command]; }
+                    rc_widget_values_ask(@[command.lowercaseString], 0, NO);
+                });
+                continue;
+            }
             [g_widgetAnswering addObject:command];
+            if (forced) [g_widgetUrgent addObject:command];
             [queue addOperationWithBlock:^{
-                BOOL again;
+                BOOL again, urgent;
                 do {
                     NSString *answer = rc_widget_value_answer(command);
                     @synchronized (rc_widget_values_lock()) {
@@ -31997,10 +32025,12 @@ static void rc_widget_values_ask(NSArray<NSString *> *only, NSTimeInterval minAg
                         } else {
                             [g_widgetSecondRun removeObject:command];
                             [g_widgetAnswering removeObject:command];
+                            urgent = [g_widgetUrgent containsObject:command];
+                            [g_widgetUrgent removeObject:command];
                         }
                     }
                 } while (again);
-                rc_widget_values_publish_soon();
+                rc_widget_values_publish_soon(urgent);
             }];
         }
     }
@@ -32010,9 +32040,11 @@ static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced) {
     rc_widget_values_ask(nil, minAge, forced);
 }
 
-// `widget refresh`: all of them, the user's own commands too. Not delayed, so a command that asks for this
-// itself is still running and can be told apart (see rc_widget_values_ask).
+// `widget refresh`: all of them, the user's own commands too, and changes that wait to be shown. Not
+// delayed, so a command that asks for this itself is still running and can be told apart (see
+// rc_widget_values_ask).
 static void rc_widget_values_refresh_now(void) {
+    rc_widget_values_reload_kinds(@[], YES);
     rc_widget_values_refresh(0, YES);
 }
 
@@ -32151,13 +32183,16 @@ static void rc_widget_values_observe_changes(void) {
 
 static void rc_widget_values_config_changed(NSDictionary *config) {
     NSMutableArray *buttons = [NSMutableArray array];
-    for (NSDictionary *slot in [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]][@"slots"]) {
+    NSDictionary *widgets = [RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]];
+    for (NSDictionary *slot in widgets[@"slots"]) {
         if (![slot[@"added"] boolValue]) continue;
         for (NSDictionary *button in slot[@"buttons"]) {
             if ([button[@"value"] length]) [buttons addObject:@{ @"id": button[@"id"], @"slot": slot[@"slot"], @"value": button[@"value"] }];
         }
     }
     @synchronized (rc_widget_values_lock()) {
+        g_widgetRefreshLimit = [widgets[@"refreshLimit"] intValue];
+        g_widgetUpdateInterval = [widgets[@"updateInterval"] doubleValue];
         if ([buttons isEqualToArray:g_widgetValueButtons ?: @[]]) return;
         g_widgetValueButtons = buttons;
     }
@@ -32166,7 +32201,7 @@ static void rc_widget_values_config_changed(NSDictionary *config) {
         rc_widget_values_update_timer();
     });
     rc_widget_values_refresh(2, NO); // the new ones, which have no answer yet
-    rc_widget_values_publish_soon(); // one already known to another button
+    rc_widget_values_publish_soon(NO); // one already known to another button
 }
 
 // Values are read again when something tells about a change (battery, Focus, media, variables, and what

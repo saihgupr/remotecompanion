@@ -17,6 +17,8 @@ typedef NS_ENUM(NSInteger, RCWidgetsSettingsSection) {
 static NSString *const RCWidgetsRowRoutineChips = @"routineChips";
 static NSString *const RCWidgetsRowSilenceDelay = @"silenceDelay";
 static NSString *const RCWidgetsRowSlots = @"slots";
+static NSString *const RCWidgetsRowUpdateInterval = @"updateInterval";
+static NSString *const RCWidgetsRowRefreshLimit = @"refreshLimit";
 
 #pragma mark - Widget row
 
@@ -169,6 +171,8 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
         @{ @"title": @"Routine Chips", @"rowID": RCWidgetsRowRoutineChips },
         @{ @"title": @"Voice Auto-Send Silence", @"rowID": RCWidgetsRowSilenceDelay },
         @{ @"title": @"Custom Widgets", @"rowID": RCWidgetsRowSlots },
+        @{ @"title": @"Update Interval", @"rowID": RCWidgetsRowUpdateInterval },
+        @{ @"title": @"Refresh Limit", @"rowID": RCWidgetsRowRefreshLimit },
     ];
 }
 
@@ -237,6 +241,8 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
     if ([rowID isEqualToString:RCWidgetsRowRoutineChips]) ip = [NSIndexPath indexPathForRow:0 inSection:RCWidgetsSettingsSectionAssistant];
     else if ([rowID isEqualToString:RCWidgetsRowSilenceDelay]) ip = [NSIndexPath indexPathForRow:1 inSection:RCWidgetsSettingsSectionAssistant];
     else if ([rowID isEqualToString:RCWidgetsRowSlots]) ip = [NSIndexPath indexPathForRow:0 inSection:RCWidgetsSettingsSectionSlots];
+    else if ([rowID isEqualToString:RCWidgetsRowUpdateInterval]) ip = [NSIndexPath indexPathForRow:0 inSection:RCWidgetsSettingsSectionTools];
+    else if ([rowID isEqualToString:RCWidgetsRowRefreshLimit]) ip = [NSIndexPath indexPathForRow:1 inSection:RCWidgetsSettingsSectionTools];
     if (!ip) return;
     [self.tableView scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
 }
@@ -272,6 +278,14 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
 - (NSString *)labelForSilenceSeconds:(double)seconds {
     if (seconds <= 0.0) return @"Off";
     return [NSString stringWithFormat:@"%.1f s", seconds];
+}
+
+- (NSString *)labelForUpdateInterval:(NSInteger)seconds {
+    return seconds == 60 ? @"1 Minute" : [NSString stringWithFormat:@"%ld Seconds", (long)seconds];
+}
+
+- (NSString *)labelForRefreshLimit:(NSInteger)limit {
+    return [NSString stringWithFormat:@"%ld per Minute", (long)limit];
 }
 
 - (void)applyCardStyleToCell:(UITableViewCell *)cell {
@@ -314,7 +328,7 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
         NSInteger added = (NSInteger)[self addedSlots].count;
         return added + (added < RCWidgetSlotCount ? 1 : 0); // Add Widget
     }
-    return 1;
+    return 3;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -330,7 +344,7 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
     if (section == RCWidgetsSettingsSectionSlots) {
         return [NSString stringWithFormat:@"Long-press the Home Screen, tap +, and search RC to place a widget. Up to %ld widgets can be added here.", (long)RCWidgetSlotCount];
     }
-    return @"Changes sync automatically to WidgetKit through a secret-free snapshot. Use Reload Widgets Now if iOS hasn't refreshed a widget yet.";
+    return @"Update Interval is the shortest time between two automatic updates. Refresh Limit is how many times a minute Refresh Widgets can skip it. Updating more often can use more battery.\n\nChanges sync automatically to WidgetKit through a secret-free snapshot. Use Reload Widgets Now if iOS hasn't refreshed a widget yet.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -390,6 +404,17 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
         return cell;
     }
 
+    if (indexPath.row < 2) {
+        BOOL interval = indexPath.row == 0;
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+        [self applyCardStyleToCell:cell];
+        cell.textLabel.text = interval ? @"Update Interval" : @"Refresh Limit";
+        cell.textLabel.textColor = [UIColor labelColor];
+        cell.detailTextLabel.text = interval ? [self labelForUpdateInterval:[widgets[@"updateInterval"] integerValue]] : [self labelForRefreshLimit:[widgets[@"refreshLimit"] integerValue]];
+        cell.imageView.image = RCSettingsIcon(interval ? @"timer" : @"speedometer", interval ? [UIColor systemGreenColor] : [UIColor systemOrangeColor]);
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     [self applyCardStyleToCell:cell];
     cell.textLabel.text = @"Reload Widgets Now";
@@ -437,6 +462,11 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
         return;
     }
 
+    if (indexPath.row < 2) {
+        [self pickUpdateSettingFromIndexPath:indexPath];
+        return;
+    }
+
     [RCConfigManager sharedManager].widgetsConfig = [self editableWidgetsConfig];
     [RCWidgetStore requestTimelineReload];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Widgets Reloaded"
@@ -472,6 +502,26 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
             [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:RCWidgetsSettingsSectionAssistant] withRowAnimation:UITableViewRowAnimationNone];
         }]];
     }
+    [self presentSheet:sheet fromIndexPath:indexPath];
+}
+
+// The first row is Update Interval, the second Refresh Limit
+- (void)pickUpdateSettingFromIndexPath:(NSIndexPath *)indexPath {
+    BOOL interval = indexPath.row == 0;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:interval ? @"Update Interval" : @"Refresh Limit" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSNumber *number in interval ? @[@2, @5, @10, @30, @60] : @[@10, @20, @30, @60]) {
+        NSString *label = interval ? [self labelForUpdateInterval:number.integerValue] : [self labelForRefreshLimit:number.integerValue];
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            NSMutableDictionary *widgets = [self editableWidgetsConfig];
+            widgets[interval ? @"updateInterval" : @"refreshLimit"] = number;
+            [RCConfigManager sharedManager].widgetsConfig = widgets;
+            [self.tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
+        }]];
+    }
+    [self presentSheet:sheet fromIndexPath:indexPath];
+}
+
+- (void)presentSheet:(UIAlertController *)sheet fromIndexPath:(NSIndexPath *)indexPath {
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     UIPopoverPresentationController *pop = sheet.popoverPresentationController;
     if (pop) {
