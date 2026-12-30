@@ -18715,34 +18715,57 @@ static NSString *rc_power_command(BOOL restart, BOOL ask) {
     return restart ? @"Asking to reboot...\n" : @"Asking to shut down...\n";
 }
 
-// Named pasteboard Safari's hook reads the incognito link from: both processes can reach the
-// pasteboard across their sandboxes, unlike another app's preferences file.
-static NSString *const kRCSafariIncognitoPasteboard = @"com.saihgupr.remotecompanion.safari.incognito";
+// Named pasteboard Safari's hook reads a link to open from: both processes can reach the
+// pasteboard across their sandboxes, unlike another app's preferences file. The value is
+// "private|<url>" or "normal|<url>".
+static NSString *const kRCSafariURLPasteboard = @"com.saihgupr.remotecompanion.safari.url";
 
-// Opens a URL in a new Safari private tab. The link is handed to the Safari hook
-// (com.apple.mobilesafari) through the named pasteboard and a Darwin notification, so Safari
-// can switch to private browsing before loading it.
-static void rc_open_url_incognito(NSString *urlString) {
-    if (urlString.length == 0) return;
-
-    UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariIncognitoPasteboard create:YES];
-    board.string = urlString;
-
+static BOOL rc_safari_is_frontmost(void) {
     NSString *frontBundle = nil;
     @try {
         id frontApp = [(SpringBoard *)[UIApplication sharedApplication] _accessibilityFrontMostApplication];
         if (frontApp && [frontApp respondsToSelector:@selector(bundleIdentifier)]) frontBundle = [frontApp bundleIdentifier];
     } @catch (__unused NSException *e) {}
-    BOOL alreadyFront = [frontBundle isEqualToString:@"com.apple.mobilesafari"];
+    return [frontBundle isEqualToString:@"com.apple.mobilesafari"];
+}
+
+// Best-effort check whether Safari is first in LaunchServices' list for this web URL.
+static BOOL rc_safari_is_url_handler(NSURL *url) {
+    NSString *scheme = [url.scheme lowercaseString];
+    if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) return NO;
+    Class workspaceClass = objc_getClass("LSApplicationWorkspace");
+    if (!workspaceClass || ![workspaceClass respondsToSelector:@selector(defaultWorkspace)]) return NO;
+    id workspace = ((id (*)(id, SEL))objc_msgSend)(workspaceClass, @selector(defaultWorkspace));
+    SEL availableSel = NSSelectorFromString(@"applicationsAvailableForOpeningURL:");
+    if (![workspace respondsToSelector:availableSel]) return NO;
+    NSArray *apps = ((id (*)(id, SEL, NSURL *))objc_msgSend)(workspace, availableSel, url);
+    if (![apps isKindOfClass:[NSArray class]] || apps.count == 0) return NO;
+    id first = apps.firstObject;
+    SEL bundleSel = NSSelectorFromString(@"bundleIdentifier");
+    if (![first respondsToSelector:bundleSel]) return NO;
+    NSString *bundleID = ((id (*)(id, SEL))objc_msgSend)(first, bundleSel);
+    return [bundleID isEqualToString:@"com.apple.mobilesafari"];
+}
+
+// Opens a URL in Safari, in a new private tab or in a new normal tab. The link is handed to the
+// Safari hook (com.apple.mobilesafari) through the named pasteboard and a Darwin notification,
+// so Safari can set the browsing mode before loading it.
+static void rc_open_url_in_safari(NSString *urlString, BOOL incognito) {
+    if (urlString.length == 0) return;
+
+    UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariURLPasteboard create:YES];
+    board.string = [NSString stringWithFormat:@"%@|%@", incognito ? @"private" : @"normal", urlString];
+
+    BOOL alreadyFront = rc_safari_is_frontmost();
     if (!alreadyFront) {
         Class fbsServiceClass = objc_getClass("FBSOpenApplicationService");
         if (fbsServiceClass) {
             FBSOpenApplicationService *service = [fbsServiceClass serviceWithDefaultShellEndpoint];
             [service openApplication:@"com.apple.mobilesafari" withOptions:nil completion:^(__unused id response, NSError *error) {
                 if (error) {
-                    SRLog(@"[SmartURL] Incognito: could not open Safari: %@", error);
+                    SRLog(@"[SmartURL] Could not open Safari: %@", error);
                 } else {
-                    notify_post("com.saihgupr.remotecompanion.safari.open_private_url");
+                    notify_post("com.saihgupr.remotecompanion.safari.open_url");
                 }
             }];
         }
@@ -18752,7 +18775,7 @@ static void rc_open_url_incognito(NSString *urlString) {
     // hook clears the pasteboard entry once the link has been taken, so later nudges do nothing.
     for (NSNumber *delay in @[@0.2, @0.6, @1.5, @3.0]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            notify_post("com.saihgupr.remotecompanion.safari.open_private_url");
+            notify_post("com.saihgupr.remotecompanion.safari.open_url");
         });
     }
 }
@@ -20017,12 +20040,22 @@ static NSString *handle_command(NSString *cmd) {
 
         dispatch_async(dispatch_get_main_queue(), ^{
             void (^performOpen)(void) = ^{
+                NSURL *url = [NSURL URLWithString:openString];
+                NSString *scheme = [url.scheme lowercaseString];
+                BOOL isWebURL = [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
                 if (incognito) {
                     SRLog(@"[SmartURL] Opening URL in Safari private tab: %@", urlString);
-                    rc_open_url_incognito(urlString);
+                    rc_open_url_in_safari(urlString, YES);
                     return;
                 }
-                NSURL *url = [NSURL URLWithString:openString];
+                // If Safari is already frontmost, an ordinary openURL would keep using its Private group.
+                // Route web links through Safari's controller to explicitly select normal browsing first.
+                if (url && isWebURL && [openString isEqualToString:urlString] &&
+                    (rc_safari_is_frontmost() || rc_safari_is_url_handler(url))) {
+                    SRLog(@"[SmartURL] Opening URL in Safari: %@", urlString);
+                    rc_open_url_in_safari(urlString, NO);
+                    return;
+                }
                 if (url) {
                     SRLog(@"[SmartURL] Opening URL: %@", openString);
                     NSURL *fallback = [openString isEqualToString:urlString] ? nil : [NSURL URLWithString:urlString];
@@ -31616,7 +31649,21 @@ static void rc_safari_perform_clear_history(NSString *range) {
     }
 }
 
-static void rc_safari_perform_open_private(NSURL *url, NSInteger attempt) {
+// The local tab group for a browsing mode (the Private group, or the normal group) on iOS 15+,
+// where Safari keeps normal and private tabs in separate WBTabGroups. nil if there is none.
+static id rc_safari_tab_group_for_mode(id tabController, BOOL incognito) {
+    if (![tabController respondsToSelector:@selector(localTabGroups)]) return nil;
+    NSArray *groups = ((id (*)(id, SEL))objc_msgSend)(tabController, @selector(localTabGroups));
+    if (![groups isKindOfClass:[NSArray class]]) return nil;
+    for (id group in groups) {
+        if (![group respondsToSelector:@selector(isPrivate)]) continue;
+        BOOL isPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(group, @selector(isPrivate));
+        if (isPrivate == incognito) return group;
+    }
+    return nil;
+}
+
+static void rc_safari_perform_open(NSURL *url, BOOL incognito, NSInteger attempt) {
     UIApplication *app = [UIApplication sharedApplication];
     id bc = nil;
     if ([app respondsToSelector:@selector(primaryBrowserController)]) {
@@ -31629,10 +31676,10 @@ static void rc_safari_perform_open_private(NSURL *url, NSInteger attempt) {
     if (!bc) {
         if (attempt < 10) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                rc_safari_perform_open_private(url, attempt + 1);
+                rc_safari_perform_open(url, incognito, attempt + 1);
             });
         } else {
-            NSLog(@"[RemoteCompanion][SafariHook] No BrowserController available to open private tab");
+            NSLog(@"[RemoteCompanion][SafariHook] No BrowserController available to open URL");
         }
         return;
     }
@@ -31643,23 +31690,42 @@ static void rc_safari_perform_open_private(NSURL *url, NSInteger attempt) {
     }
 
     BOOL wasPrivate = NO;
-    if ([bc respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
-        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(bc, @selector(isPrivateBrowsingEnabled));
-    } else if (tabController && [tabController respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+    if (tabController && [tabController respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
         wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(tabController, @selector(isPrivateBrowsingEnabled));
+    } else if ([bc respondsToSelector:@selector(isPrivateBrowsingEnabled)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(bc, @selector(isPrivateBrowsingEnabled));
+    }
+    // On iOS 15+ the selected tab group is what decides whether the next tab is private, while
+    // setPrivateBrowsingEnabled: only flips the controllers' cached flag. Trust the active group.
+    id activeGroup = nil;
+    if (tabController && [tabController respondsToSelector:@selector(activeTabGroup)]) {
+        activeGroup = ((id (*)(id, SEL))objc_msgSend)(tabController, @selector(activeTabGroup));
+    }
+    if (activeGroup && [activeGroup respondsToSelector:@selector(isPrivate)]) {
+        wasPrivate = ((BOOL (*)(id, SEL))objc_msgSend)(activeGroup, @selector(isPrivate));
     }
 
-    if (!wasPrivate) {
-        if ([bc respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
-            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(setPrivateBrowsingEnabled:), YES);
+    BOOL needsModeSwitch = wasPrivate != incognito;
+    BOOL modeRequested = NO;
+    if (needsModeSwitch) {
+        id targetGroup = rc_safari_tab_group_for_mode(tabController, incognito);
+        if (targetGroup && tabController && [tabController respondsToSelector:@selector(setActiveTabGroup:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(tabController, @selector(setActiveTabGroup:), targetGroup);
+            modeRequested = YES;
+        } else if ([bc respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(setPrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
         } else if ([bc respondsToSelector:@selector(writePrivateBrowsingEnabled:)]) {
-            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(writePrivateBrowsingEnabled:), YES);
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(bc, @selector(writePrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
         } else if (tabController && [tabController respondsToSelector:@selector(setPrivateBrowsingEnabled:)]) {
-            ((void (*)(id, SEL, BOOL))objc_msgSend)(tabController, @selector(setPrivateBrowsingEnabled:), YES);
-        } else if ([bc respondsToSelector:@selector(openNewPrivateTab:)]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(tabController, @selector(setPrivateBrowsingEnabled:), incognito);
+            modeRequested = YES;
+        } else if (incognito && [bc respondsToSelector:@selector(openNewPrivateTab:)]) {
             ((void (*)(id, SEL, id))objc_msgSend)(bc, @selector(openNewPrivateTab:), nil);
+            modeRequested = YES;
         } else {
-            NSLog(@"[RemoteCompanion][SafariHook] Private browsing switch unavailable");
+            NSLog(@"[RemoteCompanion][SafariHook] Browsing mode switch unavailable");
             return;
         }
     }
@@ -31687,49 +31753,46 @@ static void rc_safari_perform_open_private(NSURL *url, NSInteger attempt) {
         }
     };
 
-    if (wasPrivate) {
-        loadURL();
-    } else {
+    if (modeRequested) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), loadURL);
+    } else {
+        loadURL();
     }
-    NSLog(@"[RemoteCompanion][SafariHook] Opening URL in private tab (%@): %@", wasPrivate ? @"already private" : @"switched", url.absoluteString);
+    NSLog(@"[RemoteCompanion][SafariHook] Opening URL in %@ tab (%@): %@", incognito ? @"private" : @"normal", modeRequested ? @"mode switched" : @"same mode", url.absoluteString);
 }
 
-static void rc_safari_take_incognito_url(void) {
+static void rc_safari_take_pending_url(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariIncognitoPasteboard create:NO];
+        UIPasteboard *board = [UIPasteboard pasteboardWithName:kRCSafariURLPasteboard create:NO];
         if (!board) return;
-        NSString *urlString = board.string;
-        if (urlString.length == 0) return;
+        NSString *entry = board.string;
+        if (entry.length == 0) return;
         board.string = nil;
+        NSRange bar = [entry rangeOfString:@"|"];
+        if (bar.location == NSNotFound) return;
+        NSString *mode = [entry substringToIndex:bar.location];
+        NSString *urlString = [entry substringFromIndex:bar.location + 1];
         NSURL *url = [NSURL URLWithString:urlString];
         if (!url) {
-            NSLog(@"[RemoteCompanion][SafariHook] Invalid incognito URL: %@", urlString);
+            NSLog(@"[RemoteCompanion][SafariHook] Invalid URL: %@", urlString);
             return;
         }
-        rc_safari_perform_open_private(url, 0);
+        rc_safari_perform_open(url, [mode isEqualToString:@"private"], 0);
     });
 }
 
-static void rc_safari_execute_action(NSString *action, NSString *range, NSString *urlString) {
+static void rc_safari_execute_action(NSString *action, NSString *range) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([action isEqualToString:@"close-tabs"]) {
             rc_safari_perform_close_tabs(0);
         } else if ([action isEqualToString:@"clear-history"]) {
             rc_safari_perform_clear_history(range);
-        } else if ([action isEqualToString:@"open-private-url"]) {
-            NSURL *url = urlString.length ? [NSURL URLWithString:urlString] : nil;
-            if (url) {
-                rc_safari_perform_open_private(url, 0);
-            } else {
-                NSLog(@"[RemoteCompanion][SafariHook] Invalid URL for private tab: %@", urlString);
-            }
         }
     });
 }
 
 static void rc_safari_process_intent(void) {
-    rc_safari_take_incognito_url();
+    rc_safari_take_pending_url();
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
     NSDictionary *intent = (__bridge_transfer NSDictionary *)CFPreferencesCopyAppValue(CFSTR("RCSafariPendingAction"), CFSTR("com.apple.mobilesafari"));
     if (![intent isKindOfClass:[NSDictionary class]]) return;
@@ -31744,33 +31807,32 @@ static void rc_safari_process_intent(void) {
     CFPreferencesSetAppValue(CFSTR("RCSafariPendingAction"), NULL, CFSTR("com.apple.mobilesafari"));
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
 
-    rc_safari_execute_action(intent[@"action"], intent[@"range"], intent[@"url"]);
+    rc_safari_execute_action(intent[@"action"], intent[@"range"]);
 }
 
 static void rc_safari_intent_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     NSString *notif = (__bridge NSString *)name;
-    if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.open_private_url"]) {
-        rc_safari_take_incognito_url();
+    if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.open_url"]) {
+        rc_safari_take_pending_url();
         return;
     }
     // Clear any matching pending preference so it won't fire twice on next activate.
     CFPreferencesSetAppValue(CFSTR("RCSafariPendingAction"), NULL, CFSTR("com.apple.mobilesafari"));
     CFPreferencesAppSynchronize(CFSTR("com.apple.mobilesafari"));
     if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.close_tabs"]) {
-        rc_safari_execute_action(@"close-tabs", @"", nil);
+        rc_safari_execute_action(@"close-tabs", @"");
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.last_hour"]) {
-        rc_safari_execute_action(@"clear-history", @"last-hour", nil);
+        rc_safari_execute_action(@"clear-history", @"last-hour");
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.today"]) {
-        rc_safari_execute_action(@"clear-history", @"today", nil);
+        rc_safari_execute_action(@"clear-history", @"today");
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.today_and_yesterday"]) {
-        rc_safari_execute_action(@"clear-history", @"today-and-yesterday", nil);
+        rc_safari_execute_action(@"clear-history", @"today-and-yesterday");
     } else if ([notif isEqualToString:@"com.saihgupr.remotecompanion.safari.clear_history.all_time"]) {
-        rc_safari_execute_action(@"clear-history", @"all-time", nil);
+        rc_safari_execute_action(@"clear-history", @"all-time");
     } else {
         rc_safari_process_intent();
     }
 }
-
 %end
 
 static NSString *rc_find_saved_routine_phrase(NSString *rawPhrase) {
@@ -33518,7 +33580,7 @@ static void rc_top_affordance_refresh(void) {
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.today_and_yesterday"),
                 CFSTR("com.saihgupr.remotecompanion.safari.clear_history.all_time"),
-                CFSTR("com.saihgupr.remotecompanion.safari.open_private_url")
+                CFSTR("com.saihgupr.remotecompanion.safari.open_url")
             };
             for (size_t i = 0; i < sizeof(safariNotifs) / sizeof(safariNotifs[0]); i++) {
                 CFNotificationCenterAddObserver(
