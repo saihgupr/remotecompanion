@@ -3182,11 +3182,25 @@ static NSDictionary *rc_backup_file_entry(NSString *path) {
     return @{ @"data": [data base64EncodedStringWithOptions:0], @"mode": mode };
 }
 
+static NSArray<NSString *> *rc_backup_tone_extensions(void) {
+    return @[@"m4r", @"caf", @"mp3", @"wav", @"m4a", @"aiff", @"aif"];
+}
+
+// Custom tone files are written directly as mobile (never through a shell), so
+// spaces and punctuation are allowed while paths, dotfiles and unknown types are not.
+static BOOL rc_backup_tone_name_is_safe(NSString *name) {
+    if (name.length == 0 || name.length > 255) return NO;
+    if ([name hasPrefix:@"."]) return NO;
+    if ([name rangeOfString:@"/"].location != NSNotFound || [name rangeOfString:@"\\"].location != NSNotFound) return NO;
+    if ([name rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location != NSNotFound) return NO;
+    return [rc_backup_tone_extensions() containsObject:name.pathExtension.lowercaseString];
+}
+
 // Not in it: rc_addons.json, which RemoteCompanion rebuilds from the add-on files, and
 // rc_addons_root.json, the add-ons allowed to run as root, which are turned on again on each
 // device (a backup from elsewhere must not be able to grant root)
 static NSArray<NSString *> *rc_backup_document_names(void) {
-    return @[@"rc_addons_off.json", @"rc_gestures.plist", @"rc_notify.plist", @"rc_variables.json"];
+    return @[@"rc_addons_off.json", @"rc_gestures.plist", @"rc_notify.plist", @"rc_variables.json", @"rc_widget_places.plist"];
 }
 
 // Add-on definitions are root-owned, so they are read from the same folders the
@@ -3223,6 +3237,17 @@ static NSString *rc_backup_json(BOOL secrets) {
     NSString *blacklist = @"/var/mobile/Library/Preferences/com.saihgupr.remotecompanion.blacklist.plist";
     NSDictionary *blacklistEntry = rc_backup_file_entry(blacklist);
     if (blacklistEntry) files[@"preferences/com.saihgupr.remotecompanion.blacklist.plist"] = blacklistEntry;
+
+    NSString *tonesFolder = RCDocsReadPath(@"rc_tones");
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:tonesFolder error:NULL]) {
+        if (!rc_backup_tone_name_is_safe(name)) continue;
+        NSString *tonePath = [tonesFolder stringByAppendingPathComponent:name];
+        NSDictionary *attrs = [fm attributesOfItemAtPath:tonePath error:NULL];
+        if (![attrs[NSFileType] isEqual:NSFileTypeRegular]) continue;
+        NSDictionary *entry = rc_backup_file_entry(tonePath);
+        if (entry) files[[@"tones/" stringByAppendingString:name]] = entry;
+    }
 
     for (NSString *folder in rc_backup_addon_folders()) {
         for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL]) {
@@ -3364,6 +3389,11 @@ static NSString *rc_restore_backup(void) {
                 if (![name isEqualToString:@"com.saihgupr.remotecompanion.blacklist.plist"]) continue;
                 if (rc_backup_name_is_safe(name)) {
                     ok = rc_write_file([@"/var/mobile/Library/Preferences" stringByAppendingPathComponent:name], fileData, mode);
+                }
+            } else if ([key hasPrefix:@"tones/"]) {
+                NSString *name = [key substringFromIndex:6];
+                if (rc_backup_tone_name_is_safe(name)) {
+                    ok = rc_write_file([RCDocsWritePath(@"rc_tones") stringByAppendingPathComponent:name], fileData, mode);
                 }
             } else if ([key hasPrefix:@"addons/"]) {
                 NSString *name = [key substringFromIndex:7];
