@@ -1171,8 +1171,8 @@
     .cond-check { font-size: 16px; color: var(--rc-blue); flex-shrink: 0; margin-left: 8px; }
 
     /* ── Dialog pickers iOS inset-grouped colors ── */
-    #cond-picker-content, #picker-content { background: transparent; }
-    #cond-picker-content .picker-section-header, #picker-content .picker-section-header {
+    #cond-picker-content, #picker-content, #newtrigger-content { background: transparent; }
+    #cond-picker-content .picker-section-header, #picker-content .picker-section-header, #newtrigger-content .picker-section-header {
       background: transparent;
       position: static;
       font-size: 13px;
@@ -1182,7 +1182,7 @@
       padding: 0 18px;
       margin: 20px 0 6px;
     }
-    #cond-picker-content .picker-section-header:first-child, #picker-content .picker-section-header:first-child { margin-top: 6px; }
+    #cond-picker-content .picker-section-header:first-child, #picker-content .picker-section-header:first-child, #newtrigger-content .picker-section-header:first-child { margin-top: 6px; }
     .dialog-card {
       margin: 0 2px 8px;
       background: var(--rc-surface);
@@ -1190,8 +1190,8 @@
       overflow: hidden;
       border: 0.5px solid var(--rc-border);
     }
-    #cond-picker-content .picker-row, #picker-content .picker-row { border-bottom: none; background: transparent; min-height: 52px; position: relative; }
-    #cond-picker-content .picker-row + .picker-row::after, #picker-content .picker-row + .picker-row::after {
+    #cond-picker-content .picker-row, #picker-content .picker-row, #newtrigger-content .picker-row { border-bottom: none; background: transparent; min-height: 52px; position: relative; }
+    #cond-picker-content .picker-row + .picker-row::after, #picker-content .picker-row + .picker-row::after, #newtrigger-content .picker-row + .picker-row::after {
       content: ''; position: absolute; left: 60px; right: 0; top: 0; height: 0.5px;
       background: var(--rc-fill-raised);
     }
@@ -1200,6 +1200,11 @@
       flex-shrink: 0; margin-right: 14px; color: var(--rc-label-2);
     }
     .dialog-row-icon i { font-size: 22px; }
+    .dialog-row-icon svg { width: 22px; height: 22px; }
+    /* New Trigger rows: a second line (what it can be added as) and an "Added" mark */
+    .picker-row-sub { font-size: 13px; color: var(--rc-label-2); margin-top: 1px; }
+    .picker-row-detail { font-size: 15px; color: var(--rc-label-2); margin-right: 6px; flex-shrink: 0; }
+    .picker-empty { text-align: center; color: var(--rc-label-2); font-size: 17px; padding: 40px 16px; }
 
     /* ── Picker action rows ── */
     .picker-section-header {
@@ -1438,6 +1443,7 @@
       display: flex; flex-direction: column;
       overflow: hidden;
     }
+    #newtrigger-dialog-backdrop .app-launch-dialog > div:nth-child(2),
     .app-launch-dialog > div:nth-child(3) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .app-picker-search-wrap {
       display: flex; align-items: center; gap: 8px;
@@ -2714,6 +2720,24 @@
     </div>
     <div class="dialog-btns">
       <button onclick="closePickerPanel()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ NEW TRIGGER DIALOG (mirrors the app's New Trigger screen) ═══════════ -->
+<div class="dialog-backdrop" id="newtrigger-dialog-backdrop" onclick="if (event.target === this) closeNewTrigger()">
+  <div class="dialog-box app-launch-dialog" style="max-width: 480px; width: 90%;">
+    <div class="dialog-title">New Trigger</div>
+    <div style="padding:0 14px 10px; display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div class="app-picker-search-wrap">
+        <i class="f7-icons" style="font-size:16px;color:var(--rc-label-2);flex-shrink:0">search</i>
+        <input class="app-picker-search" type="text" placeholder="Search Triggers" id="newtrigger-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderNewTrigger()">
+      </div>
+      <div class="picker-category-bar" id="newtrigger-category-bar"></div>
+      <div class="app-picker-list" id="newtrigger-content" style="max-height: 52vh; max-height: 52dvh; overflow-y: auto;"></div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeNewTrigger()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6497,11 +6521,11 @@ function addOnTriggerEvents() {
   return items;
 }
 
-function promptAddOnTrigger() {
-  const events = addOnTriggerEvents();
-  if (!events.length) { showSheet('Add-on Trigger', [{ label: 'None Available', action() {} }]); return; }
-  showSheet('Add-on Trigger', events.map(e => ({
-    label: e.name,
+function promptAddOnTrigger(addOnId, title) {
+  const events = addOnTriggerEvents().filter(e => !addOnId || e.key.startsWith(`addon_${addOnId}_`));
+  if (!events.length) { showSheet(title || 'Add-on Trigger', [{ label: 'None Available', action() {} }]); return; }
+  showSheet(title || 'Add-on Trigger', events.map(e => ({
+    label: `${e.name}${triggerIsAdded(e.key) ? ' \u2713' : ''}`,
     action() {
       if (!config.triggers[e.key]) {
         config.triggers[e.key] = { enabled: true, actions: [], name: e.name };
@@ -16442,31 +16466,160 @@ function promptBatteryLevel(mode, isWatch = false) {
   }, true);
 }
 
-// ── Add Trigger Sheet System ──────────────────────────────────────────────────
+// ── New Trigger screen ────────────────────────────────────────────────────────
+// Mirrors the app's New Trigger screen: one searchable list, sections A–Z with a chip for
+// each, every kind of trigger in it. A built-in one reads "Added" once it is on the list.
+let g_newTriggerCategory = null; // null = All
+
+function newTriggerItems() {
+  const items = [];
+  const add = (section, title, icon, handler, extra) => items.push(Object.assign({ section, title, icon, handler }, extra));
+  const glyph = name => `<i class="f7-icons">${name}</i>`;
+
+  // Created kinds, sectioned and titled as in the app
+  add('Nearby', 'NFC Tag', glyph('dot_radiowaves_right'), () => promptNfcTrigger());
+  add('Nearby', 'Wi-Fi Network', glyph('wifi'), () => promptComplexTrigger('wifi'));
+  add('Nearby', 'Bluetooth Device', glyph('dot_radiowaves_left_right'), () => promptComplexTrigger('bt'));
+  add('Nearby', 'Audio Output', glyph('speaker_2_fill'), () => promptAudioOutputTrigger());
+  add('Apps', 'App Launch', glyph('arrow_up_right_square_fill'), () => promptAppLaunchPicker());
+  add('Apps', 'App Exit', glyph('xmark_square_fill'), () => promptAppLaunchPicker(null, 'exit'));
+  add('Apps', 'Long Press App Icon', glyph('hand_point_left'), () => promptAppLaunchPicker(null, 'hold'));
+  add('Apps', 'Notification', glyph('bell_circle_fill'), () => promptNotifTrigger());
+  add('Time', 'Scheduled Trigger', glyph('clock_fill'), () => promptSchedTrigger());
+  add('Device State', 'Battery Level', glyph('battery_100'), () => promptBatteryTrigger());
+  add('Device State', 'Focus', glyph('moon_fill'), () => promptFocusTrigger());
+  add('Device State', 'Control Center Button', glyph('slider_horizontal_3'), () => promptControlCenterTrigger());
+  add('Device State', 'Widget Button', glyph('square_grid_2x2'), () => promptWidgetButtonTrigger());
+  if (watchAvailable()) {
+    add('Apple Watch', 'Watch Battery Level', glyph('battery_100'), () => promptBatteryTrigger(true));
+    add('Apple Watch', 'Watch Face', glyph('timer'), () => promptWatchFaceTrigger());
+  }
+  add('Configuration', 'Action Sequence Edited', glyph('pencil'), () => promptSequenceEditedTrigger(),
+    triggerIsAdded('trigger_sequence_edited') ? { detail: 'Added' } : {});
+  // MQTT only once it is set up in Integrations
+  if (config.mqttEnabled) add('Integrations', 'MQTT Topic', glyph('antenna_radiowaves_left_right'), () => promptMqttTrigger());
+
+  // Every built-in trigger, in the sections of the Triggers list. A gesture with versions
+  // is one row that asks which (how many fingers, or where on the bar).
+  const phoneHasHome = !(typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false);
+  const phoneLacksReach = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true;
+  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
+    if (group.title === 'Home Button' && !phoneHasHome) return;
+    if (group.title === 'Apple Watch' && !watchAvailable()) return;
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => {
+        const title = multiFingerLabel(kind);
+        const first = MULTI_FINGER_KEYS_AT_2[kind];
+        const counts = MULTI_FINGER_FINGERS;
+        add(group.title, title, triggerIconHTML(first), () => showTriggerVariantSheet(title, first), {
+          subtitle: `${counts[0]}\u2013${counts[counts.length - 1]} Fingers`,
+          keywords: '2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger',
+        });
+      });
+      return;
+    }
+    const keys = group.keys.filter(key => !(key.startsWith('trigger_bottom_swipe_down_') && phoneLacksReach));
+    keys.filter(key => !triggerVariants(key)).forEach(key => {
+      add(group.title, defaultNameForKey(key), triggerIconHTML(key), () => addBuiltInTrigger(key),
+        triggerIsAdded(key) ? { detail: 'Added', key } : { key });
+    });
+    BAR_KEYS.forEach((positions, kind) => {
+      const first = positions.find(key => key);
+      if (!keys.includes(first)) return;
+      const variants = triggerVariants(first);
+      add(group.title, BAR_KINDS[kind], triggerIconHTML(first), () => showTriggerVariantSheet(BAR_KINDS[kind], first), {
+        subtitle: `${variants.length} Positions`,
+        keywords: variants.map(v => defaultNameForKey(v.key)).join(' '),
+      });
+    });
+  });
+
+  // Add-ons: a row for each one that has triggers, opening its list
+  addOnCatalog.forEach(p => {
+    const events = addOnTriggerEvents().filter(e => e.key.startsWith(`addon_${p.id}_`));
+    if (!events.length) return;
+    const added = events.filter(e => triggerIsAdded(e.key)).length;
+    const first = events[0];
+    add('Add-ons', p.name, first.iconUrl ? `<img class="addon-icon" src="${first.iconUrl}" alt="">` : glyph(first.icon || 'puzzlepiece'),
+      () => promptAddOnTrigger(p.id, p.name), added ? { detail: `${added} added` } : {});
+  });
+  return items;
+}
+
+// Sections A–Z, as on the app's screen
+function newTriggerSections() {
+  const titles = [...new Set(newTriggerItems().map(i => i.section))];
+  return titles.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
+function renderNewTriggerCategoryBar() {
+  const bar = document.getElementById('newtrigger-category-bar');
+  if (!bar) return;
+  bar.innerHTML = '';
+  const mkChip = (label, title) => {
+    const btn = document.createElement('button');
+    btn.className = 'cat-chip' + (title === g_newTriggerCategory ? ' active' : '');
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      g_newTriggerCategory = title;
+      bar.querySelectorAll('.cat-chip').forEach(el => el.classList.toggle('active', el === btn));
+      renderNewTrigger();
+      const list = document.getElementById('newtrigger-content');
+      if (list) list.scrollTop = 0;
+      if (btn.scrollIntoView) btn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    });
+    bar.appendChild(btn);
+  };
+  mkChip('All', null);
+  newTriggerSections().forEach(title => mkChip(title, title));
+}
+
+function renderNewTrigger() {
+  const query = document.getElementById('newtrigger-search').value.toLowerCase().trim();
+  const container = document.getElementById('newtrigger-content');
+  container.innerHTML = '';
+  const items = newTriggerItems();
+  const matches = i => !query || [i.title, i.subtitle, i.keywords, i.section].some(f => f && f.toLowerCase().includes(query));
+  let shown = 0;
+  newTriggerSections().forEach(title => {
+    if (g_newTriggerCategory && title !== g_newTriggerCategory) return;
+    const rows = items.filter(i => i.section === title && matches(i));
+    if (!rows.length) return;
+    shown += rows.length;
+    const hdr = document.createElement('div');
+    hdr.className = 'picker-section-header';
+    hdr.textContent = title;
+    container.appendChild(hdr);
+    const card = document.createElement('div');
+    card.className = 'dialog-card';
+    container.appendChild(card);
+    rows.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'picker-row';
+      row.innerHTML = `
+        <div class="dialog-row-icon ${item.icon.includes('addon-icon') ? 'icon-image' : ''}">${item.icon}</div>
+        <div class="picker-row-text">${escapeHtml(item.title)}${item.subtitle ? `<div class="picker-row-sub">${escapeHtml(item.subtitle)}</div>` : ''}</div>
+        ${item.detail ? `<span class="picker-row-detail">${escapeHtml(item.detail)}</span>` : ''}
+        <i class="f7-icons picker-row-chevron">chevron_right</i>`;
+      // The screen closes first: what a row opens (a prompt, a sheet, the action list) replaces it
+      row.onclick = () => { closeNewTrigger(); setTimeout(item.handler, 0); };
+      card.appendChild(row);
+    });
+  });
+  if (!shown) container.innerHTML = '<div class="picker-empty">No Triggers Found</div>';
+}
+
 function showAddTriggerSheet() {
-  showSheet('Add New Trigger', [
-    { label: 'Button, Gesture or Device Trigger', action: () => setTimeout(showBuiltInTriggerSheet, 250) },
-    { label: 'WiFi Network Trigger', action: () => promptComplexTrigger('wifi') },
-    { label: 'Bluetooth Device Trigger', action: () => promptComplexTrigger('bt') },
-    { label: 'Audio Output Trigger', action: () => promptAudioOutputTrigger() },
-    { label: 'Control Center Button', action: () => promptControlCenterTrigger() },
-    { label: 'Widget Button', action: () => promptWidgetButtonTrigger() },
-    { label: 'Focus Trigger', action: () => promptFocusTrigger() },
-    ...(watchAvailable() ? [
-      { label: 'Watch Face Trigger', action: () => promptWatchFaceTrigger() },
-      { label: 'Watch Battery Level Trigger', action: () => promptBatteryTrigger(true) },
-    ] : []),
-    { label: 'Notification Trigger', action: () => promptNotifTrigger() },
-    { label: 'App Launch Trigger', action: () => promptAppLaunchPicker() },
-    { label: 'App Exit Trigger', action: () => promptAppLaunchPicker(null, 'exit') },
-    { label: 'Long Press App Icon', action: () => promptAppLaunchPicker(null, 'hold') },
-    { label: 'Add-on Trigger', action: () => promptAddOnTrigger() },
-    { label: 'Scheduled Trigger', action: () => promptSchedTrigger() },
-    { label: 'Battery Level Trigger', action: () => promptBatteryTrigger() },
-    { label: 'Action Sequence Edited Trigger', action: () => promptSequenceEditedTrigger() },
-    { label: 'MQTT Topic Trigger', action: () => promptMqttTrigger() },
-    { label: 'NFC Tag Trigger', action: () => promptNfcTrigger() },
-  ]);
+  document.getElementById('newtrigger-search').value = '';
+  g_newTriggerCategory = null; // a fresh open starts at All
+  renderNewTriggerCategoryBar();
+  renderNewTrigger();
+  document.getElementById('newtrigger-dialog-backdrop').classList.add('visible');
+  setTimeout(() => document.getElementById('newtrigger-search').focus(), 100);
+}
+
+function closeNewTrigger() {
+  document.getElementById('newtrigger-dialog-backdrop').classList.remove('visible');
 }
 
 // The built-in triggers the app has, grouped like its Triggers screen. As there, a
@@ -16506,34 +16659,6 @@ function showTriggerVariantSheet(title, key) {
     label: `${variant.title}${triggerIsAdded(variant.key) ? ' — Added' : ''}`,
     action: () => addBuiltInTrigger(variant.key),
   })));
-}
-
-function showBuiltInTriggerSheet() {
-  const rows = [];
-  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
-    if (group.title === 'Home Button' && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false) return;
-    if (group.title === 'Apple Watch' && !watchAvailable()) return;
-    rows.push({ header: group.title });
-    // The nine gestures, by name only: each asks how many fingers, so a three-finger Tap is added
-    // without a two-finger Tap having to exist first
-    if (group.kinds) {
-      MULTI_FINGER_KINDS.forEach((_, kind) => {
-        rows.push({ label: multiFingerLabel(kind), action: () => showTriggerVariantSheet(multiFingerLabel(kind), MULTI_FINGER_KEYS_AT_2[kind]) });
-      });
-      return;
-    }
-    // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
-    const keys = group.keys.filter(key => !(key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true));
-    keys.filter(key => !triggerVariants(key)).forEach(key => {
-      rows.push({ label: `${defaultNameForKey(key)}${triggerIsAdded(key) ? ' ✓' : ''}`, action: () => addBuiltInTrigger(key) });
-    });
-    // The gestures of a bar the same way: each asks where
-    BAR_KEYS.forEach((positions, kind) => {
-      const first = positions.find(key => key);
-      if (keys.includes(first)) rows.push({ label: BAR_KINDS[kind], action: () => showTriggerVariantSheet(BAR_KINDS[kind], first) });
-    });
-  });
-  showSheet('Built-in Triggers', rows);
 }
 
 function promptMqttTrigger(editKey = null) {
