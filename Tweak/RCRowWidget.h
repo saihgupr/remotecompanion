@@ -7,11 +7,3 @@
 
 // Call before SpringBoard builds its layouts (from %ctor)
 void RCRowWidgetInstall(void);
-
-// Whether this home screen icon is one of RC's button widgets, and its size now
-BOOL RCRowWidgetCanUse(id icon);
-BOOL RCRowWidgetIsMedium(id icon);
-BOOL RCRowWidgetIsRow(id icon);
-
-// Changes the widget of this SBIconView to one row, or back to medium
-void RCRowWidgetSet(UIView *iconView, BOOL row);

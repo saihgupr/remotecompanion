@@ -95,25 +95,16 @@ static BOOL rc_row_is_ours(id widget) {
     return [kind isKindOfClass:[NSString class]] && [kind hasPrefix:kButtonsKind];
 }
 
-BOOL RCRowWidgetCanUse(id icon) {
+static BOOL rc_row_can_use(id icon) {
     if (!sRow || ![icon isKindOfClass:objc_getClass("SBWidgetIcon")]) return NO;
     NSArray *widgets = ((id (*)(id, SEL))objc_msgSend)(icon, @selector(iconDataSources));
     for (id widget in widgets) if (!rc_row_is_ours(widget)) return NO;
     return widgets.count > 0;
 }
 
-static BOOL rc_row_has_size(id icon, id size) {
-    if (!RCRowWidgetCanUse(icon)) return NO;
-    if (sObjects) return [((id (*)(id, SEL))objc_msgSend)(icon, @selector(gridSizeClass)) isEqual:size];
-    return ((NSUInteger (*)(id, SEL))objc_msgSend)(icon, @selector(gridSizeClass)) == [size unsignedIntegerValue];
-}
-
-BOOL RCRowWidgetIsMedium(id icon) { return rc_row_has_size(icon, sMedium); }
-BOOL RCRowWidgetIsRow(id icon) { return rc_row_has_size(icon, sRow); }
-
 // While a saved layout is read, iOS asks before the icon has its widget
 static BOOL rc_row_may_be_ours(id icon) {
-    return ![((id (*)(id, SEL))objc_msgSend)(icon, @selector(iconDataSources)) count] || RCRowWidgetCanUse(icon);
+    return ![((id (*)(id, SEL))objc_msgSend)(icon, @selector(iconDataSources)) count] || rc_row_can_use(icon);
 }
 
 static NSUInteger (*orig_supported)(id, SEL);
@@ -141,61 +132,24 @@ static BOOL rc_row_valid(id self, SEL _cmd, id widget, id size) {
     return orig_valid(self, _cmd, widget, [size isEqual:sRow] && rc_row_is_ours(widget) ? sMedium : size);
 }
 
-// Other widgets, such as Calendar, do have an extra large size: the Add Widget screen must not offer it
-static void (*orig_gallery)(id, SEL, id, NSUInteger, BOOL);
-static void rc_row_gallery(id self, SEL _cmd, id from, NSUInteger allowed, BOOL all) {
-    orig_gallery(self, _cmd, from, allowed & ~((NSUInteger)1 << kRow), all);
-}
-
-static void (*orig_gallery_set)(id, SEL, id, id, BOOL);
-static void rc_row_gallery_set(id self, SEL _cmd, id from, id allowed, BOOL all) {
-    orig_gallery_set(self, _cmd, from, ((id (*)(id, SEL, id))objc_msgSend)(allowed, @selector(gridSizeClassSetByRemovingGridSizeClass:), sRow), all);
-}
-
-#pragma mark - Changing the size
-
-void RCRowWidgetSet(UIView *iconView, BOOL row) {
-    if (![iconView respondsToSelector:@selector(icon)]) return;
-    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, @selector(icon));
-    if (!RCRowWidgetCanUse(icon) || RCRowWidgetIsRow(icon) == row) return;
-    id controller = ((id (*)(id, SEL))objc_msgSend)(objc_getClass("SBIconController"), @selector(sharedInstance));
-    id manager = [controller valueForKey:@"iconManager"];
-    // iOS 18 and later can resize a widget themselves
-    SEL resize = @selector(iconView:wantsResizeToGridSizeClass:completionHandler:);
-    if (sObjects && [manager respondsToSelector:resize]) {
-        ((void (*)(id, SEL, id, id, id))objc_msgSend)(manager, resize, iconView, row ? sRow : sMedium, nil);
-        return;
-    }
-    id folder = [[manager valueForKey:@"iconModel"] valueForKey:@"rootFolder"];
-    NSMutableArray *lists = [([folder valueForKey:@"lists"] ?: @[]) mutableCopy];
-    if ([folder respondsToSelector:@selector(todayList)] && [folder valueForKey:@"todayList"]) [lists addObject:[folder valueForKey:@"todayList"]];
-    SEL change = @selector(changeGridSizeClassOfContainedIcon:toGridSizeClass:gridCellInfoOptions:);
-    for (id list in lists) {
-        if (![[list valueForKey:@"icons"] containsObject:icon] || ![list respondsToSelector:change]) continue;
-        if (sObjects) ((id (*)(id, SEL, id, id, NSUInteger))objc_msgSend)(list, change, icon, row ? sRow : sMedium, 0);
-        else ((id (*)(id, SEL, id, NSUInteger, NSUInteger))objc_msgSend)(list, change, icon, row ? kRow : kMedium, 0);
-        break;
-    }
-    // The layout isn't saved for a new size alone
-    id model = [manager valueForKey:@"iconModel"];
-    if ([model respondsToSelector:@selector(markIconStateDirty)] && [model respondsToSelector:@selector(saveIconStateIfNeeded)]) {
-        ((void (*)(id, SEL))objc_msgSend)(model, @selector(markIconStateDirty));
-        ((void (*)(id, SEL))objc_msgSend)(model, @selector(saveIconStateIfNeeded));
-    }
-    // iOS keeps the widget's contents, and iOS 15 the height of Today View
-    UIView *listView = iconView;
-    while (listView && ![listView isKindOfClass:objc_getClass("SBIconListView")]) listView = listView.superview;
-    if ([listView respondsToSelector:@selector(layoutIconsNow)]) ((void (*)(id, SEL))objc_msgSend)(listView, @selector(layoutIconsNow));
-    [listView invalidateIntrinsicContentSize];
-    // The contents are kept for a while when they leave the screen, with their size
-    Ivar cache = class_getInstanceVariable([manager class], "_widgetMultiplexingManager");
-    id kept = cache ? object_getIvar(manager, cache) : nil;
-    if (![kept respondsToSelector:@selector(discardCachedRecentViewControllers)] || ![iconView respondsToSelector:@selector(updateCustomIconImageViewController)]) return;
-    ((void (*)(id, SEL, id))objc_msgSend)(iconView, @selector(setCustomIconImageViewController:), nil);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        ((void (*)(id, SEL))objc_msgSend)(kept, @selector(discardCachedRecentViewControllers));
-        ((void (*)(id, SEL))objc_msgSend)(iconView, @selector(updateCustomIconImageViewController));
+// The Add Widget screen offers a widget in the sizes it's made for. Others, such as Calendar, are made for
+// extra large too, but not for one row.
+static void rc_row_hook_gallery(Class descriptor) {
+    SEL offered = @selector(sbh_supportedSizeClasses);
+    if (![descriptor instancesRespondToSelector:offered]) return;
+    __block IMP orig = NULL;
+    // iOS 18 has its new size classes elsewhere, but still numbers here
+    BOOL objects = method_getTypeEncoding(class_getInstanceMethod(descriptor, offered))[0] == '@';
+    IMP mine = objects ? imp_implementationWithBlock(^id (id self) {
+        id sizes = ((id (*)(id, SEL))orig)(self, offered);
+        return !sizes || rc_row_is_ours(self) ? sizes : ((id (*)(id, SEL, id))objc_msgSend)(sizes, @selector(gridSizeClassSetByRemovingGridSizeClass:), sRow);
+    }) : imp_implementationWithBlock(^NSUInteger (id self) {
+        NSUInteger sizes = ((NSUInteger (*)(id, SEL))orig)(self, offered);
+        return rc_row_is_ours(self) ? sizes : sizes & ~((NSUInteger)1 << kRow);
     });
+    IMP old = NULL;
+    rc_row_hook(descriptor, offered, mine, &old);
+    orig = old;
 }
 
 #pragma mark - Setup
@@ -232,10 +186,6 @@ void RCRowWidgetInstall(void) {
     Class manager = objc_getClass("SBHIconManager");
     SEL valid = @selector(isWidgetValid:iconSizeClass:);
     if (sObjects && [manager instancesRespondToSelector:valid]) rc_row_hook(manager, valid, (IMP)rc_row_valid, (IMP *)&orig_valid);
-    Class gallery = objc_getClass("SBRootFolderController");
-    SEL present = @selector(presentWidgetEditingViewControllerFromViewController:withAllowedSizeClasses:allowingNonStackableItems:);
-    if ([gallery instancesRespondToSelector:present]) {
-        if (sObjects) rc_row_hook(gallery, present, (IMP)rc_row_gallery_set, (IMP *)&orig_gallery_set);
-        else rc_row_hook(gallery, present, (IMP)rc_row_gallery, (IMP *)&orig_gallery);
-    }
+    // One widget (Avocado on iOS 15), and a stack
+    for (NSString *name in @[@"CHSWidgetDescriptor", @"CHSAvocadoDescriptor", @"SBHWidgetStackDescriptor"]) rc_row_hook_gallery(NSClassFromString(name));
 }

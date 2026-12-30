@@ -29907,8 +29907,6 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
 // them the way it draws the app's.
 static NSString *const kRCAppMenuTypePrefix = @"rc.appmenu.";
 static NSString *const kRCWidgetSettingsTypePrefix = @"rc.widgetsettings.";
-static NSString *const kRCWidgetRowTypePrefix = @"rc.widgetrow.";
-static __weak UIView *g_widgetRowMenuView; // the widget whose menu has the item
 static NSString *rc_widget_kind_from_icon_view(UIView *iconView);
 
 // The icon the app picked for the item. An SBSApplicationShortcutIcon only knows how to draw itself,
@@ -29979,20 +29977,6 @@ static BOOL RC_AppMenuRun(id item) {
         lastAssistantFired = now;
         SRLogMin(@"[AppMenu] RC Assistant");
         RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
-        return YES;
-    }
-
-    // One Row and Two Rows in the same menu. The menu has to close first.
-    if ([type hasPrefix:kRCWidgetRowTypePrefix]) {
-        UIView *iconView = g_widgetRowMenuView;
-        g_widgetRowMenuView = nil;
-        BOOL row = [type hasSuffix:@"on"];
-        SRLogMin(@"[RCWidget] Changing a widget to %@", row ? @"one row" : @"two rows");
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSString *kind = rc_widget_kind_from_icon_view(iconView);
-            RCRowWidgetSet(iconView, row);
-            if (kind) [RCWidgetStore requestTimelineReloadOfKinds:@[kind]]; // it can show the last size's buttons
-        });
         return YES;
     }
 
@@ -32876,31 +32860,11 @@ static id RC_WidgetSettingsItem(UIView *iconView) {
     return item;
 }
 
-// Changes a medium button widget to one row and back (RCRowWidget)
-static id RC_WidgetRowItem(UIView *iconView) {
-    if (![iconView respondsToSelector:@selector(icon)] || rc_widget_view_is_preview(iconView)) return nil;
-    id icon = ((id (*)(id, SEL))objc_msgSend)(iconView, @selector(icon));
-    BOOL row = RCRowWidgetIsRow(icon);
-    if (!row && !RCRowWidgetIsMedium(icon)) return nil;
-    id item = objc_getClass("SBSApplicationShortcutItem") ? [objc_getClass("SBSApplicationShortcutItem") new] : nil;
-    @try {
-        [item setValue:[kRCWidgetRowTypePrefix stringByAppendingString:row ? @"off" : @"on"] forKey:@"type"];
-        [item setValue:row ? @"Two Rows" : @"One Row" forKey:@"localizedTitle"];
-        id symbol = RC_AppMenuIcon(row ? @"rectangle.expand.vertical" : @"rectangle.compress.vertical");
-        if (symbol) [item setValue:symbol forKey:@"icon"];
-    } @catch (NSException *exception) {
-        return nil;
-    }
-    if (item) g_widgetRowMenuView = iconView;
-    return item;
-}
-
 %group RCWidgetSettingsMenu
 %hook SBIconView
 - (NSArray *)effectiveApplicationShortcutItems {
     NSArray *items = %orig;
-    id row = RC_WidgetRowItem((UIView *)self), ours = RC_WidgetSettingsItem((UIView *)self);
-    if (row) items = [(items ?: @[]) arrayByAddingObject:row];
+    id ours = RC_WidgetSettingsItem((UIView *)self);
     return ours ? [(items ?: @[]) arrayByAddingObject:ours] : items;
 }
 %end
