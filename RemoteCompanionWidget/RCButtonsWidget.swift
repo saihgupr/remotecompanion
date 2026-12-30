@@ -490,7 +490,7 @@ struct RCButtonsWidgetView: View {
                         ForEach(0..<buttons.count, id: \.self) { index in
                             let (button, cell) = buttons[index]
                             let layout = RCTileLayout(slot: entry.slot, family: family, columns: columns, rows: rows, header: showsHeader, cell: cell)
-                            RCButtonTileView(slotNumber: entry.slot.slot, button: button, tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
+                            RCButtonTileView(slotNumber: entry.slot.slot, button: button.at(size: size), tileStyle: entry.slot.tileStyle, layout: layout, usesLink: family != .systemSmall, tapEffect: entry.slot.tapEffect)
                                 .frame(width: max(0, across * CGFloat(cell.columns) - 8), height: max(0, down * CGFloat(cell.rows) - 8))
                                 .offset(x: across * CGFloat(cell.column), y: down * CGFloat(cell.row))
                         }

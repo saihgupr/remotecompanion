@@ -25,7 +25,8 @@ extern NSString *const RCWidgetTargetTypeAssistant;
 // A button's "iconStyle", when its icon isn't the normal one: tiny in the corner, or none
 extern NSString *const RCWidgetIconStyleCorner;
 extern NSString *const RCWidgetIconStyleNone;
-// A button's "iconScale", in percent, when it isn't 100. "iconFit" makes the icon as large as there's room for.
+// A button's "iconScale", in percent, and "iconFit", which makes the icon as large as there's room for. Both have
+// a value for each size, and aren't there when none is set. A single value counts for every size.
 extern const NSInteger RCWidgetLeastIconScale;
 extern const NSInteger RCWidgetMostIconScale;
 extern NSString *const RCWidgetTargetTypeValue; // only shows a value; a tap reads it again
@@ -58,6 +59,11 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 + (NSInteger)shownInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 /// Whether one more button would be shown
 + (BOOL)hasRoomInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// A button's icon settings, a value for each size
++ (NSArray<NSNumber *> *)iconScalesOfButton:(nullable NSDictionary *)btn;
++ (NSArray<NSNumber *> *)iconFitsOfButton:(nullable NSDictionary *)btn;
+/// The button as it's drawn at this size, with one "iconScale" and "iconFit"
++ (NSDictionary *)button:(NSDictionary *)btn atSize:(NSInteger)size;
 /// Rows there's room for, and columns
 + (NSInteger)mostRowsForSize:(NSInteger)size;
 + (NSInteger)mostColumnsForSize:(NSInteger)size;

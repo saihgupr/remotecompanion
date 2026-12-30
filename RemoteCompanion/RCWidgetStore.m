@@ -117,6 +117,34 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return manual;
 }
 
++ (NSArray<NSNumber *> *)iconScalesOfButton:(NSDictionary *)btn {
+    id raw = btn[@"iconScale"];
+    NSMutableArray<NSNumber *> *scales = [NSMutableArray array];
+    for (NSUInteger size = 0; size < 3; size++) {
+        id value = [raw isKindOfClass:[NSArray class]] ? ([raw count] > size ? raw[size] : nil) : raw;
+        NSInteger scale = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 0;
+        [scales addObject:@(scale > 0 ? MAX(RCWidgetLeastIconScale, MIN(RCWidgetMostIconScale, scale)) : 100)];
+    }
+    return scales;
+}
+
++ (NSArray<NSNumber *> *)iconFitsOfButton:(NSDictionary *)btn {
+    id raw = btn[@"iconFit"];
+    if ([raw isKindOfClass:[NSArray class]]) return [self manualFrom:raw];
+    BOOL fit = [raw respondsToSelector:@selector(boolValue)] && [raw boolValue];
+    NSMutableArray<NSNumber *> *fits = [NSMutableArray array];
+    while (fits.count < 3) [fits addObject:@(fit)];
+    return fits;
+}
+
++ (NSDictionary *)button:(NSDictionary *)btn atSize:(NSInteger)size {
+    if (!btn[@"iconScale"] && !btn[@"iconFit"]) return btn;
+    NSMutableDictionary *sized = [btn mutableCopy];
+    sized[@"iconScale"] = [self iconScalesOfButton:btn][(NSUInteger)size];
+    sized[@"iconFit"] = [self iconFitsOfButton:btn][(NSUInteger)size];
+    return sized;
+}
+
 // A place for each size, @[] where the button was never put anywhere. nil when that's all of them.
 + (nullable NSArray<RCWidgetCellArray *> *)placesFrom:(id)raw {
     NSMutableArray<RCWidgetCellArray *> *places = [NSMutableArray array];
@@ -460,9 +488,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
                 if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
                 if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"hideName"] boolValue]) button[@"hideName"] = @YES;
-                NSInteger iconScale = [rawBtn[@"iconScale"] respondsToSelector:@selector(integerValue)] ? [rawBtn[@"iconScale"] integerValue] : 0;
-                if (iconScale > 0 && iconScale != 100) button[@"iconScale"] = @(MAX(RCWidgetLeastIconScale, MIN(RCWidgetMostIconScale, iconScale)));
-                if ([rawBtn[@"iconFit"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"iconFit"] boolValue]) button[@"iconFit"] = @YES;
+                NSArray<NSNumber *> *iconScales = [self iconScalesOfButton:rawBtn], *iconFits = [self iconFitsOfButton:rawBtn];
+                if ([NSSet setWithArray:iconScales].count > 1 || iconScales.firstObject.integerValue != 100) button[@"iconScale"] = iconScales;
+                if ([iconFits containsObject:@YES]) button[@"iconFit"] = iconFits;
                 button[@"places"] = [self placesFrom:rawBtn[@"places"]];
                 [buttons addObject:button];
             }
@@ -632,8 +660,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             } mutableCopy];
             if ([btn[@"value"] length]) shown[@"hasValue"] = @YES; // not the command itself
             if (btn[@"iconStyle"]) shown[@"iconStyle"] = btn[@"iconStyle"];
-            if ([btn[@"iconFit"] boolValue]) shown[@"iconFit"] = @YES;
-            if (btn[@"iconScale"]) shown[@"iconScale"] = btn[@"iconScale"];
+            if (btn[@"iconFit"]) shown[@"iconFits"] = btn[@"iconFit"];
+            if (btn[@"iconScale"]) shown[@"iconScales"] = btn[@"iconScale"];
             if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
             if (manual) shown[@"cells"] = @[cells[0].count ? cells[0][index] : @[], cells[1].count ? cells[1][index] : @[], cells[2].count ? cells[2][index] : @[]];
             [buttonsSnapshot addObject:shown];
