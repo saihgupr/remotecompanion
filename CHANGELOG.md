@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).
 
 ### Fixed
+- **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Tiles per row after Split View**: in the Compact layout, rotating back to portrait with a trigger open in Split View could leave the tiles at their Split View size, with fewer per row than chosen.
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Title moving when opening a trigger**: the title of the Triggers screen no longer shifts as a trigger opens, or after coming back from one.
