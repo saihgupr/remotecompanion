@@ -14513,9 +14513,9 @@ function selectHAEntity(item) {
     const old = editIdx !== null ? parseHACommand(oldCmd) : null;
     const tick = (svc, verb) => old && (old.service === svc || old.service.split('.').pop() === verb) ? ' ✓' : '';
     showSheet(`Control ${friendlyName}`, [
-      { label: `Toggle (${friendlyName})${tick(`${domain}.toggle`, 'toggle')}`, action: () => apply(`ha toggle ${entityId}`, 'Toggle') },
-      { label: `Turn On (${friendlyName})${tick(`${domain}.turn_on`, 'turn_on')}`, action: () => apply(`ha turn_on ${entityId}`, 'Turn On') },
-      { label: `Turn Off (${friendlyName})${tick(`${domain}.turn_off`, 'turn_off')}`, action: () => apply(`ha turn_off ${entityId}`, 'Turn Off') }
+      { label: `Toggle${tick(`${domain}.toggle`, 'toggle')}`, action: () => apply(`ha toggle ${entityId}`, 'Toggle') },
+      { label: `Turn On${tick(`${domain}.turn_on`, 'turn_on')}`, action: () => apply(`ha turn_on ${entityId}`, 'Turn On') },
+      { label: `Turn Off${tick(`${domain}.turn_off`, 'turn_off')}`, action: () => apply(`ha turn_off ${entityId}`, 'Turn Off') }
     ]);
   }
 }
