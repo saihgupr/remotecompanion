@@ -1201,8 +1201,9 @@
     }
     .dialog-row-icon i { font-size: 22px; }
     .dialog-row-icon svg { width: 22px; height: 22px; }
-    /* New Trigger dialog: match iOS inset-grouped contrast, header, chips, and icon weight */
-    #newtrigger-dialog-backdrop .dialog-box {
+    /* New Trigger & Select Action dialogs: match iOS inset-grouped contrast, header, chips, and icon weight */
+    #newtrigger-dialog-backdrop .dialog-box,
+    #picker-dialog-backdrop .dialog-box {
       background: var(--rc-panel-bg);
       border: 0.5px solid var(--rc-border-strong);
       border-radius: 18px;
@@ -1273,43 +1274,59 @@
     }
     .newtrigger-close:hover { background: var(--rc-fill-strong); color: var(--rc-label); }
     .newtrigger-close i { font-size: 14px; font-weight: 700; }
-    #newtrigger-dialog-backdrop .app-picker-search-wrap {
+    #newtrigger-dialog-backdrop .app-picker-search-wrap,
+    #picker-dialog-backdrop .app-picker-search-wrap {
       background: var(--rc-surface); border: 0.5px solid var(--rc-border);
     }
-    #newtrigger-category-bar {
+    #newtrigger-category-bar,
+    #picker-category-bar {
       padding: 2px 22px 10px 0;
       -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
       mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
     }
-    #newtrigger-category-bar .cat-chip {
+    #newtrigger-category-bar .cat-chip,
+    #picker-category-bar .cat-chip {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 6px 12px; font-size: 13px; font-weight: 600;
     }
-    #newtrigger-category-bar .cat-chip i { font-size: 13px; line-height: 1; }
-    #newtrigger-category-bar .cat-chip svg { width: 13px; height: 13px; flex-shrink: 0; display: block; }
-    #newtrigger-content {
+    #newtrigger-category-bar .cat-chip i,
+    #picker-category-bar .cat-chip i { font-size: 13px; line-height: 1; }
+    #newtrigger-category-bar .cat-chip svg,
+    #picker-category-bar .cat-chip svg { width: 13px; height: 13px; flex-shrink: 0; display: block; }
+    #newtrigger-content,
+    #picker-content {
       max-height: 60vh; max-height: 60dvh; padding-bottom: 14px;
     }
-    #newtrigger-content .picker-section-header {
+    #newtrigger-content .picker-section-header,
+    #picker-content .picker-section-header {
       display: flex; align-items: center; gap: 7px;
       font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em;
       padding: 0 10px; margin: 18px 0 6px;
     }
-    #newtrigger-content .picker-section-header i { font-size: 13px; line-height: 1; flex-shrink: 0; }
-    #newtrigger-content .picker-section-header svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
-    #newtrigger-content .dialog-card {
+    #newtrigger-content .picker-section-header i,
+    #picker-content .picker-section-header i { font-size: 13px; line-height: 1; flex-shrink: 0; }
+    #newtrigger-content .picker-section-header svg,
+    #picker-content .picker-section-header svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
+    #newtrigger-content .dialog-card,
+    #picker-content .dialog-card {
       margin: 0 0 6px; border-radius: 14px;
     }
-    #newtrigger-content .picker-row {
+    #newtrigger-content .picker-row,
+    #picker-content .picker-row {
       padding: 10px 14px; min-height: 52px;
     }
-    #newtrigger-content .picker-row + .picker-row::after { left: 58px; }
-    #newtrigger-content .dialog-row-icon {
+    #newtrigger-content .picker-row + .picker-row::after,
+    #picker-content .picker-row + .picker-row::after { left: 58px; }
+    #newtrigger-content .dialog-row-icon,
+    #picker-content .dialog-row-icon {
       color: var(--rc-label);
     }
-    #newtrigger-content .dialog-row-icon svg { width: 25px; height: 25px; }
-    #newtrigger-content .dialog-row-icon img.addon-icon { width: 28px; height: 28px; border-radius: 7px; }
-    #newtrigger-content .picker-row-chevron { color: var(--rc-label-3); font-size: 14px; font-weight: 600; }
+    #newtrigger-content .dialog-row-icon svg,
+    #picker-content .dialog-row-icon svg { width: 25px; height: 25px; }
+    #newtrigger-content .dialog-row-icon img.addon-icon,
+    #picker-content .dialog-row-icon img.addon-icon { width: 28px; height: 28px; border-radius: 7px; }
+    #newtrigger-content .picker-row-chevron,
+    #picker-content .picker-row-chevron { color: var(--rc-label-3); font-size: 14px; font-weight: 600; }
     /* New Trigger rows: a second line (what it can be added as) and an "Added" mark */
     .picker-row-sub { font-size: 13px; color: var(--rc-label-2); margin-top: 1px; }
     .picker-row-detail { font-size: 15px; color: var(--rc-label-2); margin-right: 8px; flex-shrink: 0; }
@@ -1553,6 +1570,7 @@
       overflow: hidden;
     }
     #newtrigger-dialog-backdrop .app-launch-dialog > div:nth-child(2),
+    #picker-dialog-backdrop .app-launch-dialog > div:nth-child(2),
     .app-launch-dialog > div:nth-child(3) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .app-picker-search-wrap {
       display: flex; align-items: center; gap: 8px;
@@ -2819,18 +2837,18 @@
 <!-- ══ ACTION PICKER DIALOG ════════════════════════════════════════════════ -->
 <div class="dialog-backdrop" id="picker-dialog-backdrop" onclick="_pickerBackdropClick(event)">
   <div class="dialog-box app-launch-dialog" style="max-width: 480px; width: 90%;">
-    <div class="dialog-title" id="picker-dialog-title">Select Action</div>
-    <div class="dialog-msg" style="text-align:center;padding:0 16px 6px">Choose an action to add to this trigger.</div>
-    <div style="padding:0 14px 10px; display:flex; flex-direction:column; flex:1; min-height:0;">
-      <div class="app-picker-search-wrap">
+    <div class="newtrigger-header" id="picker-header">
+      <button type="button" class="newtrigger-back" id="picker-back-btn" onclick="closePickerGroup()"><i class="f7-icons">chevron_left</i><span>Back</span></button>
+      <div class="dialog-title" id="picker-dialog-title">Select Action</div>
+      <button type="button" class="newtrigger-close" aria-label="Close" onclick="closePickerPanel()"><i class="f7-icons">xmark</i></button>
+    </div>
+    <div style="padding:0 14px 12px; display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div class="app-picker-search-wrap" id="picker-search-wrap">
         <i class="f7-icons" style="font-size:16px;color:var(--rc-label-2);flex-shrink:0">search</i>
-        <input class="app-picker-search" type="text" placeholder="Search actions…" id="action-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderPickerSections()">
+        <input class="app-picker-search" type="text" placeholder="Search Actions" id="action-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderPickerSections()">
       </div>
       <div class="picker-category-bar" id="picker-category-bar"></div>
-      <div class="app-picker-list" id="picker-content" style="max-height: 48vh; max-height: 48dvh; overflow-y: auto;"></div>
-    </div>
-    <div class="dialog-btns">
-      <button onclick="closePickerPanel()">Cancel</button>
+      <div class="app-picker-list" id="picker-content" style="overflow-y: auto;"></div>
     </div>
   </div>
 </div>
@@ -9834,6 +9852,13 @@ function promptLevelAction(prefix, idx) {
   promptNumberSetting({ title, label: 'Percent', value: current, placeholder: prefix === 'flashlight ' ? '100' : '50', min, max: 100, note,
     saveLabel: idx === null ? 'Add' : 'Save', allowsRound: roundAvailableAt(idx) }, n => {
     if (idx === null) { addActionToCurrent(`${prefix}${n}`); return; }
+    storeCommandAt(actions, idx, `${prefix}${n}`);
+    saveConfig(); renderActionList();
+  });
+}
+
+// ── Toast Action Modal ──
+function promptToastModal(initialCmd = '', editIdx = null) {
   g_editingToastIdx = editIdx;
   setBannerTextMode(null);
   varEdStart({ mode: 'toast', typed: {}, nameText: '', picked: null, typingNew: false }, null); // names for the + menus
@@ -10982,28 +11007,65 @@ function groupPickerActions(actions) {
   return out;
 }
 
+function actionPickerSectionIcon(title) {
+  const glyph = name => `<i class="f7-icons">${name}</i>`;
+  const map = {
+    'Media': () => glyph('play_fill'),
+    'Sound': () => glyph('speaker_2_fill'),
+    'Capture': () => glyph('camera_fill'),
+    'Apps & Navigation': () => glyph('square_grid_2x2_fill'),
+    'Device Controls': () => switch2IconSVG(),
+    'Apple Watch': () => watchIconSVG(),
+    'Connectivity': () => glyph('wifi'),
+    'System': () => glyph('gear'),
+    'Integrations': () => glyph('link'),
+    'Add-ons': () => puzzleIconSVG(),
+    'Scripting & Logic': () => glyph('arrow_branch'),
+    'Developer': () => glyph('chevron_right_square_fill'),
+  };
+  return map[title] ? map[title]() : '';
+}
+
+function pickerIconMarkup(act) {
+  if (act.iconUrl) return `<img class="addon-icon" src="${escapeHtml(act.iconUrl)}" alt="">`;
+  if (act.cmd === 'bluetooth toggle' || act.cmd === '__BT_CONNECT__' || act.cmd === '__BT_DISCONNECT__') return bluetoothIconSVG();
+  if (act.cmd === '__AIRPLAY_CONNECT__' || act.cmd === 'airplay disconnect') return airplayAudioIconSVG();
+  if (act.cmd === 'open control center') return switch2IconSVG();
+  if (act.cmd === '__WATCH_FACE__') return watchIconSVG('face');
+  if (act.fromAddOn && (act.icon === 'puzzlepiece' || act.icon === 'puzzlepiece_fill')) return puzzleIconSVG();
+  return iconMarkup(act);
+}
+
+function syncPickerChrome() {
+  const header = document.getElementById('picker-header');
+  const titleEl = document.getElementById('picker-dialog-title');
+  const searchWrap = document.getElementById('picker-search-wrap');
+  const catBar = document.getElementById('picker-category-bar');
+  const subview = !!g_pickerGroup;
+  if (header) header.classList.toggle('subview', subview);
+  if (titleEl) titleEl.textContent = subview ? (g_pickerGroup.name || 'Select Action') : 'Select Action';
+  if (searchWrap) searchWrap.style.display = subview ? 'none' : '';
+  if (catBar) catBar.style.display = subview ? 'none' : '';
+}
+
 function renderPickerCategoryBar() {
   const bar = document.getElementById('picker-category-bar');
   if (!bar) return;
   bar.innerHTML = '';
-  if (g_pickerGroup) {
-    bar.style.display = 'none';
-    return;
-  }
-  bar.style.display = '';
-  const mkChip = (label, title) => {
+  const mkChip = (label, title, iconHTML) => {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'cat-chip' + ((title === g_pickerCategory) ? ' active' : '');
-    btn.textContent = label;
+    btn.innerHTML = `${iconHTML || ''}<span>${escapeHtml(label)}</span>`;
     btn.addEventListener('click', () => selectPickerCategory(title, btn));
     bar.appendChild(btn);
   };
-  mkChip('All', null);
+  mkChip('All', null, '<i class="f7-icons">square_grid_2x2_fill</i>');
   ACTION_SECTIONS.forEach(sec => {
     if (sec.title === 'Apple Watch' && !watchAvailable()) return;
     if (sec.title === 'Developer' && !config.developerMode) return;
-    if (sec.title === 'Apple Watch' && !watchAvailable()) return;
-    mkChip(sec.title, sec.title);
+    if (!sec.actions.some(a => pickerActionAvailable(sec, a))) return;
+    mkChip(sec.title, sec.title, actionPickerSectionIcon(sec.title));
   });
 }
 
@@ -11022,22 +11084,22 @@ function showActionPickerPanel() {
   document.getElementById('action-search').value = '';
   g_pickerCategory = null; // fresh open starts at All, like a new iOS picker VC
   g_pickerGroup = null;
-  document.getElementById('picker-dialog-title').textContent = 'Select Action';
   renderPickerCategoryBar();
   renderPickerSections();
+  const list = document.getElementById('picker-content');
+  if (list) list.scrollTop = 0;
   document.getElementById('picker-dialog-backdrop').classList.add('visible');
   setTimeout(() => document.getElementById('action-search').focus(), 100);
 }
 
 function closePickerPanel() {
   document.getElementById('picker-dialog-backdrop').classList.remove('visible');
+  g_pickerGroup = null;
 }
 
 function openPickerGroup(group) {
   g_pickerGroup = group;
   document.getElementById('action-search').value = '';
-  document.getElementById('picker-dialog-title').textContent = group.name;
-  renderPickerCategoryBar();
   renderPickerSections();
   const list = document.getElementById('picker-content');
   if (list) list.scrollTop = 0;
@@ -11046,8 +11108,6 @@ function openPickerGroup(group) {
 function closePickerGroup() {
   g_pickerGroup = null;
   document.getElementById('action-search').value = '';
-  document.getElementById('picker-dialog-title').textContent = 'Select Action';
-  renderPickerCategoryBar();
   renderPickerSections();
   const list = document.getElementById('picker-content');
   if (list) list.scrollTop = 0;
@@ -11079,66 +11139,76 @@ function pickerActionAvailable(sec, a) {
 function pickerRowFor(act) {
   const row = document.createElement('div');
   row.className = 'picker-row';
-  const chevron = (act.is_group || !act.needs_input) ? 'chevron_right' : 'ellipsis';
+  const isDrillIn = !!(act.is_group || act.addon);
+  const children = act.is_group ? act.children : (act.addon ? act.actions : null);
+  const subtitle = isDrillIn && children
+    ? `${children.length} ${children.length === 1 ? 'Action' : 'Actions'}`
+    : '';
+  const iconHTML = pickerIconMarkup(act);
+  const chevron = (isDrillIn || !act.needs_input) ? 'chevron_right' : 'ellipsis';
   row.innerHTML = `
-    <div class="dialog-row-icon ${act.iconUrl ? 'icon-image' : ''}">
-      ${iconMarkup(act)}
+    <div class="dialog-row-icon ${iconHTML.includes('addon-icon') ? 'icon-image' : ''}">
+      ${iconHTML}
     </div>
-    <div class="picker-row-text">${escapeHtml(act.name)}</div>
+    <div class="picker-row-text">${escapeHtml(act.name)}${subtitle ? `<div class="picker-row-sub">${escapeHtml(subtitle)}</div>` : ''}</div>
     <i class="f7-icons picker-row-chevron">${chevron}</i>
   `;
-  row.onclick = () => act.is_group ? openPickerGroup(act) : selectPickerAction(act);
+  row.onclick = () => {
+    if (act.is_group) {
+      openPickerGroup(act);
+    } else if (act.addon) {
+      openPickerGroup({
+        name: act.name,
+        children: (act.actions || []).map(a => Object.assign({}, a, { name: a.shortName || a.name })),
+      });
+    } else {
+      selectPickerAction(act);
+    }
+  };
   return row;
 }
 
 function renderPickerSections() {
-  const query = document.getElementById('action-search').value.toLowerCase().trim();
+  syncPickerChrome();
   const container = document.getElementById('picker-content');
   container.innerHTML = '';
-  const matches = a => a.name.toLowerCase().includes(query) ||
-    (a.cmd && a.cmd.toLowerCase().includes(query)) ||
-    (a.keywords && a.keywords.toLowerCase().includes(query));
 
-  // An integration family's own list, reached from its row
+  // An integration family or add-on's own list, reached from its row
   if (g_pickerGroup) {
+    const children = g_pickerGroup.children || [];
+    if (!children.length) {
+      container.innerHTML = '<div class="picker-empty">No Actions Found</div>';
+      return;
+    }
     const card = document.createElement('div');
     card.className = 'dialog-card';
     container.appendChild(card);
-
-    const back = document.createElement('div');
-    back.className = 'picker-row';
-    back.innerHTML = `
-      <div class="dialog-row-icon">
-        <i class="f7-icons">chevron_left</i>
-      </div>
-      <div class="picker-row-text">Back</div>
-    `;
-    back.onclick = closePickerGroup;
-    card.appendChild(back);
-
-    g_pickerGroup.children.filter(a => !query || matches(a)).forEach(act => {
-      card.appendChild(pickerRowFor(act));
-    });
+    children.forEach(act => card.appendChild(pickerRowFor(act)));
     return;
   }
+
+  const query = normalizeNewTriggerText(document.getElementById('action-search').value);
+  const matches = (sec, a) => !query || [a.name, a.cmd, a.keywords, sec.title].some(f => f && normalizeNewTriggerText(f).includes(query));
 
   const sections = (g_pickerCategory
     ? ACTION_SECTIONS.filter(sec => sec.title === g_pickerCategory)
     : ACTION_SECTIONS).filter(sec => sec.title !== 'Apple Watch' || watchAvailable());
 
+  let shown = 0;
   sections.forEach(sec => {
     // Searching finds an add-on's actions themselves, in place of its row
     const base = (sec.fromAddOn && query) ? sec.actions.flatMap(r => r.actions || [r]) : sec.actions;
     const actions = base.filter(a => pickerActionAvailable(sec, a));
     // Searching stays flat, like the iOS picker; browsing folds each family into one row
     const filtered = query
-      ? actions.filter(matches)
+      ? actions.filter(a => matches(sec, a))
       : (sec.title === 'Integrations' ? groupPickerActions(actions) : actions);
     if (filtered.length === 0) return;
 
+    shown += filtered.length;
     const hdr = document.createElement('div');
     hdr.className = 'picker-section-header';
-    hdr.textContent = sec.title;
+    hdr.innerHTML = `${actionPickerSectionIcon(sec.title)}<span>${escapeHtml(sec.title)}</span>`;
     container.appendChild(hdr);
 
     const card = document.createElement('div');
@@ -11146,6 +11216,8 @@ function renderPickerSections() {
     container.appendChild(card);
     filtered.forEach(act => card.appendChild(pickerRowFor(act)));
   });
+
+  if (!shown) container.innerHTML = '<div class="picker-empty">No Actions Found</div>';
 }
 
 // Where the next new action goes (Add Action to This Option sets it); null adds at the end. Used once.
