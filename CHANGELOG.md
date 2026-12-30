@@ -33,6 +33,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Choosing a condition from a search**: the choice was saved, but the list of conditions stayed open, so choosing it again added it twice. It now goes back to the actions. A condition found with a search in the Compact layout opens as it should.
+- **Done while searching for an icon**: the icon page hid Done during a search, so the search had to be canceled first. Done now stays at the top.
 - **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
 - **Locks and screenshots after an overlapping Power press**: when the Power button was released while RC was repeating an earlier press, RC took it for still held. Locking by other tweaks, such as double tap to lock, then did nothing until the next Power press, which could also take a screenshot. RC also no longer looks for Home + Power on devices without a Home button ([#277](https://github.com/saihgupr/RemoteCompanion/issues/277)).
 - **Bluetooth Toggle after Control Center**: when Bluetooth was turned off with Control Center's button, which only stops its connections, the toggle turned it off completely. It now turns it back on ([#261](https://github.com/saihgupr/RemoteCompanion/issues/261)).
