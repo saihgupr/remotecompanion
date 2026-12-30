@@ -58,6 +58,9 @@ int main(void) {
               || sound(RCWidgetCellsByMoving(@[C(0,0,2,2), C(2,0,1,2), C(2,2,1,1), C(0,2,2,1)], 1, 0, 0, 3, 3), 3, 3));
 
         CHECK("wider, next one moves", [RCWidgetCellsByResizing(@[C(0,0,1,1), C(1,0,1,1)], 0, 2, 1, 2, 2) isEqual:(@[C(0,0,2,1), C(0,1,1,1)])]);
+        CHECK("wider, the row moves over", [RCWidgetCellsByResizing(@[C(0,0,1,1), C(1,0,1,1), C(2,0,2,1)], 0, 2, 1, 5, 1) isEqual:(@[C(0,0,2,1), C(2,0,1,1), C(3,0,2,1)])]);
+        CHECK("wider into a gap, the next stays", [RCWidgetCellsByResizing(@[C(0,0,1,1), C(2,0,1,1)], 0, 2, 1, 4, 1) isEqual:(@[C(0,0,2,1), C(2,0,1,1)])]);
+        CHECK("higher, the column moves down", [RCWidgetCellsByResizing(@[C(0,0,1,1), C(0,1,1,1), C(1,1,1,1)], 0, 1, 2, 2, 3) isEqual:(@[C(0,0,1,2), C(0,2,1,1), C(1,1,1,1)])]);
         CHECK("wider at the edge grows left", [RCWidgetCellsByResizing(@[C(1,0,1,1)], 0, 2, 1, 2, 2) isEqual:(@[C(0,0,2,1)])]);
         NSArray *grown = RCWidgetCellsByResizing(four, 0, 2, 1, 2, 2);
         CHECK("wider when full hides one", shown(grown) == 3 && sound(grown, 2, 2));

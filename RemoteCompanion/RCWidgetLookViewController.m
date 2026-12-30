@@ -3,6 +3,7 @@
 #import "RCSymbolPickerViewController.h"
 #import "RCWidgetEditorViewController.h"
 #import "RCWidgetStore.h"
+#import "RCColorPicker.h"
 
 static UIColor *RCWidgetLookBackground(void) {
     RCConfigManager *cm = [RCConfigManager sharedManager];
@@ -267,6 +268,13 @@ typedef NS_ENUM(NSInteger, RCWidgetLookRow) { RowButton, RowOriginal, RowIconSwi
 }
 
 - (void)colorTapped:(UIButton *)sender {
+    if (sender.tag == (NSInteger)[RCWidgetStore availableTintNames].count) {
+        __weak typeof(self) weakSelf = self;
+        [RCColorPicker showFrom:self source:sender color:[RCWidgetStore uiColorForTintName:self.tint] changed:^(NSString *tint) {
+            weakSelf.tint = tint;
+        } settled:^{ [weakSelf refresh]; }];
+        return;
+    }
     self.tint = [RCWidgetStore availableTintNames][(NSUInteger)sender.tag];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self refresh];

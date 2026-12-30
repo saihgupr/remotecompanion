@@ -64,6 +64,8 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 + (NSInteger)shownInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 /// Whether one more button would be shown
 + (BOOL)hasRoomInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Its own Show Name ("hideName", for both on and off), or else the widget's Show Names
++ (BOOL)showsNameOfButton:(nullable NSDictionary *)btn inSlot:(nullable NSDictionary *)slot;
 /// A button's icon settings, a value for each size
 + (NSArray<NSNumber *> *)iconScalesOfButton:(nullable NSDictionary *)btn;
 + (NSArray<NSNumber *> *)iconFitsOfButton:(nullable NSDictionary *)btn;
@@ -95,6 +97,8 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// Supported button tint names shared 1:1 with RemoteCompanionWidget.
 + (NSArray<NSString *> *)availableTintNames;
+/// A color's name, or "#rrggbb" for any other. nil for anything else.
++ (nullable NSString *)tintFrom:(nullable id)raw;
 + (NSString *)displayNameForTintName:(nullable NSString *)tintName;
 + (UIColor *)uiColorForTintName:(nullable NSString *)tintName;
 

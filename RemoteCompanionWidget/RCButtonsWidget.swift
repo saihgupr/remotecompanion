@@ -52,7 +52,7 @@ struct RCTileLayout {
     let tight: Bool
     let wide: Bool
     let iconLeft: Bool
-    let showNames: Bool
+    let roomForName: Bool
     let side: CGFloat
     let width: CGFloat
     let height: CGFloat
@@ -70,7 +70,7 @@ struct RCTileLayout {
         // A low button only has room for the name beside the icon, and a small one for no name
         let low = height < 48
         iconLeft = width >= 120 && (slot.iconLeft || low)
-        showNames = slot.showNames && (iconLeft || (!low && width >= 50))
+        roomForName = iconLeft || (!low && width >= 50)
         side = min(width, height)
         self.width = width
         self.height = height
@@ -88,13 +88,15 @@ struct RCButtonTileContent: View {
     private var tight: Bool { layout.tight }
     private var wide: Bool { layout.wide }
     private var iconLeft: Bool { layout.iconLeft }
-    private var showNames: Bool { layout.showNames && button.hideName != true }
+    // Its own Show Name, or else the widget's Show Names
+    private var named: Bool { button.hideName.map { !$0 } ?? layout.names }
+    private var showNames: Bool { layout.roomForName && named }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: wide ? 16 : 14, style: .continuous)
         Group {
             if let value = button.value {
-                valueBody(value, name: layout.names && button.hideName != true)
+                valueBody(value, name: named)
             } else if button.iconStyle != nil {
                 // Its name, even if names are hidden: it would be empty
                 valueBody(button.label, name: false)

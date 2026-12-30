@@ -28,7 +28,8 @@ NSArray<RCWidgetCellArray *> *RCWidgetCellsForPlaces(NSArray *places, NSInteger 
 // size. nil when they don't fit.
 NSArray<RCWidgetCellArray *> *_Nullable RCWidgetCellsByMoving(NSArray<RCWidgetCellArray *> *cells, NSInteger index, NSInteger column, NSInteger row, NSInteger columns, NSInteger rows);
 
-// With a button's size changed. The ones in its way go elsewhere, or aren't shown when nothing is free.
+// With a button's size changed. The ones in its way move over, or go elsewhere, or aren't shown when
+// nothing is free.
 NSArray<RCWidgetCellArray *> *RCWidgetCellsByResizing(NSArray<RCWidgetCellArray *> *cells, NSInteger index, NSInteger wide, NSInteger high, NSInteger columns, NSInteger rows);
 
 // The empty places, one by one
