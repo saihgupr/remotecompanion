@@ -48,17 +48,22 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// A widget's grid, as in RCButtonsWidgetView. size: 0 small, 1 medium, 2 large.
 /// Each size keeps its rows however many buttons there are, except a small widget whose rows were
-/// never set: it has as many as it needs, up to two (two with manual positions).
+/// never set: it has as many as it needs, up to two (two with manual positions
+/// or a larger button).
 + (NSInteger)columnsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 + (NSInteger)rowsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count;
 /// Whether the buttons are where they were put ("manual" in the slot and "places" in each button, both
 /// with a value for each size), or else one after the other
 + (BOOL)isManualSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// The columns and rows a button covers with automatic positions ("spans" in the button), @[] for one of each
++ (NSArray<NSNumber *> *)spanOfButton:(nullable NSDictionary *)btn size:(NSInteger)size;
 /// Where each button goes, @[] for one that isn't shown (see RCWidgetGrid)
 + (NSArray<RCWidgetCellArray *> *)cellsInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 + (NSInteger)shownInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 /// Whether one more button would be shown
 + (BOOL)hasRoomInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
+/// Its own Show Name ("hideName", for both on and off), or else the widget's Show Names
++ (BOOL)showsNameOfButton:(nullable NSDictionary *)btn inSlot:(nullable NSDictionary *)slot;
 /// A button's icon settings, a value for each size
 + (NSArray<NSNumber *> *)iconScalesOfButton:(nullable NSDictionary *)btn;
 + (NSArray<NSNumber *> *)iconFitsOfButton:(nullable NSDictionary *)btn;
@@ -90,6 +95,8 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 
 /// Supported button tint names shared 1:1 with RemoteCompanionWidget.
 + (NSArray<NSString *> *)availableTintNames;
+/// A color's name, or "#rrggbb" for any other. nil for anything else.
++ (nullable NSString *)tintFrom:(nullable id)raw;
 + (NSString *)displayNameForTintName:(nullable NSString *)tintName;
 + (UIColor *)uiColorForTintName:(nullable NSString *)tintName;
 

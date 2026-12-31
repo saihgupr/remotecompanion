@@ -13,6 +13,7 @@
 #import "RCActionsViewController.h"
 #import "RCSettingsPageViewController.h"
 #import "RCCommandPickerViewController.h"
+#import "RCColorPicker.h"
 #import <notify.h>
 
 static const NSUInteger kMaxLabelLength = 32; // as RCWidgetStore keeps them
@@ -338,7 +339,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         return;
     }
     [self updateCanvas];
-    if (self.selectedId) [self.tableView reloadData]; // its width and height, with manual positions
+    if (self.selectedId) [self.tableView reloadData]; // its width and height
     else [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone]; // its columns and rows
 }
 
@@ -371,6 +372,33 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     }
 }
 
+// The buttons keep their sizes when the positions change between manual and automatic
+- (void)setSpansFromCells:(NSArray<RCWidgetCellArray *> *)cells size:(NSInteger)size {
+    [self.buttons enumerateObjectsUsingBlock:^(NSMutableDictionary *btn, NSUInteger i, __unused BOOL *stop) {
+        RCWidgetCell cell = RCWidgetCellFromArray(cells[i]);
+        if (cell.columns) [self setSpan:@[@(cell.columns), @(cell.rows)] ofButton:btn size:size];
+    }];
+}
+
+- (void)setSpan:(NSArray<NSNumber *> *)span ofButton:(NSMutableDictionary *)btn size:(NSInteger)size {
+    NSMutableArray *spans = [btn[@"spans"] mutableCopy] ?: [NSMutableArray array];
+    while ((NSInteger)spans.count < 3) [spans addObject:@[]];
+    spans[(NSUInteger)size] = span;
+    btn[@"spans"] = spans;
+}
+
+- (void)resizeCellsToSpansAtSize:(NSInteger)size {
+    NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:self.slotDict size:size];
+    for (NSUInteger i = 0; i < self.buttons.count; i++) {
+        NSArray<NSNumber *> *span = [RCWidgetStore spanOfButton:self.buttons[i] size:size];
+        RCWidgetCell cell = RCWidgetCellFromArray(cells[i]);
+        if (!span.count || !cell.columns || (span[0].integerValue == cell.columns && span[1].integerValue == cell.rows)) continue;
+        cells = RCWidgetCellsByResizing(cells, (NSInteger)i, span[0].integerValue, span[1].integerValue,
+                                        [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]);
+    }
+    [self setCells:cells size:size];
+}
+
 - (void)positionChanged:(UISegmentedControl *)sender {
     NSInteger size = self.sizeControl.selectedSegmentIndex;
     BOOL manual = sender.selectedSegmentIndex == 1;
@@ -379,39 +407,80 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     BOOL placed = NO;
     for (NSDictionary *btn in self.buttons) placed = placed || [btn[@"places"][(NSUInteger)size] count];
     if (manual && !placed) [self setCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
+    if (!manual) [self setSpansFromCells:[RCWidgetStore cellsInSlot:self.slotDict size:size] size:size];
     NSMutableArray *sizes = [self.slotDict[@"manual"] mutableCopy];
     sizes[(NSUInteger)size] = @(manual);
     self.slotDict[@"manual"] = sizes;
+    if (manual && placed) [self resizeCellsToSpansAtSize:size];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
     [self updateBarButtons];
 }
 
+// Whether every button that was shown still is, no smaller than before
+static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetCellArray *> *after, NSUInteger except) {
+    for (NSUInteger i = 0; i < before.count; i++) {
+        RCWidgetCell was = RCWidgetCellFromArray(before[i]), is = RCWidgetCellFromArray(after[i]);
+        if (i != except && was.columns && (is.columns != was.columns || is.rows != was.rows)) return NO;
+    }
+    return YES;
+}
+
+// A larger button never hides another one: without room for all, the widget gets one more column or row
 - (void)spanChanged:(UIStepper *)stepper {
     NSInteger size = self.sizeControl.selectedSegmentIndex;
     NSUInteger idx = [self.buttons indexOfObjectIdenticalTo:[self selectedButton]];
     if (idx == NSNotFound) return;
-    BOOL wide = stepper.tag;
+    BOOL wide = stepper.tag, manual = [RCWidgetStore isManualSlot:self.slotDict size:size];
     NSArray<RCWidgetCellArray *> *cells = [RCWidgetStore cellsInSlot:self.slotDict size:size];
     RCWidgetCell cell = RCWidgetCellFromArray(cells[idx]);
-    NSInteger number = (NSInteger)stepper.value;
-    [self setCells:RCWidgetCellsByResizing(cells, (NSInteger)idx, wide ? number : cell.columns, wide ? cell.rows : number,
-                                           [self gridNumberForColumns:YES], [self gridNumberForColumns:NO]) size:size];
-    UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:wide ? 0 : 1 inSection:0]];
+    NSInteger number = (NSInteger)stepper.value, columns = wide ? number : cell.columns, rows = wide ? cell.rows : number;
+    BOOL larger = number > (wide ? cell.columns : cell.rows);
+    NSMutableDictionary *btn = self.buttons[idx];
+    NSString *key = wide ? @"columns" : @"rows";
+    NSArray *spansBefore = btn[@"spans"], *gridBefore = self.slotDict[key];
+    if (!manual) [self setSpan:@[@(columns), @(rows)] ofButton:btn size:size];
+    NSInteger most = wide ? [RCWidgetStore mostColumnsForSize:size] : [RCWidgetStore mostRowsForSize:size];
+    BOOL done = NO;
+    for (NSInteger grid = [self gridNumberForColumns:wide]; !done && grid <= most; grid++) {
+        if (grid != [self gridNumberForColumns:wide]) [self setGridNumber:grid forColumns:wide];
+        NSArray *after = manual ? RCWidgetCellsByResizing(cells, (NSInteger)idx, columns, rows, [self gridNumberForColumns:YES], [self gridNumberForColumns:NO])
+                                : [RCWidgetStore cellsInSlot:self.slotDict size:size];
+        RCWidgetCell now = RCWidgetCellFromArray(after[idx]);
+        done = !larger || (now.columns == columns && now.rows == rows && keepsButtons(cells, after, idx));
+        if (done && manual) [self setCells:after size:size];
+    }
+    if (!done) {
+        btn[@"spans"] = spansBefore;
+        self.slotDict[key] = gridBefore;
+        stepper.value = wide ? cell.columns : cell.rows;
+        self.captionLabel.text = @"There is no room for a larger button.";
+        [self sizeHeader];
+        return;
+    }
+    stepper.maximumValue = [self gridNumberForColumns:wide];
+    UITableViewCell *row = [self.tableView cellForRowAtIndexPath:[self pathOfRow:wide ? RowWidth : RowHeight]];
     row.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)number];
     [row setNeedsLayout];
     [self persistSlotState];
     [self updateBarButtons];
 }
 
+- (void)setGridNumber:(NSInteger)number forColumns:(BOOL)columns {
+    NSString *key = columns ? @"columns" : @"rows";
+    NSMutableArray *sizes = [self.slotDict[key] mutableCopy];
+    sizes[(NSUInteger)self.sizeControl.selectedSegmentIndex] = @(number);
+    self.slotDict[key] = sizes;
+}
+
 - (void)iconSizeChanged:(UIStepper *)stepper {
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
-    NSInteger scale = (NSInteger)stepper.value, section = [self settingsSection];
+    NSInteger scale = (NSInteger)stepper.value;
     NSMutableArray<NSNumber *> *scales = [[RCWidgetStore iconScalesOfButton:btn] mutableCopy];
     scales[(NSUInteger)self.sizeControl.selectedSegmentIndex] = @(scale);
     btn[@"iconScale"] = scales;
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)[[self rows][(NSUInteger)section] indexOfObject:RowIconSize] inSection:section]];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[self pathOfRow:RowIconSize]];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld%%", (long)scale];
     [cell setNeedsLayout];
     [self persistSlotState];
@@ -447,26 +516,27 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (NSArray<NSArray<NSString *> *> *)rows {
     NSDictionary *btn = [self selectedButton];
     if (!btn) {
-        // Without names there's nothing to put the icon above or beside
-        NSArray *look = [self.slotDict[@"showNames"] boolValue] ? @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect] : @[RowTitle, RowHeader, RowShowNames, RowStyle, RowTapEffect];
-        return [RCConfigManager supportsControlCenterButtons] ? @[@[RowColumns, RowRows, RowPosition], look, @[RowControlCenter], @[RowRemoveWidget]]
-                                                              : @[@[RowColumns, RowRows, RowPosition], look, @[RowRemoveWidget]];
+        NSArray *look = @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect];
+        NSArray *layout = @[RowColumns, RowRows, RowPosition];
+        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, @[RowControlCenter], @[RowRemoveWidget]] : @[layout, look, @[RowRemoveWidget]];
     }
-    NSArray *icon = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @[RowIconStyle]
-        : btn[@"iconStyle"] ? @[RowIconStyle, RowIconSize, RowIcon, RowColor] // in the corner it stays small
-        : [self fitsIcon] ? @[RowIconStyle, RowIconFit, RowIcon, RowColor]
-        : @[RowIconStyle, RowIconFit, RowIconSize, RowIcon, RowColor];
-    // A button without its normal icon always has its name, and with Show Names off nothing has
-    BOOL choosesName = [self.slotDict[@"showNames"] boolValue] && ([btn[@"value"] length] || !btn[@"iconStyle"]);
-    NSArray *name = choosesName ? @[RowName, RowShowName] : @[RowName];
-    NSArray *settings = [[name arrayByAddingObjectsFromArray:icon] arrayByAddingObjectsFromArray:@[RowHaptic, RowActions, RowValue]];
-    BOOL manual = [RCWidgetStore isManualSlot:self.slotDict size:self.sizeControl.selectedSegmentIndex];
-    return manual ? @[@[RowWidth, RowHeight], settings, @[RowRemove]] : @[settings, @[RowRemove]];
+    BOOL shown = [btn[@"value"] length] > 0, hasIcon = ![btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone];
+    // A button without its normal icon always has its name: it would be empty
+    NSArray *look = shown || !btn[@"iconStyle"] ? @[RowName, RowShowName, RowIconStyle] : @[RowName, RowIconStyle];
+    if (!btn[@"iconStyle"]) look = [look arrayByAddingObject:RowIconFit]; // in the corner it stays small
+    if (hasIcon && !(!btn[@"iconStyle"] && [self fitsIcon])) look = [look arrayByAddingObject:RowIconSize];
+    if (hasIcon) look = [look arrayByAddingObjectsFromArray:@[RowIcon, RowColor]];
+    // The size comes first, to see the widget while it changes
+    return @[@[RowWidth, RowHeight], shown ? @[RowValue, RowActions, RowHaptic] : @[RowActions, RowValue, RowHaptic], look, @[RowRemove]];
 }
 
-// The section with a button's own settings
-- (NSInteger)settingsSection {
-    return (NSInteger)[self rows].count - 2;
+- (NSIndexPath *)pathOfRow:(NSString *)row {
+    NSArray<NSArray<NSString *> *> *rows = [self rows];
+    for (NSUInteger section = 0; section < rows.count; section++) {
+        NSUInteger place = [rows[section] indexOfObject:row];
+        if (place != NSNotFound) return [NSIndexPath indexPathForRow:(NSInteger)place inSection:(NSInteger)section];
+    }
+    return [NSIndexPath indexPathForRow:NSNotFound inSection:0];
 }
 
 - (NSString *)rowAtIndexPath:(NSIndexPath *)indexPath {
@@ -482,10 +552,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (self.selectedId && section < [self settingsSection]) return [self layoutTitle];
-    if (self.selectedId) return section == [self settingsSection] ? ([[self selectedButton][@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Value" : @"Button") : nil;
     if (section == 0) return [self layoutTitle];
-    return section == 1 ? @"Widget" : nil;
+    if (section == (self.selectedId ? 2 : 1)) return @"Appearance";
+    return self.selectedId && section == 1 ? @"Behavior" : nil;
 }
 
 - (NSString *)layoutTitle {
@@ -494,10 +563,9 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (self.selectedId) {
-        if (section != [self settingsSection]) return nil;
-        NSString *icon = [[self selectedButton][@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? @"" : @"The icon grows as far as its button has room. Each widget size has its own icon size.";
-        NSString *value = [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : @"";
-        return [[icon stringByAppendingString:icon.length && value.length ? @" " : @""] stringByAppendingString:value];
+        if (section == 1) return [[self selectedButton][@"value"] length] ? @"Values update by themselves. The Home Screen may take a moment to show a change." : nil;
+        if (section != 2 || [[self selectedButton][@"iconStyle"] isEqual:RCWidgetIconStyleNone]) return nil;
+        return @"The icon grows as far as its button has room. Each widget size has its own icon size.";
     }
     if (section == 2 && [RCConfigManager supportsControlCenterButtons]) {
         return [RCConfigManager controlCenterSupportInstalled]
@@ -505,26 +573,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
             : @"Shows this widget in Control Center too, which needs CCSupport. Install it from Havoc or your package manager, choose a size here, then add the widget in Settings > Control Center.";
     }
     if (section > 1) return nil;
-    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them. With Manual, buttons can go anywhere and cover more than one place.";
+    if (section == 0) return @"Each size has its own. Names are hidden on buttons too small for them. With Manual, buttons can go anywhere. Tap a button to change its size.";
     return @"The header applies to medium and large widgets, and the icon position to wide buttons. Neutral Slate matches the app's tiles. Badge Well sets each icon in a solid tinted circle. Plain shows icons without a background.";
-}
-
-- (NSString *)subtitleForButton:(NSDictionary *)btn {
-    NSString *type = btn[@"targetType"];
-    NSString *ref = btn[@"targetRef"];
-    if ([type isEqualToString:RCWidgetTargetTypeValue]) return [self nameOfValueTapForButton:btn];
-    if ([type isEqualToString:RCWidgetTargetTypeAssistant]) {
-        return [ref isEqualToString:@"type"] ? @"RC Assistant · Type" : @"RC Assistant · Talk";
-    }
-    if ([type isEqualToString:RCWidgetTargetTypeRoutine]) {
-        return [NSString stringWithFormat:@"Routine · %@", ref];
-    }
-    id own = [self ownActionOfButton:btn];
-    if (own) return [[RCConfigManager sharedManager] nameForCommand:own truncate:YES];
-    if ([type isEqualToString:RCWidgetTargetTypeWidgetButton]) {
-        return [NSString stringWithFormat:@"Widget Button · %@", [[RCConfigManager sharedManager] displayNameForTrigger:ref]];
-    }
-    return [NSString stringWithFormat:@"Trigger · %@", [[RCConfigManager sharedManager] displayNameForTrigger:ref]];
 }
 
 // What a tap does while a value has nothing else to run
@@ -544,6 +594,76 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     cell.textLabel.textColor = [UIColor labelColor];
     cell.detailTextLabel.text = detail;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    return cell;
+}
+
+// As a trigger in the list: an icon, a name, and what it is under it
+- (UITableViewCell *)listCellWithText:(NSString *)text detail:(NSString *)detail icon:(nullable NSString *)icon {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    [self applyCardStyleToCell:cell];
+    cell.textLabel.text = text;
+    cell.textLabel.textColor = [UIColor labelColor];
+    cell.detailTextLabel.text = detail;
+    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
+    UIImage *image = RCDrawnIconNamed(icon, 22) ?: [UIImage systemImageNamed:icon ?: @"" withConfiguration:symbol] ?: [UIImage systemImageNamed:@"bolt.fill" withConfiguration:symbol];
+    // The same width for all, so that the names line up
+    CGSize room = CGSizeMake(30, 30), size = image.size;
+    CGFloat scale = MIN(1.0, MIN(room.width / size.width, room.height / size.height));
+    size = CGSizeMake(size.width * scale, size.height * scale);
+    UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:room] imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        [image drawInRect:CGRectMake((room.width - size.width) / 2, (room.height - size.height) / 2, size.width, size.height)];
+    }];
+    cell.imageView.image = [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    cell.imageView.tintColor = [UIColor systemGrayColor];
+    return cell;
+}
+
+// The names of a trigger's actions, one after the other
+- (NSString *)actionsOfTrigger:(NSString *)key {
+    NSArray *actions = [[RCConfigManager sharedManager] triggerDataForKey:key][@"actions"];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (id action in [actions isKindOfClass:[NSArray class]] ? actions : @[]) [names addObject:[[RCConfigManager sharedManager] nameForCommand:action truncate:YES] ?: @""];
+    return names.count ? [names componentsJoinedByString:@" > "] : @"No Actions";
+}
+
+- (UITableViewCell *)actionCellForButton:(NSDictionary *)btn {
+    NSString *type = btn[@"targetType"], *ref = btn[@"targetRef"];
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    BOOL showsValue = [btn[@"value"] length] > 0; // then any tap can be chosen, also none
+    NSString *text, *detail, *icon;
+    id own = [self ownActionOfButton:btn];
+    if ([type isEqualToString:RCWidgetTargetTypeValue]) {
+        text = [self nameOfValueTapForButton:btn];
+        icon = [text isEqualToString:@"Update Value"] ? @"arrow.clockwise" : @"play.circle";
+    } else if ([type isEqualToString:RCWidgetTargetTypeAssistant]) {
+        BOOL typed = [ref isEqualToString:@"type"];
+        text = typed ? @"RC Assistant (Type)" : @"RC Assistant (Talk)";
+        icon = typed ? @"keyboard" : @"mic.fill";
+    } else if ([type isEqualToString:RCWidgetTargetTypeRoutine]) {
+        text = ref;
+        detail = @"Assistant Routine";
+        icon = @"sparkles";
+    } else if (own) {
+        text = [cm nameForCommand:own truncate:NO];
+        icon = [self iconForAction:own];
+    } else {
+        text = [cm displayNameForTrigger:ref];
+        detail = [self actionsOfTrigger:ref];
+        NSString *custom = [cm triggerDataForKey:ref][@"icon"];
+        icon = [custom isKindOfClass:[NSString class]] && custom.length ? custom : RCDrawnIconNameForTrigger(ref) ?: [RCTriggersViewController iconNameForTrigger:ref];
+    }
+    if (!detail || showsValue) detail = showsValue ? @"When Tapped" : @"Action";
+    UITableViewCell *cell = [self listCellWithText:text detail:detail icon:icon];
+    if (showsValue || [self buttonHasActions:btn]) cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    else cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    return cell;
+}
+
+- (UITableViewCell *)valueCellForButton:(NSDictionary *)btn {
+    NSDictionary *value = [btn[@"value"] length] ? [RCCommandPickerViewController rowForCommand:btn[@"value"]] : nil;
+    UITableViewCell *cell = [self listCellWithText:value ? value[@"title"] : @"None" detail:@"Value" icon:value ? [self iconInRow:value] : @"minus.circle"];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
 
@@ -600,6 +720,30 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     return cell;
 }
 
+// A ring of all colors around the custom one, or filled with them while a named one is chosen
++ (UIImage *)rainbowAround:(nullable UIColor *)color {
+    CGFloat side = 33.0; // as the other dots
+    CGPoint middle = CGPointMake(side / 2, side / 2);
+    return [[[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        for (NSInteger degree = 0; degree < 360; degree += 3) {
+            UIBezierPath *wedge = [UIBezierPath bezierPath];
+            [wedge moveToPoint:middle];
+            [wedge addArcWithCenter:middle radius:side / 2 startAngle:degree * M_PI / 180.0 endAngle:(degree + 4) * M_PI / 180.0 clockwise:YES];
+            [wedge closePath];
+            [[UIColor colorWithHue:degree / 360.0 saturation:0.85 brightness:1.0 alpha:1.0] setFill];
+            [wedge fill];
+        }
+        if (!color) return;
+        [color setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(4.5, 4.5, side - 9.0, side - 9.0)] fill];
+        CGFloat red = 0, green = 0, blue = 0;
+        [color getRed:&red green:&green blue:&blue alpha:NULL];
+        UIColor *ink = red * 0.299 + green * 0.587 + blue * 0.114 > 0.65 ? [UIColor blackColor] : [UIColor whiteColor];
+        UIImage *mark = [[UIImage systemImageNamed:@"checkmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]] imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [mark drawAtPoint:CGPointMake(middle.x - mark.size.width / 2, middle.y - mark.size.height / 2)];
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 + (void)addColorGridToCell:(UITableViewCell *)cell tint:(NSString *)tint target:(id)target action:(SEL)action {
     UIStackView *grid = [[UIStackView alloc] init];
     grid.axis = UILayoutConstraintAxisVertical;
@@ -607,20 +751,27 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     grid.translatesAutoresizingMaskIntoConstraints = NO;
     NSArray<NSString *> *tints = [RCWidgetStore availableTintNames];
     UIStackView *row = nil;
-    for (NSUInteger i = 0; i < tints.count; i++) {
-        if (i % 6 == 0) {
+    NSUInteger places = 14; // two rows of seven, the last one empty
+    for (NSUInteger i = 0; i < places; i++) {
+        if (i % 7 == 0) {
             row = [[UIStackView alloc] init];
             row.distribution = UIStackViewDistributionFillEqually;
             [grid addArrangedSubview:row];
         }
-        BOOL chosen = [tints[i] isEqualToString:tint];
+        if (i > tints.count) {
+            [row addArrangedSubview:[[UIView alloc] init]];
+            continue;
+        }
+        BOOL rainbow = i == tints.count, chosen = rainbow ? [tint hasPrefix:@"#"] : [tints[i] isEqualToString:tint];
         UIButton *dot = [UIButton buttonWithType:UIButtonTypeSystem];
-        [dot setImage:[UIImage systemImageNamed:chosen ? @"checkmark.circle.fill" : @"circle.fill"
+        if (rainbow) [dot setImage:[self rainbowAround:chosen ? [RCWidgetStore uiColorForTintName:tint] : nil] forState:UIControlStateNormal];
+        else [dot setImage:[UIImage systemImageNamed:chosen ? @"checkmark.circle.fill" : @"circle.fill"
                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]]
              forState:UIControlStateNormal];
-        dot.tintColor = [RCWidgetStore uiColorForTintName:tints[i]];
+        if (!rainbow) dot.tintColor = [RCWidgetStore uiColorForTintName:tints[i]];
         dot.tag = (NSInteger)i;
-        dot.accessibilityLabel = [RCWidgetStore displayNameForTintName:tints[i]];
+        dot.accessibilityLabel = rainbow ? @"Custom Color" : [RCWidgetStore displayNameForTintName:tints[i]];
+        if (rainbow && chosen) dot.accessibilityValue = [RCWidgetStore displayNameForTintName:tint];
         if (chosen) dot.accessibilityTraits |= UIAccessibilityTraitSelected;
         [dot.heightAnchor constraintEqualToConstant:44].active = YES;
         [dot addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
@@ -694,7 +845,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         return [self choiceCellWithText:@"Position" choices:@[@"Automatic", @"Manual"] selected:manual ? 1 : 0 action:@selector(positionChanged:)];
     }
     if (row == RowShowNames) return [self switchCellWithText:@"Show Names" on:[self.slotDict[@"showNames"] boolValue] action:@selector(showNamesChanged:)];
-    if (row == RowShowName) return [self switchCellWithText:@"Show Name" on:![btn[@"hideName"] boolValue] action:@selector(showNameChanged:)];
+    if (row == RowShowName) return [self switchCellWithText:@"Show Name" on:[RCWidgetStore showsNameOfButton:btn inSlot:self.slotDict] action:@selector(showNameChanged:)];
     if (row == RowIconStyle) {
         NSInteger style = [btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone] ? 2 : [btn[@"iconStyle"] isEqual:RCWidgetIconStyleCorner] ? 1 : 0;
         return [self choiceCellWithText:@"Icon Style" choices:@[@"Normal", @"Corner", @"None"] selected:style action:@selector(iconStyleChanged:)];
@@ -733,25 +884,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    if (row == RowValue) {
-        NSString *value = btn[@"value"];
-        UITableViewCell *cell = [self cellWithText:@"Value" detail:value.length ? [RCCommandPickerViewController rowForCommand:value][@"title"] : @"None"];
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-    if (row == RowActions) {
-        BOOL showsValue = [btn[@"value"] length] > 0; // then any tap can be chosen, also none
-        BOOL editable = showsValue || [self buttonHasActions:btn];
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-        [self applyCardStyleToCell:cell];
-        cell.textLabel.text = showsValue ? @"When Tapped" : [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]] ? @"Action" : (editable ? @"Actions" : @"Runs");
-        cell.textLabel.textColor = [UIColor labelColor];
-        cell.detailTextLabel.text = [self subtitleForButton:btn];
-        cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-        if (editable) cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        else cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        return cell;
-    }
+    if (row == RowValue) return [self valueCellForButton:btn];
+    if (row == RowActions) return [self actionCellForButton:btn];
     UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value" : @"Remove Button" detail:nil];
     cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
@@ -840,11 +974,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (void)gridChanged:(UIStepper *)stepper {
     BOOL columns = stepper.tag;
-    NSString *key = columns ? @"columns" : @"rows";
-    NSMutableArray *sizes = [self.slotDict[key] mutableCopy];
-    sizes[(NSUInteger)self.sizeControl.selectedSegmentIndex] = @((NSInteger)stepper.value);
-    self.slotDict[key] = sizes;
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:columns ? 0 : 1 inSection:0]];
+    [self setGridNumber:(NSInteger)stepper.value forColumns:columns];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[self pathOfRow:columns ? RowColumns : RowRows]];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld", (long)stepper.value];
     [cell setNeedsLayout];
     [self persistSlotState];
@@ -852,19 +983,16 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (void)showNamesChanged:(UISwitch *)sender {
-    if ([self.slotDict[@"showNames"] boolValue] == sender.on) return;
-    NSArray *place = @[[NSIndexPath indexPathForRow:4 inSection:1]]; // Icon Position
     self.slotDict[@"showNames"] = @(sender.on);
-    if (sender.on) [self.tableView insertRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
-    else [self.tableView deleteRowsAtIndexPaths:place withRowAnimation:UITableViewRowAnimationFade];
     [self persistSlotState];
 }
 
 - (void)showNameChanged:(UISwitch *)sender {
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
-    if (sender.on) [btn removeObjectForKey:@"hideName"];
-    else btn[@"hideName"] = @YES;
+    // As the widget's Show Names it follows that one again
+    if (sender.on == [self.slotDict[@"showNames"] boolValue]) [btn removeObjectForKey:@"hideName"];
+    else btn[@"hideName"] = sender.on ? @NO : @YES;
     [self persistSlotState];
 }
 
@@ -891,17 +1019,18 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 // Adds and removes the rows of the selected button that a change shows or hides
 - (void)changeRowsOfButton:(void (^)(void))change {
-    NSInteger section = [self settingsSection];
-    NSArray<NSString *> *before = [self rows][(NSUInteger)section];
+    NSArray<NSArray<NSString *> *> *before = [self rows];
     change();
-    NSArray<NSString *> *after = [self rows][(NSUInteger)section];
+    NSArray<NSArray<NSString *> *> *after = [self rows];
     NSMutableArray *gone = [NSMutableArray array], *added = [NSMutableArray array];
-    [before enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
-        if (![after containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:section]];
-    }];
-    [after enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
-        if (![before containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:section]];
-    }];
+    for (NSUInteger section = 0; section < before.count; section++) {
+        [before[section] enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+            if (![after[section] containsObject:row]) [gone addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:(NSInteger)section]];
+        }];
+        [after[section] enumerateObjectsUsingBlock:^(NSString *row, NSUInteger i, __unused BOOL *stop) {
+            if (![before[section] containsObject:row]) [added addObject:[NSIndexPath indexPathForRow:(NSInteger)i inSection:(NSInteger)section]];
+        }];
+    }
     [self.tableView performBatchUpdates:^{
         [self.tableView deleteRowsAtIndexPaths:gone withRowAnimation:UITableViewRowAnimationFade];
         [self.tableView insertRowsAtIndexPaths:added withRowAnimation:UITableViewRowAnimationFade];
@@ -934,7 +1063,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 - (void)setControlCenterSize:(NSInteger)size {
     self.slotDict[@"controlCenter"] = @(size);
     [self persistSlotState];
-    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:0 inSection:2]] withRowAnimation:UITableViewRowAnimationNone];
+    [self.tableView reloadRowsAtIndexPaths:@[[self pathOfRow:RowControlCenter]] withRowAnimation:UITableViewRowAnimationNone];
 }
 
 - (void)iconPositionChanged:(UISegmentedControl *)sender {
@@ -951,7 +1080,7 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 
 - (void)editTitle {
     [self selectButton:nil];
-    NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:1];
+    NSIndexPath *path = [self pathOfRow:RowTitle];
     [self.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:NO];
     [self.tableView layoutIfNeeded];
     UIStackView *row = [self.tableView cellForRowAtIndexPath:path].contentView.subviews.firstObject;
@@ -959,11 +1088,27 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
 }
 
 - (void)colorTapped:(UIButton *)sender {
+    if (sender.tag == (NSInteger)[RCWidgetStore availableTintNames].count) {
+        [self pickColorFrom:sender];
+        return;
+    }
     [self selectedButton][@"tint"] = [RCWidgetStore availableTintNames][(NSUInteger)sender.tag];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self.view endEditing:YES];
     [self persistSlotState];
     [self.tableView reloadData];
+}
+
+- (void)pickColorFrom:(UIView *)source {
+    [self.view endEditing:YES];
+    __weak typeof(self) weakSelf = self;
+    [RCColorPicker showFrom:self source:source color:[RCWidgetStore uiColorForTintName:[self selectedButton][@"tint"]] changed:^(NSString *tint) {
+        [weakSelf selectedButton][@"tint"] = tint;
+        [weakSelf updateCanvas];
+    } settled:^{
+        [weakSelf persistSlotState];
+        [weakSelf.tableView reloadData];
+    }];
 }
 
 - (void)pickIcon {
@@ -1028,7 +1173,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     RCWidgetTargetPicked picked = ^(NSString *label, NSString *icon, NSString *tint, NSString *type, NSString *ref) {
         [weakSelf appendButtonWithLabel:label icon:icon tint:tint targetType:type targetRef:ref];
     };
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [self addTriggersToSheet:sheet picked:picked];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Single Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf pickNewAction:picked];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Value" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -1058,7 +1204,8 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [sheet addAction:[UIAlertAction actionWithTitle:[self nameOfValueTapForButton:btn] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         picked(nil, nil, nil, RCWidgetTargetTypeValue, @"value");
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [self addTriggersToSheet:sheet picked:picked];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Single Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         if (ownAction) [weakSelf pickOtherAction];
         else [weakSelf pickNewAction:picked];
     }]];
@@ -1078,10 +1225,10 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [self.tableView reloadData];
 }
 
-// What a tap can run, for a new button and for a value
-- (void)addTargetsToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
+// A new trigger with a list of actions of its own, or one there already is
+- (void)addTriggersToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"New Widget Button" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Widget Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         RCWidgetButtonTriggerViewController *vc = [[RCWidgetButtonTriggerViewController alloc] initWithTriggerKey:nil];
         vc.onCreated = ^(NSString *triggerKey, NSString *name, NSString *icon, NSString *tint) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -1099,6 +1246,11 @@ typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nulla
     [sheet addAction:[UIAlertAction actionWithTitle:@"Existing Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf pickExistingTrigger:picked];
     }]];
+}
+
+// What else a tap can run, for a new button and for a value
+- (void)addTargetsToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
+    __weak typeof(self) weakSelf = self;
     [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         if ([RCConfigManager sharedManager].assistantRoutines.count) {
             [weakSelf pickRoutine:picked];

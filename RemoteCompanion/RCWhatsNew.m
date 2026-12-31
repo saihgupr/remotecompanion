@@ -30,7 +30,7 @@ static NSDictionary<NSString *, NSDictionary *> *RCWhatsNewReleases(void) {
                 @{ @"symbols": @[@"text.bubble.fill"], @"color": @"teal",
                    @"title": @"Custom Banner Text", @"text": @"Change the title, message and icon of an action's banner." },
             ],
-            @"triggers": @[@"Widget Button"],
+            @"triggers": @[@"Widget Trigger"],
             @"actions": @[@"assistant talk", @"assistant type"],
         },
         @"5.1": @{

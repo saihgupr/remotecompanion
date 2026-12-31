@@ -1564,6 +1564,8 @@ static NSString *RCActionCommand(id item) {
     if ([triggerKey hasPrefix:@"trigger_cc_button_"] || [triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
         NSString *name = [trigger[@"name"] description];
         NSString *def = [self defaultNameForTrigger:triggerKey];
+        // Saved without a name of its own, when a widget trigger was still called Widget Button
+        if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix] && [name isEqualToString:[@"Widget Button " stringByAppendingString:[triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]]]) return nil;
         if (name.length && ![name isEqualToString:def]) return name;
     }
     return nil;
@@ -1649,7 +1651,7 @@ static NSString *RCActionCommand(id item) {
         return [NSString stringWithFormat:@"Control Center Button %@", [triggerKey substringFromIndex:18]];
     }
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
-        return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
+        return [NSString stringWithFormat:@"Widget Trigger %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
     }
     // A chained trigger: named after its steps when it was saved
     if ([triggerKey hasPrefix:@"chain_"]) {

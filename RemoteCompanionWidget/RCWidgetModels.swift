@@ -153,7 +153,7 @@ struct RCWidgetSlot: Codable, Identifiable {
     let showNames: Bool
     let columns: [Int] // small, medium and large
     let rows: [Int]    // 0: as many as needed
-    let manual: [Bool] // the buttons have their own cells
+    let manual: [Bool] // the buttons have their own cells: manual positions, or larger buttons
     let added: Bool
     var buttons: [RCWidgetButton]
 
@@ -278,7 +278,14 @@ enum RCWidgetURL {
 }
 
 extension Color {
+    /// Red, green and blue of a "#rrggbb"; nil for a color with a name.
+    private static func rcCustom(_ name: String) -> (red: Double, green: Double, blue: Double)? {
+        guard name.count == 7, name.hasPrefix("#"), let rgb = UInt32(name.dropFirst(), radix: 16) else { return nil }
+        return (Double((rgb >> 16) & 255) / 255, Double((rgb >> 8) & 255) / 255, Double(rgb & 255) / 255)
+    }
+
     static func rcTint(_ name: String) -> Color {
+        if let custom = rcCustom(name) { return Color(.sRGB, red: custom.red, green: custom.green, blue: custom.blue, opacity: 1) }
         switch name.lowercased() {
         case "indigo": return Color(UIColor.systemIndigo)
         case "purple": return Color(UIColor.systemPurple)
@@ -346,6 +353,10 @@ extension Color {
 
     /// High-contrast glyph ink inside a solid circular tint badge.
     static func rcBadgeGlyph(_ name: String) -> Color {
+        if let custom = rcCustom(name) {
+            let light = custom.red * 0.299 + custom.green * 0.587 + custom.blue * 0.114 > 0.65
+            return light ? Color(red: 0.11, green: 0.11, blue: 0.12) : .white
+        }
         switch name.lowercased() {
         case "yellow":
             return Color(red: 0.11, green: 0.11, blue: 0.12)
