@@ -465,31 +465,48 @@ static UIColor *rc_record_red(void) { return [UIColor colorWithRed:1.0 green:0.2
     UIView *countdown = [[UIView alloc] init];
     countdown.layer.cornerCurve = kCACornerCurveContinuous;
     countdown.layer.borderWidth = 1.2;
-    countdown.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
+    BOOL lightPill = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight;
+    countdown.layer.borderColor = [UIColor colorWithWhite:lightPill ? 0.0 : 1.0 alpha:lightPill ? 0.14 : 0.35].CGColor;
     countdown.clipsToBounds = YES;
-    UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [countdown addSubview:glass];
     UIView *tint = [[UIView alloc] init];
-    tint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    tint.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:1.0 alpha:0.35]
+            : [UIColor colorWithWhite:0.0 alpha:0.35];
+    }];
     tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [countdown addSubview:tint];
     UILabel *label = [[UILabel alloc] init];
-    label.textColor = [UIColor whiteColor];
+    label.textColor = [UIColor labelColor];
     label.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
     [countdown addSubview:label];
     UIView *cancel = [[UIView alloc] init];
-    cancel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.95];
+    cancel.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:0.1 alpha:0.92]
+            : [UIColor colorWithWhite:1.0 alpha:0.95];
+    }];
     cancel.layer.cornerCurve = kCACornerCurveContinuous;
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold];
     UIImageView *x = [[UIImageView alloc] initWithImage:[[UIImage systemImageNamed:@"xmark" withConfiguration:config] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
-    x.tintColor = [UIColor colorWithWhite:0.3 alpha:1];
+    x.tintColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:1.0 alpha:0.75]
+            : [UIColor colorWithWhite:0.3 alpha:1];
+    }];
     x.tag = 1;
     [cancel addSubview:x];
     UILabel *cancelLabel = [[UILabel alloc] init];
     cancelLabel.text = @"Cancel";
     cancelLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    cancelLabel.textColor = [UIColor colorWithWhite:0.08 alpha:1];
+    cancelLabel.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:1.0 alpha:0.95]
+            : [UIColor colorWithWhite:0.08 alpha:1];
+    }];
     cancelLabel.tag = 2;
     [cancel addSubview:cancelLabel];
     [countdown addSubview:cancel];
@@ -523,6 +540,13 @@ static UIColor *rc_record_red(void) { return [UIColor colorWithRed:1.0 green:0.2
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragged:)];
     [self.view addGestureRecognizer:tap];
     [self.view addGestureRecognizer:pan];
+}
+
+// The countdown pill's border is a CGColor, so it follows the appearance here
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    BOOL light = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight;
+    self.countdown.layer.borderColor = [UIColor colorWithWhite:light ? 0.0 : 1.0 alpha:light ? 0.14 : 0.35].CGColor;
 }
 
 - (CGSize)visibleScreen {

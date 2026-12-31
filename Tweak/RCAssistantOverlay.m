@@ -31,6 +31,54 @@ void RCAssistantOverlayConfigure(RCAssistantOverlayExecutor executor,
     g_configProvider = [configProvider copy];
 }
 
+// Fills and accents that follow the system appearance: white alpha on dark glass, black on light
+static UIColor *RCAOFill(CGFloat darkAlpha, CGFloat lightAlpha) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        BOOL light = traits.userInterfaceStyle == UIUserInterfaceStyleLight;
+        return [UIColor colorWithWhite:light ? 0.0 : 1.0 alpha:light ? lightAlpha : darkAlpha];
+    }];
+}
+
+static UIColor *RCAOAccent(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor systemBlueColor]
+            : [UIColor colorWithRed:0.35 green:0.56 blue:1.0 alpha:1.0];
+    }];
+}
+
+static UIColor *RCAOChipBlue(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithRed:0.0 green:0.478 blue:1.0 alpha:0.14]
+            : [UIColor colorWithRed:0.30 green:0.50 blue:1.0 alpha:0.26];
+    }];
+}
+
+static UIColor *RCAOUserBubble(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor systemBlueColor]
+            : [UIColor colorWithRed:0.22 green:0.42 blue:1.0 alpha:0.92];
+    }];
+}
+
+static UIColor *RCAOSuccess(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithRed:0.12 green:0.62 blue:0.25 alpha:1.0]
+            : [UIColor colorWithRed:0.30 green:0.85 blue:0.45 alpha:1.0];
+    }];
+}
+
+static UIColor *RCAOErrorText(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithRed:0.82 green:0.16 blue:0.12 alpha:1.0]
+            : [UIColor colorWithRed:1.0 green:0.55 blue:0.50 alpha:1.0];
+    }];
+}
+
 // The RC Assistant's mark from the Web UI and the widget: two comets around a core
 static UIImage *RCAssistantMarkImage(CGFloat side, UIColor *color) {
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
@@ -286,12 +334,25 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
                                                object:nil];
 }
 
+// Border colors are CGColors, which don't follow a change of appearance on their own
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (@available(iOS 13.0, *)) {
+        if (![self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) return;
+    }
+    self.blurView.layer.borderColor = [RCAOFill(0.14, 0.10) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    self.composerView.layer.borderColor = [RCAOFill(0.12, 0.09) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    [self rebuildRoutineChips];
+}
+
 - (void)buildUI {
     UIView *view = self.view;
 
     self.dimView = [[UIView alloc] initWithFrame:view.bounds];
     self.dimView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.dimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.32];
+    self.dimView.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return [UIColor colorWithWhite:0.0 alpha:traits.userInterfaceStyle == UIUserInterfaceStyleLight ? 0.22 : 0.32];
+    }];
     self.dimView.alpha = 0.0;
     UITapGestureRecognizer *dimTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissTapped)];
     [self.dimView addGestureRecognizer:dimTap];
@@ -313,7 +374,8 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     pan.delegate = self;
     [self.cardContainer addGestureRecognizer:pan];
 
-    UIBlurEffectStyle blurStyle = UIBlurEffectStyleSystemChromeMaterialDark;
+    // SystemChromeMaterial follows the system appearance: dark glass in dark mode, light in light
+    UIBlurEffectStyle blurStyle = UIBlurEffectStyleSystemChromeMaterial;
     self.blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:blurStyle]];
     self.blurView.translatesAutoresizingMaskIntoConstraints = NO;
     self.blurView.layer.cornerRadius = 26.0;
@@ -321,13 +383,16 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.blurView.layer.cornerCurve = kCACornerCurveContinuous;
     }
     self.blurView.layer.masksToBounds = YES;
-    self.blurView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+    self.blurView.layer.borderColor = [RCAOFill(0.14, 0.10) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     self.blurView.layer.borderWidth = 0.75;
-    self.blurView.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self.cardContainer addSubview:self.blurView];
 
     UIView *content = self.blurView.contentView;
-    content.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.12 alpha:0.35];
+    content.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:1.0 alpha:0.30]
+            : [UIColor colorWithRed:0.07 green:0.08 blue:0.12 alpha:0.35];
+    }];
 
     UIStackView *rootStack = [[UIStackView alloc] init];
     rootStack.axis = UILayoutConstraintAxisVertical;
@@ -340,7 +405,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     grabberWrap.translatesAutoresizingMaskIntoConstraints = NO;
     self.grabberView = [[UIView alloc] init];
     self.grabberView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.grabberView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.25];
+    self.grabberView.backgroundColor = RCAOFill(0.25, 0.22);
     self.grabberView.layer.cornerRadius = 2.0;
     [grabberWrap addSubview:self.grabberView];
     [NSLayoutConstraint activateConstraints:@[
@@ -358,7 +423,9 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     header.alignment = UIStackViewAlignmentCenter;
     header.spacing = 8.0;
 
-    UIImageView *markIcon = [[UIImageView alloc] initWithImage:RCAssistantMarkImage(18.0, [UIColor whiteColor])];
+    UIImage *mark = [RCAssistantMarkImage(18.0, [UIColor whiteColor]) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIImageView *markIcon = [[UIImageView alloc] initWithImage:mark];
+    markIcon.tintColor = [UIColor labelColor];
     markIcon.contentMode = UIViewContentModeScaleAspectFit;
     [markIcon.widthAnchor constraintEqualToConstant:18.0].active = YES;
     [markIcon.heightAnchor constraintEqualToConstant:18.0].active = YES;
@@ -367,13 +434,13 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.titleLabel = [[UILabel alloc] init];
     self.titleLabel.text = @"RC Assistant";
     self.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-    self.titleLabel.textColor = [UIColor whiteColor];
+    self.titleLabel.textColor = [UIColor labelColor];
     [header addArrangedSubview:self.titleLabel];
 
     self.statusLabel = [[UILabel alloc] init];
     self.statusLabel.text = @"";
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
-    self.statusLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    self.statusLabel.textColor = [UIColor secondaryLabelColor];
     self.statusLabel.textAlignment = NSTextAlignmentRight;
     [self.statusLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [header addArrangedSubview:self.statusLabel];
@@ -381,7 +448,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.composeButton = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *newCfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
     [self.composeButton setImage:[UIImage systemImageNamed:@"square.and.pencil" withConfiguration:newCfg] forState:UIControlStateNormal];
-    self.composeButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.5];
+    self.composeButton.tintColor = [UIColor secondaryLabelColor];
     self.composeButton.accessibilityLabel = @"New Chat";
     self.composeButton.hidden = YES;
     [self.composeButton addTarget:self action:@selector(newChatTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -392,7 +459,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *xCfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
     [self.closeButton setImage:[UIImage systemImageNamed:@"xmark.circle.fill" withConfiguration:xCfg] forState:UIControlStateNormal];
-    self.closeButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.45];
+    self.closeButton.tintColor = [UIColor secondaryLabelColor];
     [self.closeButton addTarget:self action:@selector(dismissTapped) forControlEvents:UIControlEventTouchUpInside];
     [self.closeButton.widthAnchor constraintEqualToConstant:28.0].active = YES;
     [self.closeButton.heightAnchor constraintEqualToConstant:28.0].active = YES;
@@ -404,33 +471,33 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.voiceSection.translatesAutoresizingMaskIntoConstraints = NO;
     self.micPulseOuter = [[UIView alloc] init];
     self.micPulseOuter.translatesAutoresizingMaskIntoConstraints = NO;
-    self.micPulseOuter.backgroundColor = [UIColor colorWithRed:0.33 green:0.52 blue:1.0 alpha:0.18];
+    self.micPulseOuter.backgroundColor = RCAOFill(0.12, 0.10);
     self.micPulseOuter.layer.cornerRadius = 38.0;
 
     self.micPulseInner = [[UIView alloc] init];
     self.micPulseInner.translatesAutoresizingMaskIntoConstraints = NO;
-    self.micPulseInner.backgroundColor = [UIColor colorWithRed:0.42 green:0.36 blue:1.0 alpha:0.28];
+    self.micPulseInner.backgroundColor = RCAOFill(0.16, 0.12);
     self.micPulseInner.layer.cornerRadius = 30.0;
 
     self.orbButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.orbButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.orbButton.backgroundColor = [UIColor colorWithRed:0.26 green:0.48 blue:1.0 alpha:1.0];
+    self.orbButton.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
     self.orbButton.layer.cornerRadius = 24.0;
     UIImageSymbolConfiguration *orbCfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
     [self.orbButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:orbCfg] forState:UIControlStateNormal];
-    self.orbButton.tintColor = [UIColor whiteColor];
+    self.orbButton.tintColor = [UIColor labelColor];
     [self.orbButton addTarget:self action:@selector(orbTapped) forControlEvents:UIControlEventTouchUpInside];
 
     self.spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     self.spinner.translatesAutoresizingMaskIntoConstraints = NO;
-    self.spinner.color = [UIColor whiteColor];
+    self.spinner.color = [UIColor labelColor];
     self.spinner.hidesWhenStopped = YES;
     [self.orbButton addSubview:self.spinner];
 
     self.transcriptLabel = [[UILabel alloc] init];
     self.transcriptLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.transcriptLabel.font = [UIFont systemFontOfSize:19.0 weight:UIFontWeightMedium];
-    self.transcriptLabel.textColor = [UIColor whiteColor];
+    self.transcriptLabel.textColor = [UIColor labelColor];
     self.transcriptLabel.numberOfLines = 3;
     self.transcriptLabel.userInteractionEnabled = YES;
     UITapGestureRecognizer *transcriptTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(transcriptTapped)];
@@ -482,7 +549,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 
     self.replyLabel = [[UILabel alloc] init];
     self.replyLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightMedium];
-    self.replyLabel.textColor = [UIColor whiteColor];
+    self.replyLabel.textColor = [UIColor labelColor];
     self.replyLabel.numberOfLines = 4;
     [resultStack addArrangedSubview:self.replyLabel];
 
@@ -572,18 +639,18 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     // Composer pill
     self.composerView = [[UIView alloc] init];
     self.composerView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.composerView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    self.composerView.backgroundColor = RCAOFill(0.10, 0.08);
     self.composerView.layer.cornerRadius = 22.0;
     if (@available(iOS 13.0, *)) {
         self.composerView.layer.cornerCurve = kCACornerCurveContinuous;
     }
-    self.composerView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    self.composerView.layer.borderColor = [RCAOFill(0.12, 0.09) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     self.composerView.layer.borderWidth = 0.5;
 
     self.textField = [[UITextField alloc] init];
     self.textField.translatesAutoresizingMaskIntoConstraints = NO;
     self.textField.delegate = self;
-    self.textField.textColor = [UIColor whiteColor];
+    self.textField.textColor = [UIColor labelColor];
     self.textField.tintColor = [UIColor colorWithRed:0.45 green:0.65 blue:1.0 alpha:1.0];
     self.textField.font = [UIFont systemFontOfSize:16.0];
     self.textField.returnKeyType = UIReturnKeySend;
@@ -591,21 +658,21 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.textField.autocorrectionType = UITextAutocorrectionTypeYes;
     self.textField.attributedPlaceholder = [[NSAttributedString alloc]
         initWithString:@"Ask RemoteCompanion…"
-            attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.42]}];
+            attributes:@{NSForegroundColorAttributeName: [UIColor placeholderTextColor]}];
     [self.textField addTarget:self action:@selector(textFieldChanged:) forControlEvents:UIControlEventEditingChanged];
 
     self.micButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.micButton.translatesAutoresizingMaskIntoConstraints = NO;
     UIImageSymbolConfiguration *compCfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
     [self.micButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:compCfg] forState:UIControlStateNormal];
-    self.micButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    self.micButton.tintColor = [UIColor secondaryLabelColor];
     [self.micButton addTarget:self action:@selector(micToggleTapped) forControlEvents:UIControlEventTouchUpInside];
 
     self.sendButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.sendButton.translatesAutoresizingMaskIntoConstraints = NO;
     UIImageSymbolConfiguration *sendCfg = [UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold];
     [self.sendButton setImage:[UIImage systemImageNamed:@"arrow.up.circle.fill" withConfiguration:sendCfg] forState:UIControlStateNormal];
-    self.sendButton.tintColor = [UIColor colorWithRed:0.35 green:0.56 blue:1.0 alpha:1.0];
+    self.sendButton.tintColor = RCAOAccent();
     self.sendButton.enabled = NO;
     self.sendButton.alpha = 0.35;
     [self.sendButton addTarget:self action:@selector(sendTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -703,9 +770,9 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.uiState = RCAssistantUIStateListening;
         self.liveTranscript = @"";
         self.receivedSpeech = NO;
-        self.transcriptLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.6];
+        self.transcriptLabel.textColor = [UIColor secondaryLabelColor];
         self.transcriptLabel.text = @"Listening…";
-        self.statusLabel.text = @"Tap mic to send";
+        self.statusLabel.text = @"";
         [self updateOrbAppearance];
         [self updateRoutineVisibility];
         [self startDictation];
@@ -734,7 +801,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
             [self.textField becomeFirstResponder];
         } else {
             self.resultSection.hidden = NO;
-            self.replyLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
+            self.replyLabel.textColor = [UIColor secondaryLabelColor];
             self.replyLabel.text = @"Tap the mic to talk, or unlock to type.";
         }
     }
@@ -750,12 +817,12 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
         chip.tag = (NSInteger)i;
         [chip setTitle:item[@"label"] forState:UIControlStateNormal];
-        [chip setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.9] forState:UIControlStateNormal];
+        [chip setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
         chip.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
-        chip.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.11];
+        chip.backgroundColor = RCAOFill(0.11, 0.08);
         chip.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
         chip.layer.cornerRadius = 15.0;
-        chip.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+        chip.layer.borderColor = [RCAOFill(0.14, 0.10) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
         chip.layer.borderWidth = 0.5;
         [chip addTarget:self action:@selector(routineChipTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.routinesStack addArrangedSubview:chip];
@@ -778,16 +845,16 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     self.micPulseOuter.hidden = thinking;
     self.micPulseInner.hidden = thinking;
     if (thinking) {
-        self.orbButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.16];
+        self.orbButton.backgroundColor = RCAOFill(0.16, 0.10);
         [self.orbButton setImage:nil forState:UIControlStateNormal];
         [self.spinner startAnimating];
     } else if (listening) {
-        self.orbButton.backgroundColor = [UIColor colorWithRed:0.26 green:0.50 blue:1.0 alpha:1.0];
+        self.orbButton.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
         UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
         [self.orbButton setImage:[UIImage systemImageNamed:@"waveform" withConfiguration:cfg] forState:UIControlStateNormal];
         [self.spinner stopAnimating];
     } else {
-        self.orbButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.18];
+        self.orbButton.backgroundColor = RCAOFill(0.18, 0.12);
         UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
         [self.orbButton setImage:[UIImage systemImageNamed:@"mic.fill" withConfiguration:cfg] forState:UIControlStateNormal];
         [self.spinner stopAnimating];
@@ -795,9 +862,9 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.micPulseInner.transform = CGAffineTransformIdentity;
     }
 
-    self.micButton.tintColor = listening
-        ? [UIColor colorWithRed:0.40 green:0.64 blue:1.0 alpha:1.0]
-        : [UIColor colorWithWhite:1.0 alpha:0.85];
+    // The waveform is white on the dark orb in both modes; the other orb glyphs follow the text
+    self.orbButton.tintColor = listening ? [UIColor whiteColor] : [UIColor labelColor];
+    self.micButton.tintColor = listening ? [UIColor labelColor] : [UIColor secondaryLabelColor];
 }
 
 - (void)updateSendButtonState {
@@ -1006,7 +1073,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.voiceSection.hidden = NO;
         self.resultSection.hidden = YES;
         self.routinesScroll.hidden = YES;
-        self.transcriptLabel.textColor = [UIColor whiteColor];
+        self.transcriptLabel.textColor = [UIColor labelColor];
         self.transcriptLabel.text = utterance;
     }
     [self updateOrbAppearance];
@@ -1037,7 +1104,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     UILabel *dot = [[UILabel alloc] init];
     dot.text = stepErr ? @"✕" : @"●";
     dot.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-    dot.textColor = stepErr ? [UIColor systemRedColor] : [UIColor colorWithRed:0.30 green:0.85 blue:0.45 alpha:1.0];
+    dot.textColor = stepErr ? [UIColor systemRedColor] : RCAOSuccess();
     [dot setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [row addArrangedSubview:dot];
 
@@ -1046,14 +1113,14 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         initWithString:(summary.length ? summary : cmd)
             attributes:@{
                 NSFontAttributeName: [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.9],
+                NSForegroundColorAttributeName: [UIColor labelColor],
             }];
     if (cmd.length && ![summary isEqualToString:cmd]) {
         [attr appendAttributedString:[[NSAttributedString alloc]
             initWithString:[NSString stringWithFormat:@"  %@", cmd]
                 attributes:@{
                     NSFontAttributeName: [UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular],
-                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.45],
+                    NSForegroundColorAttributeName: [UIColor secondaryLabelColor],
                 }]];
     }
     label.attributedText = attr;
@@ -1088,7 +1155,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     [self updateOrbAppearance];
     [self updateSendButtonState];
 
-    self.replyLabel.textColor = ok ? [UIColor whiteColor] : [UIColor colorWithRed:1.0 green:0.55 blue:0.50 alpha:1.0];
+    self.replyLabel.textColor = ok ? [UIColor labelColor] : RCAOErrorText();
     self.replyLabel.text = reply.length ? reply : (err.length ? err : (ok ? @"Done" : @"Couldn't understand that."));
 
     for (UIView *sub in [self.stepsStack.arrangedSubviews copy]) {
@@ -1112,9 +1179,9 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
             if (!name.length) continue;
             UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
             [chip setTitle:name forState:UIControlStateNormal];
-            [chip setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+            [chip setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
             chip.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
-            chip.backgroundColor = [UIColor colorWithRed:0.30 green:0.50 blue:1.0 alpha:0.28];
+            chip.backgroundColor = RCAOChipBlue();
             chip.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
             chip.layer.cornerRadius = 15.0;
             [chip addTarget:self action:@selector(alternativeChipTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -1238,7 +1305,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     UILabel *title = [[UILabel alloc] init];
     title.text = @"Chat with RC Assistant";
     title.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-    title.textColor = [UIColor whiteColor];
+    title.textColor = [UIColor labelColor];
     title.numberOfLines = 0;
     [column addArrangedSubview:title];
 
@@ -1247,7 +1314,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         ? @"Tap the mic and speak. Your conversation stays here until you start a new one."
         : @"Ask anything below, or tap the mic. Your conversation stays here until you start a new one.";
     body.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
-    body.textColor = [UIColor colorWithWhite:1.0 alpha:0.6];
+    body.textColor = [UIColor secondaryLabelColor];
     body.numberOfLines = 0;
     [column addArrangedSubview:body];
 
@@ -1273,9 +1340,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     if (@available(iOS 13.0, *)) {
         bubble.layer.cornerCurve = kCACornerCurveContinuous;
     }
-    bubble.backgroundColor = user
-        ? [UIColor colorWithRed:0.22 green:0.42 blue:1.0 alpha:0.92]
-        : [UIColor colorWithWhite:1.0 alpha:0.10];
+    bubble.backgroundColor = user ? RCAOUserBubble() : RCAOFill(0.10, 0.08);
     [wrapper addSubview:bubble];
 
     UIStackView *body = [[UIStackView alloc] init];
@@ -1293,7 +1358,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         label.textColor = [UIColor whiteColor];
     } else {
         label.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
-        label.textColor = ok ? [UIColor whiteColor] : [UIColor colorWithRed:1.0 green:0.62 blue:0.58 alpha:1.0];
+        label.textColor = ok ? [UIColor labelColor] : RCAOErrorText();
     }
     [body addArrangedSubview:label];
 
@@ -1310,11 +1375,11 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         if (!name.length) continue;
         UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
         [chip setTitle:name forState:UIControlStateNormal];
-        [chip setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        [chip setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
         chip.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
         chip.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
         chip.contentEdgeInsets = UIEdgeInsetsMake(6, 10, 6, 10);
-        chip.backgroundColor = [UIColor colorWithRed:0.30 green:0.50 blue:1.0 alpha:0.26];
+        chip.backgroundColor = RCAOChipBlue();
         chip.layer.cornerRadius = 12.0;
         [chip addTarget:self action:@selector(alternativeChipTapped:) forControlEvents:UIControlEventTouchUpInside];
         [body addArrangedSubview:chip];
@@ -1552,7 +1617,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         if (!speech.length) return;
         self.receivedSpeech = YES;
         self.liveTranscript = speech;
-        self.transcriptLabel.textColor = [UIColor whiteColor];
+        self.transcriptLabel.textColor = [UIColor labelColor];
         self.transcriptLabel.text = speech;
         if (self.mode == RCAssistantOverlayModeChat) {
             self.textField.text = speech;
@@ -1595,7 +1660,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         [self.stepsStack removeArrangedSubview:sub];
         [sub removeFromSuperview];
     }
-    self.replyLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.65];
+    self.replyLabel.textColor = [UIColor secondaryLabelColor];
     self.replyLabel.text = hint;
     self.statusLabel.text = @"";
     [self updateOrbAppearance];

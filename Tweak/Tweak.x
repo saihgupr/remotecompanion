@@ -11929,8 +11929,12 @@ static void rc_taprecord_start(void) {
         g_rcTapRecordLabel.textAlignment = NSTextAlignmentCenter;
         g_rcTapRecordLabel.numberOfLines = 0;
         g_rcTapRecordLabel.font = [UIFont boldSystemFontOfSize:20.0];
-        g_rcTapRecordLabel.textColor = [UIColor whiteColor];
-        g_rcTapRecordLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];
+        g_rcTapRecordLabel.textColor = [UIColor labelColor];
+        g_rcTapRecordLabel.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+            return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+                ? [UIColor colorWithWhite:1.0 alpha:0.92]
+                : [UIColor colorWithWhite:0.0 alpha:0.75];
+        }];
         g_rcTapRecordLabel.layer.cornerRadius = 16.0;
         g_rcTapRecordLabel.layer.masksToBounds = YES;
         g_rcTapRecordLabel.text = @"Recording tap in 3...";
