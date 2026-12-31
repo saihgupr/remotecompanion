@@ -57,21 +57,22 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
 
 UIImage *RCAssistantSettingsIcon(void) {
     const CGFloat side = 29.0;
-    const CGFloat s = side / 120.0;
+    // The mark fills 8/9 of the tile, like the app icon, in the same 29 pt square as the other icons
+    const CGFloat s = side / 135.0;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
         CGContextRef ctx = rendererContext.CGContext;
         CGRect bounds = CGRectMake(0, 0, side, side);
         UIBezierPath *squircle = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:6.5];
 
-        [[UIColor colorWithRed:0x1D / 255.0 green:0x1D / 255.0 blue:0x1E / 255.0 alpha:1.0] setFill];
+        [[UIColor colorWithRed:0x2A / 255.0 green:0x2A / 255.0 blue:0x2C / 255.0 alpha:1.0] setFill];
         [squircle fill];
 
         CGContextSaveGState(ctx);
         [squircle addClip];
         CGContextScaleCTM(ctx, s, s);
 
-        CGPoint c = CGPointMake(60.0, 60.0);
+        CGPoint c = CGPointMake(side / 2.0 / s, side / 2.0 / s);
 
         // Outer track and its bright comet, starting at the top and sweeping clockwise
         UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:0 endAngle:2 * M_PI clockwise:YES];
@@ -103,12 +104,6 @@ UIImage *RCAssistantSettingsIcon(void) {
         [dot fill];
 
         CGContextRestoreGState(ctx);
-
-        // Subtle inner rim so the dark squircle separates cleanly on dark cards
-        UIBezierPath *rim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.25, 0.25) cornerRadius:6.25];
-        rim.lineWidth = 0.5;
-        [[UIColor colorWithWhite:1.0 alpha:0.12] setStroke];
-        [rim stroke];
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
