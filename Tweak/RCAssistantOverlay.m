@@ -18,6 +18,33 @@ void RCAssistantOverlayConfigure(RCAssistantOverlayExecutor executor,
     g_configProvider = [configProvider copy];
 }
 
+// The RC Assistant's mark from the Web UI and the widget: two comets around a core
+static UIImage *RCAssistantMarkImage(CGFloat side, UIColor *color) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+        CGFloat unit = side / 120.0;
+        CGPoint center = CGPointMake(side / 2.0, side / 2.0);
+
+        void (^ring)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat radius, CGFloat width, CGFloat track, CGFloat comet) {
+            UIBezierPath *trackPath = [UIBezierPath bezierPathWithArcCenter:center radius:radius * unit startAngle:0 endAngle:2.0 * M_PI clockwise:YES];
+            trackPath.lineWidth = width * unit;
+            [[color colorWithAlphaComponent:track] setStroke];
+            [trackPath stroke];
+
+            UIBezierPath *cometPath = [UIBezierPath bezierPathWithArcCenter:center radius:radius * unit startAngle:-M_PI_2 endAngle:-M_PI_2 + comet * 2.0 * M_PI clockwise:YES];
+            cometPath.lineWidth = width * unit;
+            cometPath.lineCapStyle = kCGLineCapRound;
+            [color setStroke];
+            [cometPath stroke];
+        };
+        ring(42.0, 8.4, 0.15, 0.24);
+        ring(25.5, 8.8, 0.13, 0.20);
+
+        [color setFill];
+        [[UIBezierPath bezierPathWithArcCenter:center radius:11.2 * unit startAngle:0 endAngle:2.0 * M_PI clockwise:YES] fill];
+    }];
+}
+
 // Secure window so the overlay renders above apps, Control Center, and the Lock Screen.
 @interface RCAssistantOverlayWindow : UIWindow
 @end
@@ -307,12 +334,11 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     header.alignment = UIStackViewAlignmentCenter;
     header.spacing = 8.0;
 
-    UIImageView *sparkIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
-    sparkIcon.tintColor = [UIColor colorWithRed:0.45 green:0.65 blue:1.0 alpha:1.0];
-    sparkIcon.contentMode = UIViewContentModeScaleAspectFit;
-    [sparkIcon.widthAnchor constraintEqualToConstant:18.0].active = YES;
-    [sparkIcon.heightAnchor constraintEqualToConstant:18.0].active = YES;
-    [header addArrangedSubview:sparkIcon];
+    UIImageView *markIcon = [[UIImageView alloc] initWithImage:RCAssistantMarkImage(18.0, [UIColor whiteColor])];
+    markIcon.contentMode = UIViewContentModeScaleAspectFit;
+    [markIcon.widthAnchor constraintEqualToConstant:18.0].active = YES;
+    [markIcon.heightAnchor constraintEqualToConstant:18.0].active = YES;
+    [header addArrangedSubview:markIcon];
 
     self.titleLabel = [[UILabel alloc] init];
     self.titleLabel.text = @"RC Assistant";
