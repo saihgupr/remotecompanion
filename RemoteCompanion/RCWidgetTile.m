@@ -22,7 +22,7 @@ static CGFloat iconZoom(NSDictionary *btn, CGFloat base, CGFloat room) {
     // As RCTileLayout in the widget
     BOOL compact = size != 2 || tileSize.height < 66.0, tight = tileSize.height < 54.0, low = tileSize.height < 48.0;
     BOOL wide = tileSize.width >= 90.0, iconLeft = tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low);
-    BOOL names = [slot[@"showNames"] boolValue] && ![btn[@"hideName"] boolValue];
+    BOOL names = [RCWidgetStore showsNameOfButton:btn inSlot:slot];
     BOOL showNames = names && (iconLeft || (!low && tileSize.width >= 50.0));
     NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
     BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];

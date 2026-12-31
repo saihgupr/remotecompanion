@@ -2877,7 +2877,7 @@ static NSString *get_human_name_for_trigger(NSString *key, NSDictionary *trigger
         return [base stringByAppendingString:@" (Long Press)"];
     }
     if ([key hasPrefix:@"trigger_cc_button_"]) return [NSString stringWithFormat:@"Control Center Button %@", [key substringFromIndex:18]];
-    if ([key hasPrefix:@"trigger_widget_button_"]) return [NSString stringWithFormat:@"Widget Button %@", [key substringFromIndex:22]];
+    if ([key hasPrefix:@"trigger_widget_button_"]) return [NSString stringWithFormat:@"Widget Trigger %@", [key substringFromIndex:22]];
     if (RCIsLocationTriggerKey(key)) {
         NSString *place = g_triggerConfig[@"triggers"][key][@"place"][@"name"];
         BOOL arrive = [key hasPrefix:@"loc_arrive_"];
@@ -32432,8 +32432,8 @@ static NSString *rc_widget_look_command(NSString *command) {
     NSString *name = words[2], *icon = reset || color ? nil : words[3];
     NSString *tint = (color ? words[3] : words.count == 5 ? words[4] : nil).lowercaseString;
     if (icon && ![UIImage systemImageNamed:icon]) return [NSString stringWithFormat:@"Error: no symbol named '%@' on this iOS version\n", icon];
-    if (tint && ![[RCWidgetStore availableTintNames] containsObject:tint]) {
-        return [NSString stringWithFormat:@"Error: no color named '%@'. Use one of: %@\n", tint, [[RCWidgetStore availableTintNames] componentsJoinedByString:@", "]];
+    if (tint && ![RCWidgetStore tintFrom:tint]) {
+        return [NSString stringWithFormat:@"Error: no color named '%@'. Use a hex color such as #ff8800, or one of: %@\n", tint, [[RCWidgetStore availableTintNames] componentsJoinedByString:@", "]];
     }
     NSDictionary *config;
     @synchronized (rc_trigger_config_lock()) { config = [g_triggerConfig[@"widgets"] copy]; }

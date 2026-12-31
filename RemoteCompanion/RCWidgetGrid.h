@@ -16,6 +16,10 @@ RCWidgetCellArray *RCWidgetCellToArray(RCWidgetCell cell);
 // One place each, in order: those past the last place aren't shown
 NSArray<RCWidgetCellArray *> *RCWidgetCellsInOrder(NSInteger count, NSInteger columns, NSInteger rows);
 
+// In order too, each in its size: @[columns, rows], or @[] for a single place. When they don't all fit,
+// the last ones with a single place aren't shown, so that a larger one keeps its size.
+NSArray<RCWidgetCellArray *> *RCWidgetCellsForSpans(NSArray *spans, NSInteger columns, NSInteger rows);
+
 // From the saved places. A button without one, or whose place is taken or off the grid, takes the first
 // free one, in its size if that fits and else in a single place.
 NSArray<RCWidgetCellArray *> *RCWidgetCellsForPlaces(NSArray *places, NSInteger columns, NSInteger rows);
@@ -24,7 +28,8 @@ NSArray<RCWidgetCellArray *> *RCWidgetCellsForPlaces(NSArray *places, NSInteger 
 // size. nil when they don't fit.
 NSArray<RCWidgetCellArray *> *_Nullable RCWidgetCellsByMoving(NSArray<RCWidgetCellArray *> *cells, NSInteger index, NSInteger column, NSInteger row, NSInteger columns, NSInteger rows);
 
-// With a button's size changed. The ones in its way go elsewhere, or aren't shown when nothing is free.
+// With a button's size changed. The ones in its way move over, or go elsewhere, or aren't shown when
+// nothing is free.
 NSArray<RCWidgetCellArray *> *RCWidgetCellsByResizing(NSArray<RCWidgetCellArray *> *cells, NSInteger index, NSInteger wide, NSInteger high, NSInteger columns, NSInteger rows);
 
 // The empty places, one by one

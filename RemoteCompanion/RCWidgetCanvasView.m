@@ -136,7 +136,8 @@
 @property (nonatomic, assign) NSInteger rows;
 @property (nonatomic, strong) NSMutableArray<RCWidgetCanvasTile *> *tiles; // in the order shown
 @property (nonatomic, strong, nullable) RCWidgetCanvasTile *dragged;
-@property (nonatomic, assign) NSInteger dragStart;
+@property (nonatomic, copy) NSArray<NSArray<NSNumber *> *> *spans;      // of all buttons
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *order;       // all buttons, as they'd be with the dragged one dropped here
 @property (nonatomic, assign) CGPoint dragOffset;
 @property (nonatomic, assign) BOOL manual;
 @property (nonatomic, copy) NSArray<RCWidgetCellArray *> *cells;        // of all buttons
@@ -181,9 +182,19 @@
     return [RCWidgetTile frameForCell:cell columns:self.columns rows:self.rows header:self.headerShown size:self.size inCard:card];
 }
 
-// Where the button at an index goes, one after the other
-- (CGRect)frameForIndex:(NSInteger)index {
-    return [self frameForCell:(RCWidgetCell){index % self.columns, index / self.columns, 1, 1}];
+// Where the buttons go one after the other, in this order
+- (NSArray<RCWidgetCellArray *> *)cellsForOrder:(NSArray<NSNumber *> *)order {
+    NSMutableArray *spans = [NSMutableArray array];
+    for (NSNumber *index in order) [spans addObject:self.spans[index.unsignedIntegerValue]];
+    return RCWidgetCellsForSpans(spans, self.columns, self.rows);
+}
+
+- (NSMutableArray<NSNumber *> *)orderByMovingFrom:(NSInteger)from to:(NSInteger)to {
+    NSMutableArray<NSNumber *> *order = [self.order mutableCopy];
+    NSNumber *moved = order[(NSUInteger)from];
+    [order removeObjectAtIndex:(NSUInteger)from];
+    [order insertObject:moved atIndex:(NSUInteger)to];
+    return order;
 }
 
 - (CGFloat)radiusForWidth:(CGFloat)width {
@@ -209,6 +220,13 @@
     self.rows = [RCWidgetStore rowsInSlot:slot size:size count:(NSInteger)buttons.count];
     self.manual = [RCWidgetStore isManualSlot:slot size:size];
     self.cells = [RCWidgetStore cellsInSlot:slot size:size];
+    NSMutableArray *spans = [NSMutableArray array];
+    self.order = [NSMutableArray array];
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        [spans addObject:[RCWidgetStore spanOfButton:buttons[i] size:size]];
+        [self.order addObject:@(i)];
+    }
+    self.spans = spans;
     __weak typeof(self) weakSelf = self;
     for (NSUInteger i = 0; i < buttons.count; i++) {
         RCWidgetCell cell = RCWidgetCellFromArray(self.cells[i]);
@@ -264,11 +282,11 @@
 }
 
 - (BOOL)stepTile:(RCWidgetCanvasTile *)tile by:(NSInteger)step {
-    NSInteger from = (NSInteger)[self.tiles indexOfObjectIdenticalTo:tile];
-    NSInteger to = from + step;
-    if (from == NSNotFound || to < 0 || to >= (NSInteger)self.tiles.count || !self.onMove) return NO;
+    NSInteger from = tile.index, to = from + step;
+    if (to < 0 || to >= (NSInteger)self.order.count || !self.onMove) return NO;
+    if (![[self cellsForOrder:[self orderByMovingFrom:from to:to]][(NSUInteger)to] count]) return NO; // it wouldn't be shown
     self.onMove(from, to);
-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, [NSString stringWithFormat:@"Position %ld of %lu", (long)to + 1, (unsigned long)self.tiles.count]);
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, [NSString stringWithFormat:@"Position %ld of %lu", (long)to + 1, (unsigned long)self.order.count]);
     return YES;
 }
 
@@ -302,7 +320,6 @@
         case UIGestureRecognizerStateBegan: {
             if (self.dragged || (self.tiles.count < 2 && !self.manual)) return;
             self.dragged = tile;
-            self.dragStart = (NSInteger)[self.tiles indexOfObjectIdenticalTo:tile];
             self.cellsAfterDrop = self.cells;
             self.dragOffset = CGPointMake(tile.center.x - point.x, tile.center.y - point.y);
             if (self.manual) [self addLandingForTile:tile];
@@ -385,42 +402,57 @@
 }
 
 - (void)makeRoomForDraggedTile {
-    NSInteger count = (NSInteger)self.tiles.count;
-    NSInteger from = (NSInteger)[self.tiles indexOfObjectIdenticalTo:self.dragged];
-    NSInteger to = from;
-    for (NSInteger i = 0; i < count; i++) {
-        if (CGRectContainsPoint([self frameForIndex:i], self.dragged.center)) to = i;
+    // The position in the order that puts it closest to where it's held
+    CGPoint held = self.dragged.center;
+    NSInteger from = (NSInteger)[self.order indexOfObject:@(self.dragged.index)], to = from;
+    CGFloat closest = CGFLOAT_MAX;
+    for (NSInteger i = -1; i < (NSInteger)self.order.count; i++) {
+        NSInteger position = i < 0 ? from : i; // where it is now comes first, and stays when another is as close
+        RCWidgetCell cell = RCWidgetCellFromArray([self cellsForOrder:[self orderByMovingFrom:from to:position]][(NSUInteger)position]);
+        if (!cell.columns) continue;
+        CGRect frame = [self frameForCell:cell];
+        CGFloat distance = hypot(CGRectGetMidX(frame) - held.x, CGRectGetMidY(frame) - held.y);
+        if (distance > closest - 0.5) continue;
+        closest = distance;
+        to = position;
     }
-    if (to != from) [self moveDraggedTileTo:to];
+    if (to != from) [self moveDraggedTileFrom:from to:to];
 }
 
-- (void)moveDraggedTileTo:(NSInteger)to {
+- (void)moveDraggedTileFrom:(NSInteger)from to:(NSInteger)to {
     RCWidgetCanvasTile *tile = self.dragged;
-    [self.tiles removeObjectIdenticalTo:tile];
-    [self.tiles insertObject:tile atIndex:(NSUInteger)to];
+    self.order = [self orderByMovingFrom:from to:to];
+    NSArray<RCWidgetCellArray *> *cells = [self cellsForOrder:self.order];
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self animate:^{
-        [self.tiles enumerateObjectsUsingBlock:^(RCWidgetCanvasTile *other, NSUInteger i, __unused BOOL *stop) {
-            if (other != tile) other.frame = [self frameForIndex:(NSInteger)i];
-        }];
+        for (RCWidgetCanvasTile *other in self.tiles) {
+            if (other == tile) continue;
+            RCWidgetCell cell = RCWidgetCellFromArray(cells[[self.order indexOfObject:@(other.index)]]);
+            other.alpha = cell.columns ? 1.0 : 0.0;
+            if (cell.columns) other.frame = [self frameForCell:cell];
+        }
     } completion:nil];
 }
 
 - (void)dropDraggedTile:(BOOL)keep {
     RCWidgetCanvasTile *tile = self.dragged;
-    if (!keep) [self moveDraggedTileTo:self.dragStart];
-    NSInteger to = (NSInteger)[self.tiles indexOfObjectIdenticalTo:tile];
+    NSInteger from = tile.index, to = (NSInteger)[self.order indexOfObject:@(from)];
+    if (!keep && to != from) {
+        [self moveDraggedTileFrom:to to:from];
+        to = from;
+    }
     self.dragged = nil;
     // Saved right away, which draws the tiles again; the new one then settles from where this one was let go
-    if (to != self.dragStart && self.onMove) self.onMove(self.dragStart, to);
-    RCWidgetCanvasTile *settling = to < (NSInteger)self.tiles.count ? self.tiles[(NSUInteger)to] : nil;
+    if (to != from && self.onMove) self.onMove(from, to);
+    RCWidgetCanvasTile *settling = nil;
+    for (RCWidgetCanvasTile *drawn in self.tiles) if (drawn.index == to) settling = drawn;
     if (settling != tile) {
         settling.center = tile.center;
         settling.transform = tile.transform;
         [self bringSubviewToFront:settling];
     }
     tile.layer.shadowOpacity = 0.0;
-    CGRect frame = [self frameForIndex:to];
+    CGRect frame = [self frameForCell:RCWidgetCellFromArray(self.cells[(NSUInteger)to])];
     [self animate:^{
         settling.transform = CGAffineTransformIdentity;
         settling.frame = frame;

@@ -103,7 +103,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (NSInteger)rowsInSlot:(NSDictionary *)slot size:(NSInteger)size count:(NSInteger)count {
     NSInteger rows = [[self sizesFrom:slot[@"rows"] defaults:@[@0, @2, @4, @1] columns:NO][(NSUInteger)size] integerValue];
     if (rows > 0) return rows;
-    if ([self isManualSlot:slot size:size]) return 2;
+    if ([self hasOwnCellsInSlot:slot size:size]) return 2;
     NSInteger columns = [self columnsInSlot:slot size:size];
     return MIN(2, MAX(1, (count + columns - 1) / columns));
 }
@@ -117,6 +117,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         [manual addObject:@(on)];
     }
     return manual;
+}
+
++ (BOOL)showsNameOfButton:(NSDictionary *)btn inSlot:(NSDictionary *)slot {
+    return btn[@"hideName"] ? ![btn[@"hideName"] boolValue] : [slot[@"showNames"] boolValue];
 }
 
 + (NSArray<NSNumber *> *)iconScalesOfButton:(NSDictionary *)btn {
@@ -159,6 +163,35 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return any ? places : nil;
 }
 
+// Columns and rows for each size, @[] where they were never set. nil when that's all of them.
++ (nullable NSArray<NSArray<NSNumber *> *> *)spansFrom:(id)raw {
+    NSMutableArray<NSArray<NSNumber *> *> *spans = [NSMutableArray array];
+    BOOL any = NO;
+    for (NSUInteger size = 0; size < (NSUInteger)RCWidgetSizeCount; size++) {
+        id span = [raw isKindOfClass:[NSArray class]] && [raw count] > size ? raw[size] : nil;
+        BOOL given = [span isKindOfClass:[NSArray class]] && [span count] == 2;
+        RCWidgetCell cell = RCWidgetCellFromArray(given ? @[@0, @0, span[0], span[1]] : nil);
+        [spans addObject:cell.columns ? @[@(cell.columns), @(cell.rows)] : @[]];
+        any = any || cell.columns > 0;
+    }
+    return any ? spans : nil;
+}
+
++ (NSArray<NSNumber *> *)spanOfButton:(NSDictionary *)btn size:(NSInteger)size {
+    return [self spansFrom:btn[@"spans"]][(NSUInteger)size] ?: @[];
+}
+
+// Whether the buttons are anywhere but one after the other in a single place each
++ (BOOL)hasOwnCellsInSlot:(NSDictionary *)slot size:(NSInteger)size {
+    if ([self isManualSlot:slot size:size]) return YES;
+    NSArray<NSDictionary *> *buttons = [slot[@"buttons"] isKindOfClass:[NSArray class]] ? slot[@"buttons"] : @[];
+    for (NSDictionary *button in buttons) {
+        NSArray<NSNumber *> *span = [self spanOfButton:button size:size];
+        if (span.count && (span[0].integerValue > 1 || span[1].integerValue > 1)) return YES;
+    }
+    return NO;
+}
+
 + (BOOL)isManualSlot:(NSDictionary *)slot size:(NSInteger)size {
     return [[self manualFrom:slot[@"manual"]][(NSUInteger)size] boolValue];
 }
@@ -166,8 +199,11 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (NSArray<RCWidgetCellArray *> *)cellsInSlot:(NSDictionary *)slot size:(NSInteger)size {
     NSArray<NSDictionary *> *buttons = [slot[@"buttons"] isKindOfClass:[NSArray class]] ? slot[@"buttons"] : @[];
     NSInteger columns = [self columnsInSlot:slot size:size], rows = [self rowsInSlot:slot size:size count:RCWidgetMaxButtons];
-    if (![self isManualSlot:slot size:size]) return RCWidgetCellsInOrder((NSInteger)buttons.count, columns, rows);
     NSMutableArray *places = [NSMutableArray array];
+    if (![self isManualSlot:slot size:size]) {
+        for (NSDictionary *button in buttons) [places addObject:[self spanOfButton:button size:size]];
+        return RCWidgetCellsForSpans(places, columns, rows);
+    }
     for (NSDictionary *button in buttons) [places addObject:[self placesFrom:button[@"places"]][(NSUInteger)size] ?: @[]];
     return RCWidgetCellsForPlaces(places, columns, rows);
 }
@@ -261,13 +297,31 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return @[@"blue", @"indigo", @"purple", @"pink", @"red", @"orange", @"yellow", @"green", @"mint", @"teal", @"cyan", @"gray"];
 }
 
++ (nullable NSString *)tintFrom:(id)raw {
+    if (![raw isKindOfClass:[NSString class]]) return nil;
+    NSString *lower = [(NSString *)raw lowercaseString];
+    if ([[self availableTintNames] containsObject:lower]) return lower;
+    BOOL hex = [lower rangeOfString:@"^#[0-9a-f]{6}$" options:NSRegularExpressionSearch].location != NSNotFound;
+    return hex ? lower : nil;
+}
+
+// nil for a color with a name
++ (nullable UIColor *)customColorForTint:(nullable NSString *)tint {
+    NSString *key = [self tintFrom:tint];
+    if (![key hasPrefix:@"#"]) return nil;
+    unsigned int rgb = 0;
+    [[NSScanner scannerWithString:[key substringFromIndex:1]] scanHexInt:&rgb];
+    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1.0];
+}
+
 + (NSString *)displayNameForTintName:(nullable NSString *)tintName {
-    NSString *key = tintName.lowercaseString ?: @"blue";
-    if (![[self availableTintNames] containsObject:key]) key = @"blue";
-    return [key capitalizedString];
+    NSString *key = [self sanitizedTintName:tintName];
+    return [key hasPrefix:@"#"] ? key.uppercaseString : key.capitalizedString;
 }
 
 + (UIColor *)uiColorForTintName:(nullable NSString *)tintName {
+    UIColor *custom = [self customColorForTint:tintName];
+    if (custom) return custom;
     NSString *key = tintName.lowercaseString ?: @"blue";
     if ([key isEqualToString:@"indigo"]) return [UIColor systemIndigoColor];
     if ([key isEqualToString:@"purple"]) return [UIColor systemPurpleColor];
@@ -324,6 +378,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (UIColor *)badgeGlyphColorForTintName:(nullable NSString *)tintName {
+    CGFloat red, green, blue;
+    if ([[self customColorForTint:tintName] getRed:&red green:&green blue:&blue alpha:NULL]) {
+        return red * 0.299 + green * 0.587 + blue * 0.114 > 0.65 ? [UIColor colorWithRed:0.11 green:0.11 blue:0.12 alpha:1.0] : [UIColor whiteColor];
+    }
     NSString *key = tintName.lowercaseString ?: @"blue";
     if ([key isEqualToString:@"yellow"]) {
         return [UIColor colorWithRed:0.11 green:0.11 blue:0.12 alpha:1.0];
@@ -341,11 +399,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 }
 
 + (NSString *)sanitizedTintName:(id)raw {
-    if ([raw isKindOfClass:[NSString class]]) {
-        NSString *lower = [(NSString *)raw lowercaseString];
-        if ([[self availableTintNames] containsObject:lower]) return lower;
-    }
-    return @"blue";
+    return [self tintFrom:raw] ?: @"blue";
 }
 
 + (NSString *)trimmedString:(id)raw maxLength:(NSUInteger)maxLen {
@@ -489,11 +543,12 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 if (value.length) button[@"value"] = value;
                 NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
                 if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
-                if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)] && [rawBtn[@"hideName"] boolValue]) button[@"hideName"] = @YES;
+                if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)]) button[@"hideName"] = [rawBtn[@"hideName"] boolValue] ? @YES : @NO;
                 NSArray<NSNumber *> *iconScales = [self iconScalesOfButton:rawBtn], *iconFits = [self iconFitsOfButton:rawBtn];
                 if ([NSSet setWithArray:iconScales].count > 1 || iconScales.firstObject.integerValue != 100) button[@"iconScale"] = iconScales;
                 if ([iconFits containsObject:@YES]) button[@"iconFit"] = iconFits;
                 button[@"places"] = [self placesFrom:rawBtn[@"places"]];
+                button[@"spans"] = [self spansFrom:rawBtn[@"spans"]];
                 [buttons addObject:button];
             }
             entry[@"buttons"] = buttons;
@@ -575,7 +630,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     NSString *builtIn = RCTriggerBuiltInTitle(triggerKey);
     if (builtIn.length) return builtIn;
     if ([triggerKey hasPrefix:RCWidgetButtonKeyPrefix]) {
-        return [NSString stringWithFormat:@"Widget Button %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
+        return [NSString stringWithFormat:@"Widget Trigger %@", [triggerKey substringFromIndex:RCWidgetButtonKeyPrefix.length]];
     }
     if ([triggerKey hasPrefix:@"trigger_cc_button_hold_"]) {
         return [NSString stringWithFormat:@"CC Button %@ (Hold)", [triggerKey substringFromIndex:23]];
@@ -634,10 +689,14 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     for (NSDictionary *slotDict in normalized[@"slots"]) {
         NSInteger slot = [slotDict[@"slot"] integerValue];
         NSMutableArray<NSDictionary<NSString *, id> *> *buttonsSnapshot = [NSMutableArray array];
-        // The widget gets the cells worked out, for the sizes with manual positions
+        // The widget gets the cells worked out, for the sizes with manual positions or larger buttons
         NSMutableArray<NSArray<RCWidgetCellArray *> *> *cells = [NSMutableArray array];
-        for (NSInteger size = 0; size < RCWidgetSizeCount; size++) [cells addObject:[self isManualSlot:slotDict size:size] ? [self cellsInSlot:slotDict size:size] : @[]];
-        BOOL manual = [slotDict[@"manual"] containsObject:@YES];
+        NSMutableArray<NSNumber *> *ownCells = [NSMutableArray array];
+        for (NSInteger size = 0; size < RCWidgetSizeCount; size++) {
+            BOOL own = [self hasOwnCellsInSlot:slotDict size:size];
+            [ownCells addObject:@(own)];
+            [cells addObject:own ? [self cellsInSlot:slotDict size:size] : @[]];
+        }
         for (NSDictionary *btn in slotDict[@"buttons"]) {
             NSUInteger index = buttonsSnapshot.count;
             NSString *targetType = btn[@"targetType"];
@@ -668,8 +727,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if (btn[@"iconStyle"]) shown[@"iconStyle"] = btn[@"iconStyle"];
             if (btn[@"iconFit"]) shown[@"iconFits"] = btn[@"iconFit"];
             if (btn[@"iconScale"]) shown[@"iconScales"] = btn[@"iconScale"];
-            if ([btn[@"hideName"] boolValue]) shown[@"hideName"] = @YES;
-            if (manual) {
+            if (btn[@"hideName"]) shown[@"hideName"] = btn[@"hideName"];
+            if ([ownCells containsObject:@YES]) {
                 NSMutableArray<RCWidgetCellArray *> *places = [NSMutableArray array];
                 for (NSArray<RCWidgetCellArray *> *all in cells) [places addObject:all.count ? all[index] : @[]];
                 shown[@"cells"] = places;
@@ -687,7 +746,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             @"showNames": @([slotDict[@"showNames"] boolValue]),
             @"columns": slotDict[@"columns"],
             @"rows": slotDict[@"rows"],
-            @"manual": slotDict[@"manual"],
+            @"manual": ownCells,
             @"added": slotDict[@"added"],
             @"buttons": buttonsSnapshot,
         }];
