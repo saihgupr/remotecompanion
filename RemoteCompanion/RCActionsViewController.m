@@ -5641,10 +5641,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         return NSNotFound;
     }
     
-    NSRange rangeToMove = [self ifBlockRangeForIndex:sourceIndex];
-    if (rangeToMove.location == NSNotFound || rangeToMove.length == 0) {
-        return NSNotFound;
-    }
+    NSRange rangeToMove = NSMakeRange(sourceIndex, 1);
     
     NSInteger maxFinalIndex = (NSInteger)self.actions.count - (NSInteger)rangeToMove.length;
     finalIndex = MAX(0, MIN(finalIndex, maxFinalIndex));
@@ -7826,8 +7823,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (self.inlineEditorIndex != NSNotFound) [self commitInlineRowEditor];
     NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:point];
     if (!indexPath || indexPath.row >= (NSInteger)self.actions.count) return;
-    NSRange range = [self ifBlockRangeForIndex:indexPath.row];
-    if (range.location == NSNotFound || range.length == 0) return;
+    // Any row, a block's If or End If included, is picked up on its own: dragging a block's
+    // top or bottom row past other rows nests or unnests them (the gap check keeps blocks whole)
+    NSRange range = NSMakeRange(indexPath.row, 1);
     self.reorderRange = range;
     self.reorderGap = range.location;
 
