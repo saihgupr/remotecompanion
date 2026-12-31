@@ -1,6 +1,7 @@
 #import "RCToneEditorViewController.h"
 #import "RCToneCommand.h"
 #import "RCConfigManager.h"
+#import "RCSearchClose.h"
 #import <AVFoundation/AVFoundation.h>
 
 // Shared lightweight preview player helper so we always deactivate AVAudioSession cleanly.
@@ -214,9 +215,8 @@ static void RCToneDeactivateSession(void) {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     [self stopPreview];
     NSDictionary *entry = [self entryAtIndexPath:indexPath];
-    if (self.searchController.isActive) self.searchController.active = NO;
     if (self.onPick) self.onPick(entry[@"name"], entry[@"path"]);
-    [self.navigationController popViewControllerAnimated:YES];
+    RCCloseSearchThen(self.searchController, self, ^{ [self.navigationController popViewControllerAnimated:YES]; });
 }
 
 @end
