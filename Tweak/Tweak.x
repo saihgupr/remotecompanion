@@ -43,6 +43,7 @@
 #import "RCTimerCommand.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
+#import "RCCameraTorch.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #import <CoreLocation/CoreLocation.h>
@@ -3345,7 +3346,8 @@ static NSString *rc_adjust_brightness_percent(BOOL up, NSString *amountString) {
 // instead, which couldn't see a light turned on with Siri or Control Center: a toggle then turned
 // it "on" and took the torch over (a quick off and on), and while RemoteCompanion held it Siri and
 // Control Center couldn't turn it off. The camera handle is left only to release a torch it holds
-// and for a system without the controller.
+// and for a system without the controller. While an app is using the camera, iOS's flashlight stays
+// off, and the app's own camera lights the torch instead (see RCCameraTorch).
 static id rc_system_flashlight(void) {
     // iPads and camera-less devices have no torch. Asking SBUIFlashlightController for its
     // shared instance there throws, and SpringBoard has no one to catch it, so check first.
@@ -3362,6 +3364,7 @@ static id rc_system_flashlight(void) {
 }
 
 static BOOL rc_flashlight_is_on(void) {
+    if (RCCameraTorchInUse()) return RCCameraTorchLevel() > 0;
     __block BOOL on = NO;
     rc_dispatch_sync_main_safe(^{
         id flashlight = rc_system_flashlight();
@@ -3379,7 +3382,12 @@ static float g_rc_flashlight_level = 0;
 
 // level 0 turns it off; 0.01-1 is the brightness. NO when there's no flashlight to use.
 static BOOL rc_flashlight_set(float level) {
-    __block BOOL done = NO;
+    if (RCCameraTorchInUse()) {
+        BOOL lit = RCCameraTorchSet(level);
+        if (!lit) SRLogMin(@"Flashlight: the app using the camera has no light to use");
+        return lit;
+    }
+    __block BOOL done = NO, available = YES;
     rc_dispatch_sync_main_safe(^{
         AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
         // A torch this handle holds (from an older build, or the fallback below) is let go first,
@@ -3390,6 +3398,7 @@ static BOOL rc_flashlight_set(float level) {
             if (level <= 0) done = YES;
         }
         id flashlight = rc_system_flashlight();
+        if ([flashlight respondsToSelector:@selector(isAvailable)]) available = ((BOOL (*)(id, SEL))objc_msgSend)(flashlight, @selector(isAvailable));
         if ([flashlight respondsToSelector:@selector(setLevel:)]) {
             if (level <= 0) {
                 ((void (*)(id, SEL, unsigned long long))objc_msgSend)(flashlight, @selector(setLevel:), 0ULL);
@@ -3409,12 +3418,22 @@ static BOOL rc_flashlight_set(float level) {
             done = YES;
         }
     });
+    // With the camera in use, or too warm, iOS turns it straight off again
+    if (done && level > 0 && !available && ![NSThread isMainThread]) {
+        usleep(600000);
+        done = rc_flashlight_is_on();
+        if (!done) {
+            SRLogMin(@"Flashlight: iOS keeps it off, and RemoteCompanion isn't in an app using the camera");
+            g_rc_flashlight_level = 0;
+        }
+    }
     if (done) g_rc_flashlight_level = (level <= 0) ? 0 : MIN(1.0f, level);
     return done;
 }
 
 // The level this process last set, 0 when it is off or was turned on elsewhere.
 static float rc_flashlight_known_level(void) {
+    if (RCCameraTorchInUse()) return RCCameraTorchLevel();
     return MAX(0.0f, MIN(1.0f, g_rc_flashlight_level));
 }
 
@@ -23784,7 +23803,7 @@ void RCTriggerHapticFor(NSString *triggerKey) {
         s_lastHapticKey = [triggerKey copy];
     }
 
-    AudioServicesPlaySystemSound(1520);
+    RCCameraPlayHaptic(^{ AudioServicesPlaySystemSound(1520); });
 }
 
 static void trigger_haptic(void) {
@@ -30490,6 +30509,7 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
     if ([bundleID isEqualToString:@"com.apple.springboard"]) {
         rc_orientation_clear_saved_hold(); // before SpringBoard restores its saved rotation lock
         %init(_ungrouped);
+        RCCameraTorchStart(nil);
 
         // App long-press menu items (see RC_AppMenuItems). Each hook binds only where the method it
         // replaces exists, so an iOS version that moved one still gets the other.
@@ -30663,10 +30683,12 @@ static void rc_safari_intent_callback(CFNotificationCenterRef center, void *obse
         });
     } else if ([bundleID isEqualToString:@"com.apple.camera"]) {
         %init(CameraHook);
+        RCCameraTorchStartInApp();
         SRLog(@"[RemoteCompanion] Loaded inside com.apple.camera");
     } else {
         if (NSClassFromString(@"UIApplication") && NSClassFromString(@"UIWindow")) {
             %init(AppScrollGuard);
+            RCCameraTorchStartInApp();
             if ([bundleID isEqualToString:@"com.apple.Preferences"]) {
                 // Report which Settings page is in front, so Touch ID triggers stay quiet only on
                 // the Touch ID & Passcode page (see RCSettingsBiometricPage)

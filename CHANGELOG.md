@@ -34,6 +34,8 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Flashlight while the camera is in use**: the flashlight actions and `rc flashlight` said the light was on, but iOS keeps its flashlight off while an app uses the camera. They now light the torch of that app's camera, without stopping it, and the brightness levels work too. If the light can't be turned on, such as with the front camera, the command says so.
+- **Haptics while the camera is in use**: iOS plays no haptics while an app records sound, so triggers gave none with the Camera open or in a video call. They now play there too.
 - **Choosing a condition from a search**: the choice was saved, but the list of conditions stayed open, so choosing it again added it twice. It now goes back to the actions. A condition found with a search in the Compact layout opens as it should.
 - **Done while searching for an icon**: the icon page hid Done during a search, so the search had to be canceled first. Done now stays at the top.
 - **Links to a trigger after its gesture changed**: changing a gesture's finger count left the rules and the actions that run that trigger pointing at the old one, so they stopped working. They now follow it.
