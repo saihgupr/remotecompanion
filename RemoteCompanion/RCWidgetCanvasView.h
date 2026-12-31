@@ -14,6 +14,9 @@ NS_ASSUME_NONNULL_BEGIN
 // slot: title, showHeader, tileStyle and buttons, as RCWidgetStore keeps them
 - (void)showSlot:(NSDictionary<NSString *, id> *)slot size:(NSInteger)size selectedId:(nullable NSString *)selectedId;
 
+// Only to look at: nothing in it can be tapped, and empty places aren't marked. Set before showSlot:.
+@property (nonatomic, assign) BOOL preview;
+
 // nil for a tap on the background
 @property (nonatomic, copy, nullable) void (^onSelect)(NSString *_Nullable buttonId);
 @property (nonatomic, copy, nullable) void (^onAdd)(UIView *sourceView, RCWidgetCellArray *place);

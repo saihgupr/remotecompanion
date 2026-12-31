@@ -39,6 +39,7 @@ RemoteCommand_FILES += RCScan.m
 RemoteCommand_FILES += RCDevAnnotate.m
 RemoteCommand_FILES += RCAddOns.m
 RemoteCommand_FILES += RCWidgetPlaces.m
+RemoteCommand_FILES += RCWidgetStacks.m
 RemoteCommand_FILES += RCRowWidget.m
 RemoteCommand_FILES += RCMQTT.m
 RemoteCommand_FILES += RCLocationTriggers.m

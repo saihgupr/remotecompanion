@@ -173,6 +173,11 @@
     if (self.onSelect) self.onSelect(nil);
 }
 
+- (void)setPreview:(BOOL)preview {
+    _preview = preview;
+    self.userInteractionEnabled = !preview;
+}
+
 - (CGSize)intrinsicContentSize {
     return [RCWidgetCanvasView cardSizeForSize:self.size];
 }
@@ -246,6 +251,7 @@
         [self.tiles addObject:tile];
     }
 
+    if (self.preview) return;
     // The places the layout leaves empty
     for (RCWidgetCellArray *cell in RCWidgetFreeCells(self.cells, self.columns, self.rows)) {
         RCWidgetCanvasPlace *place = [[RCWidgetCanvasPlace alloc] initWithFrame:[self frameForCell:RCWidgetCellFromArray(cell)]];

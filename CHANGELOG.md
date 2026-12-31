@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Show Widget**: a new action that turns a widget stack to a widget you choose, or to the next or the previous one. It works with the stacks of the Home Screen and Today View, whatever apps their widgets are from, and with the new Control Center stacks. With triggers, a stack can change by place, Focus, time or a connected device, and a button in a widget can turn to another one. In the CLI, `rc widget show <widget>`, `rc widget next`, `rc widget previous` and `rc widget stacks`.
+- **Control Center stacks**: a widget in Control Center can share its place with others. Swipe sideways to go through them, round and round. Add them under Control Center Stack in the widget's settings.
 - **Hide Watch Airplane Alerts**: Settings > iOS Tweaks has a Notifications switch that hides the notification saying the iPhone could not turn Airplane Mode on or off on Apple Watch ("iPhone could not disable Airplane Mode on Apple Watch..."), in either direction. Other notifications, Home Assistant's included, are unchanged. It is off until switched on; the Web UI and `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` control the same switch.
 - **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser; a regular `rc url` after one switches Safari back to normal browsing.
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
