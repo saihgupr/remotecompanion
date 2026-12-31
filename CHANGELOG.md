@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Glass menu cards**: Choose from Menu draws its card as a dark blurred panel over the screen, with large rounded corners, white symbols, inset separators and a spring as it opens. Its page has an Appearance choice, Glass, the default, or Classic, the card as it was.
 - **App icon**: Settings > Appearance > Icon chooses the app's Home Screen icon: RemoteCompanion, the default, or RC Assistant, the opposed-arc mark.
 - **Hide Watch Airplane Alerts**: Settings > iOS Tweaks has a Notifications switch that hides the notification saying the iPhone could not turn Airplane Mode on or off on Apple Watch ("iPhone could not disable Airplane Mode on Apple Watch..."), in either direction. Other notifications, Home Assistant's included, are unchanged. It is off until switched on; the Web UI and `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` control the same switch.
 - **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser; a regular `rc url` after one switches Safari back to normal browsing.
@@ -45,6 +46,7 @@ All notable changes to this project will be documented in this file.
 - **Triggers missing from the Web UI**: Control Center Buttons, Widget Triggers and Location triggers had no section in the Web UI's list, so they didn't show there.
 
 ### Changed
+- **Menu time limit off by default**: a new Choose from Menu waits until an option or Cancel is tapped, in the app and the Web UI. Time Limit still offers 5, 10, 15, 30 and 60 s.
 - **Drag a block's top or bottom row to nest actions**: dragging an If, Repeat or Menu block used to move the whole block, its If and End rows together. Now the row you hold moves on its own, so dragging a block's bottom row down past actions nests them, and dragging its top row down past them takes them out of the block. Blocks stay whole either way.
 - **Widget button settings**: a button's width and height come first, under the preview. Behavior shows its action and value with their icons, as in the Triggers list, and Appearance has its name, icon and color.
 - **Widget Trigger**: the trigger without a gesture, for widgets and the Web UI, was called Widget Button. In a widget's Add Button menu it comes first, followed by Existing Trigger, and Action is now Single Action.

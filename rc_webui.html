@@ -10629,7 +10629,7 @@ let menuEd = null;
 function openMenuEditor(idx) {
   const actions = triggerData(currentKey).actions || [];
   if (idx === null) {
-    menuEd = { idx: null, menu: { type: 'menu' }, timeout: 10, timeoutOption: null, pre: [], end: null,
+    menuEd = { idx: null, menu: { type: 'menu' }, timeout: 0, timeoutOption: null, pre: [], end: null,
       options: [{ name: 'Option 1', icon: '', actions: [] }, { name: 'Option 2', icon: '', actions: [] }] };
   } else {
     const menu = actions[idx];

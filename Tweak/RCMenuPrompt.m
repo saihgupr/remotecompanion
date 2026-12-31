@@ -58,6 +58,47 @@ static UIWindowScene *RCMenuWindowScene(void) {
     return row;
 }
 
+- (UIButton *)glassRowWithTitle:(NSString *)title icon:(NSString *)icon tag:(NSInteger)tag {
+    UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
+    row.tag = tag;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.isAccessibilityElement = YES;
+    row.accessibilityTraits = UIAccessibilityTraitButton;
+    row.accessibilityLabel = title;
+    [row addTarget:self action:@selector(rowTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [row.heightAnchor constraintEqualToConstant:51.5].active = YES;
+
+    UIImage *image = icon.length ? [UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIImageSymbolWeightRegular]] : nil;
+    if (image) {
+        UIImageView *iconView = [[UIImageView alloc] initWithImage:image];
+        iconView.translatesAutoresizingMaskIntoConstraints = NO;
+        iconView.userInteractionEnabled = NO;
+        iconView.contentMode = UIViewContentModeScaleAspectFit;
+        iconView.tintColor = UIColor.whiteColor;
+        [row addSubview:iconView];
+        [NSLayoutConstraint activateConstraints:@[
+            [iconView.centerXAnchor constraintEqualToAnchor:row.leadingAnchor constant:23],
+            [iconView.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        ]];
+    }
+
+    UILabel *label = [[UILabel alloc] init];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.userInteractionEnabled = NO;
+    label.text = title;
+    label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
+    label.textColor = UIColor.whiteColor;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    [row addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[
+        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:46],
+        [label.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
+        [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+    ]];
+
+    return row;
+}
+
 - (void)showTitle:(NSString *)title options:(NSArray<NSDictionary *> *)options timeout:(double)timeout {
     UIWindowScene *scene = RCMenuWindowScene();
     UIWindow *window = scene ? [[RCMenuWindow alloc] initWithWindowScene:scene] : [[RCMenuWindow alloc] init];
@@ -88,17 +129,17 @@ static UIWindowScene *RCMenuWindowScene(void) {
         window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         card.layer.cornerRadius = 42;
         if (!UIAccessibilityIsReduceTransparencyEnabled()) {
-            dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.15];
+            dim.backgroundColor = [UIColor clearColor];
             UIVisualEffectView *backdrop = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
             backdrop.frame = dim.bounds;
             backdrop.autoresizingMask = dim.autoresizingMask;
             backdrop.userInteractionEnabled = NO;
             [view insertSubview:backdrop belowSubview:dim];
             card.backgroundColor = [UIColor clearColor];
-            UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+            UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
             material.frame = card.bounds;
             material.autoresizingMask = dim.autoresizingMask;
-            material.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
+            material.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
             [card addSubview:material];
         }
     }
@@ -122,12 +163,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
     titleLabel.numberOfLines = 2;
     titleLabel.textAlignment = NSTextAlignmentCenter;
     if (self.glass) {
-        head.spacing = 7;
-        head.layoutMargins = UIEdgeInsetsMake(18, 20, 16, 20);
-        UIImage *symbol = [UIImage systemImageNamed:@"list.bullet.circle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]];
-        UIImageView *badge = [[UIImageView alloc] initWithImage:symbol];
-        badge.tintColor = UIColor.whiteColor;
-        [head addArrangedSubview:badge];
+        head.layoutMargins = UIEdgeInsetsMake(15, 20, 18, 20);
     }
     [head addArrangedSubview:titleLabel];
     if (timeout > 0) {
@@ -147,12 +183,12 @@ static UIWindowScene *RCMenuWindowScene(void) {
     [scroll addSubview:rows];
     [options enumerateObjectsUsingBlock:^(NSDictionary *option, NSUInteger i, BOOL *stop) {
         UIView *line = [[UIView alloc] init];
-        line.backgroundColor = [UIColor separatorColor];
+        line.backgroundColor = self.glass ? [UIColor colorWithWhite:1 alpha:0.2] : [UIColor separatorColor];
         [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
         if (self.glass && i > 0) {
             UIView *divider = [[UIView alloc] init];
             divider.translatesAutoresizingMaskIntoConstraints = NO;
-            divider.backgroundColor = [UIColor colorWithWhite:1 alpha:0.17];
+            divider.backgroundColor = [UIColor colorWithWhite:1 alpha:0.2];
             line.backgroundColor = UIColor.clearColor;
             [line addSubview:divider];
             [NSLayoutConstraint activateConstraints:@[
@@ -167,16 +203,16 @@ static UIWindowScene *RCMenuWindowScene(void) {
         // Its own icon, or its number in a circle
         NSString *icon = [option[@"icon"] description];
         if (!icon.length || ![UIImage systemImageNamed:icon]) icon = i < 50 ? [NSString stringWithFormat:@"%lu.circle.fill", (unsigned long)i + 1] : @"circle.fill";
-        [rows addArrangedSubview:[self rowWithTitle:name icon:icon tag:(NSInteger)i cancel:NO]];
+        [rows addArrangedSubview:self.glass ? [self glassRowWithTitle:name icon:icon tag:(NSInteger)i] : [self rowWithTitle:name icon:icon tag:(NSInteger)i cancel:NO]];
     }];
     [stack addArrangedSubview:scroll];
     UIView *line = [[UIView alloc] init];
-    line.backgroundColor = [UIColor separatorColor];
+    line.backgroundColor = self.glass ? [UIColor colorWithWhite:1 alpha:0.2] : [UIColor separatorColor];
     [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
     [stack addArrangedSubview:line];
     if (self.glass) {
         UIView *padding = [[UIView alloc] init];
-        [padding.heightAnchor constraintEqualToConstant:20].active = YES;
+        [padding.heightAnchor constraintEqualToConstant:24].active = YES;
         [stack addArrangedSubview:padding];
     } else {
         [stack addArrangedSubview:[self rowWithTitle:@"Cancel" icon:nil tag:RCMenuPromptCancelled cancel:YES]];

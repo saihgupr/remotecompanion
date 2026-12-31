@@ -35,7 +35,7 @@ static NSString *RCItemType(id item) {
     _options = [NSMutableArray array];
     _isNew = block.count < 2;
     if (_isNew) {
-        _menu = [@{ @"type": @"menu", @"timeout": @10 } mutableCopy];
+        _menu = [@{ @"type": @"menu", @"timeout": @0 } mutableCopy];
         for (NSString *name in @[@"Option 1", @"Option 2"]) {
             [_options addObject:[@{ @"option": [@{ @"type": @"menu_option", @"name": name } mutableCopy], @"actions": [NSMutableArray array] } mutableCopy]];
         }
