@@ -14573,6 +14573,7 @@ static NSArray *RCCommandHelpSections(void) {
         @{@"title": @"Assistant", @"rows": @[
             @[@"ask [--dry-run] [--json] [phrase]", @"Run a natural-language command, or omit phrase for chat mode"],
             @[@"chat [--dry-run] [--json]", @"Interactive assistant chat mode"],
+            @[@"assistant talk|type|chat|overlay", @"Open the floating RC Assistant overlay (voice, keyboard, or chat)"],
             @[@"assistant status", @"Show unlock opt-in, passcode, default music player, and routine count"],
             @[@"assistant music-player [spotify|music|auto]", @"Show or set the default music player for 'play <name>'"],
             @[@"assistant allow-unlock <on|off>", @"Allow or block unlocking the device via assistant (phone only)"],
@@ -18644,6 +18645,10 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         RCAssistantOverlayShow(RCAssistantOverlayModeType, nil);
         return @"Opening RC Assistant (type)\n";
     }
+    if ([sub isEqualToString:@"chat"]) {
+        RCAssistantOverlayShow(RCAssistantOverlayModeChat, nil);
+        return @"Opening RC Assistant (chat)\n";
+    }
 
     if ([sub isEqualToString:@"status"] || sub.length == 0) {
         BOOL allowUnlock = [g_triggerConfig[@"assistantAllowUnlock"] boolValue];
@@ -18773,7 +18778,7 @@ static NSString *rc_handle_assistant_command(NSString *cleanCmd) {
         return [NSString stringWithFormat:@"Removed routine: \"%@\"\n", phrase];
     }
 
-    return @"Usage: rc assistant <status|talk|type|overlay|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
+    return @"Usage: rc assistant <status|talk|type|chat|overlay|music-player [spotify|music|auto]|allow-unlock <on|off>|routine <list|set|remove>>\n";
 }
 
 // Turned on again, the phone has no tweaks until it's jailbroken, so a trigger that reboots it as soon
@@ -30330,14 +30335,24 @@ static BOOL RC_AppMenuRun(id item) {
     @try { type = [item valueForKey:@"type"]; } @catch (NSException *exception) { return NO; }
     if (![type isKindOfClass:[NSString class]]) return NO;
 
-    // Built-in RC app long-press item: open the RC Assistant overlay directly (always on, no setting)
-    if ([type isEqualToString:@"com.saihgupr.remotecompanion.assistant"]) {
-        static NSTimeInterval lastAssistantFired = 0;
+    // Built-in RC app long-press items: Talk, Type and Chat open the RC Assistant overlay in that
+    // mode (always on, no setting)
+    if ([type isEqualToString:@"com.saihgupr.remotecompanion.assistant"] ||
+        [type hasPrefix:@"com.saihgupr.remotecompanion.assistant."]) {
+        static NSMutableDictionary<NSString *, NSNumber *> *lastAssistantFired;
+        static dispatch_once_t assistantOnceToken;
+        dispatch_once(&assistantOnceToken, ^{ lastAssistantFired = [NSMutableDictionary dictionary]; });
         NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-        if (now - lastAssistantFired < 1.0) return YES;
-        lastAssistantFired = now;
-        SRLogMin(@"[AppMenu] RC Assistant");
-        RCAssistantOverlayShow(RCAssistantOverlayModeTalk, nil);
+        if (now - [lastAssistantFired[type] doubleValue] < 1.0) return YES;
+        lastAssistantFired[type] = @(now);
+        NSString *prefix = @"com.saihgupr.remotecompanion.assistant.";
+        NSString *mode = [type hasPrefix:prefix] ? [type substringFromIndex:prefix.length] : @"talk";
+        BOOL isChat = [mode isEqualToString:@"chat"];
+        BOOL isType = [mode isEqualToString:@"type"];
+        SRLogMin(@"[AppMenu] RC Assistant %@", isChat ? @"chat" : (isType ? @"type" : @"talk"));
+        RCAssistantOverlayMode overlayMode = isChat ? RCAssistantOverlayModeChat
+            : (isType ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk);
+        RCAssistantOverlayShow(overlayMode, nil);
         return YES;
     }
 
@@ -32160,10 +32175,12 @@ static BOOL rc_handle_widget_url(NSURL *url) {
         if (item.name && item.value) query[item.name.lowercaseString] = item.value;
     }
 
-    // remotecompanion://assistant?mode=talk|type
+    // remotecompanion://assistant?mode=talk|type|chat
     if ([host isEqualToString:@"assistant"] || (host.length == 0 && [path isEqualToString:@"/assistant"])) {
         NSString *modeStr = query[@"mode"].lowercaseString ?: @"talk";
-        RCAssistantOverlayMode mode = [modeStr isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
+        RCAssistantOverlayMode mode = RCAssistantOverlayModeTalk;
+        if ([modeStr isEqualToString:@"type"]) mode = RCAssistantOverlayModeType;
+        else if ([modeStr isEqualToString:@"chat"]) mode = RCAssistantOverlayModeChat;
         SRLogMin(@"[RCWidget] Intercepted assistant URL (mode=%@)", modeStr);
         RCAssistantOverlayShow(mode, nil);
         return YES;
@@ -32225,7 +32242,10 @@ static BOOL rc_handle_widget_url(NSURL *url) {
         }
 
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
-            RCAssistantOverlayMode mode = [targetRef isEqualToString:@"type"] ? RCAssistantOverlayModeType : RCAssistantOverlayModeTalk;
+            NSString *ref = targetRef.lowercaseString;
+            RCAssistantOverlayMode mode = RCAssistantOverlayModeTalk;
+            if ([ref isEqualToString:@"type"]) mode = RCAssistantOverlayModeType;
+            else if ([ref isEqualToString:@"chat"]) mode = RCAssistantOverlayModeChat;
             RCAssistantOverlayShow(mode, nil);
             return YES;
         }
@@ -32954,8 +32974,10 @@ static NSURL *rc_widget_resolve_small_tap(NSString *kind, CGPoint pt, CGRect bou
     if (!CGRectContainsPoint(card, pt)) return nil;
 
     if ([kind isEqualToString:RCWidgetKindAssistant]) {
-        // RCAssistantWidget smallBody layout: padding 14, Type (~35pt), spacing 10, Talk (~37pt).
-        NSString *mode = (pt.y >= CGRectGetMaxY(card) - 54.0) ? @"type" : @"talk";
+        // RCAssistantWidget smallBody layout: padding 14 with the chat mark at the top right,
+        // then Type (~35pt), spacing 10, Talk (~37pt) at the bottom.
+        BOOL onChatMark = (pt.y <= CGRectGetMinY(card) + 46.0) && (pt.x >= CGRectGetMaxX(card) - 54.0);
+        NSString *mode = onChatMark ? @"chat" : ((pt.y >= CGRectGetMaxY(card) - 54.0) ? @"type" : @"talk");
         NSURLComponents *components = [[NSURLComponents alloc] init];
         components.scheme = @"remotecompanion";
         components.host = @"assistant";

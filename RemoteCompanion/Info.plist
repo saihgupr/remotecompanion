@@ -76,11 +76,27 @@
 	<array>
 		<dict>
 			<key>UIApplicationShortcutItemIconSymbolName</key>
-			<string>sparkles</string>
+			<string>mic.fill</string>
 			<key>UIApplicationShortcutItemTitle</key>
-			<string>RC Assistant</string>
+			<string>Talk</string>
 			<key>UIApplicationShortcutItemType</key>
-			<string>com.saihgupr.remotecompanion.assistant</string>
+			<string>com.saihgupr.remotecompanion.assistant.talk</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>keyboard</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Type</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.saihgupr.remotecompanion.assistant.type</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>bubble.left.and.bubble.right.fill</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Chat</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.saihgupr.remotecompanion.assistant.chat</string>
 		</dict>
 	</array>
 	<key>UIDeviceFamily</key>

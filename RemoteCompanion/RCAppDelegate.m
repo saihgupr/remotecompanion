@@ -163,12 +163,16 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 
-// Fallback if the RC Assistant quick action reaches the app instead of being intercepted by SpringBoard
+// Fallback if an RC Assistant quick action reaches the app instead of being intercepted by SpringBoard
 - (void)application:(UIApplication *)application
 performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
   completionHandler:(void (^)(BOOL))completionHandler {
-    if ([shortcutItem.type isEqualToString:@"com.saihgupr.remotecompanion.assistant"]) {
-        [[RCServerClient sharedClient] executeCommand:@"assistant talk" completion:^(__unused NSString *out, __unused NSError *err) {
+    NSString *type = shortcutItem.type;
+    if ([type isEqualToString:@"com.saihgupr.remotecompanion.assistant"] ||
+        [type hasPrefix:@"com.saihgupr.remotecompanion.assistant."]) {
+        NSString *cmd = [type hasSuffix:@".type"] ? @"assistant type"
+            : ([type hasSuffix:@".chat"] ? @"assistant chat" : @"assistant talk");
+        [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (completionHandler) completionHandler(err == nil);
             });
@@ -326,7 +330,8 @@ performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
 
     if ([destination isEqualToString:@"assistant"]) {
         NSString *mode = [queryParams[@"mode"] lowercaseString];
-        NSString *cmd = [mode isEqualToString:@"type"] ? @"assistant type" : @"assistant talk";
+        NSString *cmd = [mode isEqualToString:@"type"] ? @"assistant type"
+            : ([mode isEqualToString:@"chat"] ? @"assistant chat" : @"assistant talk");
         [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *output, __unused NSError *error) {}];
         return;
     }
@@ -344,7 +349,8 @@ performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
         NSString *targetType = btn[@"targetType"] ?: @"";
         NSString *targetRef = btn[@"targetRef"] ?: @"";
         if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
-            NSString *cmd = [targetRef isEqualToString:@"type"] ? @"assistant type" : @"assistant talk";
+            NSString *cmd = [targetRef isEqualToString:@"type"] ? @"assistant type"
+                : ([targetRef isEqualToString:@"chat"] ? @"assistant chat" : @"assistant talk");
             [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {}];
         } else if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
             if ([RCConfigManager sharedManager].assistantRoutines[targetRef]) {

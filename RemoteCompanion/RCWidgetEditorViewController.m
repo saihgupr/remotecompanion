@@ -648,9 +648,16 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         text = [self nameOfValueTapForButton:btn];
         icon = [text isEqualToString:@"Update Value"] ? @"arrow.clockwise" : @"play.circle";
     } else if ([type isEqualToString:RCWidgetTargetTypeAssistant]) {
-        BOOL typed = [ref isEqualToString:@"type"];
-        text = typed ? @"RC Assistant (Type)" : @"RC Assistant (Talk)";
-        icon = typed ? @"keyboard" : @"mic.fill";
+        if ([ref isEqualToString:@"type"]) {
+            text = @"RC Assistant (Type)";
+            icon = @"keyboard";
+        } else if ([ref isEqualToString:@"chat"]) {
+            text = @"RC Assistant (Chat)";
+            icon = @"bubble.left.and.bubble.right.fill";
+        } else {
+            text = @"RC Assistant (Talk)";
+            icon = @"mic.fill";
+        }
     } else if ([type isEqualToString:RCWidgetTargetTypeRoutine]) {
         text = ref;
         detail = @"Assistant Routine";
@@ -1278,6 +1285,9 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Type)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         picked(@"Type", @"keyboard", @"indigo", RCWidgetTargetTypeAssistant, @"type");
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Chat)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        picked(@"Chat", @"bubble.left.and.bubble.right.fill", @"teal", RCWidgetTargetTypeAssistant, @"chat");
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
 }

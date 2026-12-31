@@ -29,8 +29,8 @@ struct RCAssistantMark: View {
     var body: some View {
         let unit = side / 120
         ZStack {
-            ring(radius: 42, width: 8.4, track: 0.15, comet: 0.24, unit: unit)
-            ring(radius: 25.5, width: 8.8, track: 0.13, comet: 0.20, unit: unit)
+            ring(radius: 42, width: 8.4, track: 0.15, comet: 0.24, unit: unit, startDegrees: -90)
+            ring(radius: 25.5, width: 8.8, track: 0.13, comet: 0.20, unit: unit, startDegrees: 90)
             Circle()
                 .fill(Color.primary)
                 .frame(width: 22.4 * unit, height: 22.4 * unit)
@@ -38,14 +38,14 @@ struct RCAssistantMark: View {
         .frame(width: side, height: side)
     }
 
-    private func ring(radius: CGFloat, width: CGFloat, track: Double, comet: Double, unit: CGFloat) -> some View {
+    private func ring(radius: CGFloat, width: CGFloat, track: Double, comet: Double, unit: CGFloat, startDegrees: Double) -> some View {
         ZStack {
             Circle()
                 .stroke(Color.primary.opacity(track), lineWidth: width * unit)
             Circle()
                 .trim(from: 0, to: comet)
                 .stroke(Color.primary, style: StrokeStyle(lineWidth: width * unit, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+                .rotationEffect(.degrees(startDegrees))
         }
         .frame(width: radius * 2 * unit, height: radius * 2 * unit)
     }
@@ -79,11 +79,15 @@ struct RCAssistantWidgetView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.accentColor)
                 }
 
                 Spacer(minLength: 0)
 
-                // Small widgets only support one widgetURL natively; the SpringBoard tweak handles Talk vs Type taps.
+                // Small widgets only support one widgetURL natively; the SpringBoard tweak handles Talk, Type and Chat taps.
                 HStack(spacing: 6) {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 14, weight: .semibold))
@@ -158,6 +162,18 @@ struct RCAssistantWidgetView: View {
                         )
                     }
 
+                    Link(destination: RCWidgetURL.assistant(mode: "chat")) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.rcTileBackground())
+                                .overlay(Circle().stroke(Color.rcTileBorder(), lineWidth: 0.75))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
+                    }
+
                     Link(destination: RCWidgetURL.assistant(mode: "talk")) {
                         ZStack {
                             Circle()
@@ -194,7 +210,7 @@ struct RCAssistantWidgetView: View {
                         Spacer(minLength: 0)
                     }
                 } else {
-                    Text("Tap mic to speak or bar to type a command.")
+                    Text("Speak, type, or chat with RC Assistant.")
                         .font(.system(size: 11.5))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -234,6 +250,10 @@ struct RCAssistantWidgetView: View {
                         Label("Type", systemImage: "keyboard")
                             .font(.system(size: 11.5, weight: .medium))
                     }
+                    Link(destination: RCWidgetURL.assistant(mode: "chat")) {
+                        Label("Chat", systemImage: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,7 +283,7 @@ struct RCAssistantWidget: Widget {
             RCAssistantWidgetView(entry: entry)
         }
         .configurationDisplayName("RC Assistant")
-        .description("Talk or type to RemoteCompanion right from your Home Screen or Lock Screen.")
+        .description("Talk, type, or chat with RemoteCompanion right from your Home Screen or Lock Screen.")
         .supportedFamilies(families)
         .rcWithoutSystemMargins()
     }

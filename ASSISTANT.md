@@ -102,6 +102,29 @@ on `Ctrl+C` and on errors, and a one-line session summary is printed.
 
 ---
 
+## Floating overlay on the phone
+
+`rc assistant talk`, `rc assistant type` and `rc assistant chat` open RC Assistant over any
+app, the Home Screen or the Lock Screen:
+
+```bash
+rc assistant talk       # Listening as soon as it opens
+rc assistant type       # Keyboard up, ready for a command
+rc assistant chat       # Chat, kept open for a back-and-forth conversation
+```
+
+**Chat** keeps the conversation on screen: every turn is added to the transcript with the
+steps it ran, the keyboard stays up for the next message (or tap the mic to dictate one),
+and the overlay stays open until you close it or start a New Chat. Closing the overlay
+keeps the conversation for the session, so opening Chat again picks up where it left off
+until New Chat clears it.
+
+The RC Assistant widget has Talk, Type and Chat buttons (the chat bubble on the small
+widget opens Chat), custom widget buttons and triggers can pick **RC Assistant (Chat)**,
+and `remotecompanion://assistant?mode=chat` opens Chat from a shortcut or URL.
+
+---
+
 ## Supported Voice & Text Commands
 
 ### Device Controls & Modes
