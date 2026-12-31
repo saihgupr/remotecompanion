@@ -4,6 +4,7 @@
 #import "RCWidgetButtonTriggerViewController.h"
 #import "RCWidgetCanvasView.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetShare.h"
 #import "RCConfigManager.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCTriggerPickerViewController.h"
@@ -44,6 +45,7 @@ static NSString *const RowActions = @"actions";
 static NSString *const RowValue = @"value";
 static NSString *const RowRemove = @"remove";
 static NSString *const RowRemoveWidget = @"removeWidget";
+static NSString *const RowShareWidget = @"shareWidget";
 
 // What a tap runs, with the name, icon and color a new button for it gets
 typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nullable icon, NSString *_Nullable tint, NSString *type, NSString *ref);
@@ -529,7 +531,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (!btn) {
         NSArray *look = @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect];
         NSArray *layout = thin ? @[RowColumns, RowPosition] : @[RowColumns, RowRows, RowPosition];
-        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, @[RowControlCenter], @[RowRemoveWidget]] : @[layout, look, @[RowRemoveWidget]];
+        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, @[RowControlCenter], @[RowShareWidget, RowRemoveWidget]] : @[layout, look, @[RowShareWidget, RowRemoveWidget]];
     }
     BOOL shown = [btn[@"value"] length] > 0, hasIcon = ![btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone];
     // A button without its normal icon always has its name: it would be empty
@@ -897,6 +899,11 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     }
     if (row == RowValue) return [self valueCellForButton:btn];
     if (row == RowActions) return [self actionCellForButton:btn];
+    if (row == RowShareWidget) {
+        UITableViewCell *cell = [self cellWithText:@"Share Widget" detail:nil];
+        cell.textLabel.textColor = [UIColor systemBlueColor];
+        return cell;
+    }
     UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value" : @"Remove Button" detail:nil];
     cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
@@ -913,6 +920,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     else if (row == RowValue) [self pickValue];
     else if (row == RowRemove) [self removeSelectedButton];
     else if (row == RowRemoveWidget) [self removeWidget];
+    else if (row == RowShareWidget) [RCWidgetShare shareSlot:self.slotNumber from:self source:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self pickOtherAction];
     else if (row == RowActions && [self buttonHasActions:btn]) {

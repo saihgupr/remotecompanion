@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Share a widget**: Share Widget, in a widget's settings or with a swipe in Settings > Widgets, makes a file with its look, its buttons and their actions. Import Widget adds one from a file, and lists every action first. Passcodes aren't in the file: an unlock action uses the one saved on the device.
 - **Hide Watch Airplane Alerts**: Settings > iOS Tweaks has a Notifications switch that hides the notification saying the iPhone could not turn Airplane Mode on or off on Apple Watch ("iPhone could not disable Airplane Mode on Apple Watch..."), in either direction. Other notifications, Home Assistant's included, are unchanged. It is off until switched on; the Web UI and `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` control the same switch.
 - **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser; a regular `rc url` after one switches Safari back to normal browsing.
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
