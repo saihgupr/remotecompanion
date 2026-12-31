@@ -71,6 +71,8 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Flashlight while the camera is in use**: the flashlight actions and `rc flashlight` said the light was on, but iOS keeps its flashlight off while an app uses the camera. They now light the torch of that app's camera, without stopping it, and the brightness levels work too. If the light can't be turned on, such as with the front camera, the command says so.
+- **Haptics while the camera is in use**: iOS plays no haptics while an app records sound, so triggers gave none with the Camera open or in a video call. They now play there too.
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
