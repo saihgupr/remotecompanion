@@ -64,7 +64,7 @@ UIImage *RCAssistantSettingsIcon(void) {
         CGRect bounds = CGRectMake(0, 0, side, side);
         UIBezierPath *squircle = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:6.5];
 
-        [[UIColor colorWithRed:0x30 / 255.0 green:0x30 / 255.0 blue:0x31 / 255.0 alpha:1.0] setFill];
+        [[UIColor colorWithRed:0x1D / 255.0 green:0x1D / 255.0 blue:0x1E / 255.0 alpha:1.0] setFill];
         [squircle fill];
 
         CGContextSaveGState(ctx);
@@ -76,7 +76,7 @@ UIImage *RCAssistantSettingsIcon(void) {
         // Outer track and its bright comet, starting at the top and sweeping clockwise
         UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:0 endAngle:2 * M_PI clockwise:YES];
         outerTrack.lineWidth = 8.4;
-        [[UIColor colorWithRed:0x53 / 255.0 green:0x53 / 255.0 blue:0x57 / 255.0 alpha:1.0] setStroke];
+        [[UIColor colorWithRed:0x46 / 255.0 green:0x46 / 255.0 blue:0x4A / 255.0 alpha:1.0] setStroke];
         [outerTrack stroke];
 
         UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:-M_PI_2 endAngle:-M_PI_2 + 0.24 * 2 * M_PI clockwise:YES];
@@ -88,18 +88,18 @@ UIImage *RCAssistantSettingsIcon(void) {
         // Inner track and its silver comet, starting at the bottom and sweeping clockwise
         UIBezierPath *innerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
         innerTrack.lineWidth = 8.8;
-        [[UIColor colorWithRed:0x47 / 255.0 green:0x47 / 255.0 blue:0x4B / 255.0 alpha:1.0] setStroke];
+        [[UIColor colorWithRed:0x38 / 255.0 green:0x38 / 255.0 blue:0x3C / 255.0 alpha:1.0] setStroke];
         [innerTrack stroke];
 
         UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:M_PI_2 endAngle:M_PI_2 + 0.20 * 2 * M_PI clockwise:YES];
         innerArc.lineWidth = 8.8;
         innerArc.lineCapStyle = kCGLineCapRound;
-        [[UIColor colorWithRed:0xA6 / 255.0 green:0xA7 / 255.0 blue:0xAC / 255.0 alpha:1.0] setStroke];
+        [[UIColor colorWithRed:0xA2 / 255.0 green:0xA3 / 255.0 blue:0xA7 / 255.0 alpha:1.0] setStroke];
         [innerArc stroke];
 
         // Core dot
         UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:11.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        [[UIColor colorWithRed:0xE4 / 255.0 green:0xE5 / 255.0 blue:0xE7 / 255.0 alpha:1.0] setFill];
+        [[UIColor colorWithRed:0xE3 / 255.0 green:0xE4 / 255.0 blue:0xE6 / 255.0 alpha:1.0] setFill];
         [dot fill];
 
         CGContextRestoreGState(ctx);
@@ -163,6 +163,12 @@ static NSString *const RCRowIconClassic = @"iconClassic";
 // primary icon
 static NSString *const RCAppIconNewName = @"AppIconNew";
 
+// The call setAlternateIconName: wraps; it is what puts up iOS's "You have changed the icon for…"
+// alert
+@interface UIApplication (RCAlternateIcon)
+- (void)_setAlternateIconName:(NSString *)alternateIconName completionHandler:(void (^)(NSError *error))completionHandler;
+@end
+
 static BOOL RCAppIconShowsNew(void) {
     return [[UIApplication sharedApplication].alternateIconName isEqualToString:RCAppIconNewName];
 }
@@ -175,11 +181,16 @@ static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
         if (done) done(nil);
         return;
     }
-    [application setAlternateIconName:name completionHandler:^(NSError *error) {
+    void (^finished)(NSError *) = ^(NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (done) done(error);
         });
-    }];
+    };
+    if ([application respondsToSelector:@selector(_setAlternateIconName:completionHandler:)]) {
+        [application _setAlternateIconName:name completionHandler:finished];
+    } else {
+        [application setAlternateIconName:name completionHandler:finished];
+    }
 }
 
 @implementation RCSettingsPageViewController
@@ -259,7 +270,7 @@ static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
                          @"footer": @"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on." } ];
         case RCSettingsPageIcon:
             return @[ @{ @"title": @"Icon", @"rows": @[RCRowIconClassic, RCRowIconNew],
-                         @"footer": @"The icon on the Home Screen. RemoteCompanion is the default, and RC Assistant is the opposed-arc mark. iOS shows a confirmation each time it changes." } ];
+                         @"footer": @"The icon on the Home Screen. RemoteCompanion is the default, and RC Assistant is the opposed-arc mark." } ];
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
@@ -673,6 +684,12 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     cell.textLabel.textColor = [UIColor labelColor];
     cell.imageView.image = [UIImage imageNamed:isNew ? @"AppIconNew60x60" : @"AppIcon60x60"];
     cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    // A hairline around the picture so the dark icon's edge reads on the dark card
+    cell.imageView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
+    cell.imageView.layer.borderWidth = 0.5;
+    cell.imageView.layer.cornerRadius = 13.5;
+    cell.imageView.layer.cornerCurve = kCACornerCurveContinuous;
+    cell.imageView.clipsToBounds = YES;
     cell.accessoryType = RCAppIconShowsNew() == isNew ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
 }

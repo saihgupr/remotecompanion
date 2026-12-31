@@ -17,7 +17,7 @@ typedef NS_ENUM(NSInteger, RCSettingsPage) {
 // A Settings row's icon, as in iOS Settings: a white symbol (or glyph) on a rounded square of color
 UIImage *RCSettingsIcon(NSString *symbol, UIColor *color);
 UIImage *RCSettingsIconWithGlyph(UIImage *glyph, UIColor *color);
-// RC Assistant's opposed-arc mark on its dark tile, as in the widget and the Web UI
+// RC Assistant's opposed-arc mark in the app icon's dark palette
 UIImage *RCAssistantSettingsIcon(void);
 // A settings row's height, at least 50: a name too long for its line wraps onto the next, beside
 // the row's icon, value and switch or chevron. The cell's textLabel needs numberOfLines 0.
