@@ -26,6 +26,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
 }
 
 @interface RCMenuCard : NSObject
+@property (nonatomic) BOOL glass;
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UILabel *countdown;
 @property (nonatomic, copy) void (^onPick)(NSInteger index);
@@ -48,7 +49,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
     UIImage *image = icon.length ? [UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium]] : nil;
     if (image && !cancel) {
         [row setImage:image forState:UIControlStateNormal];
-        row.tintColor = [UIColor systemBlueColor];
+        row.tintColor = self.glass ? UIColor.whiteColor : UIColor.systemBlueColor;
         row.titleEdgeInsets = UIEdgeInsetsMake(0, 10, 0, -10);
     }
     row.accessibilityLabel = title;
@@ -83,6 +84,24 @@ static UIWindowScene *RCMenuWindowScene(void) {
     card.layer.cornerRadius = 16;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.clipsToBounds = YES;
+    if (self.glass) {
+        window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        card.layer.cornerRadius = 42;
+        if (!UIAccessibilityIsReduceTransparencyEnabled()) {
+            dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.15];
+            UIVisualEffectView *backdrop = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+            backdrop.frame = dim.bounds;
+            backdrop.autoresizingMask = dim.autoresizingMask;
+            backdrop.userInteractionEnabled = NO;
+            [view insertSubview:backdrop belowSubview:dim];
+            card.backgroundColor = [UIColor clearColor];
+            UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+            material.frame = card.bounds;
+            material.autoresizingMask = dim.autoresizingMask;
+            material.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
+            [card addSubview:material];
+        }
+    }
     [view addSubview:card];
 
     UIStackView *stack = [[UIStackView alloc] init];
@@ -102,6 +121,14 @@ static UIWindowScene *RCMenuWindowScene(void) {
     titleLabel.textColor = [UIColor labelColor];
     titleLabel.numberOfLines = 2;
     titleLabel.textAlignment = NSTextAlignmentCenter;
+    if (self.glass) {
+        head.spacing = 7;
+        head.layoutMargins = UIEdgeInsetsMake(18, 20, 16, 20);
+        UIImage *symbol = [UIImage systemImageNamed:@"list.bullet.circle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]];
+        UIImageView *badge = [[UIImageView alloc] initWithImage:symbol];
+        badge.tintColor = UIColor.whiteColor;
+        [head addArrangedSubview:badge];
+    }
     [head addArrangedSubview:titleLabel];
     if (timeout > 0) {
         self.countdown = [[UILabel alloc] init];
@@ -122,6 +149,19 @@ static UIWindowScene *RCMenuWindowScene(void) {
         UIView *line = [[UIView alloc] init];
         line.backgroundColor = [UIColor separatorColor];
         [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
+        if (self.glass && i > 0) {
+            UIView *divider = [[UIView alloc] init];
+            divider.translatesAutoresizingMaskIntoConstraints = NO;
+            divider.backgroundColor = [UIColor colorWithWhite:1 alpha:0.17];
+            line.backgroundColor = UIColor.clearColor;
+            [line addSubview:divider];
+            [NSLayoutConstraint activateConstraints:@[
+                [divider.leadingAnchor constraintEqualToAnchor:line.leadingAnchor constant:46],
+                [divider.trailingAnchor constraintEqualToAnchor:line.trailingAnchor],
+                [divider.topAnchor constraintEqualToAnchor:line.topAnchor],
+                [divider.bottomAnchor constraintEqualToAnchor:line.bottomAnchor]
+            ]];
+        }
         [rows addArrangedSubview:line];
         NSString *name = [option[@"name"] description].length ? [option[@"name"] description] : [NSString stringWithFormat:@"Option %lu", (unsigned long)i + 1];
         // Its own icon, or its number in a circle
@@ -134,14 +174,20 @@ static UIWindowScene *RCMenuWindowScene(void) {
     line.backgroundColor = [UIColor separatorColor];
     [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
     [stack addArrangedSubview:line];
-    [stack addArrangedSubview:[self rowWithTitle:@"Cancel" icon:nil tag:RCMenuPromptCancelled cancel:YES]];
+    if (self.glass) {
+        UIView *padding = [[UIView alloc] init];
+        [padding.heightAnchor constraintEqualToConstant:20].active = YES;
+        [stack addArrangedSubview:padding];
+    } else {
+        [stack addArrangedSubview:[self rowWithTitle:@"Cancel" icon:nil tag:RCMenuPromptCancelled cancel:YES]];
+    }
 
     NSLayoutConstraint *fit = [scroll.heightAnchor constraintEqualToAnchor:rows.heightAnchor];
     fit.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [card.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
         [card.centerYAnchor constraintEqualToAnchor:view.centerYAnchor],
-        [card.widthAnchor constraintEqualToConstant:MIN(300, view.bounds.size.width - 48)],
+        [card.widthAnchor constraintEqualToConstant:self.glass ? MIN(360, view.bounds.size.width * 0.84) : MIN(300, view.bounds.size.width - 48)],
         [card.heightAnchor constraintLessThanOrEqualToAnchor:view.heightAnchor multiplier:0.7],
         [stack.topAnchor constraintEqualToAnchor:card.topAnchor],
         [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
@@ -158,7 +204,15 @@ static UIWindowScene *RCMenuWindowScene(void) {
     window.hidden = NO;
     window.alpha = 0;
     card.transform = CGAffineTransformMakeScale(1.08, 1.08);
-    [UIView animateWithDuration:0.2 animations:^{ window.alpha = 1; card.transform = CGAffineTransformIdentity; }];
+    if (self.glass) {
+        card.transform = UIAccessibilityIsReduceMotionEnabled() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.91, 0.91);
+        [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.84 initialSpringVelocity:0 options:0 animations:^{
+            window.alpha = 1;
+            card.transform = CGAffineTransformIdentity;
+        } completion:nil];
+    } else {
+        [UIView animateWithDuration:0.2 animations:^{ window.alpha = 1; card.transform = CGAffineTransformIdentity; }];
+    }
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
 
     if (timeout > 0) {
@@ -190,7 +244,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
 
 @end
 
-NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL (^stopped)(void)) {
+NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL glass, BOOL (^stopped)(void)) {
     if ([NSThread isMainThread]) return RCMenuPromptCancelled; // it waits; the main thread can't
     __block NSInteger picked = RCMenuPromptTimedOut;
     __block BOOL done = NO;
@@ -199,6 +253,7 @@ NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, dou
     RCMenuWakeScreenIfOff();
     dispatch_sync(dispatch_get_main_queue(), ^{
         card = [[RCMenuCard alloc] init];
+        card.glass = glass;
         card.onPick = ^(NSInteger index) {
             if (done) return;
             done = YES;

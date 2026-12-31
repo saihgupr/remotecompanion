@@ -193,9 +193,13 @@ static NSString *RCItemType(id item) {
     return RCMenuEditorSectionCount;
 }
 
+- (void)menuStyleChanged:(UISegmentedControl *)control {
+    self.menu[@"menuAppearance"] = control.selectedSegmentIndex == 1 ? @"classic" : @"glass";
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
-        case RCMenuEditorSectionTitle: return 1;
+        case RCMenuEditorSectionTitle: return 2;
         case RCMenuEditorSectionOptions: return self.options.count + 1; // + Add Option
         case RCMenuEditorSectionTime: return 1;
         case RCMenuEditorSectionTimeout: return [self timeLimit] > 0 ? self.options.count + 1 : 0;
@@ -215,7 +219,7 @@ static NSString *RCItemType(id item) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     switch (section) {
-        case RCMenuEditorSectionTitle: return @"Shown at the top of the menu.";
+        case RCMenuEditorSectionTitle: return @"The title appears above the options. Tap outside the menu to cancel.";
         case RCMenuEditorSectionOptions: return @"Tap an option to rename it or change its icon. Drag to reorder: its actions move with it. To give an option actions, tap it in the trigger's list and choose Add Action to This Option.";
         case RCMenuEditorSectionTime: return [self timeLimit] > 0 ? @"The menu closes after this long if nothing is picked." : @"The menu stays until an option or Cancel is tapped.";
         case RCMenuEditorSectionTimeout: return [self timeLimit] > 0 ? @"Cancel stops the trigger there; an option runs as if it had been picked." : nil;
@@ -232,6 +236,16 @@ static NSString *RCItemType(id item) {
 
     if (indexPath.section == RCMenuEditorSectionTitle) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (indexPath.row == 1) {
+            cell.textLabel.text = @"Appearance";
+            UISegmentedControl *style = [[UISegmentedControl alloc] initWithItems:@[@"Glass", @"Classic"]];
+            style.selectedSegmentIndex = [self.menu[@"menuAppearance"] isEqual:@"classic"] ? 1 : 0;
+            [style addTarget:self action:@selector(menuStyleChanged:) forControlEvents:UIControlEventValueChanged];
+            [style sizeToFit];
+            cell.accessoryView = style;
+            cell.editingAccessoryView = style;
+            return cell;
+        }
         self.titleField.translatesAutoresizingMaskIntoConstraints = NO;
         [self.titleField removeFromSuperview];
         [cell.contentView addSubview:self.titleField];

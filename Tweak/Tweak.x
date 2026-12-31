@@ -7731,7 +7731,7 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             NSString *title = rc_fill_placeholders([dictAction[@"title"] description] ?: @"");
             SRLogMin(@"[%@] Choose from Menu '%@': %lu options", triggerKey, title, (unsigned long)options.count);
             RCTKEvent(@"menu", @{ @"trigger": triggerKey ?: @"", @"title": title, @"options": [options valueForKey:@"name"] });
-            NSInteger picked = RCMenuPromptRun(title, options, timeout, ^BOOL { return rc_run_stopped(); });
+            NSInteger picked = RCMenuPromptRun(title, options, timeout, ![dictAction[@"menuAppearance"] isEqual:@"classic"], ^BOOL { return rc_run_stopped(); });
             if (picked == RCMenuPromptTimedOut) {
                 id choice = dictAction[@"timeoutOption"];
                 NSInteger index = [choice respondsToSelector:@selector(integerValue)] ? [choice integerValue] : -1;
@@ -18821,7 +18821,7 @@ static NSString *rc_power_command(BOOL restart, BOOL ask) {
     if (atomic_exchange(&asking, true)) return @"Already asking\n";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *title = restart ? @"Reboot?\nThe jailbreak will turn off." : @"Shut Down?\nThe jailbreak will turn off.";
-        NSInteger picked = RCMenuPromptRun(title, @[@{ @"name": restart ? @"Reboot" : @"Shut Down", @"icon": @"power" }], 30, nil);
+        NSInteger picked = RCMenuPromptRun(title, @[@{ @"name": restart ? @"Reboot" : @"Shut Down", @"icon": @"power" }], 30, NO, nil);
         atomic_store(&asking, false);
         if (picked == 0) rc_power_off(restart);
         else SRLogMin(@"[RCSystem] %@ not confirmed", restart ? @"Reboot" : @"Shut Down");

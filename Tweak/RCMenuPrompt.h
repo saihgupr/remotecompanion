@@ -10,4 +10,4 @@
 // RCMenuPromptTimedOut.
 #define RCMenuPromptCancelled (-1)
 #define RCMenuPromptTimedOut (-2)
-NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL (^stopped)(void));
+NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL glass, BOOL (^stopped)(void));
