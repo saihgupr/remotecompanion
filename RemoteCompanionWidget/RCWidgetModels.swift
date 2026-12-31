@@ -219,6 +219,7 @@ struct RCWidgetButton: Codable, Identifiable {
     let targetType: String
     var hasValue: Bool? = nil
     var hideName: Bool? = nil
+    var tileStyle: String? = nil // else the widget's
     var iconScale: Int? = nil // percent
     var iconFit: Bool? = nil  // as large as there is room for, whatever its size
     var iconScales: [Int]? = nil // both for each size, see at(size:)
