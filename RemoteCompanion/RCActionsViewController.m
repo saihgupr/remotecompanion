@@ -4402,6 +4402,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"camera",
+            @"title": @"Camera",
+            @"icon": @"camera.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ON", @"title": @"In Use" },
+                @{ @"value": @"FRONT", @"title": @"Front in Use" },
+                @{ @"value": @"REAR", @"title": @"Rear in Use" },
+                @{ @"value": @"OFF", @"title": @"Not in Use" }
+            ]
+        },
+        @{
             @"key": @"screenrecord",
             @"title": @"Screen Recording",
             @"icon": @"record.circle",
