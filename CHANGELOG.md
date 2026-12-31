@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- **App icon**: Settings > Appearance > Icon chooses the app's Home Screen icon: New, the opposed-arc design from RC Assistant, or Classic, the icon it had before. iOS shows its confirmation when it changes.
+- **App icon**: Settings > Appearance > Icon chooses the app's Home Screen icon: RemoteCompanion, the default, or RC Assistant, the opposed-arc mark. iOS shows its confirmation when it changes.
 - **Hide Watch Airplane Alerts**: Settings > iOS Tweaks has a Notifications switch that hides the notification saying the iPhone could not turn Airplane Mode on or off on Apple Watch ("iPhone could not disable Airplane Mode on Apple Watch..."), in either direction. Other notifications, Home Assistant's included, are unchanged. It is off until switched on; the Web UI and `rc tweaks hide-watch-airplane-alerts [on|off|toggle]` control the same switch.
 - **Incognito links**: `rc url <url> --incognito` opens the link in a new Safari private tab instead of the default browser; a regular `rc url` after one switches Safari back to normal browsing.
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
@@ -45,6 +45,7 @@ All notable changes to this project will be documented in this file.
 - **Triggers missing from the Web UI**: Control Center Buttons, Widget Triggers and Location triggers had no section in the Web UI's list, so they didn't show there.
 
 ### Changed
+- **Drag a block's top or bottom row to nest actions**: dragging an If, Repeat or Menu block used to move the whole block, its If and End rows together. Now the row you hold moves on its own, so dragging a block's bottom row down past actions nests them, and dragging its top row down past them takes them out of the block. Blocks stay whole either way.
 - **Widget button settings**: a button's width and height come first, under the preview. Behavior shows its action and value with their icons, as in the Triggers list, and Appearance has its name, icon and color.
 - **Widget Trigger**: the trigger without a gesture, for widgets and the Web UI, was called Widget Button. In a widget's Add Button menu it comes first, followed by Existing Trigger, and Action is now Single Action.
 - **Update Interval for widgets**: Settings > Widgets > Update Interval sets how soon the Home Screen shows the next automatic change: 2, 5 (as before), 10 or 30 seconds, or 1 minute.

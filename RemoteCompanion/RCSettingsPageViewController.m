@@ -55,43 +55,6 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
     return RCSettingsIconWithGlyph(glyph, color);
 }
 
-static void RCDrawLongShadowCircle(CGContextRef ctx, CGPoint center, CGFloat r, CGFloat dist,
-                                   CGFloat startAlpha, CGFloat midAlpha,
-                                   CGPoint gradStart, CGPoint gradEnd) {
-    CGFloat dx = r * cos(-M_PI_4);
-    CGFloat dy = r * sin(-M_PI_4);
-    CGPoint p1 = CGPointMake(center.x + dx, center.y + dy);
-    CGPoint p2 = CGPointMake(center.x - dx, center.y - dy);
-    CGPoint p3 = CGPointMake(p2.x + dist, p2.y + dist);
-    CGPoint p4 = CGPointMake(p1.x + dist, p1.y + dist);
-
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, p1.x, p1.y);
-    CGPathAddLineToPoint(path, NULL, p2.x, p2.y);
-    CGPathAddLineToPoint(path, NULL, p3.x, p3.y);
-    CGPathAddLineToPoint(path, NULL, p4.x, p4.y);
-    CGPathCloseSubpath(path);
-
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGFloat comps[12] = {
-        0, 0, 0, startAlpha,
-        0, 0, 0, midAlpha,
-        0, 0, 0, 0
-    };
-    CGFloat locs[3] = { 0.0, 0.6, 1.0 };
-    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
-
-    CGContextSaveGState(ctx);
-    CGContextAddPath(ctx, path);
-    CGContextClip(ctx);
-    CGContextDrawLinearGradient(ctx, grad, gradStart, gradEnd, 0);
-    CGContextRestoreGState(ctx);
-
-    CGGradientRelease(grad);
-    CGColorSpaceRelease(cs);
-    CGPathRelease(path);
-}
-
 UIImage *RCAssistantSettingsIcon(void) {
     const CGFloat side = 29.0;
     const CGFloat s = side / 120.0;
@@ -110,36 +73,32 @@ UIImage *RCAssistantSettingsIcon(void) {
 
         CGPoint c = CGPointMake(60.0, 60.0);
 
-        // Soft 45-degree shadow behind the outer arc ring
-        RCDrawLongShadowCircle(ctx, c, 43.2, 48.0, 0.30, 0.10, CGPointMake(34, 34), CGPointMake(112, 112));
-
-        // Outer track and bright split arc
-        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        outerTrack.lineWidth = 8.8;
+        // Outer track and its bright comet, starting at the top and sweeping clockwise
+        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        outerTrack.lineWidth = 8.4;
         [[UIColor colorWithRed:0x53 / 255.0 green:0x53 / 255.0 blue:0x57 / 255.0 alpha:1.0] setStroke];
         [outerTrack stroke];
 
-        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:-M_PI_2 endAngle:136.0 * M_PI / 180.0 clockwise:YES];
-        outerArc.lineWidth = 8.8;
+        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:-M_PI_2 endAngle:-M_PI_2 + 0.24 * 2 * M_PI clockwise:YES];
+        outerArc.lineWidth = 8.4;
         outerArc.lineCapStyle = kCGLineCapRound;
         [[UIColor colorWithRed:0xFC / 255.0 green:0xFC / 255.0 blue:0xFE / 255.0 alpha:1.0] setStroke];
         [outerArc stroke];
 
-        // Inner track and silver counter-arc
+        // Inner track and its silver comet, starting at the bottom and sweeping clockwise
         UIBezierPath *innerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        innerTrack.lineWidth = 8.4;
+        innerTrack.lineWidth = 8.8;
         [[UIColor colorWithRed:0x47 / 255.0 green:0x47 / 255.0 blue:0x4B / 255.0 alpha:1.0] setStroke];
         [innerTrack stroke];
 
-        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:86.0 * M_PI / 180.0 endAngle:268.0 * M_PI / 180.0 clockwise:YES];
-        innerArc.lineWidth = 8.4;
+        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:M_PI_2 endAngle:M_PI_2 + 0.20 * 2 * M_PI clockwise:YES];
+        innerArc.lineWidth = 8.8;
         innerArc.lineCapStyle = kCGLineCapRound;
         [[UIColor colorWithRed:0xA6 / 255.0 green:0xA7 / 255.0 blue:0xAC / 255.0 alpha:1.0] setStroke];
         [innerArc stroke];
 
-        // Center disc shadow and core dot
-        RCDrawLongShadowCircle(ctx, c, 12.2, 34.0, 0.42, 0.18, CGPointMake(42, 42), CGPointMake(108, 108));
-        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:12.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        // Core dot
+        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:11.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
         [[UIColor colorWithRed:0xE4 / 255.0 green:0xE5 / 255.0 blue:0xE7 / 255.0 alpha:1.0] setFill];
         [dot fill];
 
@@ -299,8 +258,8 @@ static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
             return @[ @{ @"title": @"Notification Banners", @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
                          @"footer": @"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on." } ];
         case RCSettingsPageIcon:
-            return @[ @{ @"title": @"Icon", @"rows": @[RCRowIconNew, RCRowIconClassic],
-                         @"footer": @"The icon on the Home Screen. Classic is the icon it had before, and New is the opposed-arc RC Assistant mark. iOS shows a confirmation each time it changes." } ];
+            return @[ @{ @"title": @"Icon", @"rows": @[RCRowIconClassic, RCRowIconNew],
+                         @"footer": @"The icon on the Home Screen. RemoteCompanion is the default, and RC Assistant is the opposed-arc mark. iOS shows a confirmation each time it changes." } ];
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
@@ -387,7 +346,7 @@ static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
                               RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowPowerClicksScreenOff: @"Power Clicks With Screen Off", RCRowSavedPasscode: @"Saved Passcode",
                               RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View",
-                              RCRowIconNew: @"New", RCRowIconClassic: @"Classic" };
+                              RCRowIconNew: @"RC Assistant", RCRowIconClassic: @"RemoteCompanion" };
     return titles[rowID] ?: rowID;
 }
 

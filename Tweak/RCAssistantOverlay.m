@@ -214,6 +214,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 @property (nonatomic, assign) BOOL dictating;
 @property (nonatomic, assign) BOOL submittingDictation;
 @property (nonatomic, assign) BOOL receivedSpeech;
+@property (nonatomic, assign) BOOL voiceChatActive;
 @property (nonatomic, copy, nullable) NSString *pendingUtteranceAfterStop;
 
 @property (nonatomic, copy) void (^onDismiss)(void);
@@ -439,7 +440,12 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     [self.voiceSection addSubview:self.micPulseInner];
     [self.voiceSection addSubview:self.orbButton];
     [self.voiceSection addSubview:self.transcriptLabel];
+    // Keeps the voice row compact when it has no transcript to show. It only says how short the row
+    // may be, so without this the card has a free height and can stretch to fill the screen.
+    NSLayoutConstraint *voiceHeight = [self.voiceSection.heightAnchor constraintEqualToConstant:64.0];
+    voiceHeight.priority = 750;
     [NSLayoutConstraint activateConstraints:@[
+        voiceHeight,
         [self.voiceSection.heightAnchor constraintGreaterThanOrEqualToConstant:64.0],
         [self.orbButton.leadingAnchor constraintEqualToAnchor:self.voiceSection.leadingAnchor constant:12.0],
         [self.orbButton.centerYAnchor constraintEqualToAnchor:self.voiceSection.centerYAnchor],
@@ -684,6 +690,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     [self cancelAutoDismissTimer];
     [self stopDictationWaitSeconds:0.0];
     [self cancelSilenceTimer];
+    self.voiceChatActive = NO;
     self.mode = mode;
     self.inlineHint = nil;
     self.composeButton.hidden = (mode != RCAssistantOverlayModeChat);
@@ -707,13 +714,15 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.voiceSection.hidden = YES;
         self.resultSection.hidden = YES;
         self.uiState = RCAssistantUIStateIdle;
-        self.statusLabel.text = @"";
+        self.liveTranscript = @"";
+        self.receivedSpeech = NO;
         [self rebuildChatTranscriptScrollToBottom:NO];
         [self updateOrbAppearance];
         [self updateRoutineVisibility];
-        if (!self.isLocked) {
-            [self.textField becomeFirstResponder];
-        }
+        // Chat opens in voice chat with the mic on; the keyboard waits for a tap on the text field
+        self.voiceChatActive = YES;
+        self.statusLabel.text = @"Listening…";
+        [self startDictation];
     } else {
         self.voiceSection.hidden = YES;
         self.resultSection.hidden = YES;
@@ -762,7 +771,8 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 }
 
 - (void)updateOrbAppearance {
-    BOOL listening = self.dictating && (self.uiState == RCAssistantUIStateListening || self.mode == RCAssistantOverlayModeChat);
+    BOOL listening = (self.dictating && (self.uiState == RCAssistantUIStateListening || self.mode == RCAssistantOverlayModeChat)) ||
+                     (self.mode == RCAssistantOverlayModeChat && self.voiceChatActive);
     BOOL thinking = (self.uiState == RCAssistantUIStateThinking);
 
     self.micPulseOuter.hidden = thinking;
@@ -825,12 +835,27 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 
 - (void)micToggleTapped {
     [self cancelAutoDismissTimer];
+    if (self.mode == RCAssistantOverlayModeChat) {
+        if (self.uiState == RCAssistantUIStateThinking) {
+            // Between turns of a voice chat: tapping the mic stops it coming back on
+            if (self.voiceChatActive) {
+                self.voiceChatActive = NO;
+                [self updateOrbAppearance];
+            }
+            return;
+        }
+        if (self.dictating) {
+            self.voiceChatActive = NO;
+            [self finishDictationAndSubmit];
+        } else {
+            self.voiceChatActive = YES;
+            self.statusLabel.text = @"Listening…";
+            [self startDictation];
+        }
+        return;
+    }
     if (self.dictating) {
         [self finishDictationAndSubmit];
-    } else if (self.mode == RCAssistantOverlayModeChat) {
-        if (self.uiState == RCAssistantUIStateThinking) return;
-        self.statusLabel.text = @"Listening…";
-        [self startDictation];
     } else {
         [self switchToMode:RCAssistantOverlayModeTalk];
     }
@@ -873,9 +898,6 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     [self updateSendButtonState];
     [self rebuildChatTranscriptScrollToBottom:NO];
     [self updateRoutineVisibility];
-    if (!self.isLocked) {
-        [self.textField becomeFirstResponder];
-    }
 }
 
 - (void)textFieldChanged:(UITextField *)field {
@@ -976,6 +998,9 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         self.chatSection.hidden = NO;
         self.routinesScroll.hidden = YES;
         self.textField.text = @"";
+        // Clear the spoken turn so the mic can restart listening for the next one
+        self.liveTranscript = @"";
+        self.receivedSpeech = NO;
         [self appendChatMessage:@{ @"role": @"user", @"text": utterance }];
     } else {
         self.voiceSection.hidden = NO;
@@ -1137,6 +1162,15 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     } else {
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeError];
+    }
+    // A voice chat keeps the mic on: listen again for the next command after this reply
+    if (self.voiceChatActive && self.mode == RCAssistantOverlayModeChat && !self.dismissed) {
+        self.liveTranscript = @"";
+        self.receivedSpeech = NO;
+        self.textField.text = @"";
+        [self updateSendButtonState];
+        self.statusLabel.text = @"Listening…";
+        [self startDictation];
     }
 }
 
@@ -1359,6 +1393,12 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
     } else {
         self.statusLabel.text = @"No speech heard";
         [self updateOrbAppearance];
+        if (self.voiceChatActive && self.mode == RCAssistantOverlayModeChat && !self.dismissed) {
+            self.liveTranscript = @"";
+            self.receivedSpeech = NO;
+            self.statusLabel.text = @"Listening…";
+            [self startDictation];
+        }
     }
 }
 
@@ -1533,6 +1573,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 - (void)fallbackToTypeWithHint:(NSString *)hint {
     [self stopDictationWaitSeconds:0.0];
     [self cancelSilenceTimer];
+    self.voiceChatActive = NO;
     if (self.mode == RCAssistantOverlayModeChat) {
         self.uiState = RCAssistantUIStateIdle;
         self.statusLabel.text = hint;
@@ -1615,6 +1656,7 @@ typedef NS_ENUM(NSInteger, RCAssistantUIState) {
 - (void)dismissAnimated:(BOOL)animated {
     if (self.dismissed) return;
     self.dismissed = YES;
+    self.voiceChatActive = NO;
     [self invalidateTimers];
     [self stopDictationWaitSeconds:0.0];
     [self.textField resignFirstResponder];
