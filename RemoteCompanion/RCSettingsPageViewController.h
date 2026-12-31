@@ -5,6 +5,7 @@
 typedef NS_ENUM(NSInteger, RCSettingsPage) {
     RCSettingsPageLayout,
     RCSettingsPageBanners,
+    RCSettingsPageIcon,
     RCSettingsPageButtons,
     RCSettingsPageSwipeTriggers,
     RCSettingsPageNFC,

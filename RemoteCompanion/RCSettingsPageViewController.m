@@ -197,6 +197,31 @@ static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
 static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
+static NSString *const RCRowIconNew = @"iconNew";
+static NSString *const RCRowIconClassic = @"iconClassic";
+
+// The new icon is an alternate icon in Info.plist (CFBundleAlternateIcons); nil is Classic, the
+// primary icon
+static NSString *const RCAppIconNewName = @"AppIconNew";
+
+static BOOL RCAppIconShowsNew(void) {
+    return [[UIApplication sharedApplication].alternateIconName isEqualToString:RCAppIconNewName];
+}
+
+static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
+    UIApplication *application = [UIApplication sharedApplication];
+    NSString *name = newIcon ? RCAppIconNewName : nil;
+    BOOL same = name ? [application.alternateIconName isEqualToString:name] : application.alternateIconName == nil;
+    if (same) {
+        if (done) done(nil);
+        return;
+    }
+    [application setAlternateIconName:name completionHandler:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (done) done(error);
+        });
+    }];
+}
 
 @implementation RCSettingsPageViewController
 
@@ -204,6 +229,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return @"Layout";
         case RCSettingsPageBanners: return @"Notification Banners";
+        case RCSettingsPageIcon: return @"Icon";
         case RCSettingsPageButtons: return @"Buttons";
         case RCSettingsPageSwipeTriggers: return @"Swipe Triggers";
         case RCSettingsPageNFC: return @"NFC";
@@ -217,6 +243,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return @"square.grid.2x2.fill";
         case RCSettingsPageBanners: return @"bell.badge.fill";
+        case RCSettingsPageIcon: return [UIImage systemImageNamed:@"app.badge.fill"] ? @"app.badge.fill" : @"app.fill";
         case RCSettingsPageButtons: return @"power";
         case RCSettingsPageSwipeTriggers: return @"hand.point.up.left.fill";
         case RCSettingsPageNFC: return @"wave.3.right";
@@ -230,6 +257,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return [UIColor systemBlueColor];
         case RCSettingsPageBanners: return [UIColor systemRedColor];
+        case RCSettingsPageIcon: return [UIColor systemTealColor];
         case RCSettingsPageButtons: return [UIColor systemOrangeColor];
         case RCSettingsPageSwipeTriggers: return [UIColor systemPurpleColor];
         case RCSettingsPageNFC: return [UIColor systemGreenColor];
@@ -270,6 +298,9 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
             // Only for search: the page opens as the Banners list, with Wake Screen above it
             return @[ @{ @"title": @"Notification Banners", @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
                          @"footer": @"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on." } ];
+        case RCSettingsPageIcon:
+            return @[ @{ @"title": @"Icon", @"rows": @[RCRowIconNew, RCRowIconClassic],
+                         @"footer": @"The icon on the Home Screen. Classic is the icon it had before, and New is the opposed-arc RC Assistant mark. iOS shows a confirmation each time it changes." } ];
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
@@ -355,7 +386,8 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
                               RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowPowerClicksScreenOff: @"Power Clicks With Screen Off", RCRowSavedPasscode: @"Saved Passcode",
-                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
+                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View",
+                              RCRowIconNew: @"New", RCRowIconClassic: @"Classic" };
     return titles[rowID] ?: rowID;
 }
 
@@ -590,6 +622,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         return RCLayoutOptionCell([self titleForRowID:rowID], [self currentLayoutScreen], [rowID substringFromIndex:@"layout:".length]);
     }
     if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [self sliderCellForRowID:rowID];
+    if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) return [self iconCellForRowID:rowID];
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
@@ -661,7 +694,28 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *rowID = [self rowIDAtIndexPath:indexPath];
     if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [RCSliderCell rowHeight];
+    if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) return 84; // the 60 pt icon with room above and below
     return RCSettingsRowHeight(tableView, [self tableView:tableView cellForRowAtIndexPath:indexPath]);
+}
+
+// An Icon row: the icon's picture and name, ticked when it is the one showing
+- (UITableViewCell *)iconCellForRowID:(NSString *)rowID {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    BOOL isNew = [rowID isEqualToString:RCRowIconNew];
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    UIView *selBg = [[UIView alloc] init];
+    selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
+    cell.selectedBackgroundView = selBg;
+    cell.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
+    cell.layer.borderWidth = 1.0;
+    cell.layer.masksToBounds = YES;
+    cell.textLabel.text = [self titleForRowID:rowID];
+    cell.textLabel.textColor = [UIColor labelColor];
+    cell.imageView.image = [UIImage imageNamed:isNew ? @"AppIconNew60x60" : @"AppIcon60x60"];
+    cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    cell.accessoryType = RCAppIconShowsNew() == isNew ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
 }
 
 // A Button Timing or Swipe Triggers row: a slider, in 0.01 s or 1 pt / 1% steps, within the range
@@ -736,7 +790,23 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     } else if ([rowID isEqualToString:RCRowAdjustOnScreen]) {
         // SpringBoard draws it over every app (RCSwipeZones.m in the tweak)
         notify_post("com.pizzaman.rc.swipe_zones.show");
+    } else if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) {
+        [self chooseIconNew:[rowID isEqualToString:RCRowIconNew]];
     }
+}
+
+// Switches the Home Screen icon (iOS shows its own confirmation)
+- (void)chooseIconNew:(BOOL)newIcon {
+    RCAppIconChooseNew(newIcon, ^(NSError *error) {
+        if (error) {
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Icon Not Changed" message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+        [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+        [self.tableView reloadData];
+    });
 }
 
 #pragma mark - Button Timing

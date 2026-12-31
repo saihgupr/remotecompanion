@@ -416,10 +416,10 @@ performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
         return;
     }
 
-    // remotecompanion://layout, banners, buttons, swipes, nfc, security or diagnostics (developer
-    // until 4.7): that Settings page.
+    // remotecompanion://layout, icon, banners, buttons, swipes, nfc, security or diagnostics
+    // (developer until 4.7): that Settings page.
     // remotecompanion://advanced (Advanced Settings until 4.7) opens Settings.
-    NSDictionary<NSString *, NSNumber *> *pages = @{ @"layout": @(RCSettingsPageLayout), @"banners": @(RCSettingsPageBanners),
+    NSDictionary<NSString *, NSNumber *> *pages = @{ @"layout": @(RCSettingsPageLayout), @"icon": @(RCSettingsPageIcon), @"banners": @(RCSettingsPageBanners),
         @"buttons": @(RCSettingsPageButtons), @"swipes": @(RCSettingsPageSwipeTriggers), @"swipetriggers": @(RCSettingsPageSwipeTriggers),
         @"nfc": @(RCSettingsPageNFC), @"developer": @(RCSettingsPageDiagnostics), @"diagnostics": @(RCSettingsPageDiagnostics),
         @"security": @(RCSettingsPageSecurity) };
