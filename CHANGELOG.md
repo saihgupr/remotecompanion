@@ -72,6 +72,11 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Long Press App Icon on iOS 17**: the trigger didn't run when the icon's menu opened before the hold was long enough for it. It now also runs when the menu opens.
+- **Scan Text from the clipboard**: reading an image from the clipboard can no longer freeze the device; after 5 seconds the action ends with an error.
+- **Slides with three or more fingers**: sliding down from the top or up from the bottom with three or more fingers also ran the two-finger trigger, when both were set up. Now only the trigger for that many fingers runs.
+- **Media Track Changed**: on some iOS versions it only ran at the next play or pause, not when the track changed. Now Playing in widgets had the same delay.
+- **App Launched for Camera**: the trigger ran twice each time Camera opened.
 - **Flashlight while the camera is in use**: the flashlight actions and `rc flashlight` said the light was on, but iOS keeps its flashlight off while an app uses the camera. They now light the torch of that app's camera, without stopping it, and the brightness levels work too. If the light can't be turned on, such as with the front camera, the command says so.
 - **Haptics while the camera is in use**: iOS plays no haptics while an app records sound, so triggers gave none with the Camera open or in a video call. They now play there too.
 - **Opening RemoteCompanion from a small widget**: Previous App, Open App and the other actions that open RemoteCompanion now do so from a button on a small widget. Before, Previous App did nothing there right after leaving RemoteCompanion.
