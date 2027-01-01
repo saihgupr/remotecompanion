@@ -269,6 +269,9 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 
 ### System & Diagnostics
 - `rc uicache` - Refresh the icon cache.
+- `rc widget show <widget>` - Show a widget in the stacks that have it, by its name, such as `rc widget show Home` or `rc widget show Weather`. With `--on home`, `--on today` or `--on control`, only on the Home Screen, in Today View or in Control Center.
+- `rc widget next` / `rc widget previous` - Show the next or the previous widget in a stack, also with `--on`.
+- `rc widget stacks` - List the widget stacks, with the ID of each for `--on`, such as `--on control:1`.
 - `rc widget refresh` - Read the values on widgets again now, for example at the end of a script that changes one.
 - `rc widget icon <button> <symbol> [color]` - Change the icon of a widget button, by its name, such as `rc widget icon "Front Door" lock.fill green`. The symbol is an SF Symbol. Variables work in every part, such as `{door_icon}`.
 - `rc widget color <button> <color>` - Change its color: blue, indigo, purple, pink, red, orange, yellow, green, mint, teal, cyan or gray.
@@ -328,6 +331,7 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Battery Level**: Fire once when the battery drops to or rises to a chosen level from 1 to 100%.
   - **Focus**: Run when a chosen Focus, or any Focus, turns on or off.
   - **Airplane Mode**: Airplane Mode On and Airplane Mode Off, when Airplane Mode flips on or off.
+  - **Camera**: Camera Started and Camera Stopped, when an app starts or stops using a camera.
   - **Find My Sound**: Run when Play Sound is sent to the phone from Find My or iCloud.com.
   - **Rotation**: Rotated to Landscape / Portrait, after a half-second settle. These follow the screen, so orientation lock and the app in front decide when they fire.
   - **Physical Orientation**: Portrait Up, Landscape Left, Landscape Right or Portrait Upside Down, from the accelerometer, so it fires however the phone is actually held even with orientation lock on. Face up and face down are ignored.

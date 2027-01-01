@@ -196,6 +196,8 @@ static NSDictionary<NSString *, NSString *> *RCBuiltInTitles(void) {
             @"trigger_power_disconnect": @"Power Disconnected",
             @"trigger_device_airplane_on": @"Airplane Mode On",
             @"trigger_device_airplane_off": @"Airplane Mode Off",
+            @"trigger_device_camera_on": @"Camera Started",
+            @"trigger_device_camera_off": @"Camera Stopped",
             @"trigger_device_findmy_sound": @"Find My Sound",
             @"trigger_carplay_connect": @"CarPlay Connected",
             @"trigger_carplay_disconnect": @"CarPlay Disconnected",

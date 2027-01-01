@@ -48,6 +48,7 @@
 #import "RCFocusDuration.h"
 #import "RCSettingsPages.h"
 #import "RCMQTT.h"
+#import "RCCameraUse.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import "RCWidgetPlaces.h"
@@ -65,6 +66,7 @@
 #import "RCAssistant.h"
 #import "RCAssistantOverlay.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetStacks.h"
 #import "RCControlCenterWidget.h"
 #import "RCDocumentsPaths.h"
 
@@ -73,6 +75,8 @@ static void rc_widget_values_config_changed(NSDictionary *config);
 static void rc_widget_values_refresh(NSTimeInterval minAge, BOOL forced);
 static void rc_widget_values_refresh_now(void);
 static NSString *rc_widget_look_command(NSString *command);
+static NSString *rc_widget_show_command(NSString *command);
+static NSString *rc_widget_stacks_command(BOOL json);
 static void rc_widget_values_start(void);
 static void rc_widget_values_changed(NSArray<NSString *> *commands, NSTimeInterval delay);
 static BOOL rc_widget_values_include(NSArray<NSString *> *commands);
@@ -5786,6 +5790,11 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
         if (on >= 0) actual = on ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"flashlight"]) {
         actual = rc_flashlight_is_on() ? @"ON" : @"OFF";
+    } else if ([key isEqualToString:@"camera"]) {
+        RCCameraUse use = RCCameraUseNow();
+        if ([expected isEqualToString:@"FRONT"]) return (use & RCCameraUseFront) != 0;
+        if ([expected isEqualToString:@"REAR"]) return (use & RCCameraUseRear) != 0;
+        actual = use ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"carplay"]) {
         actual = rc_carplay_connected() ? @"CONNECTED" : @"NOT_CONNECTED";
     } else if ([key isEqualToString:@"watch"]) {
@@ -10862,6 +10871,15 @@ static void register_system_event_observers() {
     // Initialize initial lock state & power state
     initialize_lock_state();
     rc_calls_start_observing();
+    RCCameraUseStart(^BOOL {
+        // iOS doesn't let its flashlight be used while an app has the camera
+        __block BOOL available = NO;
+        rc_dispatch_sync_main_safe(^{
+            id flashlight = rc_system_flashlight();
+            if ([flashlight respondsToSelector:@selector(isAvailable)]) available = ((BOOL (*)(id, SEL))objc_msgSend)(flashlight, @selector(isAvailable));
+        });
+        return available;
+    }, ^{ RCExecuteTrigger(@"trigger_device_camera_on"); }, ^{ RCExecuteTrigger(@"trigger_device_camera_off"); });
     initialize_power_state();
     rc_carplay_start_observing();
     rc_airplane_mode_start_observing();
@@ -14470,6 +14488,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"camera [mode] [zoom] [front] [flash]", @"photo, video, portrait, slomo, timelapse"],
             @[@"camera shutter | snap", @"Press the Camera shutter"],
             @[@"camera record-toggle", @"Start or stop video recording"],
+            @[@"camera status", @"Show whether an app is using a camera"],
         ]},
         @{@"title": @"Tweaks", @"rows": @[
             @[@"tweaks", @"List the Tweaks switches and whether each is on"],
@@ -14554,6 +14573,10 @@ static NSArray *RCCommandHelpSections(void) {
         ]},
         @{@"title": @"System", @"rows": @[
             @[@"widget refresh", @"Read the values on widgets again now"],
+            @[@"widget show <widget> [--on <stack>]", @"Show a widget in the stacks that have it"],
+            @[@"widget next [--on <stack>]", @"Show the next widget in a stack"],
+            @[@"widget previous [--on <stack>]", @"Show the previous widget in a stack"],
+            @[@"widget stacks", @"List widget stacks"],
             @[@"widget icon <button> <symbol> [color]", @"Change the icon of a widget button"],
             @[@"widget color <button> <color>", @"Change the color of a widget button"],
             @[@"widget reset <button>", @"Return to the icon and color from the settings"],
@@ -20934,6 +20957,10 @@ static NSString *handle_command(NSString *cmd) {
              }
         }
         return @"Error: AVSystemController failed.\n";
+    } else if ([cleanCmd isEqualToString:@"camera status"]) {
+        RCCameraUse use = RCCameraUseNow();
+        if (!use) return @"Camera OFF\n";
+        return use == RCCameraUseFront ? @"Camera ON (Front)\n" : use == RCCameraUseRear ? @"Camera ON (Rear)\n" : @"Camera ON (Front and Rear)\n";
     } else if ([cleanCmd isEqualToString:@"camera"] || [cleanCmd hasPrefix:@"camera "] || 
                [cleanCmd isEqualToString:@"open camera"] || [cleanCmd hasPrefix:@"open camera "]) {
         NSString *lowCmd = [cleanCmd lowercaseString];
@@ -22544,6 +22571,10 @@ static NSString *handle_command(NSString *cmd) {
         return @"Authenticating\n";
     } else if ([cleanCmd hasPrefix:@"widget icon "] || [cleanCmd hasPrefix:@"widget color "] || [cleanCmd hasPrefix:@"widget reset "]) {
         return rc_widget_look_command(cleanCmd);
+    } else if ([cleanCmd hasPrefix:@"widget show "] || [cleanCmd isEqualToString:@"widget next"] || [cleanCmd hasPrefix:@"widget next "] || [cleanCmd isEqualToString:@"widget previous"] || [cleanCmd hasPrefix:@"widget previous "]) {
+        return rc_widget_show_command(cleanCmd);
+    } else if ([cleanCmd isEqualToString:@"widget stacks"] || [cleanCmd isEqualToString:@"widget stacks json"]) {
+        return rc_widget_stacks_command([cleanCmd hasSuffix:@"json"]);
     } else if ([cleanCmd isEqualToString:@"widget refresh"]) {
         rc_widget_values_refresh_now();
         return @"Refreshing widgets\n";
@@ -32760,6 +32791,138 @@ static void rc_widget_values_start(void) {
         rc_widget_values_update_timer();
     });
     rc_widget_values_refresh(0, NO);
+}
+
+NSArray<NSNumber *> *RCControlCenterWidgetStack(NSInteger slot, NSInteger *shown) {
+    load_trigger_config();
+    NSArray<NSNumber *> *stack = [RCWidgetStore controlCenterStackOfSlot:[RCWidgetStore slotDictionaryForSlot:slot inConfig:g_triggerConfig] ?: @{ @"slot": @(slot) } inConfig:g_triggerConfig];
+    NSNumber *last = @([[RCWidgetStore savedControlCenterShown][@(slot).stringValue] integerValue]);
+    if (shown) *shown = [stack containsObject:last] ? last.integerValue : stack.firstObject.integerValue;
+    return stack;
+}
+
+void RCControlCenterWidgetShown(NSInteger slot, NSInteger shown) {
+    @synchronized (rc_widget_values_lock()) {
+        NSMutableDictionary *saved = [[RCWidgetStore savedControlCenterShown] mutableCopy];
+        saved[@(slot).stringValue] = @(shown);
+        [RCWidgetStore saveControlCenterShown:saved];
+    }
+}
+
+static NSString *rc_widget_place_title(NSString *place) {
+    return @{ @"home": @"Home Screen", @"today": @"Today View", @"control": @"Control Center" }[place];
+}
+
+// iOS's stacks, as RCWidgetStacks has them, and the ones in Control Center, where the IDs are numbers
+static NSArray<NSDictionary *> *rc_widget_stacks(void) {
+    load_trigger_config();
+    NSDictionary *config = g_triggerConfig;
+    NSMutableDictionary *titles = [NSMutableDictionary dictionary];
+    NSArray *slots = [RCWidgetStore addedSlotsInWidgets:[RCWidgetStore normalizedWidgetsConfig:config[@"widgets"]]];
+    for (NSDictionary *slot in slots) titles[slot[@"slot"]] = [slot[@"title"] length] ? slot[@"title"] : [RCWidgetStore defaultTitleForSlot:[slot[@"slot"] integerValue]];
+    NSMutableArray *stacks = [NSMutableArray array];
+    __block NSArray *placed = nil;
+    rc_dispatch_sync_main_safe(^{ placed = RCWidgetStacks(); });
+    for (NSDictionary *stack in placed) {
+        NSMutableArray *widgets = [NSMutableArray array];
+        for (NSDictionary *widget in stack[@"widgets"]) {
+            NSMutableDictionary *entry = [widget mutableCopy];
+            if (widget[@"widget"]) entry[@"title"] = titles[widget[@"widget"]] ?: [RCWidgetStore defaultTitleForSlot:[widget[@"widget"] integerValue]];
+            [widgets addObject:entry];
+        }
+        NSMutableDictionary *entry = [stack mutableCopy];
+        entry[@"widgets"] = widgets;
+        [stacks addObject:entry];
+    }
+    NSArray *sizes = @[@"small", @"medium", @"large", @"thin"];
+    for (NSDictionary *slot in slots) {
+        NSUInteger size = [slot[@"controlCenter"] unsignedIntegerValue];
+        NSInteger shown = 0;
+        NSArray<NSNumber *> *stack = size ? RCControlCenterWidgetStack([slot[@"slot"] integerValue], &shown) : nil;
+        if (stack.count < 2) continue;
+        NSMutableArray *widgets = [NSMutableArray array];
+        for (NSNumber *number in stack) [widgets addObject:@{ @"id": number.stringValue, @"widget": number, @"title": titles[number] ?: @"" }];
+        [stacks addObject:@{ @"place": @"control", @"page": @1, @"size": sizes[MIN(size, sizes.count) - 1], @"id": [slot[@"slot"] description], @"shown": @(shown).stringValue, @"widgets": widgets }];
+    }
+    return stacks;
+}
+
+static NSString *rc_widget_stacks_command(BOOL json) {
+    NSArray *stacks = rc_widget_stacks();
+    if (json) {
+        NSData *data = [NSJSONSerialization dataWithJSONObject:stacks options:0 error:nil];
+        return [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] stringByAppendingString:@"\n"];
+    }
+    if (!stacks.count) return @"No widget stacks\n";
+    NSMutableString *text = [NSMutableString string];
+    for (NSDictionary *stack in stacks) {
+        [text appendString:rc_widget_place_title(stack[@"place"])];
+        if ([stack[@"place"] isEqual:@"home"]) [text appendFormat:@", page %@", stack[@"page"]];
+        if ([stack[@"size"] length]) [text appendFormat:@", %@", stack[@"size"]];
+        [text appendFormat:@" (%@:%@)\n", stack[@"place"], stack[@"id"]];
+        for (NSDictionary *widget in stack[@"widgets"]) [text appendFormat:@"  %@ %@\n", [widget[@"id"] isEqual:stack[@"shown"]] ? @"*" : @"-", widget[@"title"]];
+    }
+    return text;
+}
+
+// The widget with this ID, number or title, RC's own first
+static NSUInteger rc_widget_index_in_stack(NSString *name, NSArray<NSDictionary *> *widgets) {
+    NSUInteger (^find)(BOOL (^)(NSDictionary *)) = ^NSUInteger(BOOL (^matches)(NSDictionary *)) {
+        return [widgets indexOfObjectPassingTest:^BOOL(NSDictionary *widget, __unused NSUInteger i, __unused BOOL *stop) { return matches(widget); }];
+    };
+    NSUInteger index = find(^BOOL(NSDictionary *widget) { return [widget[@"id"] isEqual:name] || [[widget[@"widget"] description] isEqualToString:name]; });
+    if (index == NSNotFound) index = find(^BOOL(NSDictionary *widget) { return widget[@"widget"] && [widget[@"title"] caseInsensitiveCompare:name] == NSOrderedSame; });
+    if (index == NSNotFound) index = find(^BOOL(NSDictionary *widget) { return [widget[@"title"] caseInsensitiveCompare:name] == NSOrderedSame; });
+    return index;
+}
+
+// "widget show <widget> [--on <stack>]", "widget next [--on <stack>]" and "widget previous [--on <stack>]".
+// A stack is home, today or control, and may have ":" and its ID after it. All stacks, unless one follows.
+static NSString *rc_widget_show_command(NSString *command) {
+    NSMutableArray<NSString *> *words = [NSMutableArray array];
+    NSCharacterSet *around = [NSCharacterSet characterSetWithCharactersInString:@"\"' \t\n"];
+    for (NSString *part in rc_parse_quoted_arguments(command)) [words addObject:[rc_fill_placeholders(part) stringByTrimmingCharactersInSet:around]];
+    NSArray<NSString *> *on = nil;
+    if (words.count > 3 && [words[words.count - 2] isEqualToString:@"--on"]) {
+        on = [words.lastObject componentsSeparatedByString:@":"];
+        [words removeObjectsInRange:NSMakeRange(words.count - 2, 2)];
+    }
+    NSInteger step = [words[1] isEqualToString:@"next"] ? 1 : [words[1] isEqualToString:@"previous"] ? -1 : 0;
+    if (words.count != (step ? 2 : 3)) return step ? @"Error: use widget next [--on home|today|control]\n" : @"Error: use widget show <widget> [--on home|today|control]. Put a name with spaces in quotes.\n";
+    if (on && !rc_widget_place_title(on[0].lowercaseString)) return @"Error: use --on home, today or control\n";
+    NSString *name = step ? nil : words[2];
+    NSMutableArray<NSDictionary *> *stacks = [NSMutableArray array];
+    BOOL exact = NO;
+    for (NSDictionary *stack in rc_widget_stacks()) {
+        BOOL named = on.count > 1 && [stack[@"id"] isEqual:on[1]]; // also when it was moved to another place
+        if (on && !named && ![stack[@"place"] isEqual:on[0].lowercaseString]) continue;
+        if (named) [stacks removeAllObjects];
+        if (exact) continue;
+        exact = named;
+        [stacks addObject:stack];
+    }
+    if (!stacks.count) return @"Error: there is no such widget stack\n";
+    if (name) [stacks filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *stack, __unused NSDictionary *bindings) { return rc_widget_index_in_stack(name, stack[@"widgets"]) != NSNotFound; }]];
+    if (!stacks.count) return [NSString stringWithFormat:@"Error: no widget named '%@' in a stack\n", name];
+    // One that was made again has a new ID
+    if (on.count > 1 && !exact && stacks.count > 1) return @"Error: that widget stack is gone\n";
+    BOOL failed = NO;
+    for (NSDictionary *stack in stacks) {
+        NSArray<NSDictionary *> *widgets = stack[@"widgets"];
+        NSInteger count = (NSInteger)widgets.count, shown = (NSInteger)[[widgets valueForKey:@"id"] indexOfObject:stack[@"shown"] ?: @""];
+        NSInteger index = step ? ((shown == NSNotFound ? 0 : shown) + step + count) % count : (NSInteger)rc_widget_index_in_stack(name, widgets);
+        NSString *identifier = widgets[(NSUInteger)index][@"id"];
+        if (![stack[@"place"] isEqual:@"control"]) {
+            __block BOOL done = NO;
+            rc_dispatch_sync_main_safe(^{ done = RCWidgetStackShow(stack[@"id"], identifier); });
+            if (!done) failed = YES;
+            continue;
+        }
+        NSNumber *slot = @([stack[@"id"] integerValue]), *widget = @(identifier.integerValue);
+        RCControlCenterWidgetShown(slot.integerValue, widget.integerValue);
+        dispatch_async(dispatch_get_main_queue(), ^{ [[NSNotificationCenter defaultCenter] postNotificationName:RCControlCenterWidgetShownNotification object:slot userInfo:@{ @"widget": widget }]; });
+    }
+    return failed ? @"Error: iOS didn't show the widget\n" : @"Widget shown\n";
 }
 
 NSDictionary *RCControlCenterWidgetSettings(NSInteger slot, BOOL opened) {

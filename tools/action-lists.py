@@ -94,6 +94,8 @@ HELPERS = {
     "gestureForCommand:": "gesture play", "parseGestureCommand(": "gesture play",
     "RCWidgetLookViewController canEditCommand:": "widget icon ", "RCWidgetLookViewController titleForCommand:": "widget icon ",
     "parseWidgetLook(": "widget icon ",
+    "RCWidgetShowViewController canEditCommand:": "widget show ", "RCWidgetShowViewController titleForCommand:": "widget show ",
+    "parseWidgetShow(": "widget show ",
     "RCSettingsPages pageNameInCommand:": "open settings ",
 }
 LEVELS = {"set-vol ", "ringer volume ", "brightness ", "flashlight ", "night shift warmth "}  # levelPrefixForCommand:

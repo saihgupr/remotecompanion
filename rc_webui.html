@@ -5051,6 +5051,7 @@ const TRIGGER_NAMES = {
   trigger_device_lock: 'Device Locked', trigger_device_unlock: 'Device Unlocked', trigger_device_lock_screen_shown: 'Lock Screen Shown',
   trigger_power_connect: 'Power Connected', trigger_power_disconnect: 'Power Disconnected',
   trigger_device_airplane_on: 'Airplane Mode On', trigger_device_airplane_off: 'Airplane Mode Off',
+  trigger_device_camera_on: 'Camera Started', trigger_device_camera_off: 'Camera Stopped',
   trigger_device_rotated_landscape: 'Rotated to Landscape', trigger_device_rotated_portrait: 'Rotated to Portrait',
   trigger_device_orientation_portrait_up: 'Portrait Up', trigger_device_orientation_landscape_left: 'Landscape Left',
   trigger_device_orientation_landscape_right: 'Landscape Right', trigger_device_orientation_portrait_upside_down: 'Portrait Upside Down',
@@ -5133,6 +5134,8 @@ const TRIGGER_ICONS = {
   trigger_power_disconnect: { icon:'bolt_slash_fill', cls:'icon-orange' },
   trigger_device_airplane_on:  { icon:'airplane',     cls:'icon-orange' },
   trigger_device_airplane_off: { icon:'airplane',     cls:'icon-gray' },
+  trigger_device_camera_on:    { icon:'camera_fill',  cls:'icon-blue' },
+  trigger_device_camera_off:   { icon:'camera',       cls:'icon-gray' },
   trigger_device_rotated_landscape: { icon:'device_phone_landscape', cls:'icon-blue' },
   trigger_device_rotated_portrait:  { icon:'device_phone_portrait',  cls:'icon-blue' },
   trigger_device_orientation_portrait_up:         { icon:'device_phone_portrait',  cls:'icon-blue' },
@@ -6117,6 +6120,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
   if (parseWidgetLook(cmd)) return widgetLookName(cmd);
+  if (parseWidgetShow(cmd)) return widgetShowName(cmd);
   if (lowCmd.startsWith('open settings ')) return `Open Settings: ${settingsPageName(cmd.slice(14))}`;
   if (lowCmd.startsWith('focus on '))     return `Turn On ${focusTitle(cmd.slice(9))}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${focusTitle(cmd.slice(13))}`;
@@ -6414,6 +6418,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
+  if (parseWidgetShow(cmd))               return { icon:'square_stack_3d_up_fill', cls:'icon-indigo' };
   if (parseWidgetLook(cmd))               return { icon:'paintbrush_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('open settings ')) return { icon:'gear', cls:'icon-gray' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
@@ -6561,6 +6566,7 @@ const ACTION_SECTIONS = [
   ]},
   { title:'System', actions:[
     { name:'Widget Icon and Color…', cmd:'__WIDGET_LOOK__', icon:'paintbrush_fill', needs_input:true },
+    { name:'Show Widget…', cmd:'__WIDGET_SHOW__', icon:'square_stack_3d_up_fill', needs_input:true },
     { name:'Refresh Widgets',   cmd:'widget refresh', icon:'arrow_2_circlepath' },
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
     { name:'Safe Mode',         cmd:'safemode',      icon:'shield_slash_fill' },
@@ -6621,6 +6627,7 @@ const CONDITION_DEFS = [
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
   { key:'night_shift', title:'Night Shift', icon:'moon_stars_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'camera', title:'Camera', icon:'camera_fill', section:'Device', values:[{value:'ON',title:'In Use'},{value:'FRONT',title:'Front in Use'},{value:'REAR',title:'Rear in Use'},{value:'OFF',title:'Not in Use'}] },
   { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
   { key:'proximity', title:'Proximity Sensor', icon:'ear', section:'Device', values:[{value:'NEAR',title:'Near'},{value:'FAR',title:'Far'}] },
@@ -10786,6 +10793,14 @@ function editAction(idx) {
       editKMAction(idx);
       return;
     }
+    if (parseWidgetShow(commandText) && !commandText.includes('{')) {
+      promptWidgetShow(cmd => {
+        storeCommandAt(actions, idx, cmd);
+        saveConfig();
+        renderActionList();
+      });
+      return;
+    }
     if (parseWidgetLook(commandText) && !commandText.includes('{')) {
       promptWidgetLook(cmd => {
         storeCommandAt(actions, idx, cmd);
@@ -11307,6 +11322,8 @@ function selectPickerAction(act) {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
+  } else if (c === '__WIDGET_SHOW__') {
+    promptWidgetShow(cmd => addActionToCurrent(cmd));
   } else if (c === '__WIDGET_LOOK__') {
     promptWidgetLook(cmd => addActionToCurrent(cmd));
   } else if (c === '__SETTINGS_PAGE__') {
@@ -14676,6 +14693,7 @@ const BANNER_PLACEHOLDERS = {
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
   '__WIDGET_LOOK__': ['widget icon ', 'widget color ', 'widget reset '],
+  '__WIDGET_SHOW__': ['widget show ', 'widget next', 'widget previous'],
   '__SETTINGS_PAGE__': ['open settings '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
@@ -17125,7 +17143,7 @@ const BUILT_IN_TRIGGER_GROUPS = [
   { title: 'Home Button', keys: ['trigger_home_double_click','trigger_home_triple_click','trigger_home_quadruple_click','trigger_home_hold','trigger_home_power','touchid_tap','touchid_hold'] },
   { title: 'Ringer Switch', keys: ['trigger_ringer_mute','trigger_ringer_unmute','trigger_ringer_toggle'] },
   { title: 'Motion Gestures', keys: ['shake'] },
-  { title: 'Device State', keys: ['trigger_device_lock','trigger_device_unlock','trigger_device_lock_screen_shown','trigger_power_connect','trigger_power_disconnect','trigger_device_airplane_on','trigger_device_airplane_off','trigger_device_rotated_landscape','trigger_device_rotated_portrait','trigger_carplay_connect','trigger_carplay_disconnect','trigger_device_findmy_sound'] },
+  { title: 'Device State', keys: ['trigger_device_lock','trigger_device_unlock','trigger_device_lock_screen_shown','trigger_power_connect','trigger_power_disconnect','trigger_device_airplane_on','trigger_device_airplane_off','trigger_device_camera_on','trigger_device_camera_off','trigger_device_rotated_landscape','trigger_device_rotated_portrait','trigger_carplay_connect','trigger_carplay_disconnect','trigger_device_findmy_sound'] },
   { title: 'Physical Orientation', keys: ['trigger_device_orientation_portrait_up','trigger_device_orientation_landscape_left','trigger_device_orientation_landscape_right','trigger_device_orientation_portrait_upside_down'] },
   { title: 'Media', keys: ['trigger_media_play','trigger_media_pause','trigger_media_track_change'] },
   { title: 'Calls', keys: ['trigger_device_call_incoming','trigger_device_call_start','trigger_device_call_end'] },
@@ -17999,6 +18017,51 @@ function promptWidgetLook(done) {
       ]);
     } })),
   ]));
+}
+// ── The widget a stack shows: "widget show <widget> --on <stack>", "widget next" and "widget previous" ──
+// { step, widget, on }: next or previous, or else the widget, and the stack; or null for other commands
+function parseWidgetShow(cmd) {
+  const m = /^widget (?:(next|previous)|show +(?:"([^"]+)"|([^\s-]\S*)))(?: +--on +(\S+))? *$/i.exec(String(cmd || ''));
+  return m && { step: m[1] && m[1].toLowerCase(), widget: m[2] || m[3], on: m[4] };
+}
+const WIDGET_PLACES = { home: 'Home Screen', today: 'Today View', control: 'Control Center' };
+function widgetShowName(cmd) {
+  const { step, widget, on } = parseWidgetShow(cmd);
+  const place = WIDGET_PLACES[String(on || '').split(':')[0].toLowerCase()], where = place ? ` (${place})` : '';
+  if (step) return `Show ${step === 'next' ? 'Next' : 'Previous'} Widget${where}`;
+  const slots = config.widgets && Array.isArray(config.widgets.slots) ? config.widgets.slots : [];
+  const slot = slots.find(s => s && s.added && String(s.slot) === widget);
+  if (!slot && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(widget)) return `Show Widget${where}`;
+  return `Show Widget: ${slot ? slot.title || (slot.slot === 1 ? 'RC Buttons' : `RC Buttons ${slot.slot}`) : widget}${where}`;
+}
+async function promptWidgetShow(done) {
+  let stacks = null;
+  try {
+    const res = await sendCommand('widget stacks json');
+    if (res.ok) stacks = JSON.parse(await res.text());
+  } catch (e) { /* said below */ }
+  if (!stacks) { showToast('\u26A0 Could not read the widget stacks'); return; }
+  if (!stacks.length) { showToast('Make a widget stack on the phone first'); return; }
+  const choose = stack => {
+    const on = ` --on ${stack.place}:${stack.id}`;
+    const nameOf = w => {
+      if (w.widget) return w.widget;
+      const same = stack.widgets.filter(o => o.title.toLowerCase() === w.title.toLowerCase()).length;
+      return same > 1 || w.title.includes('"') ? w.id : `"${w.title}"`;
+    };
+    showSheet('Show Widget', [
+      { label: 'Next', action() { done(`widget next${on}`); } },
+      { label: 'Previous', action() { done(`widget previous${on}`); } },
+      { header: 'One Widget' },
+      ...stack.widgets.map(w => ({ label: w.title, action() { done(`widget show ${nameOf(w)}${on}`); } })),
+    ]);
+  };
+  const buttons = [];
+  for (const place of Object.keys(WIDGET_PLACES)) {
+    const there = stacks.filter(s => s.place === place);
+    if (there.length) buttons.push({ header: WIDGET_PLACES[place] }, ...there.map(s => ({ label: s.widgets.map(w => w.title).join(', '), action() { choose(s); } })));
+  }
+  showSheet('Stack', buttons);
 }
 // Pages of the Settings app, as in RCSettingsPages.m: [title, [[name, word in the command]]]
 const RC_SETTINGS_PAGES = [

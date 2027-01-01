@@ -67,6 +67,7 @@
 #import "RCPlayGestureViewController.h"
 #import "RCFocusPickerViewController.h"
 #import "RCWidgetLookViewController.h"
+#import "RCWidgetShowViewController.h"
 #import "RCSettingsPagePickerViewController.h"
 #import "RCSettingsPages.h"
 #import "RCTriggerPickerViewController.h"
@@ -4402,6 +4403,18 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             ]
         },
         @{
+            @"key": @"camera",
+            @"title": @"Camera",
+            @"icon": @"camera.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ON", @"title": @"In Use" },
+                @{ @"value": @"FRONT", @"title": @"Front in Use" },
+                @{ @"value": @"REAR", @"title": @"Rear in Use" },
+                @{ @"value": @"OFF", @"title": @"Not in Use" }
+            ]
+        },
+        @{
             @"key": @"screenrecord",
             @"title": @"Screen Recording",
             @"icon": @"record.circle",
@@ -6383,6 +6396,15 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
         [self editBluetoothConnectAtIndex:indexPath.row isDisconnect:YES];
     } else if ([currentAction hasPrefix:@"focus on "] || [currentAction hasPrefix:@"focus toggle "] || [currentAction isEqualToString:@"focus off"]) {
         [self editFocusAtIndex:indexPath.row];
+    } else if (!remoteParts && [RCWidgetShowViewController canEditCommand:currentAction]) {
+        RCWidgetShowViewController *editor = [[RCWidgetShowViewController alloc] initWithCommand:currentAction];
+        __weak typeof(self) weakSelf = self;
+        NSInteger row = indexPath.row;
+        editor.onSave = ^(NSString *command) {
+            [weakSelf storeCommand:command atIndex:row];
+            [weakSelf dismissViewControllerAnimated:YES completion:nil];
+        };
+        [self presentViewController:[[UINavigationController alloc] initWithRootViewController:editor] animated:YES completion:nil];
     } else if (!remoteParts && [RCWidgetLookViewController canEditCommand:currentAction]) {
         RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:currentAction];
         __weak typeof(self) weakSelf = self;

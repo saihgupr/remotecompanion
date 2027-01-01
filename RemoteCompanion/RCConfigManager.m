@@ -1,6 +1,7 @@
 #import "RCTriggerCatalog.h"
 #import "RCWidgetStore.h"
 #import "RCWidgetLookViewController.h"
+#import "RCWidgetShowViewController.h"
 #import "RCConfigManager.h"
 #import "RCDocumentsPaths.h"
 #import "RCScreenActions.h"
@@ -2775,6 +2776,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         } else if ([cmd hasPrefix:@"bt disconnect "] || [cmd hasPrefix:@"bluetooth disconnect "]) {
             NSString *val = [cmd hasPrefix:@"bluetooth disconnect "] ? [cmd substringFromIndex:21] : [cmd substringFromIndex:14];
             result = [NSString stringWithFormat:@"Disconnect %@", val];
+        } else if ([RCWidgetShowViewController titleForCommand:originalCmd]) {
+            result = [RCWidgetShowViewController titleForCommand:originalCmd];
         } else if ([RCWidgetLookViewController titleForCommand:originalCmd]) {
             result = [RCWidgetLookViewController titleForCommand:originalCmd];
         } else if ([RCSettingsPages pageNameInCommand:originalCmd]) {
@@ -3188,6 +3191,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     }
     if ([cmd hasPrefix:@"watch face"]) return ([UIImage systemImageNamed:@"applewatch.watchface"] ? @"applewatch.watchface" : @"applewatch");
     if ([cmd hasPrefix:@"focus "]) return @"moon.circle";
+    if ([cmd hasPrefix:@"widget show "] || [cmd hasPrefix:@"widget next"] || [cmd hasPrefix:@"widget previous"]) return @"square.stack.3d.up.fill";
     if ([cmd hasPrefix:@"widget icon "] || [cmd hasPrefix:@"widget color "] || [cmd hasPrefix:@"widget reset "]) return @"paintpalette.fill";
     if ([cmd hasPrefix:@"open settings "]) return @"gear";
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";

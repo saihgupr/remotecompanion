@@ -155,7 +155,10 @@ static NSString *const kRCAOBuiltinPrefixes[] = {
     @"webui ",
     @"widget color ",
     @"widget icon ",
-    @"widget reset "
+    @"widget next ",
+    @"widget previous ",
+    @"widget reset ",
+    @"widget show "
 };
 
 static NSString *const kRCAOBuiltinCommands[] = {
@@ -189,6 +192,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"bt toggle",
     @"bt toggle until tomorrow",
     @"button triggers",
+    @"camera status",
     @"carplay status",
     @"cell off",
     @"cell on",
@@ -275,7 +279,11 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"watch wake",
     @"watch water",
     @"wi status",
+    @"widget next",
+    @"widget previous",
     @"widget refresh",
+    @"widget stacks",
+    @"widget stacks json",
     @"wifi off",
     @"wifi off until tomorrow",
     @"wifi on",
