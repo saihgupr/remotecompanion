@@ -1,11 +1,14 @@
 #import "RCWidgetsSettingsViewController.h"
 #import "RCWidgetEditorViewController.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetShare.h"
 #import "RCWidgetTile.h"
 #import "RCConfigManager.h"
 #import "RCServerClient.h"
+#import "RCBackup.h"
 #import "RCSettingsPageViewController.h"
 #import <notify.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 typedef NS_ENUM(NSInteger, RCWidgetsSettingsSection) {
     RCWidgetsSettingsSectionAssistant = 0,
@@ -158,7 +161,7 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
 
 #pragma mark - Screen
 
-@interface RCWidgetsSettingsViewController ()
+@interface RCWidgetsSettingsViewController () <UIDocumentPickerDelegate>
 @property (nonatomic, strong) UITableView *tableView;
 @end
 
@@ -326,7 +329,7 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
     if (section == RCWidgetsSettingsSectionAssistant) return 4;
     if (section == RCWidgetsSettingsSectionSlots) {
         NSInteger added = (NSInteger)[self addedSlots].count;
-        return added + (added < RCWidgetSlotCount ? 1 : 0); // Add Widget
+        return added + (added < RCWidgetSlotCount ? 2 : 0); // Add Widget and Import Widget
     }
     return 3;
 }
@@ -389,9 +392,10 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
         if (indexPath.row >= (NSInteger)slots.count) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
             [self applyCardStyleToCell:cell];
-            cell.textLabel.text = @"Add Widget";
+            BOOL adding = indexPath.row == (NSInteger)slots.count;
+            cell.textLabel.text = adding ? @"Add Widget" : @"Import Widget";
             cell.textLabel.textColor = [UIColor systemBlueColor];
-            cell.imageView.image = RCSettingsIcon(@"plus", [UIColor systemBlueColor]);
+            cell.imageView.image = RCSettingsIcon(adding ? @"plus" : @"square.and.arrow.down", [UIColor systemBlueColor]);
             return cell;
         }
         NSDictionary *slot = slots[(NSUInteger)indexPath.row];
@@ -434,7 +438,13 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
             if (removed) [self.tableView reloadData];
         }];
     }];
-    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[remove]];
+    UIContextualAction *share = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:@"Share"
+                                                                      handler:^(__unused UIContextualAction *action, __unused UIView *view, void (^done)(BOOL)) {
+        [RCWidgetShare shareSlot:slot from:self source:[tableView cellForRowAtIndexPath:indexPath]];
+        done(YES);
+    }];
+    share.backgroundColor = [UIColor systemBlueColor];
+    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[remove, share]];
     configuration.performsFirstActionWithFullSwipe = NO;
     return configuration;
 }
@@ -456,6 +466,10 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
     if (indexPath.section == RCWidgetsSettingsSectionSlots) {
         NSArray<NSDictionary *> *slots = [self addedSlots];
         BOOL adding = indexPath.row >= (NSInteger)slots.count;
+        if (indexPath.row > (NSInteger)slots.count) {
+            [self importWidget];
+            return;
+        }
         NSInteger slot = adding ? [self addWidget] : [slots[(NSUInteger)indexPath.row][@"slot"] integerValue];
         if (slot == 0) return;
         [self editSlot:slot];
@@ -474,6 +488,36 @@ static const CGFloat RCWidgetStripTileHeight = 66.0;
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
+}
+
+#pragma mark - Import
+
+- (void)importWidget {
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeJSON] asCopy:YES];
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(__unused UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    // The tweak can read what the app isn't allowed to
+    if (!data) data = [[NSData alloc] initWithBase64EncodedString:[RCBackup sendTweakCommand:[@"read file " stringByAppendingString:url.path]] ?: @"" options:NSDataBase64DecodingIgnoreUnknownCharacters];
+    NSError *error = nil;
+    NSDictionary *widget = [RCWidgetShare widgetInData:data ?: [NSData data] error:&error];
+    if (!widget) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Failed" message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    RCWidgetImportViewController *review = [[RCWidgetImportViewController alloc] initWithWidget:widget added:^(NSInteger slot) {
+        [weakSelf.tableView reloadData];
+        if (slot) [weakSelf editSlot:slot];
+    }];
+    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:review] animated:YES completion:nil];
 }
 
 #pragma mark - Actions

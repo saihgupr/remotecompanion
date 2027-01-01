@@ -18,6 +18,7 @@
 #import "RCAddOnCatalog.h"
 #import "RCAddOnsViewController.h"
 #import "RCBackup.h"
+#import "RCWidgetShare.h"
 #import "RCExcludedAppsViewController.h"
 #import "RCConfigManager+AppExclusions.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -892,7 +893,11 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         return;
     }
 
-    if ([RCBackup isFullBackupData:data]) {
+    if ([RCWidgetShare isWidgetData:data]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Failed" message:@"The file is a widget. Import it in Settings > Widgets." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    } else if ([RCBackup isFullBackupData:data]) {
         [self confirmFullBackupRestore:data];
     } else {
         // An older export: every key it has is applied, the files it never had are skipped
