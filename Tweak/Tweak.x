@@ -10785,6 +10785,18 @@ static void register_system_event_observers() {
                                     NULL, 
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 
+    // A new track alone: some iOS versions tell only the processes that asked MediaRemote, as SpringBoard
+    // does. One change comes as several of these, so they are looked at together.
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"kMRMediaRemoteNowPlayingInfoDidChangeNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+        static BOOL waiting = NO;
+        if (waiting) return;
+        waiting = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            waiting = NO;
+            handle_media_state_change();
+        });
+    }];
+
     // Initialize initial media state
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         handle_media_state_change();
@@ -25955,6 +25967,11 @@ static inline BOOL rc_multi_finger_bar_active(BOOL top) {
     return (cfg.kinds[state.locked] & bit) != 0;
 }
 
+// A bar slide with three or more fingers, whose own trigger is on: the two-finger one leaves it alone
+static inline BOOL rc_wider_bar_slide(BOOL top) {
+    return g_multiFingerHIDState.locked > 2 && rc_multi_finger_bar_active(top);
+}
+
 static void rc_multi_finger_hid_process(uint32_t mask, const double *xs, const double *ys, double now);
 
 static void rc_track_hid_fingers(IOHIDEventRef event) {
@@ -28876,6 +28893,9 @@ static BOOL should_suppress_bottom_edge_gesture(CGPoint loc, UIInterfaceOrientat
             BOOL isEnded = (touch.phase == UITouchPhaseEnded);
             
             if (g_twoFingerTopActive || g_twoFingerBottomActive) {
+                // Until every finger is up, as they don't all lift at once
+                if (g_twoFingerTopActive && rc_wider_bar_slide(YES)) g_twoFingerTopTriggered = YES;
+                if (g_twoFingerBottomActive && rc_wider_bar_slide(NO)) g_twoFingerBottomTriggered = YES;
                 CGFloat startX = g_twoFingerTopActive ? g_twoFingerTopStartX : g_twoFingerBottomStartX;
                 CGFloat startY = g_twoFingerTopActive ? g_twoFingerTopStartY : g_twoFingerBottomStartY;
 
@@ -29849,6 +29869,7 @@ static char kRCIconHoldBorrowedKey;
 @interface RCIconHoldObserver : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *iconView;
 - (void)handleHold:(UIGestureRecognizer *)recognizer;
+- (void)held;
 @end
 
 static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
@@ -29863,7 +29884,10 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
 @implementation RCIconHoldObserver
 
 - (void)handleHold:(UIGestureRecognizer *)recognizer {
-    if (recognizer.state != UIGestureRecognizerStateBegan) return;
+    if (recognizer.state == UIGestureRecognizerStateBegan) [self held];
+}
+
+- (void)held {
     UIView *iconView = self.iconView;
     if (!iconView) return;
     SEL iconSel = NSSelectorFromString(@"icon");
@@ -29881,7 +29905,7 @@ static RCIconHoldObserver *RC_IconHoldObserver(UIView *iconView) {
         }
     }
     if (!bundleId.length) return;
-    // Our recognizer and SpringBoard's can both report the same hold; one run per 2 seconds is enough
+    // Our recognizer, SpringBoard's and the menu can all report the same hold; one run per 2 seconds is enough
     static NSMutableDictionary<NSString *, NSNumber *> *lastFired;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{ lastFired = [NSMutableDictionary dictionary]; });
@@ -29936,6 +29960,19 @@ static void RC_InstallSmallWidgetTap(UIView *iconView);
     RC_InstallSmallWidgetTap(iconView);
 }
 
+%end
+
+// iOS 17 opens the icon's menu a little before our hold is long enough, and the menu takes the touch
+// away from it. The menu opening is the long press, then.
+%group RCIconHoldMenu
+%hook SBIconView
+
+- (void)contextMenuInteraction:(id)interaction willDisplayMenuForConfiguration:(id)configuration animator:(id)animator {
+    %orig;
+    [RC_IconHoldObserver((UIView *)self) held];
+}
+
+%end
 %end
 
 // Menu items in an app icon's long-press menu. Every app_menu_ trigger that lists the app is one
@@ -30137,12 +30174,14 @@ static NSString *rc_previous_app(void) {
 }
 
 static NSTimeInterval s_last_camera_app_trigger = 0;
+static BOOL s_camera_launch_announced = NO; // the callback below ran the triggers; the app isn't in front yet
 
 static void rc_camera_launched_notification_callback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
         if (now - s_last_camera_app_trigger > 2.0) {
             s_last_camera_app_trigger = now;
+            s_camera_launch_announced = YES;
             SRLog(@"[AppLaunch] Camera App Launched event received (lockscreen or unlocked), triggering app_launch_com.apple.camera");
             RC_FireAppTriggers(@"app_launch_", @"com.apple.camera");
         }
@@ -30195,12 +30234,16 @@ static void rc_camera_launched_notification_callback(CFNotificationCenterRef cen
                     SRLog(@"[AppExit] App left the foreground: %@", exitedApp);
                     RC_FireAppTriggers(@"app_exit_", exitedApp);
                 }
+                BOOL announced = NO;
                 if ([effectiveBundleId isEqualToString:@"com.apple.camera"]) {
-                    s_last_camera_app_trigger = [[NSDate date] timeIntervalSince1970];
+                    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+                    announced = s_camera_launch_announced && now - s_last_camera_app_trigger < 3.0;
+                    s_last_camera_app_trigger = now;
+                    s_camera_launch_announced = NO;
                 }
                 SRLog(@"[AppLaunch] App became Active: %@", effectiveBundleId);
                 RCTKEvent(@"app.foreground", @{ @"bundle": effectiveBundleId ?: @"" });
-                RC_FireAppTriggers(@"app_launch_", effectiveBundleId);
+                if (!announced) RC_FireAppTriggers(@"app_launch_", effectiveBundleId);
                 if ([effectiveBundleId isEqualToString:@"com.apple.springboard"]) rc_widget_values_changed(nil, 0);
             }
         }
@@ -33176,6 +33219,9 @@ static void rc_top_affordance_refresh(void) {
         }
         BOOL iconViewTap = menuIconViewClass && class_getClassMethod(menuIconViewClass, activateShortcut);
         BOOL providerTap = menuProviderClass && class_getClassMethod(menuProviderClass, activateShortcut);
+        if ([objc_getClass("SBIconView") instancesRespondToSelector:@selector(contextMenuInteraction:willDisplayMenuForConfiguration:animator:)]) {
+            %init(RCIconHoldMenu);
+        }
         if (iconViewTap) %init(RCAppMenuTapIconView);
         if (providerTap) %init(RCAppMenuTapProvider);
         if (!iconViewTap && !providerTap) SRLog(@"❌ [AppMenu] No shortcut activation method on this iOS version");

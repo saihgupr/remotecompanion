@@ -195,10 +195,15 @@ static NSString *rc_scan_run_file(NSString *path, BOOL autoOrient) {
 }
 
 static NSString *rc_scan_clipboard(void) {
+    // Not on the main thread: iOS can wait there for something only SpringBoard can answer, which
+    // freezes the phone
     __block UIImage *img = nil;
-    rc_scan_main_sync(^{
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         img = [UIPasteboard generalPasteboard].image;
+        dispatch_semaphore_signal(done);
     });
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) return @"Error: Could not read clipboard image\n";
     if (!img) return @"Error: No image on the clipboard\n";
     NSData *jpeg = UIImageJPEGRepresentation(img, 0.92);
     if (!jpeg) return @"Error: Could not read clipboard image\n";
