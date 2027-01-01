@@ -89,6 +89,17 @@ static BOOL get_location_services_state(void);
 
 static void rc_note_front_app(NSString *bundleId);
 static NSString *rc_previous_app(void);
+
+// Set just before an action opens RemoteCompanion itself. The launch iOS asks for after a tap on a
+// small widget is dropped (see FBSystemService below), and the action's own must not be.
+static NSTimeInterval g_rcOpeningOwnAppAt = 0;
+
+static void rc_will_open(NSString *bundleIdOrURL) {
+    NSString *target = bundleIdOrURL.lowercaseString;
+    if ([target isEqualToString:@"com.saihgupr.remotecompanion"] || [target hasPrefix:@"remotecompanion:"]) {
+        g_rcOpeningOwnAppAt = [NSDate timeIntervalSinceReferenceDate];
+    }
+}
 static SBProximitySensorManager *g_proximitySensorManager = nil;
 static BOOL g_forceProximityDetection = NO;
 static int g_latestHIDProximityState = -1;
@@ -19475,6 +19486,7 @@ static NSString *handle_command(NSString *cmd) {
                 Class fbsClass = objc_getClass("FBSOpenApplicationService");
                 if (fbsClass) {
                     FBSOpenApplicationService *service = [fbsClass serviceWithDefaultShellEndpoint];
+                    rc_will_open(previous);
                     [service openApplication:previous withOptions:nil completion:^(__unused id response, NSError *error) {
                         if (error) SRLog(@"[RemoteCommand] Previous app %@ not opened: %@", previous, error);
                     }];
@@ -20724,6 +20736,7 @@ static NSString *handle_command(NSString *cmd) {
         dispatch_async(dispatch_get_main_queue(), ^{
             NSURL *url = [NSURL URLWithString:urlString];
             if (url) {
+                rc_will_open(urlString);
                 [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
             }
         });
@@ -20733,6 +20746,7 @@ static NSString *handle_command(NSString *cmd) {
         NSLog(@"[RemoteCommand] UIOPEN Bundle ID: %@", bundleId);
         dispatch_async(dispatch_get_main_queue(), ^{
              FBSOpenApplicationService *service = [FBSOpenApplicationService serviceWithDefaultShellEndpoint];
+             rc_will_open(bundleId);
              [service openApplication:bundleId withOptions:nil completion:nil];
         });
         return [NSString stringWithFormat:@"Opened %@", bundleId];
@@ -20745,6 +20759,7 @@ static NSString *handle_command(NSString *cmd) {
              NSLog(@"[RemoteCommand] Opening Bundle ID via FBS: %@", appName);
              dispatch_async(dispatch_get_main_queue(), ^{
                  FBSOpenApplicationService *service = [FBSOpenApplicationService serviceWithDefaultShellEndpoint];
+                 rc_will_open(appName);
                  [service openApplication:appName withOptions:nil completion:nil];
              });
              return [NSString stringWithFormat:@"Opened %@", appName];
@@ -20778,6 +20793,7 @@ static NSString *handle_command(NSString *cmd) {
         dispatch_async(dispatch_get_main_queue(), ^{
             NSURL *url = [NSURL URLWithString:urlString];
             if (url) {
+                rc_will_open(urlString);
                 [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
             }
         });
@@ -32682,7 +32698,9 @@ static void rc_invoke_fbs_completion(id completion) {
     if ([bundleID isEqualToString:@"com.saihgupr.remotecompanion"]) {
         NSURL *url = rc_extract_open_url_from_fbs_options(options);
         NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-        if (now - s_lastSmallWidgetTapTime < 0.8) {
+        BOOL openedByAction = now - g_rcOpeningOwnAppAt < 2.0;
+        g_rcOpeningOwnAppAt = 0;
+        if (!openedByAction && now - s_lastSmallWidgetTapTime < 0.8) {
             SRLogMin(@"[RCWidget] Suppressed redundant app launch after small tap (url=%@)", url.absoluteString ?: @"none");
             rc_invoke_fbs_completion(completion);
             return;
