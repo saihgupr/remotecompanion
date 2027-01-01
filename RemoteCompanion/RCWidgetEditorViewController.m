@@ -535,7 +535,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     }
     BOOL shown = [btn[@"value"] length] > 0, hasIcon = ![btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone];
     // A button without its normal icon always has its name: it would be empty
-    NSArray *look = shown || !btn[@"iconStyle"] ? @[RowName, RowShowName, RowIconStyle] : @[RowName, RowIconStyle];
+    NSArray *look = shown || !btn[@"iconStyle"] ? @[RowName, RowShowName, RowStyle, RowIconStyle] : @[RowName, RowStyle, RowIconStyle];
     if (!btn[@"iconStyle"]) look = [look arrayByAddingObject:RowIconFit]; // in the corner it stays small
     if (hasIcon && !(!btn[@"iconStyle"] && [self fitsIcon])) look = [look arrayByAddingObject:RowIconSize];
     if (hasIcon) look = [look arrayByAddingObjectsFromArray:@[RowIcon, RowColor]];
@@ -876,7 +876,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
-        NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]];
+        NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore tileStyleOfButton:btn inSlot:self.slotDict]];
         return [self choiceCellWithText:@"Tile Style" choices:@[@"Neutral", @"Badge", @"Plain"] selected:(NSInteger)style action:@selector(tileStyleChanged:)];
     }
     if (row == RowControlCenter) return [self controlCenterCell];
@@ -1094,7 +1094,12 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 }
 
 - (void)tileStyleChanged:(UISegmentedControl *)sender {
-    self.slotDict[@"tileStyle"] = [RCWidgetStore availableTileStyles][(NSUInteger)sender.selectedSegmentIndex];
+    NSString *style = [RCWidgetStore availableTileStyles][(NSUInteger)sender.selectedSegmentIndex];
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) self.slotDict[@"tileStyle"] = style;
+    // As the widget's it follows that one again
+    else if ([style isEqualToString:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]]) [btn removeObjectForKey:@"tileStyle"];
+    else btn[@"tileStyle"] = style;
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
 }

@@ -48,6 +48,7 @@
 #import "RCFocusDuration.h"
 #import "RCSettingsPages.h"
 #import "RCMQTT.h"
+#import "RCCameraUse.h"
 #import "RCTriggerAppExclusions.h"
 #import "RCAddOns.h"
 #import "RCWidgetPlaces.h"
@@ -5786,6 +5787,11 @@ static BOOL rc_condition_direct_match(NSString *key, NSString *expected, BOOL *h
         if (on >= 0) actual = on ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"flashlight"]) {
         actual = rc_flashlight_is_on() ? @"ON" : @"OFF";
+    } else if ([key isEqualToString:@"camera"]) {
+        RCCameraUse use = RCCameraUseNow();
+        if ([expected isEqualToString:@"FRONT"]) return (use & RCCameraUseFront) != 0;
+        if ([expected isEqualToString:@"REAR"]) return (use & RCCameraUseRear) != 0;
+        actual = use ? @"ON" : @"OFF";
     } else if ([key isEqualToString:@"carplay"]) {
         actual = rc_carplay_connected() ? @"CONNECTED" : @"NOT_CONNECTED";
     } else if ([key isEqualToString:@"watch"]) {
@@ -10861,6 +10867,15 @@ static void register_system_event_observers() {
     // Initialize initial lock state & power state
     initialize_lock_state();
     rc_calls_start_observing();
+    RCCameraUseStart(^BOOL {
+        // iOS doesn't let its flashlight be used while an app has the camera
+        __block BOOL available = NO;
+        rc_dispatch_sync_main_safe(^{
+            id flashlight = rc_system_flashlight();
+            if ([flashlight respondsToSelector:@selector(isAvailable)]) available = ((BOOL (*)(id, SEL))objc_msgSend)(flashlight, @selector(isAvailable));
+        });
+        return available;
+    }, ^{ RCExecuteTrigger(@"trigger_device_camera_on"); }, ^{ RCExecuteTrigger(@"trigger_device_camera_off"); });
     initialize_power_state();
     rc_carplay_start_observing();
     rc_airplane_mode_start_observing();
@@ -14465,6 +14480,7 @@ static NSArray *RCCommandHelpSections(void) {
             @[@"camera [mode] [zoom] [front] [flash]", @"photo, video, portrait, slomo, timelapse"],
             @[@"camera shutter | snap", @"Press the Camera shutter"],
             @[@"camera record-toggle", @"Start or stop video recording"],
+            @[@"camera status", @"Show whether an app is using a camera"],
         ]},
         @{@"title": @"Tweaks", @"rows": @[
             @[@"tweaks", @"List the Tweaks switches and whether each is on"],
@@ -20924,6 +20940,10 @@ static NSString *handle_command(NSString *cmd) {
              }
         }
         return @"Error: AVSystemController failed.\n";
+    } else if ([cleanCmd isEqualToString:@"camera status"]) {
+        RCCameraUse use = RCCameraUseNow();
+        if (!use) return @"Camera OFF\n";
+        return use == RCCameraUseFront ? @"Camera ON (Front)\n" : use == RCCameraUseRear ? @"Camera ON (Rear)\n" : @"Camera ON (Front and Rear)\n";
     } else if ([cleanCmd isEqualToString:@"camera"] || [cleanCmd hasPrefix:@"camera "] || 
                [cleanCmd isEqualToString:@"open camera"] || [cleanCmd hasPrefix:@"open camera "]) {
         NSString *lowCmd = [cleanCmd lowercaseString];
