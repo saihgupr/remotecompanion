@@ -64,6 +64,8 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 + (BOOL)hasRoomInSlot:(nullable NSDictionary *)slot size:(NSInteger)size;
 /// Its own Show Name ("hideName", for both on and off), or else the widget's Show Names
 + (BOOL)showsNameOfButton:(nullable NSDictionary *)btn inSlot:(nullable NSDictionary *)slot;
+/// Its own Tile Style, or else the widget's
++ (NSString *)tileStyleOfButton:(nullable NSDictionary *)btn inSlot:(nullable NSDictionary *)slot;
 /// A button's icon settings, a value for each size
 + (NSArray<NSNumber *> *)iconScalesOfButton:(nullable NSDictionary *)btn;
 + (NSArray<NSNumber *> *)iconFitsOfButton:(nullable NSDictionary *)btn;

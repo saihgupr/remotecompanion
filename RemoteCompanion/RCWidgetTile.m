@@ -24,7 +24,7 @@ static CGFloat iconZoom(NSDictionary *btn, CGFloat base, CGFloat room) {
     BOOL wide = tileSize.width >= 90.0, iconLeft = tileSize.width >= 120.0 && ([slot[@"iconLeft"] boolValue] || low);
     BOOL names = [RCWidgetStore showsNameOfButton:btn inSlot:slot];
     BOOL showNames = names && (iconLeft || (!low && tileSize.width >= 50.0));
-    NSString *style = [RCWidgetStore sanitizedTileStyle:slot[@"tileStyle"]];
+    NSString *style = [RCWidgetStore tileStyleOfButton:btn inSlot:slot];
     BOOL badge = [style isEqualToString:RCWidgetTileStyleBadge], plain = [style isEqualToString:RCWidgetTileStylePlain];
     // Without its normal icon a button is its name, even if names are hidden: it would be empty
     BOOL hasValue = [btn[@"valueText"] isKindOfClass:[NSString class]];
