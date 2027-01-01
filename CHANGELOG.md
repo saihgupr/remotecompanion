@@ -71,6 +71,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Opening RemoteCompanion from a small widget**: Previous App, Open App and the other actions that open RemoteCompanion now do so from a button on a small widget. Before, Previous App did nothing there right after leaving RemoteCompanion.
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
