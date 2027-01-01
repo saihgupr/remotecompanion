@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Glass menu cards**: Choose from Menu draws its card as a dark blurred panel over the screen, with large rounded corners, white symbols, inset separators and a spring as it opens. Its page has an Appearance choice, Glass, the default, or Classic, the card as it was.
+- **App icon**: Settings > Appearance > Icon chooses the app's Home Screen icon: RemoteCompanion, the default, or RC Assistant, the opposed-arc mark.
 - **Show Widget**: a new action that turns a widget stack to a widget you choose, or to the next or the previous one. It works with the stacks of the Home Screen and Today View, whatever apps their widgets are from, and with the new Control Center stacks. With triggers, a stack can change by place, Focus, time or a connected device, and a button in a widget can turn to another one. In the CLI, `rc widget show <widget>`, `rc widget next`, `rc widget previous` and `rc widget stacks`.
 - **Control Center stacks**: a widget in Control Center can share its place with others. Swipe sideways to go through them, round and round. Add them under Control Center Stack in the widget's settings.
 - **Share a widget**: Share Widget, in a widget's settings or with a swipe in Settings > Widgets, makes a file with its look, its buttons and their actions. Import Widget adds one from a file, and lists every action first. Passcodes aren't in the file: an unlock action uses the one saved on the device.
@@ -49,6 +51,9 @@ All notable changes to this project will be documented in this file.
 - **Triggers missing from the Web UI**: Control Center Buttons, Widget Triggers and Location triggers had no section in the Web UI's list, so they didn't show there.
 
 ### Changed
+- **Menu time limit off by default**: a new Choose from Menu waits until an option or Cancel is tapped, in the app and the Web UI. Time Limit still offers 5, 10, 15, 30 and 60 s.
+- **Menu number icons optional**: an option without an icon no longer shows its number in a circle since Number Icons is off by default. Choose from Menu has a Number Icons switch, in the app and the Web UI.
+- **Drag a block's top or bottom row to nest actions**: dragging an If, Repeat or Menu block used to move the whole block, its If and End rows together. Now the row you hold moves on its own, so dragging a block's bottom row down past actions nests them, and dragging its top row down past them takes them out of the block. Blocks stay whole either way.
 - **Widget button settings**: a button's width and height come first, under the preview. Behavior shows its action and value with their icons, as in the Triggers list, and Appearance has its name, icon and color.
 - **Widget Trigger**: the trigger without a gesture, for widgets and the Web UI, was called Widget Button. In a widget's Add Button menu it comes first, followed by Existing Trigger, and Action is now Single Action.
 - **Update Interval for widgets**: Settings > Widgets > Update Interval sets how soon the Home Screen shows the next automatic change: 2, 5 (as before), 10 or 30 seconds, or 1 minute.

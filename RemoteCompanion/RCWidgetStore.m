@@ -570,7 +570,8 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                     continue;
                 }
                 if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
-                    targetRef = [targetRef.lowercaseString isEqualToString:@"type"] ? @"type" : @"talk";
+                    NSString *ref = targetRef.lowercaseString;
+                    targetRef = ([ref isEqualToString:@"type"] || [ref isEqualToString:@"chat"]) ? ref : @"talk";
                 }
                 NSString *value = [self trimmedString:rawBtn[@"value"] maxLength:512];
                 if ([targetType isEqualToString:RCWidgetTargetTypeValue] && !value.length) continue;
@@ -622,7 +623,9 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 
 + (NSString *)defaultIconForTargetType:(NSString *)targetType targetRef:(NSString *)targetRef {
     if ([targetType isEqualToString:RCWidgetTargetTypeAssistant]) {
-        return [targetRef isEqualToString:@"type"] ? @"keyboard" : @"mic.fill";
+        if ([targetRef isEqualToString:@"type"]) return @"keyboard";
+        if ([targetRef isEqualToString:@"chat"]) return @"bubble.left.and.bubble.right.fill";
+        return @"mic.fill";
     }
     if ([targetType isEqualToString:RCWidgetTargetTypeRoutine]) {
         return @"sparkles";

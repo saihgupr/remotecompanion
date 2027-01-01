@@ -415,7 +415,7 @@ static NSString *RCPageRow(RCSettingsPage page) { return [NSString stringWithFor
         @{ @"title": @"Rules", @"symbol": @"wand.and.stars",
            @"rows": @[RCMainRowRules],
            @"footer": @"Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them." },
-        @{ @"title": @"Appearance", @"symbol": @"paintbrush.fill", @"rows": @[RCPageRow(RCSettingsPageLayout), RCPageRow(RCSettingsPageBanners)] },
+        @{ @"title": @"Appearance", @"symbol": @"paintbrush.fill", @"rows": @[RCPageRow(RCSettingsPageLayout), RCPageRow(RCSettingsPageIcon), RCPageRow(RCSettingsPageBanners)] },
         // Web UI, and what connects RemoteCompanion to other services and tweaks
         @{ @"title": @"Connections", @"symbol": @"network", @"rows": connections },
         // What's been made and saved here: recorded gestures, variables, and the backup of it all

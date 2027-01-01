@@ -558,7 +558,6 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     window.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     window.windowLevel = UIWindowLevelAlert + 2580; // above apps and the Dynamic Island, under the gesture recorder
     window.backgroundColor = [UIColor clearColor];
-    window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window = window;
 
     self.contentView = [[RCZonesContentView alloc] initWithFrame:window.bounds];
@@ -578,7 +577,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     // The panel: what's selected with - and +, Zones or Distances, and the buttons. Dragged by its
     // empty parts, so it can be moved off whatever it covers.
     CGFloat panelWidth = MIN(ui.size.width - 150, 260);
-    self.panel = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    self.panel = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
     self.panel.layer.cornerRadius = 18;
     self.panel.clipsToBounds = YES;
     [self.contentView addSubview:self.panel];
@@ -586,7 +585,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     UILabel *title = [[UILabel alloc] init];
     title.text = @"Swipe Triggers";
     title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    title.textColor = [UIColor whiteColor];
+    title.textColor = [UIColor labelColor];
     title.textAlignment = NSTextAlignmentCenter;
 
     NSArray *modes = RCZonesPadPortrait() ? @[@"Zones", @"Distances", @"Screen"] : @[@"Zones", @"Distances"];
@@ -596,7 +595,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
 
     self.detailLabel = [[UILabel alloc] init];
     self.detailLabel.font = [UIFont systemFontOfSize:13];
-    self.detailLabel.textColor = [UIColor colorWithWhite:1 alpha:0.8];
+    self.detailLabel.textColor = [UIColor secondaryLabelColor];
     self.detailLabel.textAlignment = NSTextAlignmentCenter;
     self.detailLabel.numberOfLines = 0;
 
@@ -636,7 +635,11 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     // While hidden: a small button at the right side brings it back
     self.tab = [UIButton buttonWithType:UIButtonTypeSystem];
     self.tab.frame = CGRectMake(ui.size.width - 50, ui.size.height * 0.42, 44, 44);
-    self.tab.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.85];
+    self.tab.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleLight
+            ? [UIColor colorWithWhite:0.95 alpha:0.9]
+            : [UIColor colorWithWhite:0.1 alpha:0.85];
+    }];
     self.tab.layer.cornerRadius = 22;
     self.tab.tintColor = [UIColor systemYellowColor];
     [self.tab setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
@@ -649,7 +652,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     [button setTitle:title forState:UIControlStateNormal];
     button.titleLabel.font = [UIFont systemFontOfSize:15 weight:bold ? UIFontWeightSemibold : UIFontWeightRegular];
-    button.tintColor = bold ? [UIColor systemYellowColor] : [UIColor whiteColor];
+    button.tintColor = bold ? [UIColor systemYellowColor] : [UIColor labelColor];
     [button.heightAnchor constraintEqualToConstant:40].active = YES;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
@@ -660,7 +663,7 @@ static void RCKnob(CGPoint p, UIColor *tint, BOOL active, BOOL selected, BOOL lo
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     [button setImage:[UIImage systemImageNamed:[symbol stringByAppendingString:@".circle.fill"]
                              withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28]] forState:UIControlStateNormal];
-    button.tintColor = [UIColor whiteColor];
+    button.tintColor = [UIColor labelColor];
     [button.heightAnchor constraintEqualToConstant:44].active = YES;
     [button addTarget:self action:@selector(stepDown:) forControlEvents:UIControlEventTouchDown];
     [button addTarget:self action:@selector(stepUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];

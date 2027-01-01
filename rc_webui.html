@@ -2738,7 +2738,7 @@
           <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="currentColor" stroke-opacity="0.15" stroke-width="8.4"/>
           <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="8.8"/>
           <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="currentColor" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76" transform="rotate(-90 60 60)"/>
-          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="currentColor" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80" transform="rotate(-90 60 60)"/>
+          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="currentColor" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80" transform="rotate(90 60 60)"/>
           <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="currentColor"/>
         </svg>
       </button>
@@ -2922,6 +2922,13 @@
       </div>
     </div>
     <div class="menu-ed-foot">Shown at the top of the menu.</div>
+    <div class="action-list-card" style="margin-top:12px">
+      <div class="toggle-row">
+        <span class="toggle-label">Number Icons</span>
+        <input type="checkbox" class="ios-toggle" id="menu-ed-numbers" onchange="if (menuEd) { menuEd.numbers = this.checked; renderMenuEditor(); }">
+      </div>
+    </div>
+    <div class="menu-ed-foot">An option without an icon shows its number in a circle.</div>
     <div class="action-list-header" style="margin-top:24px">Options</div>
     <div class="action-list-card" id="menu-ed-options"></div>
     <div class="menu-ed-foot">Tap an option to rename it, change its icon, move it or delete it. Its actions move with it. To give an option actions, tap it in the trigger's list and choose Add Action to This Option.</div>
@@ -3030,8 +3037,8 @@
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#2f2f34" stroke-width="8.4"/>
             <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#27272b" stroke-width="8.8"/>
-            <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>
-            <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>
+            <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76" transform="rotate(-90 60 60)"/>
+            <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80" transform="rotate(90 60 60)"/>
             <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>
           </svg>
         </div>
@@ -4806,8 +4813,8 @@
         <svg viewBox="0 0 120 120" aria-hidden="true">
           <circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#2f2f34" stroke-width="8.4"/>
           <circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#27272b" stroke-width="8.8"/>
-          <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>
-          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>
+          <circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76" transform="rotate(-90 60 60)"/>
+          <circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80" transform="rotate(90 60 60)"/>
           <circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>
         </svg>
       </span>
@@ -5655,7 +5662,7 @@ const CMD_NAMES = {
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
   'focus off':'Focus Off',
   'handoff switch on':'Automatic Switching On','handoff switch off':'Automatic Switching Off','handoff switch toggle':'Automatic Switching','handoff switch':'Automatic Switching',
-  'assistant talk':'Ask RC Assistant (Talk)','assistant type':'Ask RC Assistant (Type)','ialazy backup':'IAmLazy: Back Up Tweaks',
+  'assistant talk':'Ask RC Assistant (Talk)','assistant type':'Ask RC Assistant (Type)','assistant chat':'Ask RC Assistant (Chat)','ialazy backup':'IAmLazy: Back Up Tweaks',
   'screen copy':'Copy All Text on Screen','screen copy rect':'Copy Text on Screen','nfc scanner toggle':'NFC Scanner Toggle',
   'widget refresh':'Refresh Widgets','respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
   'previous app':'Previous App',
@@ -6358,7 +6365,7 @@ function iconForCmd(cmd) {
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
     'handoff switch on':'headphones','handoff switch off':'headphones','handoff switch toggle':'headphones','handoff switch':'headphones',
     'switcher':'square_stack_3d_up_fill','previous app':'arrow_uturn_left','airplay disconnect':'speaker_2_fill','ldrestart':'arrow_clockwise','userspace-reboot':'arrow_clockwise_circle','uicache':'square_grid_2x2',
-    'assistant talk':'mic_fill','assistant type':'keyboard','ialazy backup':'archivebox_fill',
+    'assistant talk':'mic_fill','assistant type':'keyboard','assistant chat':'chat_bubble_text_fill','ialazy backup':'archivebox_fill',
     'screen copy':'doc_on_clipboard','screen copy rect':'text_viewfinder','nfc scanner toggle':'antenna_radiowaves_left_right',
     'widget refresh':'arrow_2_circlepath','respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
@@ -10636,7 +10643,7 @@ let menuEd = null;
 function openMenuEditor(idx) {
   const actions = triggerData(currentKey).actions || [];
   if (idx === null) {
-    menuEd = { idx: null, menu: { type: 'menu' }, timeout: 10, timeoutOption: null, pre: [], end: null,
+    menuEd = { idx: null, menu: { type: 'menu' }, timeout: 0, timeoutOption: null, numbers: false, pre: [], end: null,
       options: [{ name: 'Option 1', icon: '', actions: [] }, { name: 'Option 2', icon: '', actions: [] }] };
   } else {
     const menu = actions[idx];
@@ -10645,7 +10652,8 @@ function openMenuEditor(idx) {
     menuEd = { idx, menu, end: block.end, pre: block.pre, options,
       // No timeout saved is the 10 seconds a menu always has (as the phone and the app read it)
       timeout: menu.timeout === undefined || menu.timeout === null ? 10 : Math.max(0, parseInt(menu.timeout, 10) || 0),
-      timeoutOption: Number.isInteger(menu.timeoutOption) ? options[menu.timeoutOption] || null : null };
+      timeoutOption: Number.isInteger(menu.timeoutOption) ? options[menu.timeoutOption] || null : null,
+      numbers: !!menu.menuNumbers };
   }
   document.getElementById('menu-ed-title').value = (menuEd.menu.title || '');
   renderMenuEditor();
@@ -10658,13 +10666,14 @@ function closeMenuEditor() {
 }
 
 function menuOptionIconHTML(option, i) {
-  return option.icon
-    ? `<div class="action-row-icon icon-blue"><i class="f7-icons">${escapeHtml(symbolGlyph(option.icon))}</i></div>`
-    : `<div class="action-row-icon icon-blue"><span class="menu-ed-number">${i + 1}</span></div>`;
+  if (option.icon) return `<div class="action-row-icon icon-blue"><i class="f7-icons">${escapeHtml(symbolGlyph(option.icon))}</i></div>`;
+  if (!menuEd.numbers) return '';
+  return `<div class="action-row-icon icon-blue"><span class="menu-ed-number">${i + 1}</span></div>`;
 }
 
 function renderMenuEditor() {
   if (!menuEd) return;
+  document.getElementById('menu-ed-numbers').checked = !!menuEd.numbers;
   const list = document.getElementById('menu-ed-options');
   list.innerHTML = '';
   menuEd.options.forEach((option, i) => {
@@ -10749,6 +10758,7 @@ function saveMenuEditor() {
   menuRow.timeout = menuEd.timeout;
   const pick = menuEd.options.indexOf(menuEd.timeoutOption);
   if (menuEd.timeout > 0 && pick >= 0) menuRow.timeoutOption = pick; else delete menuRow.timeoutOption;
+  if (menuEd.numbers) menuRow.menuNumbers = true; else delete menuRow.menuNumbers;
   const rows = [menuRow, ...menuEd.pre];
   menuEd.options.forEach(option => {
     const row = { ...(option.row || {}), type: 'menu_option', name: option.name || 'Option' };
@@ -18429,8 +18439,8 @@ function createAssistantIconSVG() {
   return `<svg viewBox="0 0 120 120" aria-hidden="true">` +
     `<circle class="rc-as-track rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#2f2f34" stroke-width="8.4"/>` +
     `<circle class="rc-as-track rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#27272b" stroke-width="8.8"/>` +
-    `<circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76"/>` +
-    `<circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80"/>` +
+    `<circle class="rc-as-comet rc-as-u-outer" cx="60" cy="60" r="42" fill="none" stroke="#fcfcfe" stroke-width="8.4" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76" transform="rotate(-90 60 60)"/>` +
+    `<circle class="rc-as-comet rc-as-u-inner" cx="60" cy="60" r="25.5" fill="none" stroke="#a6a7ac" stroke-width="8.8" stroke-linecap="round" pathLength="100" stroke-dasharray="20 80" transform="rotate(90 60 60)"/>` +
     `<circle class="rc-as-core" cx="60" cy="60" r="11.2" fill="#e4e5e7"/>` +
     `</svg>`;
 }

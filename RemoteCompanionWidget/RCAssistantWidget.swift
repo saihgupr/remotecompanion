@@ -22,6 +22,35 @@ struct RCAssistantProvider: TimelineProvider {
     }
 }
 
+// The RC Assistant's mark from the Web UI's navbar: two comets around a core
+struct RCAssistantMark: View {
+    let side: CGFloat
+
+    var body: some View {
+        let unit = side / 120
+        ZStack {
+            ring(radius: 42, width: 8.4, track: 0.15, comet: 0.24, unit: unit, startDegrees: -90)
+            ring(radius: 25.5, width: 8.8, track: 0.13, comet: 0.20, unit: unit, startDegrees: 90)
+            Circle()
+                .fill(Color.primary)
+                .frame(width: 22.4 * unit, height: 22.4 * unit)
+        }
+        .frame(width: side, height: side)
+    }
+
+    private func ring(radius: CGFloat, width: CGFloat, track: Double, comet: Double, unit: CGFloat, startDegrees: Double) -> some View {
+        ZStack {
+            Circle()
+                .stroke(Color.primary.opacity(track), lineWidth: width * unit)
+            Circle()
+                .trim(from: 0, to: comet)
+                .stroke(Color.primary, style: StrokeStyle(lineWidth: width * unit, lineCap: .round))
+                .rotationEffect(.degrees(startDegrees))
+        }
+        .frame(width: radius * 2 * unit, height: radius * 2 * unit)
+    }
+}
+
 struct RCAssistantWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: RCAssistantEntry
@@ -41,33 +70,24 @@ struct RCAssistantWidgetView: View {
         }
     }
 
-    private var backgroundGradient: some View {
-        LinearGradient(
-            gradient: Gradient(colors: [
-                Color(red: 0.08, green: 0.11, blue: 0.20),
-                Color(red: 0.05, green: 0.06, blue: 0.12),
-            ]),
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     private var smallBody: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color(red: 0.48, green: 0.68, blue: 1.0))
+                    RCAssistantMark(side: 15)
                     Text("RC Assistant")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                         .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.accentColor)
                 }
 
                 Spacer(minLength: 0)
 
-                // Small widgets only support one widgetURL natively; the SpringBoard tweak handles Talk vs Type taps.
+                // Small widgets only support one widgetURL natively; the SpringBoard tweak handles Talk, Type and Chat taps.
                 HStack(spacing: 6) {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 14, weight: .semibold))
@@ -80,7 +100,7 @@ struct RCAssistantWidgetView: View {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(red: 0.26, green: 0.50, blue: 1.0))
+                        .fill(Color.accentColor)
                 )
 
                 HStack(spacing: 6) {
@@ -90,18 +110,22 @@ struct RCAssistantWidgetView: View {
                         .font(.system(size: 13.5, weight: .medium))
                     Spacer()
                 }
-                .foregroundColor(.white.opacity(0.92))
+                .foregroundColor(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.13))
+                        .fill(Color.rcTileBackground())
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color.rcTileBorder(), lineWidth: 0.75)
+                        )
                 )
             }
             .padding(14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .rcWidgetBackground(backgroundGradient)
+        .rcWidgetBackground(Color.rcCanvasBackground())
         .widgetURL(RCWidgetURL.assistant(mode: "talk"))
     }
 
@@ -109,12 +133,10 @@ struct RCAssistantWidgetView: View {
         ZStack {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color(red: 0.48, green: 0.68, blue: 1.0))
+                    RCAssistantMark(side: 15)
                     Text("RC Assistant")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                     Spacer()
                 }
 
@@ -123,10 +145,10 @@ struct RCAssistantWidgetView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "keyboard")
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white.opacity(0.65))
+                                .foregroundColor(.secondary)
                             Text("Ask RemoteCompanion…")
                                 .font(.system(size: 14, weight: .regular))
-                                .foregroundColor(.white.opacity(0.62))
+                                .foregroundColor(.secondary)
                                 .lineLimit(1)
                             Spacer()
                         }
@@ -135,15 +157,27 @@ struct RCAssistantWidgetView: View {
                         .frame(height: 44)
                         .background(
                             Capsule()
-                                .fill(Color.white.opacity(0.12))
-                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75))
+                                .fill(Color.rcTileBackground())
+                                .overlay(Capsule().stroke(Color.rcTileBorder(), lineWidth: 0.75))
                         )
+                    }
+
+                    Link(destination: RCWidgetURL.assistant(mode: "chat")) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.rcTileBackground())
+                                .overlay(Circle().stroke(Color.rcTileBorder(), lineWidth: 0.75))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
                     }
 
                     Link(destination: RCWidgetURL.assistant(mode: "talk")) {
                         ZStack {
                             Circle()
-                                .fill(Color(red: 0.26, green: 0.50, blue: 1.0))
+                                .fill(Color.accentColor)
                                 .frame(width: 44, height: 44)
                             Image(systemName: "mic.fill")
                                 .font(.system(size: 18, weight: .semibold))
@@ -159,33 +193,33 @@ struct RCAssistantWidgetView: View {
                                 HStack(spacing: 4) {
                                     Image(systemName: routine.icon)
                                         .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundColor(Color(red: 0.55, green: 0.73, blue: 1.0))
+                                        .foregroundColor(Color.accentColor)
                                     Text(routine.label)
                                         .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundColor(.white.opacity(0.9))
+                                        .foregroundColor(.primary)
                                         .lineLimit(1)
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(
                                     Capsule()
-                                        .fill(Color.white.opacity(0.10))
+                                        .fill(Color.rcWellBackground())
                                 )
                             }
                         }
                         Spacer(minLength: 0)
                     }
                 } else {
-                    Text("Tap mic to speak or bar to type a command.")
+                    Text("Speak, type, or chat with RC Assistant.")
                         .font(.system(size: 11.5))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
             }
             .padding(14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .rcWidgetBackground(backgroundGradient)
+        .rcWidgetBackground(Color.rcCanvasBackground())
     }
 
     @available(iOS 16.0, *)
@@ -203,8 +237,7 @@ struct RCAssistantWidgetView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 11, weight: .bold))
+                    RCAssistantMark(side: 13)
                     Text("RC Assistant")
                         .font(.system(size: 12, weight: .semibold))
                 }
@@ -215,6 +248,10 @@ struct RCAssistantWidgetView: View {
                     }
                     Link(destination: RCWidgetURL.assistant(mode: "type")) {
                         Label("Type", systemImage: "keyboard")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    Link(destination: RCWidgetURL.assistant(mode: "chat")) {
+                        Label("Chat", systemImage: "bubble.left.and.bubble.right.fill")
                             .font(.system(size: 11.5, weight: .medium))
                     }
                 }
@@ -246,7 +283,7 @@ struct RCAssistantWidget: Widget {
             RCAssistantWidgetView(entry: entry)
         }
         .configurationDisplayName("RC Assistant")
-        .description("Talk or type to RemoteCompanion right from your Home Screen or Lock Screen.")
+        .description("Talk, type, or chat with RemoteCompanion right from your Home Screen or Lock Screen.")
         .supportedFamilies(families)
         .rcWithoutSystemMargins()
     }

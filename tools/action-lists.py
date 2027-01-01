@@ -36,6 +36,7 @@ KNOWN = {
     ("__UNLOCK_DEVICE__", "not in the Web UI's picker"),
     ("assistant talk", "not in the Web UI's picker"),
     ("assistant type", "not in the Web UI's picker"),
+    ("assistant chat", "not in the Web UI's picker"),
     ("cellular toggle", "not in the Web UI's picker"),
     ("ialazy backup", "not in the Web UI's picker"),
     ("nfc scanner toggle", "not in the Web UI's picker"),

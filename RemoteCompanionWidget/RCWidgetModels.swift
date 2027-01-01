@@ -255,7 +255,8 @@ enum RCWidgetURL {
         var components = URLComponents()
         components.scheme = "remotecompanion"
         components.host = "assistant"
-        components.queryItems = [URLQueryItem(name: "mode", value: mode == "type" ? "type" : "talk")]
+        let value = (mode == "type" || mode == "chat") ? mode : "talk"
+        components.queryItems = [URLQueryItem(name: "mode", value: value)]
         return components.url ?? URL(string: "remotecompanion://assistant?mode=talk")!
     }
 

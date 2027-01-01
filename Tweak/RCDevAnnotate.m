@@ -280,6 +280,13 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
 - (void)prepareForDismiss;
 @end
 
+static UIColor *RCDevFill(CGFloat darkAlpha, CGFloat lightAlpha) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        BOOL light = t.userInterfaceStyle == UIUserInterfaceStyleLight;
+        return [UIColor colorWithWhite:light ? 0.0 : 1.0 alpha:light ? lightAlpha : darkAlpha];
+    }];
+}
+
 @implementation RCDevAnnotateViewController
 
 - (instancetype)initWithShot:(UIImage *)shot {
@@ -361,11 +368,11 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
     _barContainer.layer.shadowOffset = CGSizeMake(0, 6);
     [_overlayView addSubview:_barContainer];
 
-    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
     _blurView = [[UIVisualEffectView alloc] initWithEffect:blur];
     _blurView.layer.cornerRadius = 22.0;
     _blurView.layer.masksToBounds = YES;
-    _blurView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
+    _blurView.layer.borderColor = [RCDevFill(0.18, 0.12) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     _blurView.layer.borderWidth = 1.0;
     [_barContainer addSubview:_blurView];
 
@@ -374,8 +381,8 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
     _cancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *smallCfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
     [_cancelButton setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:smallCfg] forState:UIControlStateNormal];
-    _cancelButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.85];
-    _cancelButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    _cancelButton.tintColor = [UIColor labelColor];
+    _cancelButton.backgroundColor = RCDevFill(0.10, 0.08);
     _cancelButton.layer.cornerRadius = 17.0;
     [_cancelButton addTarget:self action:@selector(cancelTapped) forControlEvents:UIControlEventTouchUpInside];
     [content addSubview:_cancelButton];
@@ -396,15 +403,15 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
     _textView.delegate = self;
     _textView.backgroundColor = [UIColor clearColor];
     _textView.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
-    _textView.textColor = [UIColor whiteColor];
+    _textView.textColor = [UIColor labelColor];
     _textView.tintColor = [UIColor colorWithRed:1.0 green:59.0/255.0 blue:48.0/255.0 alpha:1.0];
-    _textView.keyboardAppearance = UIKeyboardAppearanceDark;
+    _textView.keyboardAppearance = UIKeyboardAppearanceDefault;
     _textView.textContainerInset = UIEdgeInsetsMake(7, 4, 7, 4);
     _textView.textContainer.lineFragmentPadding = 0;
     _textView.scrollEnabled = NO;
 
     UIToolbar *kbToolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 40)];
-    kbToolbar.barStyle = UIBarStyleBlack;
+    kbToolbar.barStyle = UIBarStyleDefault;
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(dismissKeyboardTapped)];
     kbToolbar.items = @[flex, done];
@@ -413,7 +420,7 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
 
     _placeholderLabel = [[UILabel alloc] init];
     _placeholderLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
-    _placeholderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.52];
+    _placeholderLabel.textColor = [UIColor placeholderTextColor];
     _placeholderLabel.userInteractionEnabled = NO;
     [_textView addSubview:_placeholderLabel];
 
@@ -429,6 +436,8 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    // The blur border is a CGColor, so it follows the appearance here
+    _blurView.layer.borderColor = [RCDevFill(0.18, 0.12) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     [self layoutOverlayFrame];
     [self updateRectLayer];
     [self layoutComposerBarAnimated:NO];
@@ -564,8 +573,8 @@ static CGFloat rc_dev_bottom_inset(UIWindowScene *scene, BOOL landscape) {
         _placeholderLabel.text = @"Listening… drag to circle";
     } else {
         [_micButton setImage:[UIImage systemImageNamed:@"mic.slash.fill" withConfiguration:micCfg] forState:UIControlStateNormal];
-        _micButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.6];
-        _micButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+        _micButton.tintColor = [UIColor secondaryLabelColor];
+        _micButton.backgroundColor = RCDevFill(0.08, 0.06);
         _micPulseView.transform = CGAffineTransformIdentity;
         _micPulseView.alpha = 0.0;
         _placeholderLabel.text = _dictationErrorHint ?: @"Type a note…";

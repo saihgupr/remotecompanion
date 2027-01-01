@@ -5,6 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 typedef NS_ENUM(NSInteger, RCAssistantOverlayMode) {
     RCAssistantOverlayModeTalk = 0,
     RCAssistantOverlayModeType = 1,
+    RCAssistantOverlayModeChat = 2,
 };
 
 typedef NSDictionary<NSString *, id> * _Nonnull (^RCAssistantOverlayExecutor)(NSString *utterance);

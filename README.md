@@ -644,6 +644,8 @@ Apps you can drive through an add-on today, each shipped by the app or tweak in 
 | Media | AudioStream | [AudioStream](https://github.com/saihgupr/audiostream) | Queue the album or artist, start playlists, transfer playback, and control the streaming server |
 | TV & Video | Xfinity Stream | [Xfinity Channels](https://github.com/saihgupr/XfinityChannels) | Step channels up or down (favorites or all) and tune by number or station name |
 | Audio | AudioHandoff | [AudioHandoff](https://github.com/saihgupr/AudioHandoff) | Connect, disconnect, or summon headphones to a device and toggle automatic switching |
+| Utilities | Home Screen | [IconSwipe](https://github.com/ViberCoders/IconSwipe) | Swipe up, down, left or right on a Home Screen app icon to run RemoteCompanion actions |
+| Utilities | Any App | [RCSidekick](https://github.com/ViberCoders/RCSidekick) | Ask what to search for in Google, and save a whole-page screenshot of the app on screen to Photos |
 <!-- ADDONS:END -->
 
 Settings > Add-ons > Get Add-ons lists these and more, and opens each one in Sileo or Zebra, or its web page.

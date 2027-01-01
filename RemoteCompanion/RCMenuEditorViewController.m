@@ -35,7 +35,7 @@ static NSString *RCItemType(id item) {
     _options = [NSMutableArray array];
     _isNew = block.count < 2;
     if (_isNew) {
-        _menu = [@{ @"type": @"menu", @"timeout": @10 } mutableCopy];
+        _menu = [@{ @"type": @"menu", @"timeout": @0 } mutableCopy];
         for (NSString *name in @[@"Option 1", @"Option 2"]) {
             [_options addObject:[@{ @"option": [@{ @"type": @"menu_option", @"name": name } mutableCopy], @"actions": [NSMutableArray array] } mutableCopy]];
         }
@@ -125,6 +125,7 @@ static NSString *RCItemType(id item) {
 - (NSString *)iconForOptionAt:(NSUInteger)i {
     NSString *icon = [self.options[i][@"option"][@"icon"] description];
     if (icon.length && [UIImage systemImageNamed:icon]) return icon;
+    if (![self.menu[@"menuNumbers"] boolValue]) return @"";
     NSString *numbered = [NSString stringWithFormat:@"%lu.circle.fill", (unsigned long)i + 1];
     return i < 50 && [UIImage systemImageNamed:numbered] ? numbered : @"circle.fill";
 }
@@ -155,8 +156,7 @@ static NSString *RCItemType(id item) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// The same symbol picker banners use: a searchable grid by category, and None for the option's
-// number in a circle
+// The same symbol picker banners use: a searchable grid by category, and None to clear the icon
 - (void)chooseIconForOptionAt:(NSUInteger)i from:(UIView *)source {
     NSMutableDictionary *option = self.options[i][@"option"];
     NSString *current = [option[@"icon"] description];
@@ -193,9 +193,19 @@ static NSString *RCItemType(id item) {
     return RCMenuEditorSectionCount;
 }
 
+- (void)menuStyleChanged:(UISegmentedControl *)control {
+    self.menu[@"menuAppearance"] = control.selectedSegmentIndex == 1 ? @"classic" : @"glass";
+}
+
+- (void)numberIconsChanged:(UISwitch *)control {
+    if (control.isOn) self.menu[@"menuNumbers"] = @YES;
+    else [self.menu removeObjectForKey:@"menuNumbers"];
+    [self.tableView reloadData]; // the options' icons follow
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
-        case RCMenuEditorSectionTitle: return 1;
+        case RCMenuEditorSectionTitle: return 3;
         case RCMenuEditorSectionOptions: return self.options.count + 1; // + Add Option
         case RCMenuEditorSectionTime: return 1;
         case RCMenuEditorSectionTimeout: return [self timeLimit] > 0 ? self.options.count + 1 : 0;
@@ -215,7 +225,7 @@ static NSString *RCItemType(id item) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     switch (section) {
-        case RCMenuEditorSectionTitle: return @"Shown at the top of the menu.";
+        case RCMenuEditorSectionTitle: return @"The title appears above the options. Tap outside the menu to cancel. Number Icons shows an option's place in a circle when it has no icon of its own.";
         case RCMenuEditorSectionOptions: return @"Tap an option to rename it or change its icon. Drag to reorder: its actions move with it. To give an option actions, tap it in the trigger's list and choose Add Action to This Option.";
         case RCMenuEditorSectionTime: return [self timeLimit] > 0 ? @"The menu closes after this long if nothing is picked." : @"The menu stays until an option or Cancel is tapped.";
         case RCMenuEditorSectionTimeout: return [self timeLimit] > 0 ? @"Cancel stops the trigger there; an option runs as if it had been picked." : nil;
@@ -232,6 +242,25 @@ static NSString *RCItemType(id item) {
 
     if (indexPath.section == RCMenuEditorSectionTitle) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (indexPath.row == 1) {
+            cell.textLabel.text = @"Appearance";
+            UISegmentedControl *style = [[UISegmentedControl alloc] initWithItems:@[@"Glass", @"Classic"]];
+            style.selectedSegmentIndex = [self.menu[@"menuAppearance"] isEqual:@"classic"] ? 1 : 0;
+            [style addTarget:self action:@selector(menuStyleChanged:) forControlEvents:UIControlEventValueChanged];
+            [style sizeToFit];
+            cell.accessoryView = style;
+            cell.editingAccessoryView = style;
+            return cell;
+        }
+        if (indexPath.row == 2) {
+            cell.textLabel.text = @"Number Icons";
+            UISwitch *numbers = [[UISwitch alloc] init];
+            numbers.on = [self.menu[@"menuNumbers"] boolValue];
+            [numbers addTarget:self action:@selector(numberIconsChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = numbers;
+            cell.editingAccessoryView = numbers;
+            return cell;
+        }
         self.titleField.translatesAutoresizingMaskIntoConstraints = NO;
         [self.titleField removeFromSuperview];
         [cell.contentView addSubview:self.titleField];
@@ -257,7 +286,8 @@ static NSString *RCItemType(id item) {
         cell.textLabel.text = [option[@"option"][@"name"] description].length ? [option[@"option"][@"name"] description] : @"Option";
         NSUInteger count = [option[@"actions"] count];
         cell.detailTextLabel.text = count ? [NSString stringWithFormat:@"%lu action%@", (unsigned long)count, count == 1 ? @"" : @"s"] : @"No actions yet";
-        cell.imageView.image = [UIImage systemImageNamed:[self iconForOptionAt:indexPath.row]];
+        NSString *icon = [self iconForOptionAt:indexPath.row];
+        cell.imageView.image = icon.length ? [UIImage systemImageNamed:icon] : nil;
         cell.imageView.tintColor = [UIColor systemBlueColor];
         cell.showsReorderControl = YES;
         return cell;
@@ -294,7 +324,8 @@ static NSString *RCItemType(id item) {
     // The table is in editing mode for the options' drag handles, which shows editingAccessoryType
     cell.accessoryType = ticked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     cell.editingAccessoryType = cell.accessoryType;
-    cell.imageView.image = [UIImage systemImageNamed:cancelRow ? @"xmark.circle" : [self iconForOptionAt:indexPath.row - 1]];
+    NSString *icon = cancelRow ? @"xmark.circle" : [self iconForOptionAt:indexPath.row - 1];
+    cell.imageView.image = icon.length ? [UIImage systemImageNamed:icon] : nil;
     cell.imageView.tintColor = cancelRow ? [UIColor secondaryLabelColor] : [UIColor systemBlueColor];
     return cell;
 }

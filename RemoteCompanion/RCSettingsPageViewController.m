@@ -55,101 +55,55 @@ UIImage *RCSettingsIcon(NSString *symbol, UIColor *color) {
     return RCSettingsIconWithGlyph(glyph, color);
 }
 
-static void RCDrawLongShadowCircle(CGContextRef ctx, CGPoint center, CGFloat r, CGFloat dist,
-                                   CGFloat startAlpha, CGFloat midAlpha,
-                                   CGPoint gradStart, CGPoint gradEnd) {
-    CGFloat dx = r * cos(-M_PI_4);
-    CGFloat dy = r * sin(-M_PI_4);
-    CGPoint p1 = CGPointMake(center.x + dx, center.y + dy);
-    CGPoint p2 = CGPointMake(center.x - dx, center.y - dy);
-    CGPoint p3 = CGPointMake(p2.x + dist, p2.y + dist);
-    CGPoint p4 = CGPointMake(p1.x + dist, p1.y + dist);
-
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, p1.x, p1.y);
-    CGPathAddLineToPoint(path, NULL, p2.x, p2.y);
-    CGPathAddLineToPoint(path, NULL, p3.x, p3.y);
-    CGPathAddLineToPoint(path, NULL, p4.x, p4.y);
-    CGPathCloseSubpath(path);
-
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGFloat comps[12] = {
-        0, 0, 0, startAlpha,
-        0, 0, 0, midAlpha,
-        0, 0, 0, 0
-    };
-    CGFloat locs[3] = { 0.0, 0.6, 1.0 };
-    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
-
-    CGContextSaveGState(ctx);
-    CGContextAddPath(ctx, path);
-    CGContextClip(ctx);
-    CGContextDrawLinearGradient(ctx, grad, gradStart, gradEnd, 0);
-    CGContextRestoreGState(ctx);
-
-    CGGradientRelease(grad);
-    CGColorSpaceRelease(cs);
-    CGPathRelease(path);
-}
-
 UIImage *RCAssistantSettingsIcon(void) {
     const CGFloat side = 29.0;
-    const CGFloat s = side / 120.0;
+    // The mark fills 8/9 of the tile, like the app icon, in the same 29 pt square as the other icons
+    const CGFloat s = side / 135.0;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
         CGContextRef ctx = rendererContext.CGContext;
         CGRect bounds = CGRectMake(0, 0, side, side);
         UIBezierPath *squircle = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:6.5];
 
-        [[UIColor colorWithRed:0x30 / 255.0 green:0x30 / 255.0 blue:0x31 / 255.0 alpha:1.0] setFill];
+        [[UIColor colorWithRed:0x2A / 255.0 green:0x2A / 255.0 blue:0x2C / 255.0 alpha:1.0] setFill];
         [squircle fill];
 
         CGContextSaveGState(ctx);
         [squircle addClip];
         CGContextScaleCTM(ctx, s, s);
 
-        CGPoint c = CGPointMake(60.0, 60.0);
+        CGPoint c = CGPointMake(side / 2.0 / s, side / 2.0 / s);
 
-        // Soft 45-degree shadow behind the outer arc ring
-        RCDrawLongShadowCircle(ctx, c, 43.2, 48.0, 0.30, 0.10, CGPointMake(34, 34), CGPointMake(112, 112));
-
-        // Outer track and bright split arc
-        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        outerTrack.lineWidth = 8.8;
-        [[UIColor colorWithRed:0x53 / 255.0 green:0x53 / 255.0 blue:0x57 / 255.0 alpha:1.0] setStroke];
+        // Outer track and its bright comet, starting at the top and sweeping clockwise
+        UIBezierPath *outerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        outerTrack.lineWidth = 8.4;
+        [[UIColor colorWithRed:0x46 / 255.0 green:0x46 / 255.0 blue:0x4A / 255.0 alpha:1.0] setStroke];
         [outerTrack stroke];
 
-        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:39.5 startAngle:-M_PI_2 endAngle:136.0 * M_PI / 180.0 clockwise:YES];
-        outerArc.lineWidth = 8.8;
+        UIBezierPath *outerArc = [UIBezierPath bezierPathWithArcCenter:c radius:42.0 startAngle:-M_PI_2 endAngle:-M_PI_2 + 0.24 * 2 * M_PI clockwise:YES];
+        outerArc.lineWidth = 8.4;
         outerArc.lineCapStyle = kCGLineCapRound;
         [[UIColor colorWithRed:0xFC / 255.0 green:0xFC / 255.0 blue:0xFE / 255.0 alpha:1.0] setStroke];
         [outerArc stroke];
 
-        // Inner track and silver counter-arc
+        // Inner track and its silver comet, starting at the bottom and sweeping clockwise
         UIBezierPath *innerTrack = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        innerTrack.lineWidth = 8.4;
-        [[UIColor colorWithRed:0x47 / 255.0 green:0x47 / 255.0 blue:0x4B / 255.0 alpha:1.0] setStroke];
+        innerTrack.lineWidth = 8.8;
+        [[UIColor colorWithRed:0x38 / 255.0 green:0x38 / 255.0 blue:0x3C / 255.0 alpha:1.0] setStroke];
         [innerTrack stroke];
 
-        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:86.0 * M_PI / 180.0 endAngle:268.0 * M_PI / 180.0 clockwise:YES];
-        innerArc.lineWidth = 8.4;
+        UIBezierPath *innerArc = [UIBezierPath bezierPathWithArcCenter:c radius:25.5 startAngle:M_PI_2 endAngle:M_PI_2 + 0.20 * 2 * M_PI clockwise:YES];
+        innerArc.lineWidth = 8.8;
         innerArc.lineCapStyle = kCGLineCapRound;
-        [[UIColor colorWithRed:0xA6 / 255.0 green:0xA7 / 255.0 blue:0xAC / 255.0 alpha:1.0] setStroke];
+        [[UIColor colorWithRed:0xA2 / 255.0 green:0xA3 / 255.0 blue:0xA7 / 255.0 alpha:1.0] setStroke];
         [innerArc stroke];
 
-        // Center disc shadow and core dot
-        RCDrawLongShadowCircle(ctx, c, 12.2, 34.0, 0.42, 0.18, CGPointMake(42, 42), CGPointMake(108, 108));
-        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:12.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        [[UIColor colorWithRed:0xE4 / 255.0 green:0xE5 / 255.0 blue:0xE7 / 255.0 alpha:1.0] setFill];
+        // Core dot
+        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:c radius:11.2 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        [[UIColor colorWithRed:0xE3 / 255.0 green:0xE4 / 255.0 blue:0xE6 / 255.0 alpha:1.0] setFill];
         [dot fill];
 
         CGContextRestoreGState(ctx);
-
-        // Subtle inner rim so the dark squircle separates cleanly on dark cards
-        UIBezierPath *rim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.25, 0.25) cornerRadius:6.25];
-        rim.lineWidth = 0.5;
-        [[UIColor colorWithWhite:1.0 alpha:0.12] setStroke];
-        [rim stroke];
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
@@ -197,6 +151,42 @@ static NSString *const RCRowSavedPasscode = @"savedPasscode";
 static NSString *const RCRowRunning = @"running";
 static NSString *const RCRowTestKit = @"testKit";
 static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
+static NSString *const RCRowIconNew = @"iconNew";
+static NSString *const RCRowIconClassic = @"iconClassic";
+
+// The new icon is an alternate icon in Info.plist (CFBundleAlternateIcons); nil is Classic, the
+// primary icon
+static NSString *const RCAppIconNewName = @"AppIconNew";
+
+// The call setAlternateIconName: wraps; it is what puts up iOS's "You have changed the icon for…"
+// alert
+@interface UIApplication (RCAlternateIcon)
+- (void)_setAlternateIconName:(NSString *)alternateIconName completionHandler:(void (^)(NSError *error))completionHandler;
+@end
+
+static BOOL RCAppIconShowsNew(void) {
+    return [[UIApplication sharedApplication].alternateIconName isEqualToString:RCAppIconNewName];
+}
+
+static void RCAppIconChooseNew(BOOL newIcon, void (^done)(NSError *error)) {
+    UIApplication *application = [UIApplication sharedApplication];
+    NSString *name = newIcon ? RCAppIconNewName : nil;
+    BOOL same = name ? [application.alternateIconName isEqualToString:name] : application.alternateIconName == nil;
+    if (same) {
+        if (done) done(nil);
+        return;
+    }
+    void (^finished)(NSError *) = ^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (done) done(error);
+        });
+    };
+    if ([application respondsToSelector:@selector(_setAlternateIconName:completionHandler:)]) {
+        [application _setAlternateIconName:name completionHandler:finished];
+    } else {
+        [application setAlternateIconName:name completionHandler:finished];
+    }
+}
 
 @implementation RCSettingsPageViewController
 
@@ -204,6 +194,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return @"Layout";
         case RCSettingsPageBanners: return @"Notification Banners";
+        case RCSettingsPageIcon: return @"Icon";
         case RCSettingsPageButtons: return @"Buttons";
         case RCSettingsPageSwipeTriggers: return @"Swipe Triggers";
         case RCSettingsPageNFC: return @"NFC";
@@ -217,6 +208,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return @"square.grid.2x2.fill";
         case RCSettingsPageBanners: return @"bell.badge.fill";
+        case RCSettingsPageIcon: return [UIImage systemImageNamed:@"app.badge.fill"] ? @"app.badge.fill" : @"app.fill";
         case RCSettingsPageButtons: return @"power";
         case RCSettingsPageSwipeTriggers: return @"hand.point.up.left.fill";
         case RCSettingsPageNFC: return @"wave.3.right";
@@ -230,6 +222,7 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
     switch (page) {
         case RCSettingsPageLayout: return [UIColor systemBlueColor];
         case RCSettingsPageBanners: return [UIColor systemRedColor];
+        case RCSettingsPageIcon: return [UIColor systemTealColor];
         case RCSettingsPageButtons: return [UIColor systemOrangeColor];
         case RCSettingsPageSwipeTriggers: return [UIColor systemPurpleColor];
         case RCSettingsPageNFC: return [UIColor systemGreenColor];
@@ -270,6 +263,9 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
             // Only for search: the page opens as the Banners list, with Wake Screen above it
             return @[ @{ @"title": @"Notification Banners", @"rows": @[RCRowWakeScreen, RCRowWaitScreen],
                          @"footer": @"Actions that show a banner when a trigger runs them. A banner that comes while the screen is off waits until it turns on, unless Wake Screen is on." } ];
+        case RCSettingsPageIcon:
+            return @[ @{ @"title": @"Icon", @"rows": @[RCRowIconClassic, RCRowIconNew],
+                         @"footer": @"The icon on the Home Screen. RemoteCompanion is the default, and RC Assistant is the opposed-arc mark." } ];
         case RCSettingsPageButtons:
             rows = [NSMutableArray array];
             for (NSUInteger i = 0; i < [self timingRows].count; i++) [rows addObject:[NSString stringWithFormat:@"timing:%lu", (unsigned long)i]];
@@ -355,7 +351,8 @@ static NSString *const RCRowLandscapeSplit = @"landscapeSplit";
                               RCRowLockScrolling: @"Lock Scrolling During Gestures", RCRowAdjustOnScreen: @"Adjust on Screen",
                               RCRowRootHelper: @"Allow Direct Root Helper Calls", RCRowDeveloperMode: @"Developer Mode",
                               RCRowUnlockOutOfPocket: @"Only Unlock Out of Pocket", RCRowPowerClicksScreenOff: @"Power Clicks With Screen Off", RCRowSavedPasscode: @"Saved Passcode",
-                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View" };
+                              RCRowRunning: @"Activity", RCRowTestKit: @"Test Kit", RCRowLandscapeSplit: @"Split View",
+                              RCRowIconNew: @"RC Assistant", RCRowIconClassic: @"RemoteCompanion" };
     return titles[rowID] ?: rowID;
 }
 
@@ -590,6 +587,7 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
         return RCLayoutOptionCell([self titleForRowID:rowID], [self currentLayoutScreen], [rowID substringFromIndex:@"layout:".length]);
     }
     if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [self sliderCellForRowID:rowID];
+    if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) return [self iconCellForRowID:rowID];
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
@@ -661,7 +659,34 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *rowID = [self rowIDAtIndexPath:indexPath];
     if ([rowID hasPrefix:@"timing:"] || [rowID hasPrefix:@"hold:"] || [rowID hasPrefix:@"swipe:"]) return [RCSliderCell rowHeight];
+    if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) return 84; // the 60 pt icon with room above and below
     return RCSettingsRowHeight(tableView, [self tableView:tableView cellForRowAtIndexPath:indexPath]);
+}
+
+// An Icon row: the icon's picture and name, ticked when it is the one showing
+- (UITableViewCell *)iconCellForRowID:(NSString *)rowID {
+    RCConfigManager *cm = [RCConfigManager sharedManager];
+    BOOL isNew = [rowID isEqualToString:RCRowIconNew];
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
+    UIView *selBg = [[UIView alloc] init];
+    selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
+    cell.selectedBackgroundView = selBg;
+    cell.layer.borderColor = [cm tweakColorForKey:@"borders" defaultVal:0.14].CGColor;
+    cell.layer.borderWidth = 1.0;
+    cell.layer.masksToBounds = YES;
+    cell.textLabel.text = [self titleForRowID:rowID];
+    cell.textLabel.textColor = [UIColor labelColor];
+    cell.imageView.image = [UIImage imageNamed:isNew ? @"AppIconNew60x60" : @"AppIcon60x60"];
+    cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    // A hairline around the picture so the dark icon's edge reads on the dark card
+    cell.imageView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
+    cell.imageView.layer.borderWidth = 0.5;
+    cell.imageView.layer.cornerRadius = 13.5;
+    cell.imageView.layer.cornerCurve = kCACornerCurveContinuous;
+    cell.imageView.clipsToBounds = YES;
+    cell.accessoryType = RCAppIconShowsNew() == isNew ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
 }
 
 // A Button Timing or Swipe Triggers row: a slider, in 0.01 s or 1 pt / 1% steps, within the range
@@ -736,7 +761,23 @@ static NSArray<NSString *> *RCLayoutScreenKeys(void) {
     } else if ([rowID isEqualToString:RCRowAdjustOnScreen]) {
         // SpringBoard draws it over every app (RCSwipeZones.m in the tweak)
         notify_post("com.pizzaman.rc.swipe_zones.show");
+    } else if ([rowID isEqualToString:RCRowIconNew] || [rowID isEqualToString:RCRowIconClassic]) {
+        [self chooseIconNew:[rowID isEqualToString:RCRowIconNew]];
     }
+}
+
+// Switches the Home Screen icon (iOS shows its own confirmation)
+- (void)chooseIconNew:(BOOL)newIcon {
+    RCAppIconChooseNew(newIcon, ^(NSError *error) {
+        if (error) {
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Icon Not Changed" message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+        [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+        [self.tableView reloadData];
+    });
 }
 
 #pragma mark - Button Timing

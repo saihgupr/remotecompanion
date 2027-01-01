@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-27",
+  "updated": "2026-12-31",
   "categories": [
     "Media",
     "Audio",
@@ -128,6 +128,54 @@
         "Turn automatic switching on, off, or toggle it with RC Assistant"
       ],
       "capabilities": ["actions", "assistant", "banners"]
+    },
+    {
+      "id": "iconswipe",
+      "name": "IconSwipe",
+      "app": "Home Screen",
+      "package": "com.0utlier.iconswipe",
+      "author": "0utlier",
+      "source": "community",
+      "category": "Utilities",
+      "featured": false,
+      "accent": "purple",
+      "icon": "home",
+      "repo": "https://github.com/ViberCoders/IconSwipe",
+      "install": "releases",
+      "installUrl": "https://github.com/ViberCoders/IconSwipe/releases",
+      "ios": "iOS 15+",
+      "schemes": ["rootless"],
+      "summary": "Swipe up, down, left or right on a Home Screen app icon to run RemoteCompanion actions.",
+      "readmeSummary": "Swipe up, down, left or right on a Home Screen app icon to run RemoteCompanion actions",
+      "features": [
+        "Swipe up, down, left or right on any Home Screen app icon",
+        "Set a swipe per app, with Any App swipes in each direction for the rest"
+      ],
+      "capabilities": ["actions", "triggers"]
+    },
+    {
+      "id": "rcsidekick",
+      "name": "RCSidekick",
+      "app": "Any App",
+      "package": "com.0utlier.rcsidekick",
+      "author": "0utlier",
+      "source": "community",
+      "category": "Utilities",
+      "featured": false,
+      "accent": "orange",
+      "icon": "sliders",
+      "repo": "https://github.com/ViberCoders/RCSidekick",
+      "install": "releases",
+      "installUrl": "https://github.com/ViberCoders/RCSidekick/releases",
+      "ios": "iOS 15+",
+      "schemes": ["rootless"],
+      "summary": "QuickGoogle and FullShot: search Google, or save a whole-page screenshot to Photos.",
+      "readmeSummary": "Ask what to search for in Google, and save a whole-page screenshot of the app on screen to Photos",
+      "features": [
+        "QuickGoogle asks what to search for, then opens a Google search in the default browser",
+        "FullShot saves a picture of the whole page in the app on screen, from the top, to Photos"
+      ],
+      "capabilities": ["actions"]
     }
   ]
 }

@@ -191,7 +191,7 @@ static NSString *const RCWidgetsRowRefreshLimit = @"refreshLimit";
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == RCWidgetsSettingsSectionAssistant) return 4;
+    if (section == RCWidgetsSettingsSectionAssistant) return 5;
     if (section == RCWidgetsSettingsSectionSlots) {
         NSInteger added = (NSInteger)[self addedSlots].count;
         return added + (added < RCWidgetSlotCount ? 2 : 0); // Add Widget and Import Widget
@@ -207,7 +207,7 @@ static NSString *const RCWidgetsRowRefreshLimit = @"refreshLimit";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == RCWidgetsSettingsSectionAssistant) {
-        return @"Talk opens live speech recognition right over the Home Screen, apps, or Lock Screen. Type opens a focused command bar above the keyboard.";
+        return @"Talk opens live speech recognition right over the Home Screen, apps, or Lock Screen. Type opens a focused command bar above the keyboard. Chat keeps the conversation open, so you can go back and forth with RC Assistant.";
     }
     if (section == RCWidgetsSettingsSectionSlots) {
         return [NSString stringWithFormat:@"Long-press the Home Screen, tap +, and search RC to place a widget. Up to %ld widgets can be added here.", (long)RCWidgetSlotCount];
@@ -245,10 +245,12 @@ static NSString *const RCWidgetsRowRefreshLimit = @"refreshLimit";
         }
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
         [self applyCardStyleToCell:cell];
-        BOOL isTalk = (indexPath.row == 2);
-        cell.textLabel.text = isTalk ? @"Test Overlay (Talk)" : @"Test Overlay (Type)";
+        NSArray<NSString *> *titles = @[@"Test Overlay (Talk)", @"Test Overlay (Type)", @"Test Overlay (Chat)"];
+        NSArray<NSString *> *icons = @[@"mic.fill", @"keyboard", @"bubble.left.and.bubble.right.fill"];
+        NSUInteger idx = (NSUInteger)MAX(0, MIN(2, indexPath.row - 2));
+        cell.textLabel.text = titles[idx];
         cell.textLabel.textColor = [UIColor systemBlueColor];
-        cell.imageView.image = RCSettingsIcon(isTalk ? @"mic.fill" : @"keyboard", [UIColor systemBlueColor]);
+        cell.imageView.image = RCSettingsIcon(icons[idx], [UIColor systemBlueColor]);
         return cell;
     }
 
@@ -321,8 +323,9 @@ static NSString *const RCWidgetsRowRefreshLimit = @"refreshLimit";
     if (indexPath.section == RCWidgetsSettingsSectionAssistant) {
         if (indexPath.row == 1) {
             [self pickSilenceDelayFromIndexPath:indexPath];
-        } else if (indexPath.row == 2 || indexPath.row == 3) {
-            NSString *cmd = (indexPath.row == 2) ? @"assistant talk" : @"assistant type";
+        } else if (indexPath.row >= 2) {
+            NSArray<NSString *> *commands = @[@"assistant talk", @"assistant type", @"assistant chat"];
+            NSString *cmd = commands[(NSUInteger)MAX(0, MIN(2, indexPath.row - 2))];
             [[RCServerClient sharedClient] executeCommand:cmd completion:^(__unused NSString *out, __unused NSError *err) {}];
         }
         return;
