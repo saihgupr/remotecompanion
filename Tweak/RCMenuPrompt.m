@@ -12,6 +12,35 @@ extern void RCMenuWakeScreenIfOff(void);
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
 @end
 
+// A plain blur of what's behind it, no tint: Control Center's backdrop
+@interface RCMenuBackdropView : UIView
+@end
+@implementation RCMenuBackdropView
++ (Class)layerClass { return NSClassFromString(@"CABackdropLayer") ?: [CALayer class]; }
+@end
+
+static UIView *RCMenuPlainBlurView(CGRect frame) {
+    Class backdropClass = NSClassFromString(@"CABackdropLayer");
+    Class filterClass = NSClassFromString(@"CAFilter");
+    SEL withType = NSSelectorFromString(@"filterWithType:");
+    if (!backdropClass || ![filterClass respondsToSelector:withType]) return nil;
+    @try {
+        id blur = ((id (*)(id, SEL, NSString *))objc_msgSend)(filterClass, withType, @"gaussianBlur");
+        id saturate = ((id (*)(id, SEL, NSString *))objc_msgSend)(filterClass, withType, @"colorSaturate");
+        if (!blur || !saturate) return nil;
+        [blur setValue:@30 forKey:@"inputRadius"];
+        [blur setValue:@YES forKey:@"inputNormalizeEdges"];
+        [saturate setValue:@1.4 forKey:@"inputAmount"];
+        RCMenuBackdropView *view = [[RCMenuBackdropView alloc] initWithFrame:frame];
+        if (![view.layer isKindOfClass:backdropClass]) return nil;
+        [view.layer setValue:@[blur, saturate] forKey:@"filters"];
+        [view.layer setValue:@0.25 forKey:@"scale"]; // blur at quarter resolution, as CC does
+        return view;
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
 static UIWindowScene *RCMenuWindowScene(void) {
     id app = [UIApplication sharedApplication];
     SEL wsmSel = NSSelectorFromString(@"windowSceneManager");
@@ -130,7 +159,10 @@ static UIWindowScene *RCMenuWindowScene(void) {
         card.layer.cornerRadius = 42;
         if (!UIAccessibilityIsReduceTransparencyEnabled()) {
             dim.backgroundColor = [UIColor clearColor];
-            UIVisualEffectView *backdrop = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+            UIView *backdrop = RCMenuPlainBlurView(dim.bounds);
+            if (!backdrop) {
+                backdrop = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+            }
             backdrop.frame = dim.bounds;
             backdrop.autoresizingMask = dim.autoresizingMask;
             backdrop.userInteractionEnabled = NO;
