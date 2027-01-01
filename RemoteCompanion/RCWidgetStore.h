@@ -86,6 +86,14 @@ extern NSString *const RCWidgetTileStylePlain; // icons without a background
 /// settings it stands in for ("iconFor", "tintFor"). Choosing another in the settings ends it.
 + (NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)savedLooks;
 + (BOOL)saveLooks:(NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)looks;
+/// By its number or its title
++ (nullable NSDictionary<NSString *, id> *)slotNamed:(NSString *)name inSlots:(NSArray<NSDictionary<NSString *, id> *> *)slots;
+/// The widgets in this one's place in Control Center ("controlCenterStack"), in order: itself, and any others
+/// that are there. Only those that are added.
++ (NSArray<NSNumber *> *)controlCenterStackOfSlot:(nullable NSDictionary *)slot inConfig:(nullable NSDictionary *)config;
+/// The one shown there last, by the number of the widget whose place it is
++ (NSDictionary<NSString *, NSNumber *> *)savedControlCenterShown;
++ (BOOL)saveControlCenterShown:(NSDictionary<NSString *, NSNumber *> *)shown;
 /// The slot with each value in its button's "valueText" and the saved looks, for RCWidgetTile
 + (nullable NSDictionary<NSString *, id> *)slot:(nullable NSDictionary<NSString *, id> *)slot withValues:(NSDictionary<NSString *, NSString *> *)values;
 

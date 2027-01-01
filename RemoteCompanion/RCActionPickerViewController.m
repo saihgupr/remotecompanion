@@ -8,6 +8,7 @@
 #import "RCDevicePickerViewController.h"
 #import "RCFocusPickerViewController.h"
 #import "RCWidgetLookViewController.h"
+#import "RCWidgetShowViewController.h"
 #import "RCSettingsPagePickerViewController.h"
 #import "RCGesturesViewController.h"
 #import "RCPlayGestureViewController.h"
@@ -376,6 +377,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // System
         @[
             @{ @"name": @"Widget Icon and Color...", @"command": @"__WIDGET_LOOK__", @"icon": @"paintpalette.fill" },
+            @{ @"name": @"Show Widget...", @"command": @"__WIDGET_SHOW__", @"icon": @"square.stack.3d.up.fill" },
             @{ @"name": @"Refresh Widgets", @"command": @"widget refresh", @"icon": @"arrow.triangle.2.circlepath" },
             @{ @"name": @"Respring Device", @"command": @"respring", @"icon": @"memories" },
             @{ @"name": @"Safe Mode", @"command": @"safemode", @"icon": @"shield.slash.fill" },
@@ -973,6 +975,10 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         return;
     }
 
+    if ([command isEqualToString:@"__WIDGET_SHOW__"]) {
+        [self handleWidgetShow];
+        return;
+    }
     if ([command isEqualToString:@"__WIDGET_LOOK__"]) {
         [self handleWidgetLook];
         return;
@@ -1398,6 +1404,13 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
 
 - (void)handleWidgetLook {
     RCWidgetLookViewController *editor = [[RCWidgetLookViewController alloc] initWithCommand:nil];
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
+    [self.navigationController pushViewController:editor animated:YES];
+}
+
+- (void)handleWidgetShow {
+    RCWidgetShowViewController *editor = [[RCWidgetShowViewController alloc] initWithCommand:nil];
     __weak typeof(self) weakSelf = self;
     editor.onSave = ^(NSString *command) { [weakSelf finishWithFocusCommand:command]; };
     [self.navigationController pushViewController:editor animated:YES];

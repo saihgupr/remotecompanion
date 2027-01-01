@@ -3,6 +3,7 @@
 #import "RCHapticPatternViewController.h"
 #import "RCWidgetButtonTriggerViewController.h"
 #import "RCWidgetCanvasView.h"
+#import "RCWidgetStackViewController.h"
 #import "RCWidgetStore.h"
 #import "RCWidgetShare.h"
 #import "RCConfigManager.h"
@@ -33,6 +34,7 @@ static NSString *const RowHeight = @"height";
 static NSString *const RowShowNames = @"showNames";
 static NSString *const RowTapEffect = @"tapEffect";
 static NSString *const RowControlCenter = @"controlCenter";
+static NSString *const RowControlCenterStack = @"controlCenterStack";
 static NSString *const RowName = @"name";
 static NSString *const RowShowName = @"showName";
 static NSString *const RowIconStyle = @"iconStyle";
@@ -531,7 +533,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (!btn) {
         NSArray *look = @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect];
         NSArray *layout = thin ? @[RowColumns, RowPosition] : @[RowColumns, RowRows, RowPosition];
-        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, @[RowControlCenter], @[RowShareWidget, RowRemoveWidget]] : @[layout, look, @[RowShareWidget, RowRemoveWidget]];
+        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, [self.slotDict[@"controlCenter"] integerValue] ? @[RowControlCenter, RowControlCenterStack] : @[RowControlCenter], @[RowShareWidget, RowRemoveWidget]] : @[layout, look, @[RowShareWidget, RowRemoveWidget]];
     }
     BOOL shown = [btn[@"value"] length] > 0, hasIcon = ![btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone];
     // A button without its normal icon always has its name: it would be empty
@@ -880,6 +882,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         return [self choiceCellWithText:@"Tile Style" choices:@[@"Neutral", @"Badge", @"Plain"] selected:(NSInteger)style action:@selector(tileStyleChanged:)];
     }
     if (row == RowControlCenter) return [self controlCenterCell];
+    if (row == RowControlCenterStack) return [self controlCenterStackCell];
     if (row == RowIconPosition) {
         return [self choiceCellWithText:@"Icon Position" choices:@[@"Top", @"Left"] selected:[self.slotDict[@"iconLeft"] boolValue] ? 1 : 0 action:@selector(iconPositionChanged:)];
     }
@@ -920,6 +923,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     else if (row == RowValue) [self pickValue];
     else if (row == RowRemove) [self removeSelectedButton];
     else if (row == RowRemoveWidget) [self removeWidget];
+    else if (row == RowControlCenterStack) [self editControlCenterStack];
     else if (row == RowShareWidget) [RCWidgetShare shareSlot:self.slotNumber from:self source:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self pickOtherAction];
@@ -1084,7 +1088,31 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 - (void)setControlCenterSize:(NSInteger)size {
     self.slotDict[@"controlCenter"] = @(size);
     [self persistSlotState];
-    [self.tableView reloadRowsAtIndexPaths:@[[self pathOfRow:RowControlCenter]] withRowAnimation:UITableViewRowAnimationNone];
+    NSUInteger section = (NSUInteger)[self pathOfRow:RowControlCenter].section;
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:section] withRowAnimation:UITableViewRowAnimationFade];
+}
+
+- (NSArray<NSNumber *> *)controlCenterStack {
+    return [RCWidgetStore controlCenterStackOfSlot:self.slotDict inConfig:@{ @"widgets": [RCConfigManager sharedManager].widgetsConfig ?: @{} }];
+}
+
+- (UITableViewCell *)controlCenterStackCell {
+    NSUInteger count = [self controlCenterStack].count;
+    UITableViewCell *cell = [self cellWithText:@"Control Center Stack" detail:count > 1 ? [NSString stringWithFormat:@"%lu Widgets", (unsigned long)count] : @"Off"];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    return cell;
+}
+
+- (void)editControlCenterStack {
+    RCWidgetStackViewController *screen = [[RCWidgetStackViewController alloc] initWithSlot:[self.slotDict[@"slot"] integerValue] stack:[self controlCenterStack]];
+    __weak typeof(self) weakSelf = self;
+    screen.onChange = ^(NSArray<NSNumber *> *stack) {
+        typeof(self) self = weakSelf;
+        self.slotDict[@"controlCenterStack"] = stack.count > 1 ? stack : @[];
+        [self persistSlotState];
+        [self.tableView reloadRowsAtIndexPaths:@[[self pathOfRow:RowControlCenterStack]] withRowAnimation:UITableViewRowAnimationNone];
+    };
+    [self.navigationController pushViewController:screen animated:YES];
 }
 
 - (void)iconPositionChanged:(UISegmentedControl *)sender {

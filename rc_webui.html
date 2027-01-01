@@ -6113,6 +6113,7 @@ function nameForCmd(cmd) {
   if (lowCmd.startsWith('bt connect '))   return `Connect ${cmd.slice(11)}`;
   if (lowCmd.startsWith('bt disconnect ')) return `Disconnect ${cmd.slice(14)}`;
   if (parseWidgetLook(cmd)) return widgetLookName(cmd);
+  if (parseWidgetShow(cmd)) return widgetShowName(cmd);
   if (lowCmd.startsWith('open settings ')) return `Open Settings: ${settingsPageName(cmd.slice(14))}`;
   if (lowCmd.startsWith('focus on '))     return `Turn On ${focusTitle(cmd.slice(9))}`;
   if (lowCmd.startsWith('focus toggle ')) return `Toggle ${focusTitle(cmd.slice(13))}`;
@@ -6410,6 +6411,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lua:') || lowCmd.startsWith('lua ') || lowCmd.startsWith('lua_eval ')) return { icon:'doc_text_fill', cls:'icon-purple' };
   if (lowCmd.startsWith('delay '))        return { icon:'hourglass',           cls:'icon-orange' };
   if (lowCmd.startsWith('bt connect '))   return { icon:'link',            cls:'icon-indigo' };
+  if (parseWidgetShow(cmd))               return { icon:'square_stack_3d_up_fill', cls:'icon-indigo' };
   if (parseWidgetLook(cmd))               return { icon:'paintbrush_fill', cls:'icon-indigo' };
   if (lowCmd.startsWith('open settings ')) return { icon:'gear', cls:'icon-gray' };
   if (lowCmd.startsWith('focus '))        return { icon:'moon_circle_fill', cls:'icon-indigo' };
@@ -6557,6 +6559,7 @@ const ACTION_SECTIONS = [
   ]},
   { title:'System', actions:[
     { name:'Widget Icon and Color…', cmd:'__WIDGET_LOOK__', icon:'paintbrush_fill', needs_input:true },
+    { name:'Show Widget…', cmd:'__WIDGET_SHOW__', icon:'square_stack_3d_up_fill', needs_input:true },
     { name:'Refresh Widgets',   cmd:'widget refresh', icon:'arrow_2_circlepath' },
     { name:'Respring',          cmd:'respring',      icon:'arrow_2_circlepath' },
     { name:'Safe Mode',         cmd:'safemode',      icon:'shield_slash_fill' },
@@ -10780,6 +10783,14 @@ function editAction(idx) {
       editKMAction(idx);
       return;
     }
+    if (parseWidgetShow(commandText) && !commandText.includes('{')) {
+      promptWidgetShow(cmd => {
+        storeCommandAt(actions, idx, cmd);
+        saveConfig();
+        renderActionList();
+      });
+      return;
+    }
     if (parseWidgetLook(commandText) && !commandText.includes('{')) {
       promptWidgetLook(cmd => {
         storeCommandAt(actions, idx, cmd);
@@ -11301,6 +11312,8 @@ function selectPickerAction(act) {
     promptAppLaunchPicker(bid => {
       if (bid) addActionToCurrent(`uiopen ${bid}`);
     });
+  } else if (c === '__WIDGET_SHOW__') {
+    promptWidgetShow(cmd => addActionToCurrent(cmd));
   } else if (c === '__WIDGET_LOOK__') {
     promptWidgetLook(cmd => addActionToCurrent(cmd));
   } else if (c === '__SETTINGS_PAGE__') {
@@ -14670,6 +14683,7 @@ const BANNER_PLACEHOLDERS = {
   '__PLAY_GESTURE__': ['gesture play ', 'gesture play-latest'],
   '__OPEN_APP__': ['uiopen '],
   '__WIDGET_LOOK__': ['widget icon ', 'widget color ', 'widget reset '],
+  '__WIDGET_SHOW__': ['widget show ', 'widget next', 'widget previous'],
   '__SETTINGS_PAGE__': ['open settings '],
   '__KILL_APP__': ['kill '],
   '__HA_PICKER__': ['ha '],
@@ -17993,6 +18007,51 @@ function promptWidgetLook(done) {
       ]);
     } })),
   ]));
+}
+// ── The widget a stack shows: "widget show <widget> --on <stack>", "widget next" and "widget previous" ──
+// { step, widget, on }: next or previous, or else the widget, and the stack; or null for other commands
+function parseWidgetShow(cmd) {
+  const m = /^widget (?:(next|previous)|show +(?:"([^"]+)"|([^\s-]\S*)))(?: +--on +(\S+))? *$/i.exec(String(cmd || ''));
+  return m && { step: m[1] && m[1].toLowerCase(), widget: m[2] || m[3], on: m[4] };
+}
+const WIDGET_PLACES = { home: 'Home Screen', today: 'Today View', control: 'Control Center' };
+function widgetShowName(cmd) {
+  const { step, widget, on } = parseWidgetShow(cmd);
+  const place = WIDGET_PLACES[String(on || '').split(':')[0].toLowerCase()], where = place ? ` (${place})` : '';
+  if (step) return `Show ${step === 'next' ? 'Next' : 'Previous'} Widget${where}`;
+  const slots = config.widgets && Array.isArray(config.widgets.slots) ? config.widgets.slots : [];
+  const slot = slots.find(s => s && s.added && String(s.slot) === widget);
+  if (!slot && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(widget)) return `Show Widget${where}`;
+  return `Show Widget: ${slot ? slot.title || (slot.slot === 1 ? 'RC Buttons' : `RC Buttons ${slot.slot}`) : widget}${where}`;
+}
+async function promptWidgetShow(done) {
+  let stacks = null;
+  try {
+    const res = await sendCommand('widget stacks json');
+    if (res.ok) stacks = JSON.parse(await res.text());
+  } catch (e) { /* said below */ }
+  if (!stacks) { showToast('\u26A0 Could not read the widget stacks'); return; }
+  if (!stacks.length) { showToast('Make a widget stack on the phone first'); return; }
+  const choose = stack => {
+    const on = ` --on ${stack.place}:${stack.id}`;
+    const nameOf = w => {
+      if (w.widget) return w.widget;
+      const same = stack.widgets.filter(o => o.title.toLowerCase() === w.title.toLowerCase()).length;
+      return same > 1 || w.title.includes('"') ? w.id : `"${w.title}"`;
+    };
+    showSheet('Show Widget', [
+      { label: 'Next', action() { done(`widget next${on}`); } },
+      { label: 'Previous', action() { done(`widget previous${on}`); } },
+      { header: 'One Widget' },
+      ...stack.widgets.map(w => ({ label: w.title, action() { done(`widget show ${nameOf(w)}${on}`); } })),
+    ]);
+  };
+  const buttons = [];
+  for (const place of Object.keys(WIDGET_PLACES)) {
+    const there = stacks.filter(s => s.place === place);
+    if (there.length) buttons.push({ header: WIDGET_PLACES[place] }, ...there.map(s => ({ label: s.widgets.map(w => w.title).join(', '), action() { choose(s); } })));
+  }
+  showSheet('Stack', buttons);
 }
 // Pages of the Settings app, as in RCSettingsPages.m: [title, [[name, word in the command]]]
 const RC_SETTINGS_PAGES = [

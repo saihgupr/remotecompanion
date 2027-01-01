@@ -250,6 +250,40 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return YES;
 }
 
++ (nullable NSDictionary<NSString *, id> *)slotNamed:(NSString *)name inSlots:(NSArray<NSDictionary<NSString *, id> *> *)slots {
+    for (NSDictionary *slot in slots) if ([[slot[@"slot"] description] isEqualToString:name]) return slot;
+    for (NSDictionary *slot in slots) {
+        NSString *title = [slot[@"title"] length] ? slot[@"title"] : [self defaultTitleForSlot:[slot[@"slot"] integerValue]];
+        if ([title caseInsensitiveCompare:name] == NSOrderedSame) return slot;
+    }
+    return nil;
+}
+
++ (NSString *)controlCenterShownFilePath {
+    return [[[self snapshotFilePath] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"rc_widget_shown_cc.json"];
+}
+
++ (NSDictionary<NSString *, NSNumber *> *)savedControlCenterShown {
+    NSData *data = [NSData dataWithContentsOfFile:[self controlCenterShownFilePath] ?: @""];
+    id shown = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    return [shown isKindOfClass:[NSDictionary class]] ? shown : @{};
+}
+
++ (BOOL)saveControlCenterShown:(NSDictionary<NSString *, NSNumber *> *)shown {
+    NSString *path = [self controlCenterShownFilePath];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:shown options:NSJSONWritingSortedKeys error:nil];
+    return path && [data writeToFile:path atomically:YES];
+}
+
++ (NSArray<NSNumber *> *)controlCenterStackOfSlot:(nullable NSDictionary *)slot inConfig:(nullable NSDictionary *)config {
+    NSNumber *own = @([slot[@"slot"] integerValue]);
+    NSArray *added = [[self addedSlotsInWidgets:[self normalizedWidgetsConfig:config[@"widgets"]]] valueForKey:@"slot"];
+    NSMutableArray *stack = [NSMutableArray array];
+    for (NSNumber *number in slot[@"controlCenterStack"]) if ([number isEqual:own] || [added containsObject:number]) [stack addObject:number];
+    if (![stack containsObject:own]) [stack insertObject:own atIndex:0];
+    return stack;
+}
+
 + (NSDictionary<NSString *, NSString *> *)savedValues {
     NSData *data = [NSData dataWithContentsOfFile:[self valuesFilePath] ?: @""];
     id values = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -449,6 +483,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
         @"rows": @[@0, @2, @4, @1],    // 0: as many as needed
         @"manual": @[@NO, @NO, @NO, @NO],
         @"controlCenter": @0, // its size as a Control Center module: 0 for none, then small, medium, large and thin
+        @"controlCenterStack": @[], // the widgets in its place there, in order; empty for only itself
         @"added": @NO,
         @"buttons": [NSMutableArray array],
     } mutableCopy];
@@ -459,6 +494,16 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     double val = [raw doubleValue];
     if (val <= 0.0) return 0.0; // Off (manual send / tap mic)
     return MIN(4.0, MAX(0.5, val));
+}
+
++ (NSArray<NSNumber *> *)stackFrom:(id)raw slot:(NSInteger)slot {
+    NSMutableOrderedSet<NSNumber *> *stack = [NSMutableOrderedSet orderedSet];
+    for (id number in [raw isKindOfClass:[NSArray class]] ? raw : @[]) {
+        NSInteger value = [number respondsToSelector:@selector(integerValue)] ? [number integerValue] : 0;
+        if (value >= 1 && value <= RCWidgetSlotCount) [stack addObject:@(value)];
+    }
+    if (stack.count && ![stack containsObject:@(slot)]) [stack insertObject:@(slot) atIndex:0];
+    return stack.count > 1 ? stack.array : @[];
 }
 
 + (NSMutableDictionary<NSString *, id> *)normalizedWidgetsConfig:(nullable id)rawWidgets {
@@ -506,6 +551,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if ([src[@"controlCenter"] respondsToSelector:@selector(integerValue)]) {
                 entry[@"controlCenter"] = @(MAX(0, MIN(RCWidgetSizeCount, [src[@"controlCenter"] integerValue])));
             }
+            entry[@"controlCenterStack"] = [self stackFrom:src[@"controlCenterStack"] slot:slot];
             entry[@"columns"] = [self sizesFrom:src[@"columns"] defaults:entry[@"columns"] columns:YES];
             entry[@"rows"] = [self sizesFrom:src[@"rows"] defaults:entry[@"rows"] columns:NO];
             entry[@"manual"] = [self manualFrom:src[@"manual"]];
@@ -602,6 +648,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
 + (void)removeSlot:(NSInteger)slot fromWidgets:(NSMutableDictionary<NSString *, id> *)widgets {
     for (NSMutableDictionary *entry in widgets[@"slots"]) {
         if ([entry[@"slot"] integerValue] == slot) [entry setDictionary:[self defaultSlotDictionary:slot]];
+        else entry[@"controlCenterStack"] = [self stackFrom:[entry[@"controlCenterStack"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", @(slot)]] slot:[entry[@"slot"] integerValue]];
     }
 }
 
