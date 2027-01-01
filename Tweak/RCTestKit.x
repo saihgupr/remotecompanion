@@ -346,13 +346,22 @@ static NSDictionary *RCTKProbeWith(BOOL light) {
     if ([NSThread isMainThread]) readUI(); else dispatch_sync(dispatch_get_main_queue(), readUI);
     [probe addEntriesFromDictionary:ui];
 
-    // Audio volume (0-1)
+    // Audio volume (0-1): the one the buttons change now, with its category (a call and a voice chat
+    // have their own), and the media volume, which the Volume condition and set-vol use
     id av = RCTKShared(@"AVSystemController", @"sharedAVSystemController");
     SEL activeSel = NSSelectorFromString(@"getActiveCategoryVolume:andName:");
     if ([av respondsToSelector:activeSel]) {
         float volume = -1;
-        NSString *name = nil;
-        if (((BOOL (*)(id, SEL, float *, NSString **))objc_msgSend)(av, activeSel, &volume, &name)) probe[@"volume"] = @(volume);
+        NSString * __autoreleasing name = nil;
+        if (((BOOL (*)(id, SEL, float *, NSString * __autoreleasing *))objc_msgSend)(av, activeSel, &volume, &name)) {
+            probe[@"volume"] = @(volume);
+            if (name.length) probe[@"volumeCategory"] = [name copy];
+        }
+    }
+    SEL categorySel = NSSelectorFromString(@"getVolume:forCategory:");
+    if ([av respondsToSelector:categorySel]) {
+        float volume = -1;
+        if (((BOOL (*)(id, SEL, float *, NSString *))objc_msgSend)(av, categorySel, &volume, @"Audio/Video")) probe[@"mediaVolume"] = @(volume);
     }
 
     dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_NOW);
@@ -449,7 +458,7 @@ static NSDictionary *RCTKTakeSnapshot(void) {
     NSDictionary *probe = RCTKProbe();
     NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
     snapshot[@"t"] = probe[@"t"];
-    for (NSString *key in @[@"wifiEnabled", @"bluetoothPowered", @"lowPowerMode", @"rotationLocked", @"darkMode", @"flashlightOn", @"volume", @"autoLockSeconds"]) {
+    for (NSString *key in @[@"wifiEnabled", @"bluetoothPowered", @"lowPowerMode", @"rotationLocked", @"darkMode", @"flashlightOn", @"mediaVolume", @"autoLockSeconds"]) {
         if (probe[key] && probe[key] != [NSNull null]) snapshot[key] = probe[key];
     }
     NSString *dnd = [probe[@"status"][@"dnd"] uppercaseString];
@@ -493,8 +502,8 @@ static NSDictionary *RCTKRestore(void) {
         int seconds = [snapshot[@"autoLockSeconds"] intValue];
         [commands addObject:seconds >= INT_MAX ? @"autolock never" : [NSString stringWithFormat:@"autolock %d", seconds]];
     }
-    if (snapshot[@"volume"] && fabs([now[@"volume"] doubleValue] - [snapshot[@"volume"] doubleValue]) > 0.01) {
-        [commands addObject:[NSString stringWithFormat:@"set-vol %.2f", [snapshot[@"volume"] doubleValue] * 100.0]];
+    if (snapshot[@"mediaVolume"] && fabs([now[@"mediaVolume"] doubleValue] - [snapshot[@"mediaVolume"] doubleValue]) > 0.01) {
+        [commands addObject:[NSString stringWithFormat:@"set-vol %.2f", [snapshot[@"mediaVolume"] doubleValue] * 100.0]];
     }
 
     NSMutableArray *results = [NSMutableArray array];
@@ -698,8 +707,8 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
     } else {
         RCTKRecordResult(run, @"conditions.battery", @"skip", @{ @"reason": @"battery level too close to 0 or 100", @"level": @(battery) }, -1);
     }
-    if (p[@"volume"]) {
-        double volume = [p[@"volume"] doubleValue] * 100.0;
+    if (p[@"mediaVolume"]) {
+        double volume = [p[@"mediaVolume"] doubleValue] * 100.0;
         if (volume >= 10 && volume <= 90) {
             expect(@"conditions.volume.above", @"volume", [NSString stringWithFormat:@"ABOVE %.0f", volume - 5], YES);
             expect(@"conditions.volume.below", @"volume", [NSString stringWithFormat:@"BELOW %.0f", volume + 5], YES);
@@ -837,10 +846,16 @@ static void RCTKSuiteToggles(NSMutableDictionary *run, BOOL disruptive) {
 
     // Volume: an absolute level, then one step up and back down (1/16 per step)
     id (^volume)(void) = ^id {
-        id level = RCTKProbeLight()[@"volume"];
+        id level = RCTKProbeLight()[@"mediaVolume"];
         return level ? @(round([level doubleValue] * 1000) / 1000) : nil;
     };
     RCTKToggleStep(run, @"toggles.volume.set", @"set-vol 25", volume, @0.25, @"volume", @"ABOVE 20");
+    // The steps change what the buttons change, which isn't the media volume during a call or a voice chat
+    NSString *category = RCTKProbeLight()[@"volumeCategory"];
+    if (category && ![category hasPrefix:@"Audio/Video"]) {
+        RCTKRecordResult(run, @"toggles.volume.steps", @"skip", @{ @"reason": @"the buttons aren't changing the media volume now", @"category": category }, -1);
+        return;
+    }
     RCTKToggleStep(run, @"toggles.volume.up", @"volume up", volume, @0.313, @"volume", @"ABOVE 30");
     RCTKToggleStep(run, @"toggles.volume.down", @"volume down", volume, @0.25, @"volume", @"BELOW 30");
 }
@@ -3181,12 +3196,12 @@ NSString *RCTKHandleCommand(NSString *args) {
     NSMutableDictionary *params = [NSMutableDictionary dictionary];
     // "testkit suite/run name=guided&steps=a,b" - options as a query string, like the HTTP API's
     if (rest && [rest rangeOfString:@"="].location != NSNotFound && [rest rangeOfString:@" "].location == NSNotFound) {
-        NSURLComponents *components = [NSURLComponents new];
-        components.percentEncodedQuery = rest;
+        // Parsed as a link, which refuses odd characters (a stray quote); percentEncodedQuery throws on them
+        NSURLComponents *components = [NSURLComponents componentsWithString:[@"?" stringByAppendingString:rest]];
         for (NSURLQueryItem *item in components.queryItems) {
             if (item.value) params[item.name] = item.value;
         }
-        rest = nil;
+        if (components) rest = nil;
     } else if ([endpoint isEqualToString:@"journal"] && rest) {
         params[@"since"] = rest;
     }
