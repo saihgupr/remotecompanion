@@ -614,6 +614,7 @@ static void RCTKSuiteConditions(NSMutableDictionary *run) {
         @[@"rotation_lock", @[@"LOCKED", @"UNLOCKED"], yesNo(p[@"rotationLocked"], @"LOCKED", @"UNLOCKED") ?: none],
         @[@"appearance", @[@"DARK", @"LIGHT"], yesNo(p[@"darkMode"], @"DARK", @"LIGHT") ?: none],
         @[@"flashlight", @[@"ON", @"OFF"], RCTKOnOff(p[@"flashlightOn"]) ?: none],
+        @[@"camera", @[@"ON", @"OFF"], none],
         @[@"screenrecord", @[@"ACTIVE", @"INACTIVE"], yesNo(p[@"screenCaptured"], @"ACTIVE", @"INACTIVE") ?: none],
         @[@"charging", @[@"CHARGING", @"NOT_CHARGING"], yesNo(p[@"battery"][@"charging"], @"CHARGING", @"NOT_CHARGING") ?: none],
         // The sensor's last report; with none yet, whoever runs the test is looking at the

@@ -42,6 +42,7 @@ RemoteCommand_FILES += RCWidgetPlaces.m
 RemoteCommand_FILES += RCWidgetStacks.m
 RemoteCommand_FILES += RCRowWidget.m
 RemoteCommand_FILES += RCMQTT.m
+RemoteCommand_FILES += RCCameraUse.m
 RemoteCommand_FILES += RCLocationTriggers.m
 RemoteCommand_FILES += RCAssistant.m
 RemoteCommand_FILES += RCAssistantOverlay.m

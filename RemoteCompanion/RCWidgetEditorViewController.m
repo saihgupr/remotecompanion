@@ -5,6 +5,7 @@
 #import "RCWidgetCanvasView.h"
 #import "RCWidgetStackViewController.h"
 #import "RCWidgetStore.h"
+#import "RCWidgetShare.h"
 #import "RCConfigManager.h"
 #import "RCSymbolPickerViewController.h"
 #import "RCTriggerPickerViewController.h"
@@ -46,6 +47,7 @@ static NSString *const RowActions = @"actions";
 static NSString *const RowValue = @"value";
 static NSString *const RowRemove = @"remove";
 static NSString *const RowRemoveWidget = @"removeWidget";
+static NSString *const RowShareWidget = @"shareWidget";
 
 // What a tap runs, with the name, icon and color a new button for it gets
 typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nullable icon, NSString *_Nullable tint, NSString *type, NSString *ref);
@@ -531,11 +533,11 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (!btn) {
         NSArray *look = @[RowTitle, RowHeader, RowShowNames, RowStyle, RowIconPosition, RowTapEffect];
         NSArray *layout = thin ? @[RowColumns, RowPosition] : @[RowColumns, RowRows, RowPosition];
-        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, [self.slotDict[@"controlCenter"] integerValue] ? @[RowControlCenter, RowControlCenterStack] : @[RowControlCenter], @[RowRemoveWidget]] : @[layout, look, @[RowRemoveWidget]];
+        return [RCConfigManager supportsControlCenterButtons] ? @[layout, look, [self.slotDict[@"controlCenter"] integerValue] ? @[RowControlCenter, RowControlCenterStack] : @[RowControlCenter], @[RowShareWidget, RowRemoveWidget]] : @[layout, look, @[RowShareWidget, RowRemoveWidget]];
     }
     BOOL shown = [btn[@"value"] length] > 0, hasIcon = ![btn[@"iconStyle"] isEqual:RCWidgetIconStyleNone];
     // A button without its normal icon always has its name: it would be empty
-    NSArray *look = shown || !btn[@"iconStyle"] ? @[RowName, RowShowName, RowIconStyle] : @[RowName, RowIconStyle];
+    NSArray *look = shown || !btn[@"iconStyle"] ? @[RowName, RowShowName, RowStyle, RowIconStyle] : @[RowName, RowStyle, RowIconStyle];
     if (!btn[@"iconStyle"]) look = [look arrayByAddingObject:RowIconFit]; // in the corner it stays small
     if (hasIcon && !(!btn[@"iconStyle"] && [self fitsIcon])) look = [look arrayByAddingObject:RowIconSize];
     if (hasIcon) look = [look arrayByAddingObjectsFromArray:@[RowIcon, RowColor]];
@@ -876,7 +878,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (row == RowTapEffect) return [self switchCellWithText:@"Tap Effect" on:[self.slotDict[@"tapEffect"] boolValue] action:@selector(tapEffectChanged:)];
     if (row == RowColor) return [self colorCellForButton:btn];
     if (row == RowStyle) {
-        NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]];
+        NSUInteger style = [[RCWidgetStore availableTileStyles] indexOfObject:[RCWidgetStore tileStyleOfButton:btn inSlot:self.slotDict]];
         return [self choiceCellWithText:@"Tile Style" choices:@[@"Neutral", @"Badge", @"Plain"] selected:(NSInteger)style action:@selector(tileStyleChanged:)];
     }
     if (row == RowControlCenter) return [self controlCenterCell];
@@ -900,6 +902,11 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     }
     if (row == RowValue) return [self valueCellForButton:btn];
     if (row == RowActions) return [self actionCellForButton:btn];
+    if (row == RowShareWidget) {
+        UITableViewCell *cell = [self cellWithText:@"Share Widget" detail:nil];
+        cell.textLabel.textColor = [UIColor systemBlueColor];
+        return cell;
+    }
     UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value" : @"Remove Button" detail:nil];
     cell.textLabel.textColor = [UIColor systemRedColor];
     return cell;
@@ -917,6 +924,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     else if (row == RowRemove) [self removeSelectedButton];
     else if (row == RowRemoveWidget) [self removeWidget];
     else if (row == RowControlCenterStack) [self editControlCenterStack];
+    else if (row == RowShareWidget) [RCWidgetShare shareSlot:self.slotNumber from:self source:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self pickOtherAction];
     else if (row == RowActions && [self buttonHasActions:btn]) {
@@ -1114,7 +1122,12 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 }
 
 - (void)tileStyleChanged:(UISegmentedControl *)sender {
-    self.slotDict[@"tileStyle"] = [RCWidgetStore availableTileStyles][(NSUInteger)sender.selectedSegmentIndex];
+    NSString *style = [RCWidgetStore availableTileStyles][(NSUInteger)sender.selectedSegmentIndex];
+    NSMutableDictionary *btn = [self selectedButton];
+    if (!btn) self.slotDict[@"tileStyle"] = style;
+    // As the widget's it follows that one again
+    else if ([style isEqualToString:[RCWidgetStore sanitizedTileStyle:self.slotDict[@"tileStyle"]]]) [btn removeObjectForKey:@"tileStyle"];
+    else btn[@"tileStyle"] = style;
     [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self persistSlotState];
 }

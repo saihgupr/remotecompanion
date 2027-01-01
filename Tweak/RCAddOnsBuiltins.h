@@ -192,6 +192,7 @@ static NSString *const kRCAOBuiltinCommands[] = {
     @"bt toggle",
     @"bt toggle until tomorrow",
     @"button triggers",
+    @"camera status",
     @"carplay status",
     @"cell off",
     @"cell on",

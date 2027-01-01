@@ -331,6 +331,7 @@ Configure these in the `RemoteCompanion` app for custom action sequences. Tip: *
   - **Battery Level**: Fire once when the battery drops to or rises to a chosen level from 1 to 100%.
   - **Focus**: Run when a chosen Focus, or any Focus, turns on or off.
   - **Airplane Mode**: Airplane Mode On and Airplane Mode Off, when Airplane Mode flips on or off.
+  - **Camera**: Camera Started and Camera Stopped, when an app starts or stops using a camera.
   - **Find My Sound**: Run when Play Sound is sent to the phone from Find My or iCloud.com.
   - **Rotation**: Rotated to Landscape / Portrait, after a half-second settle. These follow the screen, so orientation lock and the app in front decide when they fire.
   - **Physical Orientation**: Portrait Up, Landscape Left, Landscape Right or Portrait Upside Down, from the accelerometer, so it fires however the phone is actually held even with orientation lock on. Face up and face down are ignored.

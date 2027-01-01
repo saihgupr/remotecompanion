@@ -14,6 +14,7 @@ RemoteCompanion_CFLAGS = -fobjc-arc -I../Tweak
 RemoteCompanion_FILES += RCNewTriggerViewController.m RCNotificationTapTriggerViewController.m RCNotificationEditorViewController.m RCNotifyCommand.m
 RemoteCompanion_FILES += RCIAmLazySettingsViewController.m
 RemoteCompanion_FILES += RCWhatsNew.m
+RemoteCompanion_FILES += RCWidgetShare.m
 RemoteCompanion_FILES += RCOnboarding.m
 RemoteCompanion_FILES += RCAddOnStoreViewController.m
 RemoteCompanion_FILES += RCTriggerPickerViewController.m RCConditionComposer.m RCRulesViewController.m RCRuleEditorViewController.m
