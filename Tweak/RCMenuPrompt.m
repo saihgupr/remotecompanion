@@ -56,6 +56,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
 
 @interface RCMenuCard : NSObject
 @property (nonatomic) BOOL glass;
+@property (nonatomic) BOOL numbers;
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UILabel *countdown;
 @property (nonatomic, copy) void (^onPick)(NSInteger index);
@@ -120,7 +121,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     [row addSubview:label];
     [NSLayoutConstraint activateConstraints:@[
-        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:46],
+        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:image ? 46 : 20],
         [label.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
         [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
     ]];
@@ -214,6 +215,12 @@ static UIWindowScene *RCMenuWindowScene(void) {
     rows.translatesAutoresizingMaskIntoConstraints = NO;
     [scroll addSubview:rows];
     [options enumerateObjectsUsingBlock:^(NSDictionary *option, NSUInteger i, BOOL *stop) {
+        NSString *name = [option[@"name"] description].length ? [option[@"name"] description] : [NSString stringWithFormat:@"Option %lu", (unsigned long)i + 1];
+        // Its own icon, or its number in a circle when Number Icons is on
+        NSString *icon = [option[@"icon"] description];
+        if (!icon.length || ![UIImage systemImageNamed:icon]) {
+            icon = !self.numbers ? @"" : i < 50 ? [NSString stringWithFormat:@"%lu.circle.fill", (unsigned long)i + 1] : @"circle.fill";
+        }
         UIView *line = [[UIView alloc] init];
         line.backgroundColor = self.glass ? [UIColor colorWithWhite:1 alpha:0.2] : [UIColor separatorColor];
         [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
@@ -224,17 +231,13 @@ static UIWindowScene *RCMenuWindowScene(void) {
             line.backgroundColor = UIColor.clearColor;
             [line addSubview:divider];
             [NSLayoutConstraint activateConstraints:@[
-                [divider.leadingAnchor constraintEqualToAnchor:line.leadingAnchor constant:46],
+                [divider.leadingAnchor constraintEqualToAnchor:line.leadingAnchor constant:(icon.length ? 46 : 20)],
                 [divider.trailingAnchor constraintEqualToAnchor:line.trailingAnchor],
                 [divider.topAnchor constraintEqualToAnchor:line.topAnchor],
                 [divider.bottomAnchor constraintEqualToAnchor:line.bottomAnchor]
             ]];
         }
         [rows addArrangedSubview:line];
-        NSString *name = [option[@"name"] description].length ? [option[@"name"] description] : [NSString stringWithFormat:@"Option %lu", (unsigned long)i + 1];
-        // Its own icon, or its number in a circle
-        NSString *icon = [option[@"icon"] description];
-        if (!icon.length || ![UIImage systemImageNamed:icon]) icon = i < 50 ? [NSString stringWithFormat:@"%lu.circle.fill", (unsigned long)i + 1] : @"circle.fill";
         [rows addArrangedSubview:self.glass ? [self glassRowWithTitle:name icon:icon tag:(NSInteger)i] : [self rowWithTitle:name icon:icon tag:(NSInteger)i cancel:NO]];
     }];
     [stack addArrangedSubview:scroll];
@@ -312,7 +315,7 @@ static UIWindowScene *RCMenuWindowScene(void) {
 
 @end
 
-NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL glass, BOOL (^stopped)(void)) {
+NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, double timeout, BOOL glass, BOOL numbers, BOOL (^stopped)(void)) {
     if ([NSThread isMainThread]) return RCMenuPromptCancelled; // it waits; the main thread can't
     __block NSInteger picked = RCMenuPromptTimedOut;
     __block BOOL done = NO;
@@ -322,6 +325,7 @@ NSInteger RCMenuPromptRun(NSString *title, NSArray<NSDictionary *> *options, dou
     dispatch_sync(dispatch_get_main_queue(), ^{
         card = [[RCMenuCard alloc] init];
         card.glass = glass;
+        card.numbers = numbers;
         card.onPick = ^(NSInteger index) {
             if (done) return;
             done = YES;

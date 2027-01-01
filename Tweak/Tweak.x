@@ -7699,9 +7699,10 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             continue;
         } else if ([type isEqualToString:@"menu"]) {
             // Choose from Menu: { title, timeout (s, 0 for none; 10 when missing), timeoutOption (the
-            // option a timeout picks; Cancel when missing) } ... menu_option { name, icon } ...
-            // end_menu. The option picked runs; Cancel (or a tap outside the card) ends the run.
-            // Menus nest: only this one's own options count.
+            // option a timeout picks; Cancel when missing), menuNumbers (number icons for options
+            // without one; off when missing) } ... menu_option { name, icon } ... end_menu. The
+            // option picked runs; Cancel (or a tap outside the card) ends the run. Menus nest: only
+            // this one's own options count.
             NSMutableArray<NSNumber *> *optionAt = [NSMutableArray array];
             NSMutableArray<NSDictionary *> *options = [NSMutableArray array];
             // timeoutOption counts every option, disabled ones too (as the app and the Web UI list them)
@@ -7731,7 +7732,7 @@ static void rc_execute_action_sequence_body(NSArray *actions, NSString *triggerK
             NSString *title = rc_fill_placeholders([dictAction[@"title"] description] ?: @"");
             SRLogMin(@"[%@] Choose from Menu '%@': %lu options", triggerKey, title, (unsigned long)options.count);
             RCTKEvent(@"menu", @{ @"trigger": triggerKey ?: @"", @"title": title, @"options": [options valueForKey:@"name"] });
-            NSInteger picked = RCMenuPromptRun(title, options, timeout, ![dictAction[@"menuAppearance"] isEqual:@"classic"], ^BOOL { return rc_run_stopped(); });
+            NSInteger picked = RCMenuPromptRun(title, options, timeout, ![dictAction[@"menuAppearance"] isEqual:@"classic"], [dictAction[@"menuNumbers"] boolValue], ^BOOL { return rc_run_stopped(); });
             if (picked == RCMenuPromptTimedOut) {
                 id choice = dictAction[@"timeoutOption"];
                 NSInteger index = [choice respondsToSelector:@selector(integerValue)] ? [choice integerValue] : -1;
@@ -18821,7 +18822,7 @@ static NSString *rc_power_command(BOOL restart, BOOL ask) {
     if (atomic_exchange(&asking, true)) return @"Already asking\n";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *title = restart ? @"Reboot?\nThe jailbreak will turn off." : @"Shut Down?\nThe jailbreak will turn off.";
-        NSInteger picked = RCMenuPromptRun(title, @[@{ @"name": restart ? @"Reboot" : @"Shut Down", @"icon": @"power" }], 30, NO, nil);
+        NSInteger picked = RCMenuPromptRun(title, @[@{ @"name": restart ? @"Reboot" : @"Shut Down", @"icon": @"power" }], 30, NO, NO, nil);
         atomic_store(&asking, false);
         if (picked == 0) rc_power_off(restart);
         else SRLogMin(@"[RCSystem] %@ not confirmed", restart ? @"Reboot" : @"Shut Down");
