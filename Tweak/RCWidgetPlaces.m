@@ -169,9 +169,9 @@ static BOOL rc_places_app_exists(void) {
     return url.path.length && [[NSFileManager defaultManager] fileExistsAtPath:url.path];
 }
 
-// iOS shows widgets it just got back empty until it reads them again, which can take minutes. Asks for that
-// now, and once more for a device that is still busy starting.
-static void rc_places_refresh(NSDictionary *layout) {
+// iOS can show widgets empty until it reads them again, which can take minutes: ones it just got back, and
+// after a respring. Asks for that after each of the delays, as the device may still be busy starting.
+static void rc_places_refresh(NSDictionary *layout, NSArray<NSNumber *> *delays) {
     NSMutableSet<NSString *> *kinds = [NSMutableSet set];
     for (NSArray *page in [rc_places_list(layout, @"iconLists") arrayByAddingObject:rc_places_list(layout, @"today")]) {
         for (id icon in page) {
@@ -181,7 +181,8 @@ static void rc_places_refresh(NSDictionary *layout) {
             }
         }
     }
-    for (NSNumber *delay in @[@3, @30]) {
+    if (!kinds.count) return;
+    for (NSNumber *delay in delays) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay.longLongValue * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             @try {
                 // iOS 17, then iOS 14 to 16
@@ -192,9 +193,9 @@ static void rc_places_refresh(NSDictionary *layout) {
                 for (NSString *kind in kinds) {
                     ((void (*)(id, SEL, id, id, id, id))objc_msgSend)(service, reloadSel, kind, @"com.saihgupr.remotecompanion", @"rc-widget-update", ^(__unused NSError *error) {});
                 }
-                SRLogMin(@"[RCWidget] Refreshed %lu returned widget(s)", (unsigned long)kinds.count);
+                SRLogMin(@"[RCWidget] Refreshed %lu widget(s)", (unsigned long)kinds.count);
             } @catch (NSException *exception) {
-                SRLogMin(@"[RCWidget] Could not refresh the returned widgets: %@", exception.reason);
+                SRLogMin(@"[RCWidget] Could not refresh the widgets: %@", exception.reason);
             }
         });
     }
@@ -223,7 +224,7 @@ static void rc_places_restore(NSDictionary *saved) {
             if (merged) {
                 ((void (*)(id, SEL, id))objc_msgSend)(model, importSel, merged);
                 SRLogMin(@"[RCWidget] Put back the widgets iOS removed while RC wasn't there");
-                rc_places_refresh(merged);
+                rc_places_refresh(merged, @[@3, @30]);
             } else if (layout && !rc_places_has_ours(layout)) {
                 // There's no place left for them: they don't appear out of nowhere some day
                 [[NSFileManager defaultManager] removeItemAtPath:kSavedPath error:nil];
@@ -231,6 +232,12 @@ static void rc_places_restore(NSDictionary *saved) {
         } @catch (NSException *exception) {
             SRLogMin(@"[RCWidget] Could not put the widgets back: %@", exception.reason);
         }
+    });
+}
+
+void RCWidgetPlacesStart(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        rc_places_refresh([NSDictionary dictionaryWithContentsOfFile:kLayoutPath], @[@3, @15]);
     });
 }
 

@@ -72,6 +72,7 @@ All notable changes to this project will be documented in this file.
 - **Finger counts are easier to find**: New Trigger lists 2–5 Fingers under each multi-finger gesture, and searching for a count such as `3-finger` finds them. On the trigger's page the count is changed from a hand icon at the left of the other buttons, in place of the words.
 
 ### Fixed
+- **Widgets after a respring**: RC's widgets on the Home Screen and in Today View could stay empty until the app was opened. They are now refreshed a few seconds after every respring.
 - **Flashlight while the camera is in use**: the flashlight actions and `rc flashlight` said the light was on, but iOS keeps its flashlight off while an app uses the camera. They now light the torch of that app's camera, without stopping it, and the brightness levels work too. If the light can't be turned on, such as with the front camera, the command says so.
 - **Haptics while the camera is in use**: iOS plays no haptics while an app records sound, so triggers gave none with the Camera open or in a video call. They now play there too.
 - **Opening RemoteCompanion from a small widget**: Previous App, Open App and the other actions that open RemoteCompanion now do so from a button on a small widget. Before, Previous App did nothing there right after leaving RemoteCompanion.
