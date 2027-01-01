@@ -53,6 +53,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Menu time limit off by default**: a new Choose from Menu waits until an option or Cancel is tapped, in the app and the Web UI. Time Limit still offers 5, 10, 15, 30 and 60 s.
 - **Menu number icons optional**: an option without an icon no longer shows its number in a circle since Number Icons is off by default. Choose from Menu has a Number Icons switch, in the app and the Web UI.
+- **Replay Onboarding removed**: Settings no longer has the Replay Onboarding row. Onboarding still shows on a first install.
 - **Drag a block's top or bottom row to nest actions**: dragging an If, Repeat or Menu block used to move the whole block, its If and End rows together. Now the row you hold moves on its own, so dragging a block's bottom row down past actions nests them, and dragging its top row down past them takes them out of the block. Blocks stay whole either way.
 - **Widget button settings**: a button's width and height come first, under the preview. Behavior shows its action and value with their icons, as in the Triggers list, and Appearance has its name, icon and color.
 - **Widget Trigger**: the trigger without a gesture, for widgets and the Web UI, was called Widget Button. In a widget's Add Button menu it comes first, followed by Existing Trigger, and Action is now Single Action.
