@@ -121,6 +121,10 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
     return btn[@"hideName"] ? ![btn[@"hideName"] boolValue] : [slot[@"showNames"] boolValue];
 }
 
++ (NSString *)tileStyleOfButton:(NSDictionary *)btn inSlot:(NSDictionary *)slot {
+    return [self sanitizedTileStyle:btn[@"tileStyle"] ?: slot[@"tileStyle"]];
+}
+
 + (NSArray<NSNumber *> *)iconScalesOfButton:(NSDictionary *)btn {
     id raw = btn[@"iconScale"];
     NSMutableArray<NSNumber *> *scales = [NSMutableArray array];
@@ -542,6 +546,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
                 NSString *iconStyle = [self trimmedString:rawBtn[@"iconStyle"] maxLength:16];
                 if ([@[RCWidgetIconStyleCorner, RCWidgetIconStyleNone] containsObject:iconStyle]) button[@"iconStyle"] = iconStyle;
                 if ([rawBtn[@"hideName"] respondsToSelector:@selector(boolValue)]) button[@"hideName"] = [rawBtn[@"hideName"] boolValue] ? @YES : @NO;
+                if ([rawBtn[@"tileStyle"] isKindOfClass:[NSString class]]) button[@"tileStyle"] = [self sanitizedTileStyle:rawBtn[@"tileStyle"]];
                 NSArray<NSNumber *> *iconScales = [self iconScalesOfButton:rawBtn], *iconFits = [self iconFitsOfButton:rawBtn];
                 if ([NSSet setWithArray:iconScales].count > 1 || iconScales.firstObject.integerValue != 100) button[@"iconScale"] = iconScales;
                 if ([iconFits containsObject:@YES]) button[@"iconFit"] = iconFits;
@@ -722,6 +727,7 @@ static NSString *const kRCAppGroupsRoot = @"/var/mobile/Containers/Shared/AppGro
             if (btn[@"iconFit"]) shown[@"iconFits"] = btn[@"iconFit"];
             if (btn[@"iconScale"]) shown[@"iconScales"] = btn[@"iconScale"];
             if (btn[@"hideName"]) shown[@"hideName"] = btn[@"hideName"];
+            if (btn[@"tileStyle"]) shown[@"tileStyle"] = btn[@"tileStyle"];
             if ([ownCells containsObject:@YES]) {
                 NSMutableArray<RCWidgetCellArray *> *places = [NSMutableArray array];
                 for (NSArray<RCWidgetCellArray *> *all in cells) [places addObject:all.count ? all[index] : @[]];

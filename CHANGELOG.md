@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
 - **Show Name for each button**: a button can show or hide its name whatever the widget's Show Names says.
+- **Tile Style for each button**: a button or value in a widget can be Neutral, Badge or Plain whatever the widget's Tile Style says.
 - **Widget icon size**: each button and value in a widget has an Icon Size, from 50% to 400%, for example to fill a larger button. The icon grows as far as there is room beside its name or value. Fit Icon to Button always uses all of that room. Each widget size has its own.
 - **Manual widget positions and sizes**: in Settings > Widgets, Position can be Manual for each size of a widget. Buttons and values then stay where they are dropped, with empty places between them, and dropping one on another swaps them. With Manual or Automatic, a selected one has a Width and a Height, to cover more than one place, such as Now Playing across the whole widget. With Automatic the others follow in order. A larger button never hides another: the widget gets another column or row when it needs one. The Home Screen, the preview and Control Center show the same layout.
 - **Wi-Fi Off Until Tomorrow**: the Wi-Fi action can turn Wi-Fi off the way Control Center does, which disconnects it until the next day, and toggle it that way (`rc wifi off until tomorrow`, `rc wifi toggle until tomorrow`). The Wi-Fi condition has Off Until Tomorrow too; Off is true in that state as well.
@@ -73,6 +74,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Flashlight while the camera is in use**: the flashlight actions and `rc flashlight` said the light was on, but iOS keeps its flashlight off while an app uses the camera. They now light the torch of that app's camera, without stopping it, and the brightness levels work too. If the light can't be turned on, such as with the front camera, the command says so.
 - **Haptics while the camera is in use**: iOS plays no haptics while an app records sound, so triggers gave none with the Camera open or in a video call. They now play there too.
+- **Opening RemoteCompanion from a small widget**: Previous App, Open App and the other actions that open RemoteCompanion now do so from a button on a small widget. Before, Previous App did nothing there right after leaving RemoteCompanion.
 - **Crash when leaving Split View**: with the handle dragged all the way toward the trigger, rotating back to portrait could close the app in the Compact layout.
 - **Widgets after a change in Settings**: a change made in Settings > Widgets could take a long time to show on the Home Screen, because iOS puts off updates the app asks for. SpringBoard now updates the widgets about a second after the last change.
 - **Quick taps on two widgets**: a tap on a medium or large widget right after one on a small widget was ignored.
