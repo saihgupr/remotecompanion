@@ -10463,6 +10463,42 @@ static void handle_lock_state_notification(CFNotificationCenterRef center, void 
     });
 }
 
+// Remember the last title and artist each bundle published. YouTube, for one,
+// clears its Now Playing metadata while it plays in Picture in Picture or
+// between videos, which otherwise turns "what's playing" into "Playing on YouTube".
+static NSMutableDictionary<NSString *, NSDictionary *> *rc_player_metadata_cache(void) {
+    static NSMutableDictionary *cache = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+    return cache;
+}
+
+static void rc_player_remember_metadata(NSString *bundleID, NSString *title, NSString *artist) {
+    if (bundleID.length == 0 || title.length == 0) return;
+    NSDictionary *entry = @{
+        @"title": [title copy],
+        @"artist": artist.length ? [artist copy] : @"",
+        @"at": @([[NSDate date] timeIntervalSince1970]),
+    };
+    @synchronized (rc_player_metadata_cache()) {
+        rc_player_metadata_cache()[bundleID] = entry;
+    }
+}
+
+static NSDictionary *rc_player_remembered_metadata(NSString *bundleID) {
+    if (bundleID.length == 0) return nil;
+    @synchronized (rc_player_metadata_cache()) {
+        NSDictionary *entry = rc_player_metadata_cache()[bundleID];
+        if (![entry isKindOfClass:[NSDictionary class]]) return nil;
+        NSNumber *at = entry[@"at"];
+        if ([at isKindOfClass:[NSNumber class]] && [[NSDate date] timeIntervalSince1970] - at.doubleValue > 6 * 60 * 60) {
+            [rc_player_metadata_cache() removeObjectForKey:bundleID];
+            return nil;
+        }
+        return entry;
+    }
+}
+
 static BOOL g_mediaStateInitialized = NO;
 static BOOL g_lastMediaPlayingState = NO;
 static CFAbsoluteTime g_mediaPausedSince = 0; // since when what's loaded is paused, 0 while it plays
@@ -10486,6 +10522,7 @@ static void handle_media_state_change() {
                 NSDictionary *info = (__bridge NSDictionary *)information;
                 NSString *title = info ? (info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle] ?: @"") : @"";
                 NSString *artist = info ? (info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist] ?: @"") : @"";
+                if (title.length > 0) rc_player_remember_metadata(bundleID, title, artist);
                 
                 BOOL playingChanged = NO;
                 BOOL trackChanged = NO;
@@ -16770,6 +16807,37 @@ static NSString *rc_player_spotify_info(NSString *expectedTitle, BOOL *isLocalOu
     return uri;
 }
 
+// The video and title RCYouTube last saw inside the YouTube app, kept in its container
+// so player info can name the video while YouTube plays in Picture in Picture without
+// publishing Now Playing metadata of its own.
+static NSDictionary *rc_player_youtube_helper_info(void) {
+    Class proxyClass = objc_getClass("LSApplicationProxy");
+    if (proxyClass) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+        id proxy = [proxyClass performSelector:@selector(applicationProxyForIdentifier:) withObject:@"com.google.ios.youtube"];
+        NSURL *dataURL = [proxy respondsToSelector:@selector(dataContainerURL)] ? [proxy performSelector:@selector(dataContainerURL)] : nil;
+#pragma clang diagnostic pop
+        if ([dataURL isKindOfClass:[NSURL class]]) {
+            NSString *path = [dataURL.path stringByAppendingPathComponent:@"Documents/RCYouTube.nowplaying"];
+            NSData *data = [NSData dataWithContentsOfFile:path];
+            if (data.length > 0) {
+                id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                if ([parsed isKindOfClass:[NSDictionary class]]) return parsed;
+            }
+        }
+    }
+    NSString *appsRoot = @"/var/mobile/Containers/Data/Application";
+    for (NSString *entry in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:appsRoot error:nil]) {
+        NSString *path = [[appsRoot stringByAppendingPathComponent:entry] stringByAppendingPathComponent:@"Documents/RCYouTube.nowplaying"];
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (data.length == 0) continue;
+        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if ([parsed isKindOfClass:[NSDictionary class]]) return parsed;
+    }
+    return nil;
+}
+
 // What is playing, as the fields player info prints and /api/nowplaying serves. rawOut, when
 // given, gets MediaRemote's own dictionary so player info --raw can show an app's keys.
 // Call it off the main thread: it waits on MediaRemote's main-queue callbacks for up to 3 s.
@@ -16795,12 +16863,25 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
     });
     dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
 
-    sema = dispatch_semaphore_create(0);
-    MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
-        if (information) nowPlaying = [(__bridge NSDictionary *)information copy];
-        dispatch_semaphore_signal(sema);
-    });
-    dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+    for (int attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+            usleep(150 * 1000);
+            nowPlaying = nil;
+        }
+        __block BOOL answered = NO;
+        dispatch_semaphore_t infoSema = dispatch_semaphore_create(0);
+        MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
+            if (information) nowPlaying = [(__bridge NSDictionary *)information copy];
+            answered = YES;
+            dispatch_semaphore_signal(infoSema);
+        });
+        int64_t waitNs = attempt == 0 ? (int64_t)(1.0 * NSEC_PER_SEC) : (int64_t)(0.4 * NSEC_PER_SEC);
+        dispatch_semaphore_wait(infoSema, dispatch_time(DISPATCH_TIME_NOW, waitNs));
+        if (!answered) break;
+        id foundTitle = nowPlaying ? nowPlaying[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle] : nil;
+        if ([foundTitle isKindOfClass:[NSString class]] && [foundTitle length] > 0) break;
+        if (bundleID.length == 0) break;
+    }
 
     if (rawOut) *rawOut = nowPlaying;
 
@@ -16810,6 +16891,36 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
         id artistValue = nowPlaying[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
         if ([titleValue isKindOfClass:[NSString class]]) title = titleValue;
         if ([artistValue isKindOfClass:[NSString class]]) artist = artistValue;
+    }
+    if (title.length > 0) {
+        rc_player_remember_metadata(bundleID, title, artist);
+    } else if (bundleID.length > 0) {
+        NSDictionary *remembered = rc_player_remembered_metadata(bundleID);
+        NSString *rememberedTitle = remembered[@"title"];
+        if ([rememberedTitle isKindOfClass:[NSString class]] && rememberedTitle.length > 0) {
+            title = rememberedTitle;
+            if (artist.length == 0) {
+                id rememberedArtist = remembered[@"artist"];
+                if ([rememberedArtist isKindOfClass:[NSString class]]) artist = rememberedArtist;
+            }
+        }
+    }
+    NSDictionary *youtubeHelper = nil;
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"]) {
+        youtubeHelper = rc_player_youtube_helper_info();
+        NSNumber *helperAt = youtubeHelper[@"at"];
+        if ([helperAt isKindOfClass:[NSNumber class]] && [[NSDate date] timeIntervalSince1970] - helperAt.doubleValue > 24 * 60 * 60) {
+            youtubeHelper = nil;
+        }
+        if (title.length == 0) {
+            id helperTitle = youtubeHelper[@"title"];
+            if ([helperTitle isKindOfClass:[NSString class]] && [helperTitle length] > 0) {
+                title = helperTitle;
+                id helperAuthor = youtubeHelper[@"author"];
+                if (artist.length == 0 && [helperAuthor isKindOfClass:[NSString class]]) artist = helperAuthor;
+                rc_player_remember_metadata(bundleID, title, artist);
+            }
+        }
     }
     // MediaRemote itself reports kMRMediaRemoteNowPlayingInfoElapsedTime; the MP keys are
     // what an app puts in its own dictionary, and YouTube publishes only the former.
@@ -16821,6 +16932,13 @@ static NSDictionary *rc_player_snapshot(NSDictionary **rawOut) {
     NSString *identifier = rc_player_info_value(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoExternalContentIdentifier", @"MPNowPlayingInfoPropertyExternalContentIdentifier"]);
     if (identifier.length == 0 && [bundleID isEqualToString:@"com.google.ios.youtube"]) {
         identifier = rc_player_info_value(nowPlaying, @[@"kMRMediaRemoteNowPlayingInfoAssetURL", @"MPNowPlayingInfoPropertyAssetURL", @"kMRMediaRemoteNowPlayingInfoContentItemIdentifier"]);
+    }
+    if ([bundleID isEqualToString:@"com.google.ios.youtube"] && youtubeHelper) {
+        id helperID = youtubeHelper[@"id"];
+        NSString *helperVideoID = [helperID isKindOfClass:[NSString class]] ? rc_player_youtube_id(helperID) : nil;
+        if (helperVideoID.length == 11 && rc_player_youtube_id(identifier).length != 11) {
+            identifier = [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", helperVideoID];
+        }
     }
     NSString *link = nil;
     if ([bundleID isEqualToString:@"com.google.ios.youtube"]) {
