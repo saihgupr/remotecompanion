@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [5.1.0] - 2027-01-03
+## [5.1.0] - 2027-01-02
 
 ### Added
 - **Bluetooth Off Until Tomorrow**: the Bluetooth action can turn Bluetooth off the way Control Center does, which disconnects accessories until the next day, and toggle it that way (`rc bluetooth off until tomorrow`, `rc bluetooth toggle until tomorrow`). The Bluetooth condition has Off Until Tomorrow too. In that state the condition's On no longer matches, and `rc bluetooth status` says OFF (until tomorrow).
