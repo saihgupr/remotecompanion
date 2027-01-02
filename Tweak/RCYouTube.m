@@ -17,6 +17,8 @@
 #import <dlfcn.h>
 
 static NSString *gRCYouTubeVideoID = nil;
+static NSString *gRCYouTubeVideoTitle = nil;
+static NSString *gRCYouTubeVideoAuthor = nil;
 static NSObject *gRCYouTubeLock = nil;
 static IMP gRCYouTubeOriginalSetNowPlayingInfo = NULL;
 static IMP gRCYouTubeOriginalDataTaskHandler = NULL;
@@ -34,6 +36,34 @@ static NSString *RCYouTubeCurrentVideoID(void) {
 
 static NSString *RCYouTubeWatchURL(NSString *videoID) {
     return [NSString stringWithFormat:@"https://www.youtube.com/watch?v=%@", videoID];
+}
+
+static void RCYouTubeCurrentDetails(NSString **titleOut, NSString **authorOut) {
+    @synchronized (gRCYouTubeLock) {
+        if (titleOut) *titleOut = gRCYouTubeVideoTitle;
+        if (authorOut) *authorOut = gRCYouTubeVideoAuthor;
+    }
+}
+
+// Writes the video the app is on where the SpringBoard tweak can read it, so
+// player info still has a title while YouTube plays in Picture in Picture
+// without publishing its own Now Playing metadata.
+static void RCYouTubeWriteNowPlayingFile(void) {
+    NSString *videoID = RCYouTubeCurrentVideoID();
+    if (videoID.length != 11) return;
+    NSString *title = nil;
+    NSString *author = nil;
+    RCYouTubeCurrentDetails(&title, &author);
+    NSMutableDictionary *entry = [NSMutableDictionary dictionary];
+    entry[@"id"] = videoID;
+    if (title.length) entry[@"title"] = title;
+    if (author.length) entry[@"author"] = author;
+    entry[@"at"] = @([[NSDate date] timeIntervalSince1970]);
+    NSData *data = [NSJSONSerialization dataWithJSONObject:entry options:0 error:nil];
+    if (!data) return;
+    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [data writeToFile:[dir stringByAppendingPathComponent:@"RCYouTube.nowplaying"] atomically:YES];
 }
 
 // The 11-character ID in any YouTube link (watch, youtu.be, Shorts, or the app's own scheme).
@@ -64,9 +94,24 @@ static NSString *RCYouTubeIDInURL(NSString *string) {
 // would otherwise replace the dictionary it published.
 static void RCYouTubeSetNowPlayingInfo(id self, SEL _cmd, NSDictionary *info) {
     NSString *videoID = RCYouTubeCurrentVideoID();
-    if (videoID.length == 11 && [info isKindOfClass:[NSDictionary class]]) {
+    NSString *title = nil;
+    NSString *author = nil;
+    RCYouTubeCurrentDetails(&title, &author);
+    if ([info isKindOfClass:[NSDictionary class]] && (videoID.length == 11 || title.length > 0)) {
         NSMutableDictionary *next = [info mutableCopy];
-        next[MPNowPlayingInfoPropertyExternalContentIdentifier] = RCYouTubeWatchURL(videoID);
+        if (videoID.length == 11) next[MPNowPlayingInfoPropertyExternalContentIdentifier] = RCYouTubeWatchURL(videoID);
+        if (title.length) {
+            id currentTitle = next[MPMediaItemPropertyTitle];
+            if (![currentTitle isKindOfClass:[NSString class]] || [currentTitle length] == 0) {
+                next[MPMediaItemPropertyTitle] = title;
+                if (author.length) {
+                    id currentArtist = next[MPMediaItemPropertyArtist];
+                    if (![currentArtist isKindOfClass:[NSString class]] || [currentArtist length] == 0) {
+                        next[MPMediaItemPropertyArtist] = author;
+                    }
+                }
+            }
+        }
         info = next;
     }
     if (gRCYouTubeOriginalSetNowPlayingInfo) {
@@ -78,13 +123,40 @@ static void RCYouTubeSetNowPlayingInfo(id self, SEL _cmd, NSDictionary *info) {
 // MPNowPlayingInfoCenter. Adding the URL here covers that path.
 static void RCYouTubeMRSetNowPlayingInfo(CFDictionaryRef info) {
     NSString *videoID = RCYouTubeCurrentVideoID();
+    NSString *title = nil;
+    NSString *author = nil;
+    RCYouTubeCurrentDetails(&title, &author);
     NSDictionary *dictionary = (__bridge NSDictionary *)info;
-    if (videoID.length == 11 && dictionary) {
+    if (dictionary && (videoID.length == 11 || title.length > 0)) {
         NSMutableDictionary *next = [dictionary mutableCopy];
-        next[@"kMRMediaRemoteNowPlayingInfoExternalContentIdentifier"] = RCYouTubeWatchURL(videoID);
-        next[@"MPNowPlayingInfoPropertyExternalContentIdentifier"] = RCYouTubeWatchURL(videoID);
-        if (gRCYouTubeOriginalMRSetNowPlayingInfo) gRCYouTubeOriginalMRSetNowPlayingInfo((__bridge CFDictionaryRef)next);
-        return;
+        BOOL changed = NO;
+        if (videoID.length == 11) {
+            next[@"kMRMediaRemoteNowPlayingInfoExternalContentIdentifier"] = RCYouTubeWatchURL(videoID);
+            next[@"MPNowPlayingInfoPropertyExternalContentIdentifier"] = RCYouTubeWatchURL(videoID);
+            changed = YES;
+        }
+        if (title.length) {
+            for (NSString *key in @[@"kMRMediaRemoteNowPlayingInfoTitle", @"MPMediaItemPropertyTitle"]) {
+                id currentTitle = next[key];
+                if (![currentTitle isKindOfClass:[NSString class]] || [currentTitle length] == 0) {
+                    next[key] = title;
+                    changed = YES;
+                }
+            }
+            if (author.length) {
+                for (NSString *key in @[@"kMRMediaRemoteNowPlayingInfoArtist", @"MPMediaItemPropertyArtist"]) {
+                    id currentArtist = next[key];
+                    if (![currentArtist isKindOfClass:[NSString class]] || [currentArtist length] == 0) {
+                        next[key] = author;
+                        changed = YES;
+                    }
+                }
+            }
+        }
+        if (changed) {
+            if (gRCYouTubeOriginalMRSetNowPlayingInfo) gRCYouTubeOriginalMRSetNowPlayingInfo((__bridge CFDictionaryRef)next);
+            return;
+        }
     }
     if (gRCYouTubeOriginalMRSetNowPlayingInfo) gRCYouTubeOriginalMRSetNowPlayingInfo(info);
 }
@@ -94,8 +166,11 @@ static void RCYouTubeSetVideoID(NSString *videoID) {
     @synchronized (gRCYouTubeLock) {
         if ([gRCYouTubeVideoID isEqualToString:videoID]) return;
         gRCYouTubeVideoID = [videoID copy];
+        gRCYouTubeVideoTitle = nil;
+        gRCYouTubeVideoAuthor = nil;
     }
     NSLog(@"[RCYouTube] playing video %@", videoID);
+    RCYouTubeWriteNowPlayingFile();
 
     // Put the URL into what the app has already published; the setter hook keeps it there.
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -105,6 +180,36 @@ static void RCYouTubeSetVideoID(NSString *videoID) {
         NSMutableDictionary *next = [info mutableCopy];
         next[MPNowPlayingInfoPropertyExternalContentIdentifier] = RCYouTubeWatchURL(videoID);
         center.nowPlayingInfo = next;
+    });
+}
+
+// The player response names the video and its channel. Keeping them lets the
+// published Now Playing info carry a title even when YouTube clears its own.
+static void RCYouTubeSetVideoDetails(NSString *videoID, NSString *title, NSString *author) {
+    BOOL changed = NO;
+    @synchronized (gRCYouTubeLock) {
+        if (videoID.length == 11 && ![gRCYouTubeVideoID isEqualToString:videoID]) {
+            gRCYouTubeVideoID = [videoID copy];
+            gRCYouTubeVideoTitle = nil;
+            gRCYouTubeVideoAuthor = nil;
+            changed = YES;
+        }
+        if (title.length && ![gRCYouTubeVideoTitle isEqualToString:title]) {
+            gRCYouTubeVideoTitle = [title copy];
+            changed = YES;
+        }
+        if (author.length && ![gRCYouTubeVideoAuthor isEqualToString:author]) {
+            gRCYouTubeVideoAuthor = [author copy];
+            changed = YES;
+        }
+    }
+    if (!changed) return;
+    RCYouTubeWriteNowPlayingFile();
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+        NSDictionary *info = center.nowPlayingInfo;
+        if (![info isKindOfClass:[NSDictionary class]] || info.count == 0) return;
+        center.nowPlayingInfo = info;
     });
 }
 
@@ -187,7 +292,25 @@ static void RCYouTubeNoteResponse(NSURLRequest *request, NSData *data) {
     if (text.length == 0) text = [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
     if (text.length == 0) return;
     NSString *videoID = RCYouTubeVideoIDInText(text);
-    if (videoID.length == 11) RCYouTubeSetVideoID(videoID);
+    NSString *title = nil;
+    NSString *author = nil;
+    if ([text rangeOfString:@"videoDetails"].location != NSNotFound) {
+        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if ([json isKindOfClass:[NSDictionary class]]) {
+            id details = json[@"videoDetails"];
+            if ([details isKindOfClass:[NSDictionary class]]) {
+                id detailsID = details[@"videoId"];
+                if (videoID.length != 11 && [detailsID isKindOfClass:[NSString class]] && [detailsID length] == 11) videoID = detailsID;
+                id detailsTitle = details[@"title"];
+                if ([detailsTitle isKindOfClass:[NSString class]] && [detailsTitle length] > 0) title = detailsTitle;
+                id detailsAuthor = details[@"author"];
+                if ([detailsAuthor isKindOfClass:[NSString class]] && [detailsAuthor length] > 0) author = detailsAuthor;
+            }
+        }
+    }
+    if (videoID.length != 11) return;
+    if (title.length > 0 || author.length > 0) RCYouTubeSetVideoDetails(videoID, title, author);
+    else RCYouTubeSetVideoID(videoID);
 }
 
 // Every task, however it was made, passes through resume: that catches a request the app
