@@ -410,7 +410,7 @@ BOOL RCAssistantValidateCommand(NSString *command,
         @"music name ", @"music queue ", @"music append ", @"music love",
         @"mixer volume ", @"mixer playback ",
         @"screen tap ",
-        @"open ", @"kill ", @"trigger ", @"shortcut:"
+        @"open ", @"uiopen ", @"kill ", @"trigger ", @"shortcut:"
     ];
 
     for (NSString *prefix in safePrefixes) {
@@ -5157,7 +5157,14 @@ static RCAssistantPlan *RCParseSingleClause(NSString *clause,
     if (verb == RCAssistantVerbNone || verb == RCAssistantVerbOn || verb == RCAssistantVerbOpen) {
         NSString *fallbackQuery = (verb == RCAssistantVerbNone) ? clause : target;
         RCAssistantPlan *trigPlan = RCTryTriggerMatch(fallbackQuery, policy.minTriggerScore, memo, clause);
-        if (trigPlan) return trigPlan;
+        if (trigPlan) {
+            // A blocked trigger must not hide an installed app the user named (for example "youtube").
+            if (verb == RCAssistantVerbNone && [trigPlan.code isEqualToString:@"blocked"]) {
+                RCAssistantPlan *bareAppPlan = RCTryBareAppOpen(clause, memo, policy);
+                if (bareAppPlan) return bareAppPlan;
+            }
+            return trigPlan;
+        }
     }
 
     // 18. Exact bare app / web clip open fallback (e.g. "spotify", "yt", "podcast this")
