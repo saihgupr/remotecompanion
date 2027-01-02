@@ -23,20 +23,16 @@
           "itemSize": "{160, 346}",
           "screenshots": [
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/01-whats-new.png",
-              "accessibilityText": "What's New in 5.0"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.1.0/01-whats-new.png",
+              "accessibilityText": "What's New in 5.1"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/02-rules-list.png",
-              "accessibilityText": "Rules"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.1.0/02-get-add-ons.png",
+              "accessibilityText": "Get Add-ons"
             },
             {
-              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/03-rule-editor.png",
-              "accessibilityText": "Rule Editor"
-            },
-            {
-              "url": "https://saihgupr.github.io/remotecompanion/images/5.0.0/04-rc-assistant.png",
-              "accessibilityText": "RC Assistant Settings"
+              "url": "https://saihgupr.github.io/remotecompanion/images/5.1.0/03-add-ons-settings.png",
+              "accessibilityText": "Add-ons"
             }
           ]
         },

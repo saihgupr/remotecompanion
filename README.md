@@ -25,10 +25,9 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" />
-  <img src="docs/images/5.0.0/02-rules-list.png" width="180" alt="Rules list" />
-  <img src="docs/images/5.0.0/03-rule-editor.png" width="180" alt="Rule editor" />
-  <img src="docs/images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant settings" />
+  <img src="docs/images/5.1.0/01-whats-new.png" width="180" alt="What's New in 5.1" />
+  <img src="docs/images/5.1.0/02-get-add-ons.png" width="180" alt="Get Add-ons" />
+  <img src="docs/images/5.1.0/03-add-ons-settings.png" width="180" alt="Settings > Add-ons" />
 </p>
 
 ## Features
