@@ -9,6 +9,8 @@
 // For a widget button's own action: only the list of actions is used, opened as soon as the screen
 // (kept out of sight) is up. One that takes a value or a choice asks for it over the list.
 @property (nonatomic, assign) BOOL picksSingleAction;
+// With it: opens the editor of the action the trigger has, instead of the list
+@property (nonatomic, assign) BOOL editsSingleAction;
 // The list, or something over it, is still to open or open
 @property (nonatomic, readonly) BOOL isPicking;
 // Split View: shown in the pane beside the list - no back chevron, an inline title, and an

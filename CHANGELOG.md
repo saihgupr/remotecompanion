@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Edit Action for widget buttons**: the settings of an action a button has of its own can be changed. Before, the action could only be replaced with another one.
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
 - **Show Name for each button**: a button can show or hide its name whatever the widget's Show Names says.
 - **Tile Style for each button**: a button or value in a widget can be Neutral, Badge or Plain whatever the widget's Tile Style says.

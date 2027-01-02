@@ -903,7 +903,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     else if (row == RowRemove) [self removeSelectedButton];
     else if (row == RowRemoveWidget) [self removeWidget];
     else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
-    else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self pickOtherAction];
+    else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self showActionMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [self buttonHasActions:btn]) {
         [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:btn[@"targetRef"]] animated:YES];
     }
@@ -1190,6 +1190,33 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+// The button's own action: its settings, or another one
+- (void)showActionMenuFrom:(id)source {
+    id action = [self ownActionOfButton:[self selectedButton]];
+    if (![self canEditAction:action]) {
+        [self pickOtherAction];
+        return;
+    }
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[[RCConfigManager sharedManager] nameForCommand:action truncate:YES] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [weakSelf editOwnAction];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Change Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [weakSelf pickOtherAction];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self configurePopover:sheet from:source];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+// All have an editor but those that close the app in front
+- (BOOL)canEditAction:(id)action {
+    NSString *command = [action isKindOfClass:[NSDictionary class]] ? action[@"command"] : action;
+    if (![command isKindOfClass:[NSString class]]) return action != nil;
+    return ![@[@"kill current", @"kill front", @"kill foreground", @"kill current app", @"kill front app"] containsObject:command.lowercaseString];
+}
+
 // What a tap on a value does. It keeps its own name and icon.
 - (void)showTapMenuFrom:(id)source {
     NSDictionary *btn = [self selectedButton];
@@ -1201,6 +1228,11 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         [weakSelf setTargetType:type targetRef:ref ofButton:buttonId];
     };
     BOOL ownAction = [[RCConfigManager sharedManager] isWidgetAction:key];
+    if (ownAction && [self canEditAction:[self ownActionOfButton:btn]]) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [weakSelf editOwnAction];
+        }]];
+    }
     if ([self buttonHasActions:btn] && !ownAction) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Actions" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [weakSelf.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:key] animated:YES];
@@ -1315,26 +1347,32 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 }
 
 // The list of actions belongs to the screen of a trigger's actions, so one of those runs it out of
-// sight, on a trigger that's only there meanwhile
+// sight, on a trigger that's only there meanwhile. With a former action, its editor opens instead of the list,
+// and picked is called only if it changed.
 - (void)pickAction:(void (^)(id action))picked {
+    [self openPickerForAction:nil picked:picked];
+}
+
+- (void)openPickerForAction:(nullable id)former picked:(void (^)(id action))picked {
     if (self.picking) return;
     [self.view endEditing:YES];
     [[RCConfigManager sharedManager] removeUnusedWidgetActions]; // one left by closing the app while picking
     NSString *key = [RCWidgetButtonTriggerViewController nextTriggerKey];
-    [[RCConfigManager sharedManager] updateTrigger:key withData:@{ @"enabled": @NO, @"actions": @[], @"widgetAction": @YES }];
+    [[RCConfigManager sharedManager] updateTrigger:key withData:@{ @"enabled": @NO, @"actions": former ? @[former] : @[], @"widgetAction": @YES }];
     RCActionsViewController *screen = [[RCActionsViewController alloc] initWithTriggerKey:key];
     screen.picksSingleAction = YES;
+    screen.editsSingleAction = former != nil;
     self.picking = screen;
     [self addChildViewController:screen];
     screen.view.frame = self.view.bounds;
     screen.view.hidden = YES;
     [self.view addSubview:screen.view];
     [screen didMoveToParentViewController:self];
-    [self waitForPick:picked closedFor:0];
+    [self waitForPick:picked former:former closedFor:0];
 }
 
 // Some actions close the list before they ask for more, so without one yet it waits a little
-- (void)waitForPick:(void (^)(id action))picked closedFor:(NSInteger)closedFor {
+- (void)waitForPick:(void (^)(id action))picked former:(nullable id)former closedFor:(NSInteger)closedFor {
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) self = weakSelf;
@@ -1342,8 +1380,9 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         if (!screen) return;
         NSArray *actions = [[RCConfigManager sharedManager] triggerDataForKey:screen.triggerKey][@"actions"];
         id action = [actions isKindOfClass:[NSArray class]] ? actions.firstObject : nil;
+        if (former && [action isEqual:former]) action = nil;
         if (screen.isPicking || (!action && closedFor < 8)) {
-            [self waitForPick:picked closedFor:screen.isPicking ? 0 : closedFor + 1];
+            [self waitForPick:picked former:former closedFor:screen.isPicking ? 0 : closedFor + 1];
             return;
         }
         [screen willMoveToParentViewController:nil];
@@ -1379,8 +1418,17 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 }
 
 - (void)pickOtherAction {
+    [self replaceOwnActionFrom:nil];
+}
+
+- (void)editOwnAction {
+    id action = [self ownActionOfButton:[self selectedButton]];
+    if (action) [self replaceOwnActionFrom:action];
+}
+
+- (void)replaceOwnActionFrom:(nullable id)former {
     __weak typeof(self) weakSelf = self;
-    [self pickAction:^(id action) {
+    [self openPickerForAction:former picked:^(id action) {
         NSMutableDictionary *button = [weakSelf selectedButton];
         if (button) [weakSelf replaceActionOfButton:button with:action];
     }];

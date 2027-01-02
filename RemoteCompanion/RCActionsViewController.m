@@ -2198,7 +2198,12 @@ static void RCSetRunWatching(BOOL watching) {
     [super viewDidAppear:animated];
     if (self.picksSingleAction && !self.openedPicker) {
         self.openedPicker = YES;
-        [self addAction];
+        if (self.editsSingleAction) {
+            [self.tableView layoutIfNeeded];
+            if (self.actions.count) [self tableView:self.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+        } else {
+            [self addAction];
+        }
     }
     NSNumber *reveal = self.revealActionIndex;
     self.revealActionIndex = nil;
@@ -4912,6 +4917,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // A tap on a delay, level, choice or text row. NO: the row holds no single value, so its own
 // editor opens as before.
 - (BOOL)toggleInlineEditorForCommand:(NSString *)command index:(NSInteger)index {
+    if (self.picksSingleAction) return NO; // its rows aren't on screen: a screen of its own instead
     RCInlineRowItem *item = [self inlineRowItemForCommand:command];
     if (!item) return NO;
     // The tap itself lands with a tick, as the prototype sequence's rows do
@@ -5010,7 +5016,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
 // Newly added inline-editable items enter the sequence already expanded instead of popping up a
 // modal sheet first
 - (BOOL)isPicking {
-    return !self.openedPicker || self.presentedViewController != nil;
+    if (!self.openedPicker || self.presentedViewController) return YES;
+    // Some editors are pushed instead
+    return self.parentViewController && self.navigationController && self.navigationController.topViewController != self.parentViewController;
 }
 
 // What a picked action would have you set in its row: a level, or a switch's state
