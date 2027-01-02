@@ -37,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - **Focus durations**: Set Focus can turn a Focus on for 1 hour, until this evening, until morning, or until you leave this location, as Control Center does (`focus on Work for 1h`, `until evening`, `until morning`, `until leave`; any length works, such as `for 90m`).
 
 ### Fixed
+- **YouTube links stay with the YouTube app**: after incognito links, a regular `rc url` routes web links through Safari so it leaves private tabs behind, which also took a YouTube link to Safari on iPad instead of the YouTube app. A YouTube link now goes to iOS as before while the YouTube app is installed, so it opens the app again.
 - **Choosing a condition from a search**: the choice was saved, but the list of conditions stayed open, so choosing it again added it twice. It now goes back to the actions. A condition found with a search in the Compact layout opens as it should.
 - **Choosing a tone from a search**: the tone was chosen, but the list of tones stayed open. It now goes back to Play Tone / Ringtone.
 - **Done while searching for an icon**: the icon page hid Done during a search, so the search had to be canceled first. Done now stays at the top.

@@ -18885,6 +18885,21 @@ static BOOL rc_safari_is_url_handler(NSURL *url) {
     return [bundleID isEqualToString:@"com.apple.mobilesafari"];
 }
 
+// Whether an app with this bundle ID is installed, as LaunchServices reports it.
+static BOOL rc_app_installed(NSString *bundleID) {
+    if (bundleID.length == 0) return NO;
+    Class workspaceClass = objc_getClass("LSApplicationWorkspace");
+    id workspace = workspaceClass && [workspaceClass respondsToSelector:@selector(defaultWorkspace)]
+        ? ((id (*)(id, SEL))objc_msgSend)(workspaceClass, @selector(defaultWorkspace)) : nil;
+    SEL installedSel = NSSelectorFromString(@"applicationIsInstalled:");
+    if (workspace && [workspace respondsToSelector:installedSel]) {
+        return ((BOOL (*)(id, SEL, id))objc_msgSend)(workspace, installedSel, bundleID);
+    }
+    Class proxyClass = objc_getClass("LSApplicationProxy");
+    if (!proxyClass || ![proxyClass respondsToSelector:@selector(applicationProxyForIdentifier:)]) return NO;
+    return ((id (*)(id, SEL, id))objc_msgSend)(proxyClass, @selector(applicationProxyForIdentifier:), bundleID) != nil;
+}
+
 // Opens a URL in Safari, in a new private tab or in a new normal tab. The link is handed to the
 // Safari hook (com.apple.mobilesafari) through the named pasteboard and a Darwin notification,
 // so Safari can set the browsing mode before loading it.
@@ -20192,13 +20207,13 @@ static NSString *handle_command(NSString *cmd) {
 
         // On iPhone an https YouTube link handed to openURL here reaches Safari, not the
         // YouTube app, so a watch link is sent as the app's own youtube:// link instead.
-        // iPad keeps the web link, which already opens the app there. openString falls
-        // back to the web link below when the app scheme cannot be opened.
+        // iPad keeps the web link, which opens the app there. openString falls back to the
+        // web link below when the app scheme cannot be opened.
         NSString *openString = urlString;
+        NSURL *webURL = [NSURL URLWithString:urlString];
+        NSString *host = [webURL.host lowercaseString];
+        BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
         if (!incognito && [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
-            NSURL *webURL = [NSURL URLWithString:urlString];
-            NSString *host = [webURL.host lowercaseString];
-            BOOL youtubeHost = [host isEqualToString:@"youtu.be"] || [host isEqualToString:@"youtube.com"] || [host hasSuffix:@".youtube.com"];
             NSString *videoID = youtubeHost ? rc_player_youtube_id(urlString) : nil;
             if (videoID.length == 11) {
                 NSMutableString *appURL = [NSMutableString stringWithFormat:@"youtube://watch?v=%@", videoID];
@@ -20210,6 +20225,9 @@ static NSString *handle_command(NSString *cmd) {
                 openString = appURL;
             }
         }
+        // The YouTube app takes a YouTube link itself, so the Safari route below would keep it
+        // in Safari instead of opening the app. Left to openURL when the app is there to take it.
+        BOOL youtubeAppLink = !incognito && youtubeHost && rc_app_installed(@"com.google.ios.youtube");
 
         dispatch_async(dispatch_get_main_queue(), ^{
             void (^performOpen)(void) = ^{
@@ -20223,7 +20241,7 @@ static NSString *handle_command(NSString *cmd) {
                 }
                 // If Safari is already frontmost, an ordinary openURL would keep using its Private group.
                 // Route web links through Safari's controller to explicitly select normal browsing first.
-                if (url && isWebURL && [openString isEqualToString:urlString] &&
+                if (url && isWebURL && [openString isEqualToString:urlString] && !youtubeAppLink &&
                     (rc_safari_is_frontmost() || rc_safari_is_url_handler(url))) {
                     SRLog(@"[SmartURL] Opening URL in Safari: %@", urlString);
                     rc_open_url_in_safari(urlString, NO);
