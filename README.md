@@ -4,7 +4,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 
 > [!IMPORTANT]
 > **What's New in v5.1.0**
-> - **RemoteCompanion Assistant everywhere**: `rc chat` is now a styled terminal chat with history, ghost-text suggestions, slash commands and a live spinner, the Web UI assistant drawer is a proper chat, and the Mac app is developed in [its own repository](https://github.com/saihgupr/RemoteCompanionMac).
+> - **RC Assistant everywhere**: `rc chat` is now a styled terminal chat with history, ghost-text suggestions, slash commands and a live spinner, the Web UI assistant drawer is a proper chat, and the Mac app is developed in [its own repository](https://github.com/saihgupr/RemoteCompanionMac).
 > - **Night Shift**: a Night Shift action, Set Night Shift Warmth, and a Night Shift condition, in the app, the Web UI and as `rc night shift`.
 > - **Bluetooth Off Until Tomorrow**: the Bluetooth action can disconnect accessories until the next day the way Control Center does, and the condition and `rc bluetooth status` follow that state.
 > - **Bottom Swipe Up on the Lock Screen**: choose Unlock, Run and Unlock, or Run Only for a lock screen swipe, and Keep Default Action everywhere else.
@@ -15,7 +15,7 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
   <a href="#features">Features</a> •
-  <a href="#remotecompanion-assistant">RemoteCompanion Assistant</a> •
+  <a href="#rc-assistant">RC Assistant</a> •
   <a href="#web-ui--automations-hub">Web UI Hub</a> •
   <a href="#cli-commands--system-control">CLI Commands</a> •
   <a href="#integrations">Integrations</a> •
@@ -27,12 +27,11 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 <p align="center">
   <img src="docs/images/5.1.0/01-whats-new.png" width="180" alt="What's New in 5.1" />
   <img src="docs/images/5.1.0/02-get-add-ons.png" width="180" alt="Get Add-ons" />
-  <img src="docs/images/5.1.0/03-add-ons-settings.png" width="180" alt="Settings > Add-ons" />
 </p>
 
 ## Features
 - **Hardware Triggers**: Bind actions to Power/Volume buttons, Home button, Touch ID (Tap/Hold), or the Ringer Switch.
-- **RemoteCompanion Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom routines, and a dedicated **Settings > RemoteCompanion Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
+- **RC Assistant**: Control your device in plain English (`rc ask`, `rc chat`, or `/api/assistant`), including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app Mixer volume/playback, custom routines, and a dedicated **Settings > RC Assistant** screen. See [ASSISTANT.md](ASSISTANT.md).
 - **Only Unlock Out of Pocket**: an off-by-default option in Settings > Security that makes Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as in a pocket.
 - **New Triggers**: Airplane Mode On / Off, Physical Orientation (Portrait Up, Landscape Left, Landscape Right, Portrait Upside Down), Rotated to Landscape / Portrait, Find My Sound (with optional silent ping), Incoming Call / Call Started / Call Ended, Battery Level (fires once at 1-100%), and Focus on / off for a chosen Focus or any Focus.
 - **Gesture Recorder**: Settings > Gestures records a mix of taps, swipes and scrolls, saves it under a name, and plays it back at 0.5x to 3x. Each recording can be trimmed, re-recorded, replaced, renamed, exported and imported.
@@ -89,7 +88,7 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ---
 
-## RemoteCompanion Assistant
+## RC Assistant
 
 Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. In a terminal, `rc chat` has a styled interface: a compact turn transcript, a live spinner while a command runs, a redrawn single-line prompt and footer, ghost-text suggestions, history between sessions and slash commands (`/help`, `/last`, `/repeat`, `/history`, `/clear`). RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 
@@ -117,7 +116,7 @@ On macOS 14+, the standalone native Swift + AppKit Mac app is maintained in its 
 <details>
 <summary><b>Settings, Routines & HTTP API</b></summary>
 
-- **In the App**: Open **Settings > RemoteCompanion Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Routines**.
+- **In the App**: Open **Settings > RC Assistant** to set **Default Music Player** (`Auto`, `Spotify`, or `Music`), toggle **Allow Unlock** (off by default; screen wake works without it), and add, edit, or swipe-to-remove **Routines**.
 - **CLI Configuration**:
   ```bash
   rc assistant status
