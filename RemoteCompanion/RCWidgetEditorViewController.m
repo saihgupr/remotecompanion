@@ -40,10 +40,19 @@ static NSString *const RowIconSize = @"iconSize";
 static NSString *const RowIcon = @"icon";
 static NSString *const RowColor = @"color";
 static NSString *const RowHaptic = @"haptic";
+static NSString *const RowTap = @"tap";
 static NSString *const RowActions = @"actions";
 static NSString *const RowValue = @"value";
 static NSString *const RowRemove = @"remove";
 static NSString *const RowRemoveWidget = @"removeWidget";
+
+// What a tap can run, as the menus name it
+static NSString *const kTapWidgetTrigger = @"Widget Trigger";
+static NSString *const kTapTrigger = @"Existing Trigger";
+static NSString *const kTapAction = @"Single Action";
+static NSString *const kTapRoutine = @"Saved Assistant Routine";
+static NSString *const kTapTalk = @"RC Assistant (Talk)";
+static NSString *const kTapType = @"RC Assistant (Type)";
 
 // What a tap runs, with the name, icon and color a new button for it gets
 typedef void (^RCWidgetTargetPicked)(NSString *_Nullable label, NSString *_Nullable icon, NSString *_Nullable tint, NSString *type, NSString *ref);
@@ -527,7 +536,11 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (hasIcon && !(!btn[@"iconStyle"] && [self fitsIcon])) look = [look arrayByAddingObject:RowIconSize];
     if (hasIcon) look = [look arrayByAddingObjectsFromArray:@[RowIcon, RowColor]];
     // The size comes first, to see the widget while it changes
-    return @[@[RowWidth, RowHeight], shown ? @[RowValue, RowActions, RowHaptic] : @[RowActions, RowValue, RowHaptic], look, @[RowRemove]];
+    NSMutableArray *behavior = [@[RowTap] mutableCopy];
+    if ([self buttonHasActions:btn] || [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeRoutine]) [behavior addObject:RowActions];
+    [behavior insertObject:RowValue atIndex:shown ? 0 : behavior.count];
+    [behavior addObject:RowHaptic];
+    return @[@[RowWidth, RowHeight], behavior, look, @[RowRemove]];
 }
 
 - (NSIndexPath *)pathOfRow:(NSString *)row {
@@ -627,36 +640,48 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     return names.count ? [names componentsJoinedByString:@" > "] : @"No Actions";
 }
 
-- (UITableViewCell *)actionCellForButton:(NSDictionary *)btn {
+// The kind of thing a tap runs, named as in the menu that changes it
+- (NSString *)kindOfTapForButton:(NSDictionary *)btn {
     NSString *type = btn[@"targetType"], *ref = btn[@"targetRef"];
+    if ([type isEqualToString:RCWidgetTargetTypeValue]) return [self nameOfValueTapForButton:btn];
+    if ([type isEqualToString:RCWidgetTargetTypeAssistant]) return [ref isEqualToString:@"type"] ? kTapType : kTapTalk;
+    if ([type isEqualToString:RCWidgetTargetTypeRoutine]) return kTapRoutine;
+    if ([[RCConfigManager sharedManager] isWidgetAction:ref]) return kTapAction;
+    return [type isEqualToString:RCWidgetTargetTypeWidgetButton] ? kTapWidgetTrigger : kTapTrigger;
+}
+
+- (UITableViewCell *)tapCellForButton:(NSDictionary *)btn {
+    UITableViewCell *cell = [self cellWithText:@"When Tapped" detail:[self kindOfTapForButton:btn]];
+    cell.detailTextLabel.adjustsFontSizeToFitWidth = YES;
+    cell.detailTextLabel.minimumScaleFactor = 0.8;
+    UIImageSymbolConfiguration *small = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+    UIImageView *arrows = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:small]];
+    arrows.tintColor = [UIColor tertiaryLabelColor];
+    cell.accessoryView = arrows;
+    return cell;
+}
+
+// The action, the trigger or the routine itself, to edit it
+- (UITableViewCell *)actionCellForButton:(NSDictionary *)btn {
+    NSString *ref = btn[@"targetRef"];
     RCConfigManager *cm = [RCConfigManager sharedManager];
-    BOOL showsValue = [btn[@"value"] length] > 0; // then any tap can be chosen, also none
     NSString *text, *detail, *icon;
     id own = [self ownActionOfButton:btn];
-    if ([type isEqualToString:RCWidgetTargetTypeValue]) {
-        text = [self nameOfValueTapForButton:btn];
-        icon = [text isEqualToString:@"Update Value"] ? @"arrow.clockwise" : @"play.circle";
-    } else if ([type isEqualToString:RCWidgetTargetTypeAssistant]) {
-        BOOL typed = [ref isEqualToString:@"type"];
-        text = typed ? @"RC Assistant (Type)" : @"RC Assistant (Talk)";
-        icon = typed ? @"keyboard" : @"mic.fill";
-    } else if ([type isEqualToString:RCWidgetTargetTypeRoutine]) {
+    if ([btn[@"targetType"] isEqualToString:RCWidgetTargetTypeRoutine]) {
         text = ref;
-        detail = @"Assistant Routine";
+        detail = @"Routine";
         icon = @"sparkles";
     } else if (own) {
         text = [cm nameForCommand:own truncate:NO];
+        detail = @"Action";
         icon = [self iconForAction:own];
     } else {
         text = [cm displayNameForTrigger:ref];
         detail = [self actionsOfTrigger:ref];
-        NSString *custom = [cm triggerDataForKey:ref][@"icon"];
-        icon = [custom isKindOfClass:[NSString class]] && custom.length ? custom : RCDrawnIconNameForTrigger(ref) ?: [RCTriggersViewController iconNameForTrigger:ref];
+        icon = [self iconOfTrigger:ref];
     }
-    if (!detail || showsValue) detail = showsValue ? @"When Tapped" : @"Action";
     UITableViewCell *cell = [self listCellWithText:text detail:detail icon:icon];
-    if (showsValue || [self buttonHasActions:btn]) cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    else cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
 
@@ -885,6 +910,7 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         return cell;
     }
     if (row == RowValue) return [self valueCellForButton:btn];
+    if (row == RowTap) return [self tapCellForButton:btn];
     if (row == RowActions) return [self actionCellForButton:btn];
     UITableViewCell *cell = [self cellWithText:row == RowRemoveWidget ? @"Remove Widget" : [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value" : @"Remove Button" detail:nil];
     cell.textLabel.textColor = [UIColor systemRedColor];
@@ -900,9 +926,10 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     if (row == RowIcon) [self pickIcon];
     else if (row == RowHaptic) [self pickHaptic];
     else if (row == RowValue) [self pickValue];
-    else if (row == RowRemove) [self removeSelectedButton];
+    else if (row == RowRemove) [self confirmRemovingButton];
     else if (row == RowRemoveWidget) [self removeWidget];
-    else if (row == RowActions && [btn[@"value"] length]) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
+    else if (row == RowTap) [self showTapMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
+    else if (row == RowActions && [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeRoutine]) [self pickRoutine:[self switchForButton:btn]];
     else if (row == RowActions && [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]]) [self showActionMenuFrom:[tableView cellForRowAtIndexPath:indexPath]];
     else if (row == RowActions && [self buttonHasActions:btn]) {
         [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:btn[@"targetRef"]] animated:YES];
@@ -1161,8 +1188,23 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     }];
 }
 
-- (void)removeSelectedButton {
+// The message says what happens to what it runs: its own action goes with it, a trigger doesn't
+- (void)confirmRemovingButton {
     [self.view endEditing:YES];
+    NSDictionary *btn = [self selectedButton];
+    if (!btn) return;
+    NSString *title = [btn[@"targetType"] isEqualToString:RCWidgetTargetTypeValue] ? @"Remove Value?" : @"Remove Button?";
+    NSString *message = [self ownActionOfButton:btn] ? @"Its action is removed too." : [self buttonHasActions:btn] ? @"Its trigger stays." : nil;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+        [weakSelf removeSelectedButton];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)removeSelectedButton {
     NSMutableDictionary *btn = [self selectedButton];
     if (!btn) return;
     [self keepManualCells];
@@ -1178,14 +1220,14 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     RCWidgetTargetPicked picked = ^(NSString *label, NSString *icon, NSString *tint, NSString *type, NSString *ref) {
         [weakSelf appendButtonWithLabel:label icon:icon tint:tint targetType:type targetRef:ref];
     };
-    [self addTriggersToSheet:sheet picked:picked];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Single Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [self addTriggersToSheet:sheet from:nil picked:picked];
+    [sheet addAction:[UIAlertAction actionWithTitle:kTapAction style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf pickNewAction:picked];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Value" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [weakSelf addValue];
     }]];
-    [self addTargetsToSheet:sheet picked:picked];
+    [self addTargetsToSheet:sheet from:nil picked:picked];
     [self configurePopover:sheet from:source];
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -1217,43 +1259,64 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     return ![@[@"kill current", @"kill front", @"kill foreground", @"kill current app", @"kill front app"] containsObject:command.lowercaseString];
 }
 
-// What a tap on a value does. It keeps its own name and icon.
+// Everything a tap can run, with a tick at what it runs now. Choosing that one again picks another of its kind.
 - (void)showTapMenuFrom:(id)source {
     NSDictionary *btn = [self selectedButton];
     if (!btn) return;
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"When Tapped" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    NSString *buttonId = btn[@"id"], *key = btn[@"targetRef"];
-    RCWidgetTargetPicked picked = ^(__unused NSString *label, __unused NSString *icon, __unused NSString *tint, NSString *type, NSString *ref) {
-        [weakSelf setTargetType:type targetRef:ref ofButton:buttonId];
-    };
-    BOOL ownAction = [[RCConfigManager sharedManager] isWidgetAction:key];
-    if (ownAction && [self canEditAction:[self ownActionOfButton:btn]]) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [weakSelf editOwnAction];
-        }]];
+    RCWidgetTargetPicked picked = [self switchForButton:btn];
+    if ([btn[@"value"] length]) {
+        [self addChoice:[self nameOfValueTapForButton:btn] toSheet:sheet from:btn handler:^{
+            picked(nil, nil, nil, RCWidgetTargetTypeValue, @"value");
+        }];
     }
-    if ([self buttonHasActions:btn] && !ownAction) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Edit Actions" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [weakSelf.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:key] animated:YES];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:[self nameOfValueTapForButton:btn] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        picked(nil, nil, nil, RCWidgetTargetTypeValue, @"value");
-    }]];
-    [self addTriggersToSheet:sheet picked:picked];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Single Action" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [self addTriggersToSheet:sheet from:btn picked:picked];
+    BOOL ownAction = [[RCConfigManager sharedManager] isWidgetAction:btn[@"targetRef"]];
+    [self addChoice:kTapAction toSheet:sheet from:btn handler:^{
         if (ownAction) [weakSelf pickOtherAction];
         else [weakSelf pickNewAction:picked];
-    }]];
-    [self addTargetsToSheet:sheet picked:picked];
+    }];
+    [self addTargetsToSheet:sheet from:btn picked:picked];
     [self configurePopover:sheet from:source];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-- (void)setTargetType:(NSString *)type targetRef:(NSString *)ref ofButton:(NSString *)buttonId {
+// With a tick at the one the button has
+- (void)addChoice:(NSString *)title toSheet:(UIAlertController *)sheet from:(nullable NSDictionary *)btn handler:(void (^)(void))handler {
+    UIAlertAction *choice = [UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) { handler(); }];
+    if (btn && [title isEqualToString:[self kindOfTapForButton:btn]]) {
+        @try { [choice setValue:@YES forKey:@"checked"]; } @catch (__unused NSException *e) {}
+    }
+    [sheet addAction:choice];
+}
+
+// The button stays and runs something else. Its name and icon follow, unless they were changed or it shows a value.
+- (RCWidgetTargetPicked)switchForButton:(NSDictionary *)btn {
+    __weak typeof(self) weakSelf = self;
+    NSString *buttonId = btn[@"id"];
+    return ^(NSString *label, NSString *icon, __unused NSString *tint, NSString *type, NSString *ref) {
+        [weakSelf setTargetType:type targetRef:ref label:label icon:icon ofButton:buttonId];
+    };
+}
+
+// The name and the icon a button gets from what it runs: @[name, icon]
+- (nullable NSArray<NSString *> *)lookFromTargetOfButton:(NSDictionary *)btn {
+    NSString *kind = [self kindOfTapForButton:btn], *ref = btn[@"targetRef"];
+    if (kind == kTapTalk) return @[@"Talk", @"mic.fill"];
+    if (kind == kTapType) return @[@"Type", @"keyboard"];
+    if (kind == kTapRoutine) return @[[ref capitalizedString], @"sparkles"];
+    id own = [self ownActionOfButton:btn];
+    if (own) return @[[self labelForAction:own], [self iconForAction:own]];
+    return [self buttonHasActions:btn] ? @[[[RCConfigManager sharedManager] displayNameForTrigger:ref] ?: @"", [self iconOfTrigger:ref]] : nil;
+}
+
+- (void)setTargetType:(NSString *)type targetRef:(NSString *)ref label:(nullable NSString *)label icon:(nullable NSString *)icon ofButton:(NSString *)buttonId {
     for (NSMutableDictionary *btn in self.buttons) {
         if (![btn[@"id"] isEqualToString:buttonId]) continue;
+        NSArray<NSString *> *look = [btn[@"value"] length] ? nil : [self lookFromTargetOfButton:btn];
+        if (look && label.length && [btn[@"label"] isEqualToString:[self shortLabel:look[0]]]) btn[@"label"] = [self shortLabel:label];
+        if (look && icon.length && [btn[@"icon"] isEqualToString:look[1]]) btn[@"icon"] = icon;
         btn[@"targetType"] = type;
         btn[@"targetRef"] = ref;
     }
@@ -1262,15 +1325,26 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
     [self.tableView reloadData];
 }
 
-// A new trigger with a list of actions of its own, or one there already is
-- (void)addTriggersToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
+// A new trigger with a list of actions of its own, or one there already is. For a button that changes to a new
+// one, it starts with the button's name, icon and color, and with its action.
+- (void)addTriggersToSheet:(UIAlertController *)sheet from:(nullable NSDictionary *)btn picked:(RCWidgetTargetPicked)picked {
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Widget Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    id own = btn ? [self ownActionOfButton:btn] : nil;
+    NSString *buttonId = [btn[@"value"] length] ? nil : btn[@"id"]; // a value keeps its own look
+    [self addChoice:kTapWidgetTrigger toSheet:sheet from:btn handler:^{
         RCWidgetButtonTriggerViewController *vc = [[RCWidgetButtonTriggerViewController alloc] initWithTriggerKey:nil];
+        if (buttonId) [vc startWithName:btn[@"label"] icon:btn[@"icon"] tint:btn[@"tint"]];
         vc.onCreated = ^(NSString *triggerKey, NSString *name, NSString *icon, NSString *tint) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
             [strongSelf loadSlotState];
+            for (NSMutableDictionary *button in strongSelf.buttons) {
+                if (![button[@"id"] isEqualToString:buttonId]) continue;
+                button[@"label"] = [strongSelf shortLabel:name];
+                button[@"icon"] = icon;
+                button[@"tint"] = tint;
+            }
+            if (own) [[RCConfigManager sharedManager] setActions:@[own] forTrigger:triggerKey];
             picked(name, icon, tint, RCWidgetTargetTypeWidgetButton, triggerKey);
             RCActionsViewController *actionsVC = [[RCActionsViewController alloc] initWithTriggerKey:triggerKey];
             NSMutableArray *vcs = [strongSelf.navigationController.viewControllers mutableCopy];
@@ -1279,16 +1353,16 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
             [strongSelf.navigationController setViewControllers:vcs animated:YES];
         };
         [weakSelf.navigationController pushViewController:vc animated:YES];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Existing Trigger" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    }];
+    [self addChoice:kTapTrigger toSheet:sheet from:btn handler:^{
         [weakSelf pickExistingTrigger:picked];
-    }]];
+    }];
 }
 
-// What else a tap can run, for a new button and for a value
-- (void)addTargetsToSheet:(UIAlertController *)sheet picked:(RCWidgetTargetPicked)picked {
+// What else a tap can run, for a new button and for one there already is
+- (void)addTargetsToSheet:(UIAlertController *)sheet from:(nullable NSDictionary *)btn picked:(RCWidgetTargetPicked)picked {
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Saved Assistant Routine" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    [self addChoice:kTapRoutine toSheet:sheet from:btn handler:^{
         if ([RCConfigManager sharedManager].assistantRoutines.count) {
             [weakSelf pickRoutine:picked];
             return;
@@ -1296,13 +1370,13 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
         UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No Routines" message:@"Add routines in Settings > RC Assistant first." preferredStyle:UIAlertControllerStyleAlert];
         [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [weakSelf presentViewController:none animated:YES completion:nil];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Talk)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    }];
+    [self addChoice:kTapTalk toSheet:sheet from:btn handler:^{
         picked(@"Talk", @"mic.fill", @"blue", RCWidgetTargetTypeAssistant, @"talk");
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"RC Assistant (Type)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    }];
+    [self addChoice:kTapType toSheet:sheet from:btn handler:^{
         picked(@"Type", @"keyboard", @"indigo", RCWidgetTargetTypeAssistant, @"type");
-    }]];
+    }];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
 }
 
@@ -1396,6 +1470,10 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 
 - (NSString *)labelForAction:(id)action {
     NSString *name = [[[RCConfigManager sharedManager] nameForCommand:action truncate:NO] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return [self shortLabel:name];
+}
+
+- (NSString *)shortLabel:(NSString *)name {
     return name.length > kMaxLabelLength ? [name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:kMaxLabelLength].location] : name;
 }
 
@@ -1498,12 +1576,16 @@ static BOOL keepsButtons(NSArray<RCWidgetCellArray *> *before, NSArray<RCWidgetC
 - (void)useTrigger:(NSString *)key picked:(RCWidgetTargetPicked)picked {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSDictionary *data = [cm triggerDataForKey:key];
-    NSString *icon = [data[@"icon"] isKindOfClass:[NSString class]] ? data[@"icon"] : nil;
     NSString *tint = [data[@"tint"] isKindOfClass:[NSString class]] ? data[@"tint"] : nil;
-    // The icon it has in the list, unless it has one of its own
-    if (!icon.length) icon = RCDrawnIconNameForTrigger(key) ?: [RCTriggersViewController iconNameForTrigger:key];
     NSString *type = [key hasPrefix:RCWidgetButtonKeyPrefix] ? RCWidgetTargetTypeWidgetButton : RCWidgetTargetTypeTrigger;
-    picked([cm displayNameForTrigger:key], icon, tint, type, key);
+    picked([cm displayNameForTrigger:key], [self iconOfTrigger:key], tint, type, key);
+}
+
+// The one it has in the list, unless it has one of its own
+- (NSString *)iconOfTrigger:(NSString *)key {
+    NSString *icon = [[RCConfigManager sharedManager] triggerDataForKey:key][@"icon"];
+    if ([icon isKindOfClass:[NSString class]] && icon.length) return icon;
+    return RCDrawnIconNameForTrigger(key) ?: [RCTriggersViewController iconNameForTrigger:key] ?: @"bolt.fill";
 }
 
 - (void)pickRoutine:(RCWidgetTargetPicked)picked {

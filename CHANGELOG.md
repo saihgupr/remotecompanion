@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Edit Action for widget buttons**: the settings of an action a button has of its own can be changed. Before, the action could only be replaced with another one.
+- **Change what a widget button runs**: a button's settings have a When Tapped menu that switches it between a trigger, a single action, a routine and RC Assistant. Before, only buttons with a value had those choices, and any other had to be removed and added again. The button keeps its place, size and color. Its name and icon follow what it runs, unless they were changed, and a new Widget Trigger starts with the button's action.
+- **Confirm before removing a widget button**: Remove Button and Remove Value ask first, as Remove Widget does.
 - **Custom widget colors**: a button's icon can have any color, picked with the rainbow circle after the named ones. The Widget Icon and Color action has it too, and `rc widget color` takes a hex color such as `#ff8800`.
 - **Show Name for each button**: a button can show or hide its name whatever the widget's Show Names says.
 - **Tile Style for each button**: a button or value in a widget can be Neutral, Badge or Plain whatever the widget's Tile Style says.
