@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **More icons**: the icon picker has every symbol of the device's iOS version, thousands instead of about 200, in more categories, one of them with the icons of RC's own actions. The search also finds iOS's own words for a symbol, and all the words typed have to match.
 - **Glass menu cards**: Choose from Menu draws its card as a dark blurred panel over the screen, with large rounded corners, white symbols, inset separators and a spring as it opens. Its page has an Appearance choice, Glass, the default, or Classic, the card as it was.
 - **App icon**: Settings > Appearance > Icon chooses the app's Home Screen icon: RemoteCompanion, the default, or RC Assistant, the opposed-arc mark.
 - **Show Widget**: a new action that turns a widget stack to a widget you choose, or to the next or the previous one. It works with the stacks of the Home Screen and Today View, whatever apps their widgets are from, and with the new Control Center stacks. With triggers, a stack can change by place, Focus, time or a connected device, and a button in a widget can turn to another one. In the CLI, `rc widget show <widget>`, `rc widget next`, `rc widget previous` and `rc widget stacks`.

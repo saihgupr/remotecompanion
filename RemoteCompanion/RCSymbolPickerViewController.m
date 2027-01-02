@@ -2,10 +2,87 @@
 #import "RCConfigManager.h"
 #import "RCCategoryBar.h"
 #import "RCActionTile.h"
+#import "RCActionPickerViewController.h"
 #import "RCTriggerIcons.h"
 #import "RCSearchClose.h"
 
-// Categories of symbols: title, names. Names a system doesn't have are left out when shown.
+// One of the files iOS keeps about its own symbols, or nil
+static id RCSystemSymbolFile(NSString *name) {
+    NSData *data = [NSData dataWithContentsOfFile:[NSString stringWithFormat:@"/System/Library/CoreServices/CoreGlyphs.bundle/%@.plist", name]];
+    return data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil] : nil;
+}
+
+// All the symbols this iOS version has, in Apple's order. Without the drawings for other scripts (".ar"),
+// which iOS chooses by itself.
+static NSArray<NSString *> *RCSystemSymbols(void) {
+    static NSArray *list;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSSet *scripts = [NSSet setWithObjects:@"ar", @"he", @"hi", @"ja", @"ko", @"th", @"zh", @"rtl", @"bn", @"gu", @"kn", @"ml", @"mni", @"mr", @"my", @"km", @"or", @"pa", @"sat", @"si", @"ta", @"te", @"el", @"ru", nil];
+        NSMutableArray *names = [NSMutableArray array];
+        id order = RCSystemSymbolFile(@"symbol_order");
+        for (NSString *name in [order isKindOfClass:[NSArray class]] ? order : @[]) {
+            if ([name isKindOfClass:[NSString class]] && ![scripts containsObject:name.pathExtension]) [names addObject:name];
+        }
+        list = names;
+    });
+    return list;
+}
+
+// Lower-case words a symbol is found by: its name's, and iOS's own search words ("coffee" for cup.and.saucer)
+static NSArray<NSString *> *RCSymbolWords(NSString *name) {
+    static NSDictionary *extra;
+    static NSMutableDictionary *known;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        id words = RCSystemSymbolFile(@"symbol_search");
+        extra = [words isKindOfClass:[NSDictionary class]] ? words : @{};
+        known = [NSMutableDictionary dictionary];
+    });
+    NSArray *found = known[name];
+    if (found) return found;
+    NSMutableString *text = [(RCDrawnIconTitle(name) ?: name) mutableCopy];
+    for (id word in [extra[name] isKindOfClass:[NSArray class]] ? extra[name] : @[]) [text appendFormat:@" %@", word];
+    found = [text.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]];
+    known[name] = found;
+    return found;
+}
+
+// How well a symbol fits the search: 0 when each term starts one of its words, 1 when each is in one, or -1
+static NSInteger RCSymbolFit(NSString *name, NSArray<NSString *> *terms) {
+    NSInteger fit = 0;
+    NSArray *words = RCSymbolWords(name);
+    for (NSString *term in terms) {
+        BOOL starts = NO, inside = NO;
+        for (NSString *word in words) {
+            NSRange range = [word rangeOfString:term];
+            if (range.location == 0) { starts = YES; break; }
+            if (range.location != NSNotFound) inside = YES;
+        }
+        if (!starts && !inside) return -1;
+        if (!starts) fit = 1;
+    }
+    return fit;
+}
+
+// The icons of RC's own actions
+static NSArray<NSString *> *RCActionSymbols(void) {
+    static NSArray *list;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableOrderedSet *names = [NSMutableOrderedSet orderedSet];
+        for (NSArray *section in [[[RCActionPickerViewController alloc] init] catalogSections]) {
+            for (NSDictionary *action in section) {
+                NSString *icon = action[@"icon"];
+                if ([icon isKindOfClass:[NSString class]] && icon.length && [UIImage systemImageNamed:icon]) [names addObject:icon];
+            }
+        }
+        list = names.array;
+    });
+    return list;
+}
+
+// Categories of symbols: title, names. The chosen ones come first, then the rest of iOS's own category.
 static NSArray<NSArray *> *RCSymbolCategories(void) {
     static NSArray *list;
     static dispatch_once_t once;
@@ -20,11 +97,43 @@ static NSArray<NSArray *> *RCSymbolCategories(void) {
             @[@"Life", @[@"heart.text.square.fill", @"waveform.path.ecg", @"figure.walk", @"bicycle", @"drop.fill", @"pills.fill", @"cross.fill", @"bandage.fill", @"cup.and.saucer.fill", @"fork.knife", @"cart.fill", @"bag.fill", @"creditcard.fill", @"dollarsign.circle.fill", @"briefcase.fill", @"book.fill", @"graduationcap.fill", @"pawprint.fill", @"leaf.fill", @"gamecontroller.fill"]],
             @[@"Symbols", @[@"plus.circle.fill", @"minus.circle.fill", @"multiply.circle.fill", @"number", @"textformat", @"checkmark", @"xmark", @"exclamationmark", @"questionmark", @"arrow.right", @"arrow.left", @"arrow.up", @"arrow.down", @"arrow.clockwise", @"arrow.counterclockwise", @"arrow.uturn.backward", @"chevron.right", @"circle.fill", @"square.fill", @"triangle.fill", @"diamond.fill", @"hexagon.fill", @"seal.fill", @"power", @"togglepower", @"slider.horizontal.3", @"switch.2", @"1.circle.fill", @"2.circle.fill", @"3.circle.fill", @"a.circle.fill"]],
         ];
+        // Title, and iOS's categories in it
+        NSArray *system = @[
+            @[@"Common", @[]], @[@"Actions", @[]],
+            @[@"Media", @[@"media", @"cameraandphotos"]], @[@"Devices", @[@"devices"]], @[@"Connectivity", @[@"connectivity"]],
+            @[@"Home", @[@"home"]], @[@"Weather & Time", @[@"weather", @"time"]], @[@"Life", @[@"health", @"fitness"]],
+            @[@"People", @[@"human", @"accessibility"]], @[@"Communication", @[@"communication"]], @[@"Travel", @[@"maps", @"transportation", @"automotive"]],
+            @[@"Nature", @[@"nature"]], @[@"Objects", @[@"objectsandtools"]], @[@"Security", @[@"privacyandsecurity"]], @[@"Games", @[@"gaming"]],
+            @[@"Money", @[@"commerce"]], @[@"Editing", @[@"editing", @"textformatting", @"keyboard"]], @[@"Shapes", @[@"shapes"]],
+            @[@"Arrows", @[@"arrows"]], @[@"Symbols", @[@"math"]], @[@"Letters & Numbers", @[@"indices"]], @[@"Other", @[]],
+        ];
+        NSMutableDictionary *chosen = [NSMutableDictionary dictionary];
+        for (NSArray *category in raw) chosen[category[0]] = category[1];
+        NSMutableDictionary<NSString *, NSMutableArray *> *byKey = [NSMutableDictionary dictionary];
+        NSMutableSet *known = [NSMutableSet set];
+        for (NSArray *category in system) for (NSString *key in category[1]) [known addObject:key];
+        id keys = RCSystemSymbolFile(@"symbol_categories");
+        for (NSString *name in RCSystemSymbols()) {
+            BOOL placed = NO;
+            for (NSString *key in [keys isKindOfClass:[NSDictionary class]] ? keys[name] : nil) {
+                if (![known containsObject:key]) continue;
+                if (!byKey[key]) byKey[key] = [NSMutableArray array];
+                [byKey[key] addObject:name];
+                placed = YES;
+            }
+            if (placed) continue;
+            if (!byKey[@"Other"]) byKey[@"Other"] = [NSMutableArray array];
+            [byKey[@"Other"] addObject:name];
+        }
         NSMutableArray *available = [NSMutableArray array];
-        for (NSArray *category in raw) {
+        for (NSArray *category in system) {
+            NSString *title = category[0];
             NSMutableOrderedSet *names = [NSMutableOrderedSet orderedSet];
-            for (NSString *name in category[1]) if ([UIImage systemImageNamed:name]) [names addObject:name];
-            if (names.count) [available addObject:@[category[0], names.array]];
+            if ([title isEqualToString:@"Actions"]) [names addObjectsFromArray:RCActionSymbols()];
+            for (NSString *name in chosen[title]) if ([UIImage systemImageNamed:name]) [names addObject:name];
+            for (NSString *key in category[1]) [names addObjectsFromArray:byKey[key] ?: @[]];
+            if ([title isEqualToString:@"Other"]) [names addObjectsFromArray:byKey[title] ?: @[]];
+            if (names.count) [available addObject:@[title, names.array]];
         }
         list = available;
     });
@@ -46,7 +155,11 @@ static UIImage *RCPickerIcon(NSString *name, CGFloat pointSize) {
 UIImage *RCSymbolCategoryIcon(NSString *title) {
     NSDictionary *icons = @{ @"Favorites": @"star.fill", @"Common": @"sparkles", @"Media": @"music.note", @"Devices": @"iphone",
                              @"Connectivity": @"wifi", @"Home": @"house.fill", @"Weather & Time": @"cloud.sun.fill",
-                             @"Life": @"heart.fill", @"Symbols": @"number", @"Triggers": @"bolt.fill" };
+                             @"Life": @"heart.fill", @"Symbols": @"plus.circle.fill", @"Triggers": @"bolt.fill",
+                             @"Actions": @"square.grid.2x2.fill", @"People": @"person.fill", @"Communication": @"message.fill", @"Travel": @"car.fill",
+                             @"Nature": @"leaf.fill", @"Objects": @"folder.fill", @"Security": @"lock.fill", @"Games": @"gamecontroller.fill",
+                             @"Money": @"creditcard.fill", @"Editing": @"pencil", @"Shapes": @"square.on.circle", @"Arrows": @"arrow.right",
+                             @"Letters & Numbers": @"textformat", @"Other": @"ellipsis.circle.fill" };
     NSString *name = icons[title ?: @""];
     UIImage *image = name ? [UIImage systemImageNamed:name] : nil;
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -144,6 +257,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, assign) NSInteger category; // -1 = All
+@property (nonatomic, strong) NSArray<NSArray *> *allCategories;
 @property (nonatomic, strong) NSArray<NSString *> *shown; // "" = None
 @end
 
@@ -162,13 +276,16 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
 
 // The favorites (the ones this system has), then the categories
 - (NSArray<NSArray *> *)categories {
+    if (self.allCategories) return self.allCategories;
     NSMutableArray *favorites = [NSMutableArray array];
     for (NSString *name in self.favoriteSymbols ?: @[]) {
         if ([name isKindOfClass:[NSString class]] && [UIImage systemImageNamed:name] && ![favorites containsObject:name]) [favorites addObject:name];
     }
     NSMutableArray *categories = [RCSymbolCategories() mutableCopy];
     if (favorites.count) [categories insertObject:@[@"Favorites", favorites] atIndex:0];
-    if (self.listsTriggerIcons) [categories addObject:@[@"Triggers", RCDrawnIconNames()]];
+    // Before the long ones
+    if (self.listsTriggerIcons) [categories insertObject:@[@"Triggers", RCDrawnIconNames()] atIndex:MIN(categories.count, favorites.count ? 3 : 2)];
+    self.allCategories = categories;
     return categories;
 }
 
@@ -234,7 +351,7 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
         self.collectionView.frame = frame;
         self.collectionView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
         self.collectionView.contentInset = UIEdgeInsetsMake(0, 0, self.view.safeAreaInsets.bottom, 0);
-        [self.collectionView.collectionViewLayout invalidateLayout];
+        ((UICollectionViewFlowLayout *)self.collectionView.collectionViewLayout).itemSize = RCSymbolTileSize(frame.size.width); // thousands: not asked one by one
     }
 }
 
@@ -252,24 +369,30 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
 }
 
 // The names to show: the chosen category (or all), narrowed by the search; a typed symbol name
-// that isn't listed comes first
+// comes first
 - (void)reload {
     NSString *query = [[self.searchController.searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] lowercaseString] ?: @"";
-    NSMutableOrderedSet *names = [NSMutableOrderedSet orderedSet];
+    NSMutableArray *terms = [[query componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]] mutableCopy];
+    [terms removeObject:@""];
+    NSMutableOrderedSet *names = [NSMutableOrderedSet orderedSet], *looser = [NSMutableOrderedSet orderedSet];
     NSArray *categories = [self categories];
     for (NSInteger i = 0; i < (NSInteger)categories.count; i++) {
         if (self.category >= 0 && i != self.category) continue;
         for (NSString *name in categories[i][1]) {
             if (!query.length) { [names addObject:name]; continue; }
-            NSString *words = RCDrawnIconTitle(name).lowercaseString ?: [name stringByReplacingOccurrencesOfString:@"." withString:@" "];
-            for (NSString *term in [query componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]]) {
-                if (term.length && [words containsString:term]) { [names addObject:name]; break; }
-            }
+            if ([names containsObject:name] || [looser containsObject:name]) continue;
+            NSInteger fit = RCSymbolFit(name, terms);
+            if (fit == 0) [names addObject:name];
+            else if (fit > 0) [looser addObject:name];
         }
     }
+    [names unionOrderedSet:looser];
     NSMutableArray *shown = [NSMutableArray array];
     NSString *typed = [query stringByReplacingOccurrencesOfString:@" " withString:@"."];
-    if (typed.length && ![names containsObject:typed] && [UIImage systemImageNamed:typed]) [shown addObject:typed];
+    if (typed.length && [UIImage systemImageNamed:typed]) {
+        [names removeObject:typed];
+        [shown addObject:typed];
+    }
     if (!query.length && self.category < 0 && self.allowsNone) [shown addObject:@""];
     // The current icon stays findable in All even when it isn't in the list
     if (!query.length && self.category < 0 && self.selected.length && ![names containsObject:self.selected] && RCPickerIcon(self.selected, 22)) [shown addObject:self.selected];
@@ -287,10 +410,6 @@ CGSize RCSymbolTileSize(CGFloat gridWidth) {
 
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
     return self.shown.count;
-}
-
-- (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
-    return RCSymbolTileSize(collectionView.bounds.size.width);
 }
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {

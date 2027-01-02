@@ -16,7 +16,7 @@ UIImage *RCSymbolCategoryIcon(NSString *title);
 CGSize RCSymbolTileSize(CGFloat gridWidth);
 
 // Picks an SF Symbol from a searchable grid of icon tiles, filtered by category chips.
-// Typing a symbol name that isn't in the grid offers it too. Push it onto a navigation stack.
+// It has all the symbols of this iOS version, and a typed symbol name comes first. Push it onto a navigation stack.
 @interface RCSymbolPickerViewController : UIViewController
 
 // selected: the current symbol name, or nil. allowsNone: offers a "None" tile.
