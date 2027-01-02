@@ -27,7 +27,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>5.0.0</string>
+	<string>5.1.0</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleSupportedPlatforms</key>
@@ -46,7 +46,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>5.0.0</string>
+	<string>5.1.0</string>
 	<key>DTPlatformName</key>
 	<string>iphoneos</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -60,6 +60,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>RemoteCompanion uses the camera to scan and copy text from what you point it at.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>RemoteCompanion connects to other devices running the RemoteCompanion Web UI.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

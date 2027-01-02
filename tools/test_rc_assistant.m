@@ -12,7 +12,7 @@ static void check(BOOL cond, NSString *name, NSString *detail) {
     }
 }
 
-static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, int *btCalls, int *airplayCalls, int *focusCalls) {
+static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, int *btCalls, int *airplayCalls, int *focusCalls, int *clientsCalls) {
     RCAssistantContext *ctx = [[RCAssistantContext alloc] init];
     ctx.hasSavedPasscode = YES;
     ctx.deviceKind = @"iPhone";
@@ -51,11 +51,18 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
     };
     ctx.airplayProvider = ^NSArray<NSString *> * {
         if (airplayCalls) (*airplayCalls)++;
-        return @[@"Bedroom Speaker", @"Living Room TV", @"Kitchen HomePod"];
+        return @[@"Bedroom Speaker", @"Living Room TV", @"Kitchen HomePod", @"Computer Speaker"];
     };
     ctx.focusProvider = ^NSArray<NSString *> * {
         if (focusCalls) (*focusCalls)++;
         return @[@"Work", @"Sleep", @"Personal", @"Fitness"];
+    };
+    ctx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        if (clientsCalls) (*clientsCalls)++;
+        return @[
+            @{@"id": @"11111111-1111-1111-1111-111111111111", @"name": @"iPad"},
+            @{@"id": @"22222222-2222-2222-2222-222222222222", @"name": @"Desk"},
+        ];
     };
     ctx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
         if ([addOnId isEqualToString:@"zefy"]) {
@@ -69,7 +76,32 @@ static RCAssistantContext *makeTestContext(int *appsCalls, int *triggersCalls, i
         if ([addOnId isEqualToString:@"mixer"]) {
             return [@[@"volume", @"playback"] containsObject:command];
         }
+        if ([addOnId isEqualToString:@"handoff"]) {
+            return [@[@"connect", @"summon", @"switch on", @"switch off", @"switch toggle"] containsObject:command];
+        }
+        if ([addOnId isEqualToString:@"cookbook"]) {
+            return [@"switch" isEqualToString:command];
+        }
+        if ([addOnId isEqualToString:@"xfinity"]) {
+            return [@"tune" isEqualToString:command];
+        }
         return NO;
+    };
+    ctx.addOnPhrasesProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+        return @[
+            @{ @"phrase": @"move headphones here", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"move headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"connect headphones to {device}", @"command": @"handoff connect", @"name": @"Connect Headphones Here", @"intent": @"addon_handoff_connect" },
+            @{ @"phrase": @"toggle cookbook", @"command": @"cookbook switch", @"name": @"Switch", @"intent": @"addon_cookbook_switch" },
+            @{ @"phrase": @"connect headphones to {input}", @"command": @"handoff summon", @"name": @"Summon Headphones to Device", @"intent": @"addon_handoff_summon", @"capture": @YES },
+            @{ @"phrase": @"turn on audio handoff", @"command": @"handoff switch on", @"name": @"Automatic Switching On", @"intent": @"addon_handoff_switch_on" },
+            @{ @"phrase": @"turn off audio handoff", @"command": @"handoff switch off", @"name": @"Automatic Switching Off", @"intent": @"addon_handoff_switch_off" },
+            @{ @"phrase": @"play {input} on xfinity stream", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"play {input} on stream on {device}", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"play {input} on stream", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"watch {input} on {device}", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+            @{ @"phrase": @"{input} on xfinity", @"command": @"xfinity tune", @"name": @"Tune Channel", @"intent": @"addon_xfinity_tune", @"capture": @YES },
+        ];
     };
     return ctx;
 }
@@ -105,8 +137,8 @@ static void assertCode(NSString *utterance, RCAssistantContext *ctx, RCAssistant
 
 int main(void) {
     @autoreleasepool {
-        int appsCalls = 0, triggersCalls = 0, btCalls = 0, airplayCalls = 0, focusCalls = 0;
-        RCAssistantContext *ctx = makeTestContext(&appsCalls, &triggersCalls, &btCalls, &airplayCalls, &focusCalls);
+        int appsCalls = 0, triggersCalls = 0, btCalls = 0, airplayCalls = 0, focusCalls = 0, clientsCalls = 0;
+        RCAssistantContext *ctx = makeTestContext(&appsCalls, &triggersCalls, &btCalls, &airplayCalls, &focusCalls, &clientsCalls);
         RCAssistantPolicy *pol = [RCAssistantPolicy defaultPolicy];
 
         // 1. Lazy provider efficiency: common commands must NOT touch appsProvider or airplayProvider!
@@ -120,6 +152,9 @@ int main(void) {
         check(btCalls == 0, @"lazy_bt_not_called", [NSString stringWithFormat:@"btCalls=%d", btCalls]);
         check(focusCalls == 0, @"lazy_focus_not_called", [NSString stringWithFormat:@"focusCalls=%d", focusCalls]);
         check(triggersCalls == 0, @"lazy_triggers_not_called", [NSString stringWithFormat:@"triggersCalls=%d", triggersCalls]);
+        // "wake phone" and "open iphone" name a device word, so the (config-only, memoized
+        // per parse) client list is consulted for those two; nothing else here may touch it.
+        check(clientsCalls == 2, @"lazy_clients_only_for_device_words", [NSString stringWithFormat:@"clientsCalls=%d", clientsCalls]);
 
         // 2. Flashlight variations & non-hijack of room lights
         assertStepCmd(@"torch off", ctx, pol, @"flashlight off", @"torch_off");
@@ -186,6 +221,8 @@ int main(void) {
         assertStepCmd(@"pause music", ctx, pol, @"pause", @"media_pause");
         assertStepCmd(@"next song", ctx, pol, @"next", @"media_next");
         assertStepCmd(@"what's playing", ctx, pol, @"player info", @"media_info");
+        assertStepCmd(@"player info", ctx, pol, @"player info", @"media_info_literal");
+        assertStepCmd(@"player status", ctx, pol, @"player info", @"media_info_status");
         assertStepCmd(@"like this song", ctx, pol, @"player like", @"media_like");
         assertStepCmd(@"take a screenshot", ctx, pol, @"screenshot", @"screenshot");
         assertStepCmd(@"how much battery", ctx, pol, @"battery status", @"battery_status");
@@ -200,6 +237,14 @@ int main(void) {
         assertCode(@"unlock iphone", ctx, pol, @"unlock_disabled", @"unlock_disabled_unlock");
         assertStepCmd(@"wake screen", ctx, pol, @"unlock", @"wake_allowed_without_optin");
         assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"lock_iphone");
+        assertStepCmd(@"iphone lock", ctx, pol, @"lock", @"lock_iphone_reversed");
+        assertStepCmd(@"iphone off", ctx, pol, @"lock", @"iphone_off_locks");
+        assertStepCmd(@"phone off", ctx, pol, @"lock", @"phone_off_locks");
+        assertStepCmd(@"iphone on", ctx, pol, @"unlock", @"iphone_on_wakes");
+        assertCode(@"iphone unlock", ctx, pol, @"unlock_disabled", @"unlock_disabled_reversed");
+        assertStepCmd(@"iphone toggle", ctx, pol, @"lock-toggle", @"iphone_toggle");
+        assertStepCmd(@"toggle iphone", ctx, pol, @"lock-toggle", @"toggle_iphone");
+        assertStepCmd(@"lock toggle", ctx, pol, @"lock-toggle", @"lock_toggle_phrase");
         assertStepCmd(@"is phone locked", ctx, pol, @"is-locked", @"is_locked");
 
         RCAssistantPolicy *unlockPol = [RCAssistantPolicy defaultPolicy];
@@ -214,6 +259,7 @@ int main(void) {
               unlockPlan.steps[0].requiresUnlockOptIn && unlockPlan.steps[0].requiresToken,
               @"unlock_saved_enabled",
               @"Expected unlock saved with requiresUnlockOptIn & requiresToken");
+        assertStepCmd(@"iphone unlock", ctx, unlockPol, @"unlock saved", @"unlock_reversed_enabled");
 
         // 9. Apps & Web Clips (all installed apps + CamelCase + Web Clips + ambiguity)
         assertStepCmd(@"open podcast this", ctx, pol, @"open com.saihgupr.podcastthis", @"app_camelcase_split");
@@ -222,6 +268,15 @@ int main(void) {
         assertStepCmd(@"open spotfy", ctx, pol, @"open com.spotify.client", @"app_typo_spotify");
         assertStepCmd(@"open yt", ctx, pol, @"open com.google.ios.youtube", @"app_short_alias_yt");
         assertStepCmd(@"close youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_youtube");
+        assertStepCmd(@"close safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_tabs");
+        assertStepCmd(@"close all safari tabs", ctx, pol, @"safari close-tabs", @"safari_close_all_tabs");
+        assertStepCmd(@"quit safari tabs", ctx, pol, @"safari close-tabs", @"safari_quit_tabs");
+        assertStepCmd(@"clear safari history for today", ctx, pol, @"safari clear-history today", @"safari_clear_history_today");
+        assertStepCmd(@"clear safari history", ctx, pol, @"safari clear-history all-time", @"safari_clear_history_all_time");
+        assertStepCmd(@"clear safari history for the last hour", ctx, pol, @"safari clear-history last-hour", @"safari_clear_history_last_hour");
+        assertStepCmd(@"erase safari history today and yesterday", ctx, pol, @"safari clear-history today-and-yesterday", @"safari_clear_history_today_yesterday");
+        assertStepCmd(@"close all youtube", ctx, pol, @"kill com.google.ios.youtube", @"app_close_all_youtube_retry");
+        assertStepCmd(@"open spotify app", ctx, pol, @"open com.spotify.client", @"app_open_spotify_app_retry");
         assertStepCmd(@"open music", ctx, pol, @"open com.apple.Music", @"app_exact_wins_over_prefix");
         assertCode(@"open musi", ctx, pol, @"ambiguous", @"app_ambiguous_musi");
 
@@ -233,6 +288,9 @@ int main(void) {
         assertStepCmd(@"airplay to iphone", ctx, pol, @"airplay iphone", @"airplay_iphone");
         assertStepCmd(@"stop airplay", ctx, pol, @"airplay disconnect", @"airplay_disconnect");
         assertStepCmd(@"airplay to bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"airplay_bedroom");
+        assertStepCmd(@"computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_bare_computer_speaker");
+        assertStepCmd(@"iphone computer speakers", ctx, pol, @"airplay connect Computer Speaker", @"airplay_iphone_computer_speakers");
+        assertStepCmd(@"connect computer speaker", ctx, pol, @"airplay connect Computer Speaker", @"airplay_connect_computer_speaker");
         assertStepCmd(@"run trigger bedtime", ctx, pol, @"trigger bedtime_routine", @"trigger_explicit");
         assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"trigger_fallback");
         assertCode(@"run trigger deploy server", ctx, pol, @"blocked", @"trigger_hard_blocked");
@@ -321,6 +379,15 @@ int main(void) {
         assertStepCmd(@"press power button", ctx, pol, @"button power", @"btn_power");
         assertStepCmd(@"hit the side button", ctx, pol, @"button power", @"btn_side");
         assertStepCmd(@"press volume up button", ctx, pol, @"button volup", @"btn_volup");
+        assertStepCmd(@"press cancel button", ctx, pol, @"screen tap \"cancel\"", @"btn_cancel");
+        assertStepCmd(@"tap cancel", ctx, pol, @"screen tap \"cancel\"", @"btn_tap_cancel");
+        assertStepCmd(@"press back button", ctx, pol, @"screen tap \"back\"", @"btn_back_button");
+        assertStepCmd(@"press subscribe button", ctx, pol, @"screen tap \"subscribe\"", @"press_subscribe_button");
+        assertStepCmd(@"go back", ctx, pol, @"button back", @"btn_go_back");
+        assertStepCmd(@"tap romain courtois", ctx, pol, @"screen tap \"romain courtois\"", @"tap_text_name");
+        assertStepCmd(@"tap subscribe", ctx, pol, @"screen tap \"subscribe\"", @"tap_text_subscribe");
+        assertStepCmd(@"tap the settings", ctx, pol, @"screen tap \"settings\"", @"tap_text_the_settings");
+        assertStepCmd(@"tap home button", ctx, pol, @"home", @"tap_home_button");
 
         assertStepCmd(@"close control center", ctx, pol, @"close control center", @"close_cc_full");
         assertStepCmd(@"close cc", ctx, pol, @"close control center", @"close_cc_short");
@@ -347,9 +414,17 @@ int main(void) {
 
         // Ensure blocked commands remain blocked even with new allowlist entries
         NSString *reject2 = nil;
-        check(!RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_remains_blocked", @"Should keep safari blocked");
+        check(RCAssistantValidateCommand(@"safari clear-history all-time", NULL, NULL, &reject2), @"safari_clear_all_time_allowed", @"Should allow safari clear-history all-time");
+        check(RCAssistantValidateCommand(@"safari clear-history today", NULL, NULL, &reject2), @"safari_clear_today_allowed", @"Should allow safari clear-history today");
+        check(!RCAssistantValidateCommand(@"safari clear-history", NULL, NULL, &reject2), @"safari_clear_no_range_blocked", @"Should block safari clear-history without a range");
+        check(!RCAssistantValidateCommand(@"safari clear-history bogus", NULL, NULL, &reject2), @"safari_clear_bogus_range_blocked", @"Should block unknown safari clear-history range");
+        check(RCAssistantValidateCommand(@"safari close-tabs", NULL, NULL, &reject2), @"safari_close_tabs_allowed", @"Should allow safari close-tabs");
         check(!RCAssistantValidateCommand(@"type hello", NULL, NULL, &reject2), @"type_remains_blocked", @"Should keep type blocked");
         check(!RCAssistantValidateCommand(@"button badbtn", NULL, NULL, &reject2), @"bad_button_blocked", @"Should reject invalid button");
+        check(RCAssistantValidateCommand(@"button back", NULL, NULL, &reject2), @"button_back_allowed", @"Should allow button back");
+        check(RCAssistantValidateCommand(@"screen tap \"romain courtois\"", NULL, NULL, &reject2), @"screen_tap_allowed", @"Should allow screen tap commands");
+        check(!RCAssistantValidateCommand(@"screen tap", NULL, NULL, &reject2), @"screen_tap_bare_blocked", @"Should block screen tap without text");
+        check(!RCAssistantValidateCommand(@"screen capture", NULL, NULL, &reject2), @"screen_capture_still_blocked", @"Should keep other screen commands blocked");
 
         // Add-on play-by-name (Zefy / MusicRemote) & per-app volume (Mixer)
         assertTwoStepCmds(@"play jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"zefy_play_jazz");
@@ -378,6 +453,17 @@ int main(void) {
         assertStepCmd(@"mute youtube", ctx, pol, @"mixer volume mute -- com.google.ios.youtube", @"mixer_mute_yt");
         assertStepCmd(@"unmute youtube", ctx, pol, @"mixer volume unmute -- com.google.ios.youtube", @"mixer_unmute_yt");
         assertStepCmd(@"lower volume of web audio", ctx, pol, @"mixer volume down -- web", @"mixer_lower_web");
+        assertStepCmd(@"lower volume spotify", ctx, pol, @"mixer volume down -- com.spotify.client", @"mixer_lower_volume_spotify_bare");
+        assertStepCmd(@"raise volume youtube", ctx, pol, @"mixer volume up -- com.google.ios.youtube", @"mixer_raise_volume_yt_bare");
+        assertStepCmd(@"lower volume spotify by 20%", ctx, pol, @"mixer volume -- com.spotify.client -20", @"mixer_lower_volume_spotify_by");
+        assertStepCmd(@"set volume spotify to 40", ctx, pol, @"mixer volume -- com.spotify.client 40", @"mixer_set_volume_spotify_bare");
+        assertStepCmd(@"what is volume spotify", ctx, pol, @"mixer volume -- com.spotify.client", @"mixer_query_volume_spotify_bare");
+        assertStepCmd(@"volume 50 music", ctx, pol, @"mixer volume -- com.apple.Music 50", @"mixer_volume_val_music_bare");
+        assertStepCmd(@"volume 75% youtube", ctx, pol, @"mixer volume -- com.google.ios.youtube 75", @"mixer_volume_val_youtube_bare");
+        assertStepCmd(@"100% volume music", ctx, pol, @"mixer volume -- com.apple.Music 100", @"mixer_volume_pct_first_music");
+        assertStepCmd(@"volumem 100% music", ctx, pol, @"mixer volume -- com.apple.Music 100", @"mixer_volume_typo_volumem");
+        assertStepCmd(@"set 50 volume youtube", ctx, pol, @"mixer volume -- com.google.ios.youtube 50", @"mixer_volume_set_pct_first");
+        assertStepCmd(@"volume 50 spotify", ctx, pol, @"mixer volume -- com.spotify.client 50", @"mixer_volume_val_spotify_bare");
 
         // Non-regressions for AirPlay, playback, and system volume
         assertStepCmd(@"play on bedroom speaker", ctx, pol, @"airplay connect Bedroom Speaker", @"nonreg_airplay_speaker");
@@ -389,11 +475,12 @@ int main(void) {
         assertStepCmd(@"set volume to 50%", ctx, pol, @"volume 50", @"nonreg_vol_50");
 
         // Missing add-ons should report addon_missing with matched = YES
-        RCAssistantContext *noAddOnsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *noAddOnsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         noAddOnsCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
             (void)addOnId; (void)command;
             return NO;
         };
+        noAddOnsCtx.addOnPhrasesProvider = nil;
         RCAssistantPlan *missZefy = RCAssistantParse(@"play jazz on spotify", noAddOnsCtx, pol);
         check(!missZefy.ok && missZefy.matched && [missZefy.code isEqualToString:@"addon_missing"],
               @"missing_zefy_addon", [NSString stringWithFormat:@"code=%@ matched=%d", missZefy.code, missZefy.matched]);
@@ -412,6 +499,67 @@ int main(void) {
         check(!RCAssistantValidateCommand(@"addons root mixer on", NULL, NULL, &reject2), @"block_addons_root", @"Should block addons root");
         check(!RCAssistantValidateCommand(@"zefy name any -- foo\nrespring", NULL, NULL, &reject2), @"block_multiline_addon", @"Should block multiline addon command");
 
+        // Add-on-declared assistant phrases (generic: entries come from the provider, no per-add-on parser code)
+        assertStepCmd(@"move headphones here", ctx, pol, @"handoff connect", @"addon_phrase_move_here");
+        assertStepCmd(@"move headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_move_to_iphone");
+        assertStepCmd(@"toggle cookbook", ctx, pol, @"cookbook switch", @"addon_phrase_cookbook_toggle");
+
+        // {device} only matches the device it names: on iPhone, "to ipad" must not run handoff connect
+        RCAssistantPlan *wrongDevice = RCAssistantParse(@"move headphones to ipad", ctx, pol);
+        check(!(wrongDevice.ok && wrongDevice.steps.count && [wrongDevice.steps[0].command isEqualToString:@"handoff connect"]),
+              @"addon_phrase_device_mismatch", [NSString stringWithFormat:@"steps=%@", wrongDevice.steps.count ? wrongDevice.steps[0].command : @"<none>"]);
+
+        // Trailing {input} captures the rest of the clause for another device; an exact local
+        // phrase listed first still wins when the named device is this one
+        assertStepCmd(@"connect headphones to mac mini", ctx, pol, @"handoff summon -- mac mini", @"addon_phrase_capture_summon");
+        assertStepCmd(@"turn on audio handoff", ctx, pol, @"handoff switch on", @"addon_phrase_switch_on");
+        assertStepCmd(@"turn off audio handoff", ctx, pol, @"handoff switch off", @"addon_phrase_switch_off");
+        assertStepCmd(@"connect headphones to iphone", ctx, pol, @"handoff connect", @"addon_phrase_local_beats_capture");
+
+        // Middle/leading {input}, combined {device}+{input}, and winning over default music player fallback
+        assertStepCmd(@"play relaxing vibes on stream", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_play");
+        assertStepCmd(@"play relaxing vibes on xfinity stream", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_order");
+        assertStepCmd(@"play relaxing vibes on stream on iphone", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_device_and_input_match");
+        RCAssistantContext *emptyClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        emptyClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
+        assertStepCmd(@"watch relaxing vibes on iphone", emptyClientsCtx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_device_and_input_match_exact");
+        RCAssistantPlan *wrongDeviceInput = RCAssistantParse(@"watch relaxing vibes on ipad", emptyClientsCtx, pol);
+        check(!(wrongDeviceInput.ok && wrongDeviceInput.steps.count &&
+                [wrongDeviceInput.steps[0].command isEqualToString:@"xfinity tune -- relaxing vibes"]),
+              @"addon_phrase_device_and_input_mismatch",
+              [NSString stringWithFormat:@"ok=%d cmd=%@", wrongDeviceInput.ok, wrongDeviceInput.steps.count ? wrongDeviceInput.steps[0].command : @"<none>"]);
+        assertStepCmd(@"play relaxing vibes on stream on ipad", ctx, pol, @"rc-run-sync 11111111-1111-1111-1111-111111111111 xfinity tune -- relaxing vibes", @"addon_phrase_middle_input_remote_device");
+        assertStepCmd(@"relaxing vibes on xfinity", ctx, pol, @"xfinity tune -- relaxing vibes", @"addon_phrase_leading_input");
+        assertTwoStepCmds(@"play jazz on spotify", ctx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"addon_phrase_spotify_still_wins");
+        // Empty middle capture must not match
+        RCAssistantPlan *emptyMiddle = RCAssistantParse(@"play on stream", ctx, pol);
+        check(!(emptyMiddle.ok && emptyMiddle.steps.count && [emptyMiddle.steps[0].command hasPrefix:@"xfinity tune"]),
+              @"addon_phrase_empty_middle_no_match",
+              [NSString stringWithFormat:@"ok=%d cmd=%@", emptyMiddle.ok, emptyMiddle.steps.count ? emptyMiddle.steps[0].command : @"<none>"]);
+
+        // On an iPad context the same phrase does match
+        RCAssistantContext *ipadCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        ipadCtx.deviceKind = @"iPad";
+        assertStepCmd(@"move headphones to ipad", ipadCtx, pol, @"handoff connect", @"addon_phrase_move_to_ipad_on_ipad");
+
+        // Phrases work as one clause of a multi-step utterance, and run off the main thread like other add-on steps
+        assertTwoStepCmds(@"move headphones here and lock phone", ctx, pol, @"handoff connect", @"lock", @"addon_phrase_chain");
+        RCAssistantPlan *phrasePlan = RCAssistantParse(@"move headphones here", ctx, pol);
+        check(phrasePlan.ok && phrasePlan.steps.count == 1 && phrasePlan.steps[0].runsOffMainThread,
+              @"addon_phrase_off_main", @"Expected the add-on phrase step to run off the main thread");
+
+        // Validation: an opted-in add-on action validates only while the host checker says so
+        check(!RCAssistantValidateCommand(@"handoff connect", NULL, NULL, NULL), @"block_addon_phrase_no_checker", @"Without a checker, add-on commands stay blocked");
+        RCAssistantSetAddOnAssistantActionChecker(^BOOL(NSString *cmd) { return [cmd isEqualToString:@"handoff connect"]; });
+        check(RCAssistantValidateCommand(@"handoff connect", NULL, NULL, NULL), @"allow_addon_phrase_action", @"Should allow an action that declared assistant phrases");
+        check(!RCAssistantValidateCommand(@"handoff bogus", NULL, NULL, NULL), @"block_addon_undeclared_action", @"Should block add-on actions that did not declare phrases");
+        RCAssistantSetAddOnAssistantActionChecker(nil);
+
+        // No phrases loaded (add-on absent or turned off): the phrase must not run the add-on action
+        RCAssistantPlan *missPhrase = RCAssistantParse(@"move headphones here", noAddOnsCtx, pol);
+        check(!(missPhrase.ok && missPhrase.steps.count && [missPhrase.steps[0].command isEqualToString:@"handoff connect"]),
+              @"addon_phrase_missing", [NSString stringWithFormat:@"steps=%@", missPhrase.steps.count ? missPhrase.steps[0].command : @"<none>"]);
+
         // Default music player setting & bare "play <name>"
         assertStepCmd(@"set default music player to spotify", ctx, pol, @"assistant music-player spotify", @"set_default_spotify");
         assertStepCmd(@"set default music player to apple music", ctx, pol, @"assistant music-player music", @"set_default_music");
@@ -429,14 +577,14 @@ int main(void) {
               @"auto_both_unset", [NSString stringWithFormat:@"code=%@ matched=%d", autoBothPlan.code, autoBothPlan.matched]);
 
         // Auto mode with only zefy installed -> routes to spotify
-        RCAssistantContext *onlyZefyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *onlyZefyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         onlyZefyCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
             return [addOnId isEqualToString:@"zefy"] && [@[@"name", @"liked songs", @"random"] containsObject:command];
         };
         assertTwoStepCmds(@"play jazz", onlyZefyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"auto_only_zefy");
 
         // Auto mode with only music installed -> routes to music
-        RCAssistantContext *onlyMusicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *onlyMusicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         onlyMusicCtx.hasAddOnActionProvider = ^BOOL(NSString *addOnId, NSString *command) {
             return [addOnId isEqualToString:@"music"] && [command isEqualToString:@"name"];
         };
@@ -448,7 +596,7 @@ int main(void) {
               @"auto_none_missing", [NSString stringWithFormat:@"code=%@ matched=%d", autoNonePlan.code, autoNonePlan.matched]);
 
         // defaultMusicPlayer = spotify
-        RCAssistantContext *spotifyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *spotifyCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         spotifyCtx.defaultMusicPlayer = @"spotify";
         assertTwoStepCmds(@"play jazz", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"default_spotify_jazz");
         assertTwoStepCmds(@"play some jazz", spotifyCtx, pol, @"open com.spotify.client", @"zefy name any -- jazz", @"default_spotify_some_jazz");
@@ -466,7 +614,7 @@ int main(void) {
         assertStepCmd(@"play on bedroom speaker", spotifyCtx, pol, @"airplay connect Bedroom Speaker", @"default_spotify_nonreg_airplay_speaker");
 
         // defaultMusicPlayer = music
-        RCAssistantContext *musicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *musicCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         musicCtx.defaultMusicPlayer = @"music";
         assertTwoStepCmds(@"play jazz", musicCtx, pol, @"open com.apple.Music", @"music name any -- jazz", @"default_music_jazz");
         assertTwoStepCmds(@"play mile davis", musicCtx, pol, @"open com.apple.Music", @"music name any -- mile davis", @"default_music_mile_davis");
@@ -491,9 +639,23 @@ int main(void) {
         assertStepCmd(@"play pause youtube", ctx, pol, @"mixer playback toggle -- com.google.ios.youtube", @"mixer_pb_playpause_yt");
         assertStepCmd(@"next track on spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify");
         assertStepCmd(@"skip song in spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_skip_spotify");
+        assertStepCmd(@"next track music", ctx, pol, @"next", @"mixer_pb_next_music_generic");
+        assertStepCmd(@"next music", ctx, pol, @"next", @"mixer_pb_next_music_bare");
+        assertStepCmd(@"next track spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_track_spotify_bare");
+        assertStepCmd(@"next spotify", ctx, pol, @"mixer playback next -- com.spotify.client", @"mixer_pb_next_spotify_bare");
+        assertStepCmd(@"previous music", ctx, pol, @"prev", @"mixer_pb_prev_music_generic");
         assertStepCmd(@"previous track on youtube", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt");
         assertStepCmd(@"prev video on yt", ctx, pol, @"mixer playback previous -- com.google.ios.youtube", @"mixer_pb_prev_yt_short");
         assertStepCmd(@"pause web audio", ctx, pol, @"mixer playback pause -- web", @"mixer_pb_pause_web");
+        // The Music app by name, where bare "music" stays the system transport
+        assertStepCmd(@"pause playback on music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_on_music");
+        assertStepCmd(@"pause audio in music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_audio_in_music");
+        assertStepCmd(@"pause the music app", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_music_app");
+        assertStepCmd(@"pause playback on apple music", ctx, pol, @"mixer playback pause -- com.apple.Music", @"mixer_pb_pause_apple_music");
+        assertStepCmd(@"open apple music", ctx, pol, @"open com.apple.Music", @"apple_music_alias_opens_music");
+        assertStepCmd(@"resume music app", ctx, pol, @"mixer playback play -- com.apple.Music", @"mixer_pb_resume_music_app");
+        assertStepCmd(@"next track on music", ctx, pol, @"mixer playback next -- com.apple.Music", @"mixer_pb_next_on_music");
+        assertStepCmd(@"pause music", ctx, pol, @"pause", @"mixer_pb_pause_music_stays_system");
 
         RCAssistantPlan *missMixerPb = RCAssistantParse(@"pause youtube", noAddOnsCtx, pol);
         check(!missMixerPb.ok && missMixerPb.matched && [missMixerPb.code isEqualToString:@"addon_missing"],
@@ -653,7 +815,7 @@ int main(void) {
         assertStepCmd(@"frigate events", ctx, pol, @"url http://192.168.1.10:5000/events", @"bare_webclip_frigate_events");
         assertStepCmd(@"music", ctx, pol, @"open com.apple.Music", @"bare_app_music");
 
-        RCAssistantContext *emptyAppsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL);
+        RCAssistantContext *emptyAppsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
         emptyAppsCtx.appsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
         assertStepCmd(@"spotify", emptyAppsCtx, pol, @"open spotify", @"bare_app_empty_apps_scheme_fallback");
 
@@ -666,6 +828,103 @@ int main(void) {
         assertCode(@"my settings", ctx, pol, @"no_match", @"bare_app_reject_my_settings");
         assertStepCmd(@"desk lamp", ctx, pol, @"trigger desk_lamp", @"nonreg_bare_trigger_desk_lamp");
         assertStepCmd(@"open spotfy", ctx, pol, @"open com.spotify.client", @"nonreg_open_typo_spotify");
+
+        // Remote RC device targeting: a named client runs the parsed command there via rc-run
+        NSString *ipadId = @"11111111-1111-1111-1111-111111111111";
+        NSString *deskId = @"22222222-2222-2222-2222-222222222222";
+        assertStepCmd(@"lower the volume of ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], @"remote_lower_volume_of_ipad");
+        assertStepCmd(@"lower the volume of the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], @"remote_lower_volume_of_the_ipad");
+        assertStepCmd(@"set volume to 50 on the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_volume_on_ipad");
+        assertStepCmd(@"set ipad volume to 50", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ volume 50", ipadId], @"remote_set_ipad_volume_50");
+        assertStepCmd(@"lock the ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ lock", ipadId], @"remote_lock_ipad");
+        assertStepCmd(@"wake ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock", ipadId], @"remote_wake_ipad");
+        assertStepCmd(@"pause music on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ pause", ipadId], @"remote_pause_music_on_ipad");
+        assertStepCmd(@"turn on flashlight on ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ flashlight on", ipadId], @"remote_flashlight_on_ipad");
+        assertStepCmd(@"lower the volume of desk", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ vol down", deskId], @"remote_custom_name_desk");
+        assertStepCmd(@"transfer playback to ipad", ctx, pol, [NSString stringWithFormat:@"player transfer --to %@", ipadId], @"remote_transfer_to_ipad");
+        assertStepCmd(@"pull playback from ipad", ctx, pol, [NSString stringWithFormat:@"player pull --from %@", ipadId], @"remote_pull_from_ipad");
+
+        RCAssistantPlan *remotePlan = RCAssistantParse(@"lower the volume of ipad", ctx, pol);
+        check(remotePlan.ok && remotePlan.steps.count == 1 && remotePlan.steps[0].runsOffMainThread &&
+              !remotePlan.steps[0].isQuery && [remotePlan.steps[0].matchedTarget isEqualToString:@"iPad"] &&
+              [remotePlan.steps[0].summary containsString:@"iPad"],
+              @"remote_step_flags",
+              [NSString stringWithFormat:@"steps=%lu matchedTarget=%@ summary=%@", (unsigned long)remotePlan.steps.count,
+               remotePlan.steps.count ? remotePlan.steps[0].matchedTarget : @"<none>",
+               remotePlan.steps.count ? remotePlan.steps[0].summary : @"<none>"]);
+        RCAssistantPlan *remoteQuery = RCAssistantParse(@"what is the volume on ipad", ctx, pol);
+        check(remoteQuery.ok && remoteQuery.steps.count == 1 &&
+              [remoteQuery.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ volume", ipadId]] &&
+              !remoteQuery.steps[0].isQuery,
+              @"remote_query_is_action",
+              [NSString stringWithFormat:@"cmd=%@", remoteQuery.steps.count ? remoteQuery.steps[0].command : @"<none>"]);
+        RCAssistantPlan *remoteCompound = RCAssistantParse(@"lower the volume of ipad and lock phone", ctx, pol);
+        check(remoteCompound.ok && remoteCompound.steps.count == 2 &&
+              [remoteCompound.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId]] &&
+              [remoteCompound.steps[1].command isEqualToString:@"lock"],
+              @"remote_compound_mixed_local",
+              [NSString stringWithFormat:@"count=%lu s0=%@ s1=%@", (unsigned long)remoteCompound.steps.count,
+               remoteCompound.steps.count > 0 ? remoteCompound.steps[0].command : @"<none>",
+               remoteCompound.steps.count > 1 ? remoteCompound.steps[1].command : @"<none>"]);
+
+        // Two-step remote plans keep their order: open first, then the command that needs it.
+        // Steps use rc-run-sync so each waits for the other device to answer before the next sends.
+        RCAssistantContext *musicRemoteCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        musicRemoteCtx.defaultMusicPlayer = @"music";
+        RCAssistantPlan *remoteJazz = RCAssistantParse(@"play jazz on ipad", musicRemoteCtx, pol);
+        check(remoteJazz.ok && remoteJazz.steps.count == 2 &&
+              [remoteJazz.steps[0].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ open com.apple.Music", ipadId]] &&
+              [remoteJazz.steps[1].command isEqualToString:[NSString stringWithFormat:@"rc-run-sync %@ music name any -- jazz", ipadId]],
+              @"remote_play_jazz_on_ipad_two_steps",
+              [NSString stringWithFormat:@"ok=%d count=%lu s0=%@ s1=%@", remoteJazz.ok, (unsigned long)remoteJazz.steps.count,
+               remoteJazz.steps.count > 0 ? remoteJazz.steps[0].command : @"<none>",
+               remoteJazz.steps.count > 1 ? remoteJazz.steps[1].command : @"<none>"]);
+
+        // Non-regressions with clients set up: this device's own generic words stay local
+        assertStepCmd(@"lock iphone", ctx, pol, @"lock", @"remote_nonreg_lock_self_iphone");
+        assertStepCmd(@"play on iphone", ctx, pol, @"airplay iphone", @"remote_nonreg_airplay_self");
+        assertStepCmd(@"lower volume", ctx, pol, @"vol down", @"remote_nonreg_lower_volume_self");
+
+        // Safety: inner command must pass the same allowlist. Unlocking the other
+        // device is allowed: it keeps its unlock/token flags for the target to enforce.
+        assertCode(@"respring ipad", ctx, pol, @"blocked", @"remote_respring_blocked");
+        assertStepCmd(@"unlock ipad", ctx, pol, [NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], @"remote_unlock_ipad");
+        RCAssistantPlan *remoteUnlock = RCAssistantParse(@"unlock ipad", ctx, pol);
+        check(remoteUnlock.ok && remoteUnlock.steps.count == 1 && remoteUnlock.steps[0].requiresUnlockOptIn && remoteUnlock.steps[0].requiresToken,
+              @"remote_unlock_flags",
+              [NSString stringWithFormat:@"ok=%d unlockOptIn=%d token=%d", remoteUnlock.ok,
+               remoteUnlock.steps.count ? remoteUnlock.steps[0].requiresUnlockOptIn : -1,
+               remoteUnlock.steps.count ? remoteUnlock.steps[0].requiresToken : -1]);
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_safe_inner", @"Should allow rc-run-sync vol down");
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run %@ vol down", ipadId], NULL, NULL, NULL), @"remote_validate_allows_async_inner", @"Should allow rc-run vol down");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ respring", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_respring", @"Should block rc-run respring");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ root id", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_root", @"Should block rc-run root");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ rc-run %@ lock", ipadId, deskId], NULL, NULL, &reject2), @"remote_validate_blocks_nested", @"Should block nested rc-run");
+        BOOL remoteUnlockOptIn = NO, remoteUnlockToken = NO;
+        check(RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@ unlock saved", ipadId], &remoteUnlockOptIn, &remoteUnlockToken, NULL) && remoteUnlockOptIn && remoteUnlockToken, @"remote_validate_allows_unlock_saved_flags", @"Should allow rc-run-sync unlock saved keeping unlock/token flags");
+        check(!RCAssistantValidateCommand([NSString stringWithFormat:@"rc-run-sync %@", ipadId], NULL, NULL, &reject2), @"remote_validate_blocks_missing_inner", @"Should block rc-run without a command");
+
+        // No client set up: a clear error naming the missing setup, not "Could not understand"
+        RCAssistantContext *noClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        noClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * { return @[]; };
+        assertCode(@"lower the volume of ipad", noClientsCtx, pol, @"no_remote_client", @"remote_no_client_setup");
+
+        // Sole client with a non-device name: the plain word for the other kind maps to it
+        RCAssistantContext *bedroomCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        bedroomCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+            return @[@{@"id": @"33333333-3333-3333-3333-333333333333", @"name": @"Bedroom"}];
+        };
+        assertStepCmd(@"lower the volume of ipad", bedroomCtx, pol, @"rc-run-sync 33333333-3333-3333-3333-333333333333 vol down", @"remote_sole_client_generic_ipad");
+
+        // Two clients with the same name: ambiguous, lists both
+        RCAssistantContext *ambClientsCtx = makeTestContext(NULL, NULL, NULL, NULL, NULL, NULL);
+        ambClientsCtx.remoteClientsProvider = ^NSArray<NSDictionary<NSString *, id> *> * {
+            return @[
+                @{@"id": @"11111111-1111-1111-1111-111111111111", @"name": @"iPad"},
+                @{@"id": @"44444444-4444-4444-4444-444444444444", @"name": @"iPad"},
+            ];
+        };
+        assertCode(@"lower the volume of ipad", ambClientsCtx, pol, @"ambiguous", @"remote_ambiguous_two_ipads");
 
         printf("RCAssistant tests: %d/%d passed (%d failed)\n", g_total - g_failed, g_total, g_failed);
         return g_failed > 0 ? 1 : 0;

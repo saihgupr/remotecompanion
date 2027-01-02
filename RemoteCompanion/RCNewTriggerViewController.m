@@ -26,6 +26,7 @@
 @property (nonatomic, strong) RCSectionIndexBar *sectionIndexBar;
 @property (nonatomic, copy) NSString *selectedCategoryTitle;
 @property (nonatomic, copy) NSString *lastSearchQuery;
+@property (nonatomic, copy) NSArray<NSDictionary *> *cachedNewItems; // see newItems
 @property (nonatomic, assign) BOOL didSetInitialTop;
 // A chosen item waits here until the search that found it has finished closing
 @property (nonatomic, copy) void (^pendingHandler)(void);
@@ -232,6 +233,7 @@ static UIImage *RCNewTriggerListIcon(UIImage *image) {
 }
 
 - (void)reloadData {
+    self.cachedNewItems = nil;
     UIScrollView *active = [self activeScrollView];
     UIScrollView *other = active == self.tableView ? (UIScrollView *)self.collectionView : self.tableView;
     if ([other isKindOfClass:[UITableView class]]) ((UITableView *)other).backgroundView = nil;
@@ -320,14 +322,17 @@ static NSString *const kRCNewSectionTitle = @"New";
 }
 
 // This version's new triggers not yet used or dismissed, in menu order (none while searching)
+// Every row, header and size asks for it, so it's kept until the next reload
 - (NSArray<NSDictionary *> *)newItems {
     if (self.lastSearchQuery.length) return @[];
+    if (self.cachedNewItems) return self.cachedNewItems;
     NSMutableArray *fresh = [NSMutableArray array];
     for (NSArray *section in self.allSections) {
         for (NSDictionary *item in section) {
             if ([RCWhatsNew isNewTrigger:[RCNewTriggerViewController newIdForItem:item]]) [fresh addObject:item];
         }
     }
+    self.cachedNewItems = fresh;
     return fresh;
 }
 
@@ -542,7 +547,8 @@ static NSString *const kRCNewSectionTitle = @"New";
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSDictionary *item = [self displayedSections][indexPath.section][indexPath.row];
 
-    RCNewTriggerRowCell *cell = [[RCNewTriggerRowCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    NSString *subtitle = item[@"subtitle"]; // a second line under the name, in place of the detail at the right
+    RCNewTriggerRowCell *cell = [[RCNewTriggerRowCell alloc] initWithStyle:subtitle ? UITableViewCellStyleSubtitle : UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.backgroundColor = [cm tweakColorForKey:@"blockBackground" defaultVal:0.12];
     UIView *selBg = [[UIView alloc] init];
     selBg.backgroundColor = [cm tweakColorForKey:@"selectionHighlight" defaultVal:0.15];
@@ -556,7 +562,7 @@ static NSString *const kRCNewSectionTitle = @"New";
                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
     cell.imageView.image = RCNewTriggerListIcon(drawn ?: symbol);
     cell.imageView.tintColor = [UIColor labelColor];
-    cell.detailTextLabel.text = item[@"detail"];
+    cell.detailTextLabel.text = subtitle ?: item[@"detail"];
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     if ([self isNewSection:indexPath.section]) {
@@ -621,7 +627,7 @@ static NSString *const kRCNewSectionTitle = @"New";
     cell.count = count;
     cell.checked = detail.length > 0 && count == 0;
     cell.plainChecked = YES;
-    cell.accessibilityValue = detail;
+    cell.accessibilityValue = detail ?: item[@"subtitle"];
     cell.showsNew = [self isNewSection:indexPath.section]; // touch and hold to dismiss
     return cell;
 }

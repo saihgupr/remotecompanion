@@ -29,6 +29,9 @@ static NSDictionary<NSString *, NSDictionary *> *RCPhoneIconSpecs(void) {
             @"power_volume_up":         @{ @"buttons": @[@"power", @"volUp"], @"mark": @"+" },
             @"power_volume_down":       @{ @"buttons": @[@"power", @"volDown"], @"mark": @"+" },
             @"power_long_press":        @{ @"buttons": @[@"power"], @"mark": hold },
+            // New Trigger's rows for a gesture at any part of the bar (no trigger has these keys)
+            @"statusbar_gesture_tap":  @{ @"zone": @"top", @"mark": @"1×" },
+            @"statusbar_gesture_hold": @{ @"zone": @"top", @"mark": hold },
             @"trigger_statusbar_left_hold":   @{ @"zone": @"top", @"dot": @"L" },
             @"trigger_statusbar_center_hold": @{ @"zone": @"top", @"dot": @"C" },
             @"trigger_statusbar_right_hold":  @{ @"zone": @"top", @"dot": @"R" },
@@ -137,6 +140,20 @@ static void RCDrawText(NSString *text, CGRect box, CGFloat size) {
     NSDictionary *attributes = @{ NSFontAttributeName: [UIFont systemFontOfSize:size weight:UIFontWeightHeavy], NSForegroundColorAttributeName: [UIColor blackColor] };
     CGSize textSize = [text sizeWithAttributes:attributes];
     [text drawAtPoint:CGPointMake(CGRectGetMidX(box) - textSize.width / 2, CGRectGetMidY(box) - textSize.height / 2) withAttributes:attributes];
+}
+
+// Where the fingertips go, centred on (20, y) in the 40 × 40 drawing: a row for two and three fingers,
+// two rows for four (2 + 2) and five (3 + 2), so every count fits inside the phone and can be counted.
+// raise lifts the middle finger of three, as on a hand.
+static NSArray<NSValue *> *RCFingertipCentres(NSInteger count, CGFloat y, CGFloat raise) {
+    if (count <= 2) return @[@(CGPointMake(15.5, y)), @(CGPointMake(24.5, y))];
+    if (count == 3) return @[@(CGPointMake(14, y)), @(CGPointMake(20, y - raise)), @(CGPointMake(26, y))];
+    NSMutableArray<NSValue *> *centres = [NSMutableArray array];
+    NSArray<NSNumber *> *upper = count == 4 ? @[@16.5, @23.5] : @[@14, @20, @26];
+    NSArray<NSNumber *> *lower = count == 4 ? @[@16.5, @23.5] : @[@17, @23];
+    for (NSNumber *x in upper) [centres addObject:@(CGPointMake(x.doubleValue, y - 2.9))];
+    for (NSNumber *x in lower) [centres addObject:@(CGPointMake(x.doubleValue, y + 2.9))];
+    return centres;
 }
 
 static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
@@ -261,8 +278,11 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
         // The part of the screen that's touched
         NSString *zone = spec[@"zone"];
         CGRect zoneRect = CGRectZero;
-        if ([zone isEqualToString:@"top"]) zoneRect = R(11, 3, 18, 8);
-        else if ([zone isEqualToString:@"bottom"]) zoneRect = R(11, 29, 18, 8);
+        NSInteger fingerCount = MAX(2, [spec[@"count"] integerValue]);
+        BOOL twoRows = fingerCount > 3; // of fingertips: see RCFingertipCentres
+        CGFloat barHeight = twoRows ? 13 : 8;
+        if ([zone isEqualToString:@"top"]) zoneRect = R(11, 3, 18, barHeight);
+        else if ([zone isEqualToString:@"bottom"]) zoneRect = R(11, 37 - barHeight, 18, barHeight);
         else if ([zone isEqualToString:@"left"]) zoneRect = R(11, 3, 7, 34);
         else if ([zone isEqualToString:@"right"]) zoneRect = R(22, 3, 7, 34);
         if (zone) {
@@ -303,73 +323,58 @@ static UIImage *RCDrawPhoneIcon(NSDictionary *spec, CGFloat side) {
         if (fingers) {
             // A fingertip per finger in the zone, and the way they slide in the rest of the screen
             BOOL down = [fingers isEqualToString:@"down"];
-            CGFloat y = down ? 4 : 30;
-            NSInteger fingerCount = MAX(2, [spec[@"count"] integerValue]);
-            CGFloat spacing = fingerCount > 2 ? 4.6 : 9.0;
-            CGFloat radius = fingerCount > 2 ? 2.1 : 3.0;
-            CGFloat startX = 20.0 - (fingerCount - 1) * spacing / 2.0;
-            for (NSInteger i = 0; i < fingerCount; i++) {
-                CGFloat cx = startX + i * spacing;
-                CGContextFillEllipseInRect(context, R(cx - radius, y + 3 - radius, radius * 2, radius * 2));
+            CGFloat y = CGRectGetMidY(zoneRect) / k, radius = fingerCount == 2 ? 3.0 : 2.2;
+            for (NSValue *centre in RCFingertipCentres(fingerCount, y, 0)) {
+                CGPoint c = centre.CGPointValue;
+                CGContextFillEllipseInRect(context, R(c.x - radius, c.y - radius, radius * 2, radius * 2));
             }
+            CGFloat arrowTop = down ? (twoRows ? 17.5 : 13) : (twoRows ? 4.5 : 7);
             RCDrawFitted(RCSymbol([@"arrow." stringByAppendingString:fingers], 14 * k, UIImageSymbolWeightBlack),
-                         down ? R(11, 13, 18, 20) : R(11, 7, 18, 20), kCGBlendModeNormal);
+                         R(11, arrowTop, 18, twoRows ? 18 : 20), kCGBlendModeNormal);
         }
         NSString *twoFingers = spec[@"twoFingers"];
         if (twoFingers) {
             BOOL isUp = [twoFingers isEqualToString:@"up"];
             BOOL isTap = [twoFingers isEqualToString:@"tap"];
-            CGFloat fy = isTap ? 22.0 : isUp ? 28.0 : 12.5;
-            NSInteger fingerCount = MAX(2, [spec[@"count"] integerValue]);
-            CGFloat spacing = fingerCount > 2 ? 6.4 : 9.0;
-            CGFloat radius = fingerCount > 2 ? 2.3 : 2.6;
-            CGFloat startX = 20.0 - (fingerCount - 1) * spacing / 2.0;
-            NSMutableArray<NSNumber *> *centres = [NSMutableArray array];
-            for (NSInteger i = 0; i < fingerCount; i++) {
-                CGFloat cx = startX + i * spacing;
-                [centres addObject:@(cx)];
-                CGContextFillEllipseInRect(context, R(cx - radius, fy - radius, radius * 2, radius * 2));
+            BOOL isTurn = [twoFingers isEqualToString:@"cw"] || [twoFingers isEqualToString:@"ccw"];
+            CGFloat fy = isTurn ? 20.0 : isTap ? 25.0 : isUp ? (twoRows ? 28.8 : 28.0) : (twoRows ? 11.2 : 12.5);
+            CGFloat radius = fingerCount == 2 ? 2.6 : 2.4;
+            for (NSValue *centre in RCFingertipCentres(fingerCount, fy, 1.8)) {
+                CGPoint c = centre.CGPointValue;
+                CGContextFillEllipseInRect(context, R(c.x - radius, c.y - radius, radius * 2, radius * 2));
             }
-            if (isTap && fingerCount == 2) {
-                for (NSNumber *cxNum in centres) {
-                    CGFloat cx = cxNum.doubleValue;
-                    UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, fy * k)
-                                                                       radius:5.0 * k
-                                                                   startAngle:-145.0 * M_PI / 180.0
-                                                                     endAngle:-35.0 * M_PI / 180.0
+            if (isTap) {
+                // One tap by all of them: two ripples above the fingertips
+                for (NSNumber *ripple in @[@0, @3.8]) {
+                    UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(20 * k, fy * k)
+                                                                       radius:((twoRows ? 10.2 : 8.2) + ripple.doubleValue) * k
+                                                                   startAngle:-127.0 * M_PI / 180.0
+                                                                     endAngle:-53.0 * M_PI / 180.0
                                                                     clockwise:YES];
-                    arc.lineWidth = 1.6 * k;
+                    arc.lineWidth = 1.8 * k;
                     arc.lineCapStyle = kCGLineCapRound;
                     [arc stroke];
                 }
-            } else if ([twoFingers isEqualToString:@"cw"] || [twoFingers isEqualToString:@"ccw"]) {
-                BOOL cw = [twoFingers isEqualToString:@"cw"];
-                CGFloat cx = 20.0, cy = 25.0, r = 4.8;
-                CGFloat startDeg = cw ? 55.0 : 125.0;
-                CGFloat endDeg = cw ? -35.0 : -145.0;
-                CGFloat endRad = endDeg * M_PI / 180.0;
-                UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, cy * k)
-                                                                   radius:r * k
-                                                               startAngle:startDeg * M_PI / 180.0
-                                                                 endAngle:endRad
-                                                                clockwise:cw];
-                arc.lineWidth = 2.2 * k;
-                arc.lineCapStyle = kCGLineCapRound;
-                [arc stroke];
-                CGFloat ex = cx + r * cos(endRad), ey = cy + r * sin(endRad);
-                CGFloat tx = cw ? -sin(endRad) : sin(endRad);
-                CGFloat ty = cw ? cos(endRad) : -cos(endRad);
-                CGFloat nx = -ty, ny = tx, head = 3.2;
-                UIBezierPath *arrow = [UIBezierPath bezierPath];
-                [arrow moveToPoint:CGPointMake((ex - tx * head + nx * head * 0.85) * k, (ey - ty * head + ny * head * 0.85) * k)];
-                [arrow addLineToPoint:CGPointMake(ex * k, ey * k)];
-                [arrow addLineToPoint:CGPointMake((ex - tx * head - nx * head * 0.85) * k, (ey - ty * head - ny * head * 0.85) * k)];
-                arrow.lineWidth = 2.2 * k;
-                arrow.lineCapStyle = kCGLineCapRound;
-                arrow.lineJoinStyle = kCGLineJoinRound;
-                [arrow stroke];
+            } else if (isTurn) {
+                // Two curved arrows around the fingertips, above and below, the way the hand turns
+                CGFloat way = [twoFingers isEqualToString:@"cw"] ? 1 : -1;
+                CGFloat r = twoRows ? 12.0 : 9.8, reach = (twoRows ? 38.0 : 43.0) * M_PI / 180.0, head = 3.0;
+                for (NSNumber *middle in @[@(-M_PI_2), @(M_PI_2)]) {
+                    CGFloat start = middle.doubleValue - way * reach, end = middle.doubleValue + way * reach;
+                    CGPoint tip = CGPointMake(20 + r * cos(end), fy + r * sin(end));
+                    CGPoint along = CGPointMake(-sin(end) * way, cos(end) * way); // the way the arc is going at its tip
+                    UIBezierPath *arrow = [UIBezierPath bezierPathWithArcCenter:CGPointMake(20 * k, fy * k) radius:r * k
+                                                                     startAngle:start endAngle:end clockwise:way > 0];
+                    [arrow moveToPoint:CGPointMake((tip.x - (along.x + along.y * 0.85) * head) * k, (tip.y - (along.y - along.x * 0.85) * head) * k)];
+                    [arrow addLineToPoint:CGPointMake(tip.x * k, tip.y * k)];
+                    [arrow addLineToPoint:CGPointMake((tip.x - (along.x - along.y * 0.85) * head) * k, (tip.y - (along.y + along.x * 0.85) * head) * k)];
+                    arrow.lineWidth = 2.2 * k;
+                    arrow.lineCapStyle = kCGLineCapRound;
+                    arrow.lineJoinStyle = kCGLineJoinRound;
+                    [arrow stroke];
+                }
             } else {
-                CGRect box = isUp ? R(11, 8, 18, 14) : R(11, 18, 18, 15);
+                CGRect box = isUp ? R(11, twoRows ? 6 : 8, 18, 14) : R(11, twoRows ? 19.5 : 18, 18, twoRows ? 14 : 15);
                 RCDrawFitted(RCSymbol([@"arrow." stringByAppendingString:twoFingers], 13 * k, UIImageSymbolWeightBlack), box, kCGBlendModeNormal);
             }
         }
@@ -400,8 +405,8 @@ static NSCache *RCIconCache(void) {
 }
 
 // The drawing spec for a trigger. A multi-finger gesture is drawn from its kind and count (nine
-// gestures x 2-5 fingers), so a new count never needs a row here: one fingertip per finger, with
-// the tap arcs, the turn or the arrow the same as they were for two.
+// gestures x 2-5 fingers), so none needs a row above: one fingertip per finger, with the same
+// ripples, turn or arrow for every count.
 static NSDictionary *RCPhoneIconSpecForTrigger(NSString *triggerKey) {
     RCMultiFingerKind kind;
     NSInteger fingers = 0;

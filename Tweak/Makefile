@@ -35,8 +35,10 @@ RemoteCommand_FILES += RCGestures.m RCSwipeZones.m
 RemoteCommand_FILES += RCMenuPrompt.m RCAuthPrompt.m
 RemoteCommand_FILES += RCScreen.m
 RemoteCommand_FILES += RCScreenSelect.m
+RemoteCommand_FILES += RCScan.m
 RemoteCommand_FILES += RCDevAnnotate.m
 RemoteCommand_FILES += RCAddOns.m
+RemoteCommand_FILES += RCCameraTorch.m
 RemoteCommand_FILES += RCLocationTriggers.m
 RemoteCommand_FILES += RCAssistant.m
 # Shared with the app: the one toast pill (editor preview uses the same file)

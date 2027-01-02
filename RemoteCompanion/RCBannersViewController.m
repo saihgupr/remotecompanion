@@ -176,7 +176,7 @@ static NSSet<NSString *> *RCOwnBannerIds(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         ids = [NSSet setWithArray:@[@"__CAMERA_PICKER__", @"__CAMERA_VIDEO_PICKER__", @"camera record",
-                                    @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__", @"audiomix toggle",
+                                    @"__HA_PICKER__", @"__KM_TRIGGER__", @"__MQTT_PUBLISH__",
                                     @"sneakycam photo", @"sneakycam video",
                                     @"queue album", @"queue artist", @"shuffle all songs", @"delete current song",
                                     @"player queue album", @"player queue artist",
@@ -195,7 +195,7 @@ static BOOL RCHasOwnBanner(NSString *command) {
 
 // The picker's catalog, minus entries that don't run an action of their own
 static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> **titlesOut) {
-    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__CHOOSE_MENU__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__AUTHENTICATE__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect", @"__DEV_ANNOTATE__"]];
+    NSSet *skip = [NSSet setWithArray:@[@"__IF_CONDITION__", @"__CHOOSE_MENU__", @"__REPEAT__", @"__REPEAT_WHILE__", @"__EXIT_REPEAT__", @"__AUTHENTICATE__", @"__WAIT_UNTIL__", @"__SET_VARIABLE__", @"__DELAY__", @"__STOP_TRIGGER__", @"__TOAST__", @"__NOTIFICATION__", @"screen copy rect", @"scan camera", @"scan photo", @"__DEV_ANNOTATE__"]];
     RCActionPickerViewController *picker = [[RCActionPickerViewController alloc] init];
     NSArray *catalog = [picker catalogSections];
     NSArray *titles = [picker catalogSectionTitles];
@@ -425,6 +425,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCBannerCatalog(NSArray<NSString *> *
             @"__SET_VOLUME__": @[@"set-vol "],
             @"__SET_RINGER_VOLUME__": @[@"ringer volume "],
             @"__SET_BRIGHTNESS__": @[@"brightness "],
+            @"__SET_NIGHT_SHIFT_WARMTH__": @[@"night shift warmth "],
             @"__SET_ORIENTATION__": @[@"orientation set "],
             @"__SAFARI_CLEAR_HISTORY__": @[@"safari clear-history ", @"safari clear history "],
             @"__CAMERA_PICKER__": @[@"camera ", @"open camera ", @"camera", @"open camera"],

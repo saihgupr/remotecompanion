@@ -19,6 +19,10 @@
 // screen wait "Text" [SECONDS]: waits until it shows and the screen has settled (default 10 s, at most 120)
 NSString *RCScreenCommand(NSString *cmd);
 
+// tap "Text": the older tap command's text form, the same as screen tap "Text".
+// Never on SpringBoard's main thread (from it, it runs on its own).
+NSString *RCScreenTapText(NSString *text);
+
 // The screen as a picture at full pixels, for reading after someone has picked an area. Main thread.
 UIImage *RCScreenGrabImage(void);
 

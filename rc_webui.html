@@ -153,7 +153,6 @@
       line-height: 1;
     }
     .nav-btn i.f7-icons { font-size: 22px; }
-    .nav-btn svg { width: 22px; height: 22px; display: block; }
     .nav-btn.text-btn { font-size: 17px; }
     .nav-btn.active { color: var(--rc-blue); }
     #nav-assistant-btn.active { background: rgba(var(--rc-blue-rgb), 0.14); border-radius: 10px; }
@@ -176,8 +175,7 @@
       margin: 0;
     }
 
-    /* ── Holiday Mode ───────────────────────────────────────────────────────
-       A red present sits left of the large title and toggles a slow snowfall.
+    /* ── Main title row ──────────────────────────────────────────────────────
        The title keeps its id/class; only its box padding moves to the row so
        the top and bottom edges stay exactly where they were before. */
     .main-title-row {
@@ -195,67 +193,16 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .holiday-gift {
-      position: relative;
+    .title-app-icon {
       flex: 0 0 auto;
-      width: 34px; height: 34px;
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 0; margin: 0;
-      border: 0; background: none;
-      border-radius: 10px;
-      cursor: pointer;
-      -webkit-user-select: none; user-select: none;
-      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
-    }
-    .holiday-gift::before {
-      content: '';
-      position: absolute; inset: -4px;
-      border-radius: 12px;
-      background: radial-gradient(circle, rgba(255,69,58,0.28), rgba(255,69,58,0) 68%);
-      opacity: 0;
-      transform: scale(0.65);
-      transition: opacity 0.4s ease, transform 0.4s ease;
-      pointer-events: none;
-    }
-    .holiday-gift svg, .holiday-gift img {
-      margin-top: 2px;
+      width: 38px; height: 38px;
       display: block;
-      width: 32px; height: 32px;
-      position: relative; z-index: 1;
-    }
-    .holiday-gift:active { transform: scale(0.86) rotate(-5deg); }
-    .holiday-gift.snowing::before { opacity: 1; transform: scale(1); }
-    .holiday-gift.snowing svg, .holiday-gift.snowing img { filter: drop-shadow(0 0 7px rgba(255,89,74,0.45)); }
-    @media (hover: hover) {
-      .holiday-gift:hover { transform: translateY(-1px) scale(1.04); }
-      .holiday-gift:hover::before { opacity: 0.7; transform: scale(0.92); }
+      pointer-events: none;
+      -webkit-user-select: none; user-select: none;
     }
     @media (max-width: 360px) {
       .main-title-row { gap: 9px; padding-left: 14px; padding-right: 14px; }
-      .holiday-gift { width: 32px; height: 32px; }
-      .holiday-gift svg, .holiday-gift img {
-      margin-top: 2px; width: 30px; height: 30px; }
-    }
-
-    /* Snow overlay: above navbars (100) and panels (500), below dialogs
-       (900), sheets (950), toasts (1000) and menus. Never takes taps. */
-    #holiday-snow {
-      position: fixed;
-      inset: 0;
-      z-index: 650;
-      width: 100%; height: 100%;
-      display: none;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 1.4s ease;
-    }
-    #holiday-snow.rc-snow-on { opacity: 1; }
-
-    @media (prefers-reduced-motion: reduce) {
-      .holiday-gift,
-      .holiday-gift::before { transition-duration: 0.01ms; }
-      .holiday-gift:active,
-      .holiday-gift:hover { transform: none; }
+      .title-app-icon { width: 32px; height: 32px; }
     }
 
     /* ── Section headers ── */
@@ -419,11 +366,6 @@
     .icon-yellow { background: linear-gradient(180deg, #ffe000 0%, #ffcc00 100%); }
     .icon-teal   { background: linear-gradient(180deg, #59adc4 0%, #007aff 100%); }
     .icon-dark   { background: linear-gradient(180deg, #636366 0%, #3a3a3c 100%); }
-    .icon-rc-assistant {
-      background: #303031;
-      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
-    }
-    .icon-rc-assistant svg { width: 100%; height: 100%; display: block; }
 
     /* ── Connection banner ── */
     #conn-banner {
@@ -471,6 +413,8 @@
       -webkit-overflow-scrolling: touch;
     }
     .rc-panel.active { transform: translateX(0); }
+    /* A rule's Actions opens this panel over the Rules editor (both are panels at 500) */
+    #actions-panel { z-index: 600; }
 
     .sysinfo-grid {
       display: grid;
@@ -2160,15 +2104,16 @@
       display: flex; flex-direction: column;
       overflow: hidden;
       background: var(--rc-panel-bg);
+      background-image: radial-gradient(620px 320px at 85% -60px, rgba(var(--rc-blue-rgb), 0.08), transparent 70%);
     }
     @media (min-width: 640px) {
       #assistant-backdrop.active { opacity: 1; pointer-events: auto; }
       #assistant-panel {
         left: auto;
-        width: 420px;
+        width: 440px;
         max-width: calc(100vw - 24px);
         border-left: 0.5px solid var(--rc-border-strong);
-        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.32);
+        box-shadow: -16px 0 48px rgba(0, 0, 0, 0.36);
       }
     }
 
@@ -2182,48 +2127,33 @@
       border-bottom: 0.5px solid var(--rc-border-strong);
     }
     .assistant-title-wrap {
-      display: flex; align-items: center; gap: 8px; min-width: 0;
+      display: flex; align-items: center; gap: 10px; min-width: 0;
     }
     .assistant-title-icon {
-      width: 28px; height: 28px; border-radius: 8px;
+      width: 34px; height: 34px; border-radius: 50%;
       display: inline-flex; align-items: center; justify-content: center;
-      background: #303031;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
-      color: #fcfcfe;
-      overflow: hidden;
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
       flex-shrink: 0;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 4px 14px rgba(var(--rc-blue-rgb), 0.35);
     }
-    .assistant-title-icon i { font-size: 16px; }
-    .assistant-title-icon svg { width: 100%; height: 100%; display: block; }
+    .assistant-title-icon i { font-size: 17px; }
+    .assistant-title-text {
+      display: flex; flex-direction: column; min-width: 0; line-height: 1.2;
+    }
     .assistant-title {
-      font-size: 16px; font-weight: 600; color: var(--rc-label);
+      font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--rc-label);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .assistant-subtitle {
+      font-size: 11.5px; color: var(--rc-label-2);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .assistant-header-actions {
       display: flex; align-items: center; gap: 6px; flex-shrink: 0;
     }
-    .assistant-dryrun-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      height: 30px; padding: 0 10px; border-radius: 999px;
-      background: var(--rc-fill); border: 0.5px solid var(--rc-border-strong);
-      color: var(--rc-label-2); font-family: inherit; font-size: 12px; font-weight: 600;
-      cursor: pointer; user-select: none; -webkit-user-select: none;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
-    }
-    .assistant-dryrun-pill:hover { background: var(--rc-fill-raised); }
-    .assistant-dryrun-dot {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: currentColor; opacity: 0.55;
-    }
-    .assistant-dryrun-pill.active {
-      background: rgba(var(--rc-orange-rgb), 0.16);
-      border-color: rgba(var(--rc-orange-rgb), 0.45);
-      color: var(--rc-orange);
-    }
-    .assistant-dryrun-pill.active .assistant-dryrun-dot { opacity: 1; }
     .assistant-icon-btn {
-      width: 32px; height: 32px; border-radius: 8px;
+      width: 32px; height: 32px; border-radius: 50%;
       border: 0.5px solid transparent; background: var(--rc-fill-tint);
       color: var(--rc-label-5); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
@@ -2237,97 +2167,125 @@
     #assistant-messages {
       flex: 1; min-height: 0; overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      padding: 16px;
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 20px 18px 16px;
+      display: flex; flex-direction: column; gap: 20px;
+      scrollbar-width: thin; scrollbar-color: var(--rc-fill-strong) transparent;
     }
+    #assistant-messages::-webkit-scrollbar { width: 6px; }
+    #assistant-messages::-webkit-scrollbar-thumb { background: var(--rc-fill-strong); border-radius: 3px; }
+    #assistant-messages::-webkit-scrollbar-track { background: transparent; }
     .assistant-empty {
-      margin: auto 0; padding: 24px 8px;
+      margin: auto 0; padding: 24px 4px;
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
     }
     .assistant-empty-badge {
-      width: 48px; height: 48px; border-radius: 14px;
-      background: #303031;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
-      color: #fcfcfe;
-      overflow: hidden;
+      width: 56px; height: 56px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
+      box-shadow: 0 10px 28px rgba(var(--rc-blue-rgb), 0.35);
+      margin-bottom: 6px;
     }
-    .assistant-empty-badge i { font-size: 24px; }
-    .assistant-empty-badge svg { width: 100%; height: 100%; display: block; }
+    .assistant-empty-badge i { font-size: 26px; }
     .assistant-empty-title {
-      font-size: 18px; font-weight: 600; color: var(--rc-label);
+      font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--rc-label);
     }
     .assistant-empty-sub {
-      font-size: 13px; line-height: 1.45; color: var(--rc-label-2); max-width: 290px;
+      font-size: 14px; line-height: 1.55; color: var(--rc-label-2); max-width: 300px;
     }
     .assistant-examples {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-      margin-top: 6px;
+      display: grid; grid-template-columns: 1fr; gap: 8px;
+      width: 100%; max-width: 340px;
+      margin-top: 14px;
     }
     .assistant-example-chip {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
       background: var(--rc-surface); border: 0.5px solid var(--rc-border-strong);
-      color: var(--rc-label-5); border-radius: 999px;
-      padding: 7px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
-      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      color: var(--rc-label-5); border-radius: 14px;
+      padding: 12px 14px; font-family: inherit; font-size: 14px; font-weight: 500; text-align: left;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+    }
+    .assistant-example-chip::after {
+      content: '\2192'; color: var(--rc-label-3); flex-shrink: 0;
     }
     .assistant-example-chip:hover {
       background: var(--rc-surface-hover);
       border-color: rgba(var(--rc-blue-rgb), 0.45);
       color: var(--rc-label);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
     }
-    .assistant-example-chip:active { transform: scale(0.96); }
+    .assistant-example-chip:active { transform: scale(0.98); }
+    .assistant-example-chip:focus-visible,
+    .assistant-alt-chip:focus-visible,
+    .assistant-icon-btn:focus-visible,
+    .assistant-send-btn:focus-visible,
+    .assistant-mic-btn:focus-visible,
+    .assistant-token-btn:focus-visible {
+      outline: 2px solid rgba(var(--rc-blue-rgb), 0.7); outline-offset: 2px;
+    }
 
+    .assistant-msg {
+      animation: assistantMsgIn 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+    }
+    @keyframes assistantMsgIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
     .assistant-msg.user {
-      align-self: flex-end; max-width: 85%;
-      background: var(--rc-blue); color: #fff;
-      border-radius: 18px 18px 4px 18px;
-      padding: 10px 14px; font-size: 15px; line-height: 1.4;
-      white-space: pre-wrap; word-break: break-word;
+      align-self: flex-end; max-width: 82%;
+      background: var(--rc-surface-3); color: var(--rc-label);
+      border-radius: 20px 20px 8px 20px;
+      padding: 10px 14px; font-size: 15px; line-height: 1.45;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .assistant-msg.assistant {
-      align-self: flex-start; max-width: 92%;
-      background: var(--rc-surface); border: 0.5px solid var(--rc-border);
-      border-radius: 18px 18px 18px 4px;
-      padding: 10px 14px; color: var(--rc-label);
-      font-size: 15px; line-height: 1.45;
-      display: flex; flex-direction: column; gap: 8px;
+      align-self: stretch; max-width: 100%;
+      background: transparent; border: none; padding: 0;
+      color: var(--rc-label);
+      font-size: 15px; line-height: 1.6;
+      display: flex; gap: 12px;
     }
-    .assistant-msg.assistant.is-error {
-      border-color: rgba(var(--rc-red-rgb), 0.4);
+    .assistant-avatar {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      margin-top: 1px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--rc-blue), var(--rc-purple) 55%, var(--rc-teal));
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(var(--rc-blue-rgb), 0.3);
+    }
+    .assistant-avatar i { font-size: 15px; }
+    .assistant-msg-body {
+      flex: 1; min-width: 0;
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 3px;
+    }
+    .assistant-msg.assistant.is-error .assistant-msg-body {
+      background: rgba(var(--rc-red-rgb), 0.08);
+      border: 0.5px solid rgba(var(--rc-red-rgb), 0.35);
+      border-radius: 14px; padding: 10px 12px;
     }
     .assistant-reply-text {
       white-space: pre-wrap; word-break: break-word;
     }
-    .assistant-dryrun-badge {
-      align-self: flex-start;
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 2px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
-      background: rgba(var(--rc-orange-rgb), 0.16);
-      border: 0.5px solid rgba(var(--rc-orange-rgb), 0.4);
-      color: var(--rc-orange);
-    }
-
     .assistant-steps {
       display: flex; flex-direction: column; gap: 6px;
     }
     .assistant-step-card {
-      background: var(--rc-sunken-tint);
+      background: var(--rc-surface);
       border: 0.5px solid var(--rc-border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      display: flex; flex-direction: column; gap: 5px;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
     }
     .assistant-step-summary {
       display: flex; align-items: center; gap: 6px;
-      font-size: 13px; font-weight: 500; color: var(--rc-label-6);
+      font-size: 13px; font-weight: 600; color: var(--rc-label-6);
     }
     .assistant-step-summary i {
       font-size: 14px; color: var(--rc-green); flex-shrink: 0;
-    }
-    .assistant-step-card.is-dryrun .assistant-step-summary i {
-      color: var(--rc-orange);
     }
     .assistant-step-cmd {
       display: inline-block; align-self: flex-start; max-width: 100%;
@@ -2335,15 +2293,15 @@
       font-size: 12px; color: var(--rc-label-5);
       background: var(--rc-fill-tint);
       border: 0.5px solid var(--rc-border-faint);
-      border-radius: 6px; padding: 3px 7px;
-      white-space: pre-wrap; word-break: break-word;
+      border-radius: 8px; padding: 5px 8px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .assistant-step-output {
-      font-size: 13px; line-height: 1.4; color: var(--rc-label-6);
+      font-size: 13px; line-height: 1.45; color: var(--rc-label-6);
       background: var(--rc-log-details-bg);
       border-left: 2px solid var(--rc-blue);
-      border-radius: 4px; padding: 6px 8px;
-      white-space: pre-wrap; word-break: break-word;
+      border-radius: 8px; padding: 8px 10px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
     }
 
     .assistant-alternatives {
@@ -2355,7 +2313,7 @@
       padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 500;
       cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
     }
-    .assistant-alt-chip:hover { background: var(--rc-fill-raised); border-color: var(--rc-border-heavy); }
+    .assistant-alt-chip:hover { background: var(--rc-fill-raised); border-color: var(--rc-border-heavy); transform: translateY(-1px); }
     .assistant-alt-chip:active { transform: scale(0.96); }
     .assistant-alt-chip.chosen {
       background: rgba(var(--rc-blue-rgb), 0.16);
@@ -2367,8 +2325,8 @@
       align-self: flex-start;
       background: rgba(var(--rc-blue-rgb), 0.15);
       border: 0.5px solid rgba(var(--rc-blue-rgb), 0.4);
-      color: var(--rc-blue); border-radius: 8px;
-      padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 600;
+      color: var(--rc-blue); border-radius: 999px;
+      padding: 7px 14px; font-family: inherit; font-size: 13px; font-weight: 600;
       cursor: pointer; transition: background 0.15s, transform 0.1s;
     }
     .assistant-token-btn:hover { background: rgba(var(--rc-blue-rgb), 0.22); }
@@ -2376,6 +2334,10 @@
 
     .assistant-dots {
       display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 2px;
+    }
+    .assistant-dots::after {
+      content: 'Thinking\2026'; margin-left: 5px;
+      font-size: 13px; color: var(--rc-label-2);
     }
     .assistant-dots span {
       width: 6px; height: 6px; border-radius: 50%;
@@ -2391,21 +2353,28 @@
 
     .assistant-composer {
       flex-shrink: 0;
-      border-top: 0.5px solid var(--rc-border-strong);
-      background: var(--rc-nav-bg);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+      background: transparent;
+      padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 12px);
     }
     .assistant-composer-box {
       display: flex; align-items: flex-end; gap: 6px;
-      background: var(--rc-input-bg);
+      background: var(--rc-surface);
       border: 0.5px solid var(--rc-border-strong);
-      border-radius: 20px;
-      padding: 6px 6px 6px 14px;
+      border-radius: 26px;
+      padding: 8px 8px 8px 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
     .assistant-composer-box:focus-within {
       border-color: rgba(var(--rc-blue-rgb), 0.65);
+      box-shadow: 0 0 0 3px rgba(var(--rc-blue-rgb), 0.18), 0 10px 30px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+    .assistant-composer-hint {
+      text-align: center; font-size: 11px; color: var(--rc-label-3);
+      margin-top: 8px; user-select: none; -webkit-user-select: none;
+    }
+    @media (max-width: 639px) {
+      .assistant-composer-hint { display: none; }
     }
     #assistant-input {
       flex: 1; min-width: 0;
@@ -2418,8 +2387,8 @@
     }
     #assistant-input::placeholder { color: var(--rc-placeholder); }
     .assistant-mic-btn {
-      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-      border: none; background: var(--rc-fill); color: var(--rc-label-5);
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: transparent; color: var(--rc-label-5);
       display: none; align-items: center; justify-content: center;
       cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.1s;
     }
@@ -2435,14 +2404,30 @@
       50% { box-shadow: 0 0 0 6px rgba(var(--rc-red-rgb), 0); }
     }
     .assistant-send-btn {
-      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-      border: none; background: var(--rc-blue); color: #fff;
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+      border: none; background: var(--rc-label); color: var(--rc-bg);
       display: inline-flex; align-items: center; justify-content: center;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+      cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.1s, opacity 0.15s;
     }
+    .assistant-send-btn:hover:not(:disabled) { transform: scale(1.06); }
     .assistant-send-btn:active:not(:disabled) { transform: scale(0.92); }
-    .assistant-send-btn:disabled { opacity: 0.35; cursor: default; }
+    .assistant-send-btn:disabled {
+      background: var(--rc-fill-strong); color: var(--rc-label-3); cursor: default;
+    }
     .assistant-send-btn i { font-size: 17px; font-weight: 700; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .assistant-msg { animation: none; }
+      .assistant-example-chip,
+      .assistant-alt-chip,
+      .assistant-icon-btn,
+      .assistant-send-btn,
+      .assistant-mic-btn { transition: none; }
+      .assistant-example-chip:hover,
+      .assistant-alt-chip:hover,
+      .assistant-send-btn:hover:not(:disabled) { transform: none; }
+      .assistant-dots span { animation: none; opacity: 0.6; }
+    }
 
     /* ── Light appearance ──────────────────────────────────────────────
        The UI follows the system appearance. These overrides keep the same
@@ -2537,8 +2522,14 @@
       .log-msg-text .hl-success { color: #248a3d; }
       .log-msg-text .hl-error { color: #d70015; }
 
-      .assistant-dryrun-pill.active,
-      .assistant-dryrun-badge { color: #b25000; }
+      .assistant-composer-box {
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+      }
+      .assistant-composer-box:focus-within {
+        box-shadow: 0 0 0 3px rgba(var(--rc-blue-rgb), 0.16), 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+      }
+      .assistant-step-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+      .assistant-example-chip:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }
       @media (min-width: 640px) {
         #assistant-panel { box-shadow: -12px 0 36px rgba(0, 0, 0, 0.12); }
       }
@@ -2555,12 +2546,8 @@
     </div>
     <div class="rc-navbar-center" id="navbar-small-title">RemoteCompanion</div>
     <div class="rc-navbar-right">
-      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RC Assistant" aria-label="RC Assistant" aria-pressed="false">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <path d="M 56.43 19.16 A 41 41 0 1 1 32.57 90.47" fill="none" stroke="currentColor" stroke-width="9.2" stroke-linecap="round"/>
-          <path d="M 63.62 85.75 A 26 26 0 0 1 60.91 34.02" fill="none" stroke="currentColor" stroke-opacity="0.58" stroke-width="8.8" stroke-linecap="round"/>
-          <circle cx="60" cy="60" r="11.2" fill="currentColor"/>
-        </svg>
+      <button class="nav-btn" id="nav-assistant-btn" onclick="toggleAssistantPanel()" title="RemoteCompanion Assistant" aria-label="RemoteCompanion Assistant" aria-pressed="false">
+        <i class="f7-icons">sparkles</i>
       </button>
       <button class="nav-btn" id="nav-logs-btn" onclick="toggleLogPanel()" title="Live System Logs">
         <i class="f7-icons">list_dash</i>
@@ -2579,6 +2566,7 @@
 <div class="page-content">
   <div id="conn-banner">⚠ Unable to connect to device</div>
   <div class="main-title-row">
+    <img class="title-app-icon" src="/apple-touch-icon.png" alt="" aria-hidden="true">
     <h1 class="large-title" id="main-large-title">RemoteCompanion</h1>
   </div>
   <div class="category-bar-wrap"><div class="category-bar" id="category-bar"></div></div>
@@ -2593,7 +2581,7 @@
 <div class="rc-panel" id="actions-panel">
   <div class="panel-navbar">
     <button class="panel-back" onclick="closeActionsPanel()">
-      <i class="f7-icons">chevron_left</i> Triggers
+      <i class="f7-icons">chevron_left</i> <span id="actions-panel-back-label">Triggers</span>
     </button>
     <button class="panel-back" id="select-all-nav-btn" onclick="toggleSelectAllActions()">Select All</button>
     <div class="panel-title" id="actions-panel-title"></div>
@@ -2749,11 +2737,6 @@
     <div class="settings-group" data-group="" style="margin-top:20px">
     <div class="action-list-card">
       <div class="action-list-row">
-        <div class="action-row-icon icon-red"><i class="f7-icons">gift_fill</i></div>
-        <div class="action-row-text" style="flex:1">Holiday Mode</div>
-        <input type="checkbox" class="ios-toggle" id="setting-holiday-mode" aria-label="Holiday Mode" onchange="onHolidayModeChange(this.checked)">
-      </div>
-      <div class="action-list-row">
         <div class="action-row-icon icon-green"><i class="f7-icons">checkmark</i></div>
         <div class="action-row-text" style="flex:1">Enable All Triggers</div>
         <input type="checkbox" class="ios-toggle" id="setting-master" onchange="config.masterEnabled=this.checked;saveConfig()">
@@ -2787,6 +2770,18 @@
     </div>
     </div>
 
+    <div class="settings-group" data-group="Rules" data-icon="wand_and_stars">
+    <div class="action-list-header"><i class="f7-icons settings-group-icon">wand_and_stars</i>Rules</div>
+    <div class="action-list-card">
+      <div class="action-list-row" onclick="openRulesPanel()">
+        <div class="action-row-icon icon-purple"><i class="f7-icons">wand_and_stars</i></div>
+        <div class="action-row-text" style="flex:1">Rules<br><span id="setting-rules-count" style="font-size:13px;color:var(--rc-label-2);font-weight:400">None</span></div>
+        <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
+      </div>
+    </div>
+    <div style="color:var(--rc-label-2);font-size:13px;margin:8px 16px 0">Rules add conditions and actions to a trigger, a CLI command or a log line. Each rule can run instead of the trigger's own actions or as well as them.</div>
+    </div>
+
     <div class="settings-group" data-group="Appearance" data-icon="paintbrush_fill">
     <div class="action-list-header"><i class="f7-icons settings-group-icon">paintbrush_fill</i>Appearance</div>
     <div class="action-list-card">
@@ -2812,30 +2807,8 @@
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
       <div class="action-list-row" onclick="openSettingsPage('assistant')">
-        <div class="action-row-icon icon-rc-assistant">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="rc-as-sr-set" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
-                <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
-                <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
-                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-              </linearGradient>
-              <linearGradient id="rc-as-sh-set" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
-                <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
-                <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
-                <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-set)"/>
-            <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
-            <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
-            <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
-            <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
-            <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-set)"/>
-            <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
-          </svg>
-        </div>
-        <div class="action-row-text" style="flex:1">RC Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
+        <div class="action-row-icon icon-purple"><i class="f7-icons">sparkles</i></div>
+        <div class="action-row-text" style="flex:1">RemoteCompanion Assistant<br><span id="setting-assistant-status" style="font-size:13px;color:var(--rc-label-2);font-weight:400">Auto</span></div>
         <i class="f7-icons row-chevron" style="color:var(--rc-label-2); font-size:14px;">chevron_right</i>
       </div>
       <div class="action-list-row" onclick="openIntegrationsPanel()">
@@ -3907,6 +3880,51 @@
   </div>
 </div>
 
+<!-- ══ RULES PANEL (Settings > Rules) ═══════════════════════════════════════ -->
+<div class="rc-panel" id="rules-panel">
+  <div class="panel-navbar">
+    <button class="panel-back" onclick="closeRulesPanel()">
+      <i class="f7-icons">chevron_left</i> Settings
+    </button>
+    <div class="panel-title">Rules</div>
+    <button class="panel-action" onclick="openRuleTriggerPicker()" title="Add Rule" aria-label="Add Rule" style="color:var(--rc-blue);width:80px;text-align:right"><i class="f7-icons">plus</i></button>
+  </div>
+  <div class="panel-content">
+    <div id="rules-list"></div>
+    <div class="menu-ed-foot" style="margin-top:12px">A rule runs when its trigger happens, a CLI command contains its text, or a log line contains its text, and every condition is true. Instead skips the trigger's own actions for that firing; As well runs the rule's actions too.</div>
+  </div>
+</div>
+
+<!-- ══ RULE EDITOR PANEL (Settings > Rules > a rule) ══════════════════════ -->
+<div class="rc-panel" id="rule-editor-panel">
+  <div class="panel-navbar">
+    <button class="panel-back" onclick="closeRuleEditor()">
+      <i class="f7-icons">chevron_left</i> Rules
+    </button>
+    <div class="panel-title" id="rule-editor-title">Rule</div>
+    <div style="width:80px"></div>
+  </div>
+  <div class="panel-content" id="rule-editor-body"></div>
+</div>
+
+<!-- ══ RULE TRIGGER PICKER DIALOG (When) ══════════════════════════════════ -->
+<div class="dialog-backdrop" id="rule-trigger-dialog-backdrop" onclick="_ruleTriggerBackdropClick(event)">
+  <div class="dialog-box app-launch-dialog" style="max-width: 480px; width: 90%;">
+    <div class="dialog-title">When</div>
+    <div class="dialog-msg" style="text-align:center;padding:0 16px 6px">A rule can watch a trigger that has no actions of its own, a CLI command or a log line. Created triggers (Wi-Fi, apps, tags) appear once they exist.</div>
+    <div style="padding:0 14px 10px; display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div class="app-picker-search-wrap">
+        <i class="f7-icons" style="font-size:16px;color:var(--rc-label-2);flex-shrink:0">search</i>
+        <input class="app-picker-search" type="text" placeholder="Search" id="rule-trigger-search" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="renderRuleTriggerPicker()">
+      </div>
+      <div class="app-picker-list" id="rule-trigger-list" style="max-height: 48vh; max-height: 48dvh; overflow-y: auto;"></div>
+    </div>
+    <div class="dialog-btns">
+      <button onclick="closeRuleTriggerPicker()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ GESTURES PANEL (Settings > Gestures) ═══════════════════ -->
 <div class="rc-panel" id="gestures-panel">
   <div class="panel-navbar">
@@ -4426,39 +4444,16 @@
 
 <!-- ══ RC ASSISTANT DRAWER / PANEL ═════════════════════════════════════════ -->
 <div id="assistant-backdrop" onclick="closeAssistantPanel()" aria-hidden="true"></div>
-<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="RC Assistant" aria-modal="true">
+<div class="rc-panel" id="assistant-panel" role="dialog" aria-label="RemoteCompanion Assistant" aria-modal="true">
   <div class="assistant-header">
     <div class="assistant-title-wrap">
-      <span class="assistant-title-icon" aria-hidden="true">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs>
-            <linearGradient id="rc-as-sr-hdr" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">
-              <stop offset="0%" stop-color="#000" stop-opacity="0.30"/>
-              <stop offset="65%" stop-color="#000" stop-opacity="0.10"/>
-              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-            </linearGradient>
-            <linearGradient id="rc-as-sh-hdr" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">
-              <stop offset="0%" stop-color="#000" stop-opacity="0.42"/>
-              <stop offset="55%" stop-color="#000" stop-opacity="0.18"/>
-              <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-hdr)"/>
-          <circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>
-          <path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>
-          <circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>
-          <path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>
-          <polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-hdr)"/>
-          <circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>
-        </svg>
+      <span class="assistant-title-icon"><i class="f7-icons" aria-hidden="true">sparkles</i></span>
+      <span class="assistant-title-text">
+        <span class="assistant-title">RemoteCompanion Assistant</span>
+        <span class="assistant-subtitle">Control this device in plain English</span>
       </span>
-      <span class="assistant-title">RC Assistant</span>
     </div>
     <div class="assistant-header-actions">
-      <button type="button" class="assistant-dryrun-pill" id="assistant-dryrun-btn" role="switch" aria-checked="false" onclick="toggleAssistantDryRun()" title="Preview parsed commands without executing">
-        <span class="assistant-dryrun-dot"></span>
-        <span>Dry-Run</span>
-      </button>
       <button type="button" class="assistant-icon-btn" id="assistant-clear-btn" onclick="clearAssistantChat()" title="Clear conversation" aria-label="Clear conversation" disabled>
         <i class="f7-icons" aria-hidden="true">trash</i>
       </button>
@@ -4480,14 +4475,12 @@
         <i class="f7-icons" aria-hidden="true">arrow_up</i>
       </button>
     </div>
+    <div class="assistant-composer-hint">Enter to send &middot; Shift+Enter for a new line</div>
   </div>
 </div>
 
 <!-- ══ TOAST ══════════════════════════════════════════════════════════════ -->
 <div class="toast" id="toast"></div>
-
-<!-- ══ HOLIDAY SNOW (decorative, never takes taps) ═════════════════════════ -->
-<canvas id="holiday-snow" aria-hidden="true"></canvas>
 
 <script>
 'use strict';
@@ -4578,7 +4571,7 @@ MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => 
 }));
 const MULTI_FINGER_LABELS = MULTI_FINGER_KINDS.map((_, kind) => multiFingerLabel(kind));
 
-// The tiny phone: a fingertip per finger, with the same arrow, turn or tap arcs as two fingers had
+// The tiny phone: a fingertip per finger, with the same arrow, turn or tap ripples for every count
 function multiFingerPhoneIcons() {
   const gestureByKind = {
     0: 'tap',
@@ -4600,6 +4593,30 @@ function multiFingerPhoneIcons() {
     }
   }));
   return icons;
+}
+
+// Status bar and bottom bar gestures: one gesture at a part of the bar, or anywhere on it. An empty key is a
+// position the gesture doesn't have.
+const BAR_KINDS = ['Status Bar Tap', 'Status Bar Double Tap', 'Status Bar Hold', 'Status Bar Swipe Left', 'Status Bar Swipe Right', 'Top Swipe Down', 'Bottom Swipe Up', 'Bottom Swipe Down'];
+const BAR_POSITIONS = ['Anywhere', 'Left', 'Center', 'Right'];
+const BAR_KEYS = [
+  ['', 'trigger_statusbar_left_tap', 'trigger_statusbar_center_tap', 'trigger_statusbar_right_tap'],
+  ['trigger_statusbar_double_tap', 'trigger_statusbar_left_double_tap', 'trigger_statusbar_center_double_tap', 'trigger_statusbar_right_double_tap'],
+  ['', 'trigger_statusbar_left_hold', 'trigger_statusbar_center_hold', 'trigger_statusbar_right_hold'],
+  ['trigger_statusbar_swipe_left', 'trigger_statusbar_left_swipe_left', 'trigger_statusbar_center_swipe_left', 'trigger_statusbar_right_swipe_left'],
+  ['trigger_statusbar_swipe_right', 'trigger_statusbar_left_swipe_right', 'trigger_statusbar_center_swipe_right', 'trigger_statusbar_right_swipe_right'],
+  ['', 'trigger_statusbar_swipe_down_left', 'trigger_statusbar_swipe_down_center', 'trigger_statusbar_swipe_down_right'],
+  ['', 'trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'],
+  ['', 'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right'],
+];
+
+// The versions of a gesture (finger counts, or parts of a bar) as { key, title }, or null
+// for a trigger that has only the one
+function triggerVariants(key) {
+  const multi = multiFingerParseKey(key);
+  if (multi) return MULTI_FINGER_FINGERS.map(n => ({ key: multiFingerKey(multi.kind, n), title: `${n} Fingers` }));
+  const row = key && BAR_KEYS.find(keys => keys.includes(key));
+  return row ? row.map((k, i) => ({ key: k, title: BAR_POSITIONS[i] })).filter(v => v.key) : null;
 }
 // ==== END GENERATED MULTI-FINGER CATALOG ====
 
@@ -4832,8 +4849,20 @@ function svgArrow(x, y, dir, len, width) {
   return `<path d="M${fx} ${fy} L${tx} ${ty} M${tx - d[0] * head + px * head} ${ty - d[1] * head + py * head} L${tx} ${ty} L${tx - d[0] * head - px * head} ${ty - d[1] * head - py * head}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
+// Where the fingertips go (as RCFingertipCentres in the app): a row for two and three fingers, two
+// rows for four (2 + 2) and five (3 + 2). raise lifts the middle finger of three.
+function fingertipCentres(count, y, raise) {
+  if (count <= 2) return [[15.5, y], [24.5, y]];
+  if (count === 3) return [[14, y], [20, y - raise], [26, y]];
+  const upper = count === 4 ? [16.5, 23.5] : [14, 20, 26], lower = count === 4 ? [16.5, 23.5] : [17, 23];
+  return [...upper.map(x => [x, y - 2.9]), ...lower.map(x => [x, y + 2.9])];
+}
+
 function phoneIconSVG(spec) {
   const parts = [];
+  const fingerCount = Math.max(2, spec.count || 2), twoRows = fingerCount > 3;
+  const fingertips = (y, r, raise) => fingertipCentres(fingerCount, y, raise).forEach(([x, cy]) =>
+    parts.push(`<circle cx="${x}" cy="${cy.toFixed(1)}" r="${r}" fill="currentColor"/>`));
   const rect = (x, y, w, h, r, extra = 'fill="currentColor"') => parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${extra}/>`);
   if (spec.shake) {
     rect(9, 1, 22, 38, 5, 'fill="none" stroke="currentColor" stroke-width="2.4"');
@@ -4846,7 +4875,8 @@ function phoneIconSVG(spec) {
     const buttons = { ringer: [5, 5, 3.4, 5], volUp: [5, 12, 3.4, 7], volDown: [5, 21, 3.4, 7], power: [31.6, 11, 3.4, 10] };
     (spec.buttons || []).forEach(b => { const r = buttons[b]; if (r) rect(r[0], r[1], r[2], r[3], 1.4); });
     if (spec.home) parts.push('<circle cx="20" cy="33.5" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/>');
-    const zones = { top: [11, 3, 18, 8], bottom: [11, 29, 18, 8], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
+    const barHeight = twoRows ? 13 : 8;
+    const zones = { top: [11, 3, 18, barHeight], bottom: [11, 37 - barHeight, 18, barHeight], left: [11, 3, 7, 34], right: [22, 3, 7, 34] };
     const zone = zones[spec.zone];
     if (zone) rect(zone[0], zone[1], zone[2], zone[3], 3, 'fill="currentColor" fill-opacity="0.42"');
     if (spec.dot) parts.push(`<circle cx="${{ L: 15, C: 20, R: 25 }[spec.dot]}" cy="7" r="3" fill="currentColor"/>`);
@@ -4869,41 +4899,33 @@ function phoneIconSVG(spec) {
     if (spec.fingers) {
       // A fingertip per finger in the zone, and the way they slide across the rest of the screen
       const down = spec.fingers === 'down';
-      const fy = down ? 7 : 33;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 4.8 : 9;
-      const r = n > 2 ? 2.2 : 3;
-      const start = 20 - (n - 1) * spacing / 2;
-      parts.push(Array.from({ length: n }, (_, i) => `<circle cx="${(start + i * spacing).toFixed(1)}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      parts.push(svgArrow(20, down ? 23 : 17, spec.fingers, 14, 2.6));
+      fingertips(zone[1] + zone[3] / 2, fingerCount === 2 ? 3 : 2.2, 0);
+      parts.push(svgArrow(20, down ? (twoRows ? 26.5 : 23) : (twoRows ? 13.5 : 17), spec.fingers, twoRows ? 13 : 14, 2.6));
     }
     if (spec.twoFingers) {
       const tf = spec.twoFingers;
       const isUp = tf === 'up', isTap = tf === 'tap';
-      const fy = isTap ? 22 : isUp ? 28 : 12.5;
-      const n = Math.max(2, spec.count || 2);
-      const spacing = n > 2 ? 6.2 : 9;
-      const r = n > 2 ? 2.3 : 2.6;
-      const start = 20 - (n - 1) * spacing / 2;
-      const centres = Array.from({ length: n }, (_, i) => +(start + i * spacing).toFixed(1));
-      parts.push(centres.map(cx => `<circle cx="${cx}" cy="${fy}" r="${r}" fill="currentColor"/>`).join(''));
-      if (isTap && n === 2) {
-        centres.forEach(cx => {
-          parts.push(`<path d="M${(cx - 4.1).toFixed(1)} 19.1 A5 5 0 0 1 ${(cx + 4.1).toFixed(1)} 19.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`);
+      const isTurn = tf === 'cw' || tf === 'ccw';
+      const fy = isTurn ? 20 : isTap ? 25 : isUp ? (twoRows ? 28.8 : 28) : (twoRows ? 11.2 : 12.5);
+      fingertips(fy, fingerCount === 2 ? 2.6 : 2.4, 1.8);
+      if (isTap) {
+        // One tap by all of them: two ripples above the fingertips
+        [0, 3.8].forEach(ripple => {
+          const r = (twoRows ? 10.2 : 8.2) + ripple, dx = r * Math.cos(53 * Math.PI / 180), dy = r * Math.sin(53 * Math.PI / 180);
+          parts.push(`<path d="M${(20 - dx).toFixed(1)} ${(fy - dy).toFixed(1)} A${r} ${r} 0 0 1 ${(20 + dx).toFixed(1)} ${(fy - dy).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`);
         });
-      } else if (tf === 'cw' || tf === 'ccw') {
-        const cw = tf === 'cw', cx = 20, cy = 25, r = 4.8;
-        const sRad = (cw ? 55 : 125) * Math.PI / 180;
-        const eRad = (cw ? -35 : -145) * Math.PI / 180;
-        const sx = cx + r * Math.cos(sRad), sy = cy + r * Math.sin(sRad);
-        const ex = cx + r * Math.cos(eRad), ey = cy + r * Math.sin(eRad);
-        const tx = cw ? -Math.sin(eRad) : Math.sin(eRad), ty = cw ? Math.cos(eRad) : -Math.cos(eRad);
-        const nx = -ty, ny = tx, head = 3.2;
-        const x1 = ex - tx * head + nx * head * 0.85, y1 = ey - ty * head + ny * head * 0.85;
-        const x2 = ex - tx * head - nx * head * 0.85, y2 = ey - ty * head - ny * head * 0.85;
-        parts.push(`<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 1 ${cw ? 1 : 0} ${ex.toFixed(1)} ${ey.toFixed(1)} M${x1.toFixed(1)} ${y1.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      } else if (isTurn) {
+        // Two curved arrows around the fingertips, above and below, the way the hand turns
+        const way = tf === 'cw' ? 1 : -1, r = twoRows ? 12 : 9.8, reach = (twoRows ? 38 : 43) * Math.PI / 180, head = 3;
+        const point = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+        [-Math.PI / 2, Math.PI / 2].forEach(middle => {
+          const from = middle - way * reach, to = middle + way * reach;
+          const x = 20 + r * Math.cos(to), y = fy + r * Math.sin(to);
+          const ax = -Math.sin(to) * way, ay = Math.cos(to) * way; // the way the arc is going at its tip
+          parts.push(`<path d="M${point(20 + r * Math.cos(from), fy + r * Math.sin(from))} A${r} ${r} 0 0 ${way > 0 ? 1 : 0} ${point(x, y)} M${point(x - (ax + ay * 0.85) * head, y - (ay - ax * 0.85) * head)} L${point(x, y)} L${point(x - (ax - ay * 0.85) * head, y - (ay + ax * 0.85) * head)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+        });
       } else {
-        parts.push(svgArrow(20, isUp ? 15 : 25, tf, 12, 2.6));
+        parts.push(svgArrow(20, isUp ? (twoRows ? 13 : 15) : (twoRows ? 26.5 : 25), tf, 12, 2.6));
       }
     }
     const mark = spec.mark;
@@ -5033,12 +5055,24 @@ function nameForKey(key) {
 }
 
 // A name of the user's own, or (left empty) back to the default
-// Move the trigger to another finger count. The whole entry moves (actions, name, exclusions, run
-// history), and chain steps and favorites follow it, as in the app.
-function setTriggerFingers(key, fingers) {
-  const parsed = multiFingerParseKey(key);
-  if (!parsed) return;
-  const newKey = multiFingerKey(parsed.kind, fingers);
+// value with every reference to a trigger pointed at its new key: the key itself (a chain's steps, a
+// rule's When, a widget button, Favorites) and an action that runs it ("trigger KEY"), at any depth
+function moveTriggerReferences(value, oldKey, newKey) {
+  if (typeof value === 'string') {
+    if (value === oldKey) return newKey;
+    for (const prefix of ['trigger ', 'trigger:']) if (value === prefix + oldKey) return prefix + newKey;
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(item => moveTriggerReferences(item, oldKey, newKey));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, item]) => [k, moveTriggerReferences(item, oldKey, newKey)]));
+  }
+  return value;
+}
+
+// Move the trigger to another version of its gesture (a finger count, a part of a bar). The
+// whole entry moves (actions, name, exclusions, run history), and whatever uses it follows, as in the app.
+function moveTriggerToVariant(key, newKey) {
   if (!newKey || newKey === key) return;
   if (config.triggers[newKey]) {
     showSheet('Already Added', [
@@ -5049,21 +5083,13 @@ function setTriggerFingers(key, fingers) {
   }
   const moving = config.triggers[key];
   if (!moving) return;
-  const oldDefault = defaultNameForKey(key);
   const moved = { ...moving };
-  if (!moved.name || moved.name === oldDefault) moved.name = defaultNameForKey(newKey);
+  if (!moved.name || moved.name === defaultNameForKey(key)) moved.name = defaultNameForKey(newKey);
   config.triggers[newKey] = moved;
   delete config.triggers[key];
-  Object.keys(config.triggers).forEach(chainKey => {
-    if (!chainKey.startsWith('chain_')) return;
-    const chain = config.triggers[chainKey] && config.triggers[chainKey].chain;
-    if (!chain || !Array.isArray(chain.steps)) return;
-    if (chain.steps.includes(key)) chain.steps = chain.steps.map(step => step === key ? newKey : step);
-  });
-  if (Array.isArray(config.favoriteTriggers)) {
-    config.favoriteTriggers = config.favoriteTriggers.map(favorite => favorite === key ? newKey : favorite);
-  }
+  Object.keys(config).forEach(section => { config[section] = moveTriggerReferences(config[section], key, newKey); });
   saveConfig();
+  renderAll();
   openActionsPanel(newKey);
 }
 
@@ -5081,6 +5107,11 @@ function promptRenameTrigger(key) {
 
 function defaultNameForKey(key) {
   if (TRIGGER_NAMES[key]) return TRIGGER_NAMES[key];
+  if (isRuleKey(key)) {
+    const rule = ruleData(key);
+    const name = rule && rule.name ? String(rule.name).trim() : '';
+    return name || defaultRuleNameForKey(key);
+  }
   if (key.startsWith('trigger_cc_button_')) return `Control Center Button ${key.slice(18)}`;
   const t = config.triggers[key];
   if (t && t.name) return t.name;
@@ -5126,6 +5157,7 @@ const CMD_NAMES = {
   'dance party':'Dance Party','dance party toggle':'Dance Party','dance party on':'Dance Party On','dance party off':'Dance Party Off',
   'button triggers pause 15':'Button Triggers Pause 15 Minutes','button triggers pause 60':'Button Triggers Pause 1 Hour','button triggers pause':'Button Triggers Pause Until Resumed','button triggers resume':'Button Triggers Resume',
   'appearance dark':'Appearance Dark','appearance light':'Appearance Light','appearance toggle':'Appearance Toggle',
+  'night shift on':'Night Shift On','night shift off':'Night Shift Off','night shift toggle':'Night Shift Toggle',
   'rotate lock':'Rotate Lock','rotate unlock':'Rotate Unlock','rotate toggle':'Rotate Toggle',
   'orientation set portrait':'Orientation: Portrait','orientation set portrait up':'Orientation: Portrait','orientation set landscape left':'Orientation: Landscape Left','orientation set landscape':'Orientation: Landscape Left','orientation set landscape right':'Orientation: Landscape Right','orientation set portrait upside down':'Orientation: Upside Down','orientation set upside down':'Orientation: Upside Down','orientation set auto':'Orientation: Auto','orientation rotate clockwise':'Rotate Screen Clockwise','orientation rotate cw':'Rotate Screen Clockwise','orientation rotate counterclockwise':'Rotate Screen Counterclockwise','orientation rotate ccw':'Rotate Screen Counterclockwise',
   'safari close-tabs':'Safari: Close All Tabs','safari close tabs':'Safari: Close All Tabs','safari close all tabs':'Safari: Close All Tabs','safari close-all-tabs':'Safari: Close All Tabs',
@@ -5133,6 +5165,7 @@ const CMD_NAMES = {
   'location on':'Location Services On','location off':'Location Services Off','location toggle':'Location Services Toggle',
   'wifi on':'WiFi On','wifi off':'WiFi Off','wifi toggle':'WiFi Toggle',
   'bluetooth on':'Bluetooth On','bluetooth off':'Bluetooth Off','bluetooth toggle':'Bluetooth Toggle',
+  'bluetooth off until tomorrow':'Bluetooth Off Until Tomorrow','bluetooth toggle until tomorrow':'Bluetooth Toggle Until Tomorrow',
   'airplane on':'Airplane On','airplane off':'Airplane Off','airplane toggle':'Airplane Toggle',
   'haptic':'Haptic Feedback','screenshot':'Screenshot',
   'screenrecord':'Screen Recording Toggle','screenrecord toggle':'Screen Recording Toggle','screenrecord start':'Start Screen Recording','screenrecord stop':'Stop Screen Recording','screenrecord status':'Screen Recording Status',
@@ -5146,12 +5179,12 @@ const CMD_NAMES = {
   'camera cinematic':'Open Camera (Cinematic)','camera pano':'Open Camera (Pano)',
   'camera shutter':'Camera Shutter / Snap','camera snap':'Camera Shutter / Snap',
   'camera record':'Camera Record Toggle','camera record toggle':'Camera Record Toggle',
+  'scan camera':'Scan Text from Camera','scan photo':'Scan Text from Photo','scan clipboard':'Scan Text from Clipboard',
   'sneakycam photo':'SneakyCam Photo','sneakycam takephoto':'SneakyCam Photo','sneakycam video':'SneakyCam Video','sneakycam startstopvideo':'SneakyCam Video','sneakycam record':'SneakyCam Video',
   'lock':'Lock Device','unlock':'Unlock Device (Ask for Passcode)','lock-toggle':'Lock Toggle (Ask for Passcode)','lock toggle':'Lock Toggle (Ask for Passcode)','unlock-passcode forget':'Forget Saved Passcode',
   'dnd on':'Do Not Disturb On','dnd off':'Do Not Disturb Off','dnd toggle':'Do Not Disturb Toggle',
   'focus off':'Focus Off',
-  'audiomix on':'AudioMix On','audiomix off':'AudioMix Off','audiomix toggle':'AudioMix Toggle',
-  'audiohandoff enabled on':'Automatic Switching','audiohandoff enabled off':'Automatic Switching','audiohandoff enabled toggle':'Automatic Switching','audiohandoff auto on':'Automatic Switching','audiohandoff auto off':'Automatic Switching','audiohandoff auto toggle':'Automatic Switching',
+  'handoff switch on':'Automatic Switching On','handoff switch off':'Automatic Switching Off','handoff switch toggle':'Automatic Switching','handoff switch':'Automatic Switching',
   'respring':'Respring','safemode':'Safe Mode','safe-mode':'Safe Mode','siri':'Activate Siri','accessibility shortcut':'Accessibility Shortcut','home':'Home Button','switcher':'App Switcher',
   'previous app':'Previous App',
   'kill current':'Kill Current App', 'kill front':'Kill Current App', 'kill foreground':'Kill Current App',
@@ -5562,6 +5595,10 @@ function nameForCmd(cmd) {
   }
   if (lowCmd.startsWith('sneakycam photo') || lowCmd === 'sneakycam takephoto') return 'SneakyCam Photo';
   if (lowCmd.startsWith('sneakycam video') || lowCmd === 'sneakycam record' || lowCmd === 'sneakycam startstopvideo') return 'SneakyCam Video';
+  if (lowCmd === 'scan camera' || lowCmd.startsWith('scan camera ')) return 'Scan Text from Camera';
+  if (lowCmd === 'scan photo' || lowCmd.startsWith('scan photo ')) return 'Scan Text from Photo';
+  if (lowCmd === 'scan clipboard') return 'Scan Text from Clipboard';
+  if (lowCmd.startsWith('scan file ')) return 'Scan Text from File';
   if (lowCmd === 'dance party' || lowCmd === 'dance party toggle') return 'Dance Party';
   if (lowCmd === 'dance party on') return 'Dance Party On';
   if (lowCmd === 'dance party off') return 'Dance Party Off';
@@ -5611,6 +5648,7 @@ function nameForCmd(cmd) {
   if (lowCmd === 'unlock')         return 'Unlock Device (Ask for Passcode)';
   if (lowCmd.startsWith('set-vol '))      return `Set Volume ${cmd.slice(8)}%`;
   if (lowCmd.startsWith('ringer volume ')) return `Set Ringer Volume ${cmd.slice(14)}%`;
+  if (lowCmd.startsWith('night shift warmth ')) return `Set Night Shift Warmth ${cmd.slice(19)}%`;
   if (lowCmd === 'brightness up')         return 'Brightness Up';
   if (lowCmd === 'brightness down')       return 'Brightness Down';
   if (lowCmd.startsWith('brightness up ')) {
@@ -5821,14 +5859,15 @@ function iconForCmd(cmd) {
     'dance party':'bolt_fill','dance party toggle':'bolt_fill','dance party on':'bolt_fill','dance party off':'bolt_slash_fill',
     'button triggers pause 15':'pause_circle','button triggers pause 60':'pause_circle','button triggers pause':'pause_circle','button triggers resume':'play_circle',
     'appearance dark':'moon_fill','appearance light':'sun_max_fill','appearance toggle':'circle_lefthalf_fill',
+    'night shift on':'moon_stars_fill','night shift off':'moon_stars_fill','night shift toggle':'moon_stars_fill',
     'location on':'location_fill','location off':'location_slash','location toggle':'location_fill',
     'wifi on':'wifi','wifi off':'wifi_slash','wifi toggle':'wifi',
     'bluetooth on':'bolt_horizontal_fill','bluetooth off':'bolt_horizontal','bluetooth toggle':'bolt_horizontal_fill',
+    'bluetooth off until tomorrow':'bolt_horizontal','bluetooth toggle until tomorrow':'bolt_horizontal_fill',
     'airplane on':'airplane','airplane off':'airplane','airplane toggle':'airplane',
     'lock':'lock_fill','unlock':'lock_open_fill','lock-toggle':'lock_fill','lock toggle':'lock_fill','unlock-passcode forget':'lock_fill',
     'dnd on':'moon_fill','dnd off':'moon','dnd toggle':'moon_circle_fill',
-    'audiomix on':'slider_horizontal_3','audiomix off':'slider_horizontal_3','audiomix toggle':'slider_horizontal_3',
-    'audiohandoff enabled on':'headphones','audiohandoff enabled off':'headphones','audiohandoff enabled toggle':'headphones','audiohandoff auto on':'headphones','audiohandoff auto off':'headphones','audiohandoff auto toggle':'headphones',
+    'handoff switch on':'headphones','handoff switch off':'headphones','handoff switch toggle':'headphones','handoff switch':'headphones',
     'respring':'arrow_2_circlepath','safemode':'shield_slash_fill','safe-mode':'shield_slash_fill','siri':'mic_fill','accessibility shortcut':'person_crop_circle','home':'house_fill',
     'open control center':'gear',
     'spotlight':'search',
@@ -5850,6 +5889,10 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('snapper')) return { icon:'crop', cls:'icon-purple' };
   if (lowCmd === 'camera record') return { icon:'videocam_circle_fill', cls:'icon-indigo' };
   if (lowCmd === 'camera shutter') return { icon:'camera_circle_fill', cls:'icon-indigo' };
+  if (lowCmd === 'scan camera' || lowCmd.startsWith('scan camera ')) return { icon:'camera_viewfinder', cls:'icon-yellow' };
+  if (lowCmd === 'scan photo' || lowCmd.startsWith('scan photo ')) return { icon:'photo_fill', cls:'icon-yellow' };
+  if (lowCmd === 'scan clipboard') return { icon:'doc_text', cls:'icon-yellow' };
+  if (lowCmd.startsWith('scan file ')) return { icon:'doc_text', cls:'icon-yellow' };
   if (lowCmd.startsWith('camera') || lowCmd.startsWith('open camera')) {
     if (lowCmd.includes('flash') || lowCmd.includes('torch')) return { icon:'bolt_fill', cls:'icon-orange' };
     if (lowCmd.includes('front') || lowCmd.includes('selfie')) return { icon:'person_fill', cls:'icon-blue' };
@@ -5886,6 +5929,7 @@ function iconForCmd(cmd) {
   if (lowCmd.startsWith('lock-toggle ') || lowCmd.startsWith('lock toggle ') || lowCmd === 'lock-toggle' || lowCmd === 'lock toggle') return { icon:'lock_fill', cls:'icon-dark' };
   if (lowCmd.startsWith('set-vol '))      return { icon:'slider_horizontal_3',  cls:'icon-blue' };
   if (lowCmd.startsWith('ringer volume ')) return { icon:'bell_fill',       cls:'icon-blue' };
+  if (lowCmd.startsWith('night shift warmth ')) return { icon:'thermometer_sun_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness down' || lowCmd.startsWith('brightness down ')) return { icon:'sun_min_fill', cls:'icon-yellow' };
   if (lowCmd === 'brightness' || lowCmd === 'brightness status' || lowCmd.startsWith('brightness ')) return { icon:'sun_max_fill', cls:'icon-yellow' };
   if (lowCmd.startsWith('orientation set ') || lowCmd.startsWith('orientation rotate ')) return { icon:'rotate_right', cls:'icon-blue' };
@@ -5947,6 +5991,8 @@ const ACTION_SECTIONS = [
     { name:'Open Video Camera…', cmd:'__CAMERA_VIDEO_PICKER__', icon:'videocam_fill', needs_input:true },
     { name:'Camera Shutter / Snap', cmd:'camera shutter', icon:'camera_circle_fill' },
     { name:'Camera Record Toggle', cmd:'camera record', icon:'videocam_circle_fill' },
+    { name:'Scan Text from Camera', cmd:'scan camera', icon:'camera_viewfinder', keywords:'ocr vision camera scan live text copy clipboard' },
+    { name:'Scan Text from Photo', cmd:'scan photo', icon:'photo_fill', keywords:'ocr vision photo image gallery library text copy clipboard' },
   ]},
   { title:'Apps & Navigation', actions:[
     { name:'Open App…',         cmd:'__OPEN_APP__',  icon:'square_grid_2x2_fill', needs_input:true },
@@ -5968,6 +6014,8 @@ const ACTION_SECTIONS = [
   ]},
   { title:'Device Controls', actions:[
     { name:'Appearance',        cmd:'appearance toggle', icon:'circle_lefthalf_fill', is_toggle:true },
+    { name:'Night Shift',       cmd:'night shift toggle', icon:'moon_stars_fill', is_toggle:true, keywords:'night shift blue light warm screen display' },
+    { name:'Set Night Shift Warmth…', cmd:'__SET_NIGHT_SHIFT_WARMTH__', icon:'thermometer_sun_fill', needs_input:true, keywords:'night shift blue light color temperature screen display' },
     { name:'Brightness Up',     cmd:'brightness up',   icon:'sun_max_fill', keywords:'brightness screen display brighter increase up sun' },
     { name:'Brightness Down',   cmd:'brightness down', icon:'sun_min_fill', keywords:'brightness screen display dim darker decrease down sun' },
     { name:'Set Brightness…',   cmd:'__SET_BRIGHTNESS__',icon:'sun_max_fill', needs_input:true },
@@ -6025,8 +6073,7 @@ const ACTION_SECTIONS = [
     { name:'Snapper: Close All',              cmd:'snapper close', icon:'xmark_rectangle_fill', group:'Snapper', groupIcon:'crop' },
     { name:'SneakyCam: Take Photo',           cmd:'sneakycam photo', icon:'camera_filters', group:'SneakyCam', groupIcon:'camera_filters' },
     { name:'SneakyCam: Toggle Video',         cmd:'sneakycam video', icon:'eye_slash_fill', group:'SneakyCam', groupIcon:'camera_filters' },
-    { name:'AudioMix: Toggle',                cmd:'audiomix toggle',icon:'slider_horizontal_3', is_toggle:true },
-    { name:'Automatic Switching', cmd:'audiohandoff enabled toggle', icon:'headphones', is_toggle:true },
+    { name:'Automatic Switching', cmd:'handoff switch toggle', icon:'headphones', is_toggle:true },
   ]},
   { title:'Scripting & Logic', actions:[
     { name:'If Condition…',     cmd:'__IF_CONDITION__',icon:'arrow_branch', needs_input:true },
@@ -6064,6 +6111,7 @@ const CONDITION_DEFS = [
   { key:'island', title:'Dynamic Island', icon:'capsule_fill', section:'Device', values:[{value:'ACTIVE',title:'Live Activity Running'},{value:'NONE',title:'No Live Activity'},{value:'EXPANDED',title:'Expanded'},{value:'NOT_EXPANDED',title:'Not Expanded'}] },
   { key:'notification_center', title:'Notification Center', icon:'bell_fill', section:'Device', values:[{value:'OPEN',title:'Open'},{value:'CLOSED',title:'Closed'}] },
   { key:'appearance', title:'Appearance', icon:'circle_lefthalf_fill', section:'Device', values:[{value:'DARK',title:'Dark'},{value:'LIGHT',title:'Light'}] },
+  { key:'night_shift', title:'Night Shift', icon:'moon_stars_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'flashlight', title:'Flashlight', icon:'lightbulb_fill', section:'Device', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'screenrecord', title:'Screen Recording', icon:'smallcircle_fill_circle_fill', section:'Device', values:[{value:'ACTIVE',title:'Recording'},{value:'INACTIVE',title:'Not Recording'}] },
   { key:'front_app',   title:'Front Application', icon:'square_grid_2x2_fill', section:'Device' },
@@ -6084,7 +6132,7 @@ const CONDITION_DEFS = [
   { key:'volume',     title:'Volume Level', icon:'speaker_2_fill', section:'Sound', threshold:true },
   { key:'wifi',       title:'Wi-Fi',        icon:'wifi', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
   { key:'wifi_network', title:'Wi-Fi Network', icon:'wifi', section:'Connectivity', freeText:true, hint:'Network name:' },
-  { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF',title:'Off'}] },
+  { key:'bluetooth',  title:'Bluetooth',    icon:'bolt_horizontal_fill', section:'Connectivity', values:[{value:'ON',title:'On'},{value:'OFF_UNTIL_TOMORROW',title:'Off Until Tomorrow'},{value:'OFF',title:'Off'}] },
   { key:'variable', title:'Variable', icon:'function', section:'Variables' },
   { key:'bt_device', title:'Bluetooth Device Connected', icon:'headphones', section:'Connectivity', freeText:true, hint:'Device name:' },
   { key:'carplay',    title:'CarPlay', icon:'car_fill', section:'Connectivity', values:[{value:'CONNECTED',title:'Connected'},{value:'NOT_CONNECTED',title:'Not Connected'}] },
@@ -6352,7 +6400,6 @@ async function loadData() {
     config = await res.json();
     if (!config.triggers) config.triggers = {};
     if (!config.favoriteTriggers) config.favoriteTriggers = [];
-    applyHolidayMode();
     document.getElementById('conn-banner').classList.remove('visible');
     hasLoadedData = true;
     await loadCapabilities();
@@ -6652,7 +6699,7 @@ function renderTriggerRow(key, deletable) {
   let subtitle = actions.length > 0
     ? actions.map(a => nameForCmd(a)).join(' › ')
     : 'Not configured';
-  if (customNameForKey(key)) subtitle = `${defaultNameForKey(key)} · ${subtitle}`;
+  if (customNameForKey(key) && !key.startsWith('nfc_')) subtitle = `${defaultNameForKey(key)} · ${subtitle}`;
   const offIntegration = offIntegrationForTrigger(key);
   if (offIntegration) subtitle = `${offIntegration} off · ${subtitle}`;
 
@@ -7005,6 +7052,8 @@ function openActionsPanel(key) {
   const name = nameForKey(key);
   document.getElementById('actions-panel-title').textContent = name;
   document.getElementById('actions-large-title').textContent = name;
+  const backLabel = document.getElementById('actions-panel-back-label');
+  if (backLabel) backLabel.textContent = isRuleKey(key) ? 'Rule' : 'Triggers';
   document.getElementById('trigger-enabled-toggle').checked = !!data.enabled;
   
   // Show/Hide edit settings button based on trigger type
@@ -7015,7 +7064,7 @@ function openActionsPanel(key) {
   const isBT = key.startsWith('bt_');
   const isApp = key.startsWith('app_launch_') || key.startsWith('app_exit_') || key.startsWith('app_hold_');
   
-  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || multiFingerParseKey(key)) {
+  if (isSched || isNotif || isWiFi || isBT || isApp || key === 'trigger_sequence_edited' || canRenameTrigger(key) || canKeepDefault(key) || triggerVariants(key)) {
     editBtn.style.display = 'flex';
   } else {
     editBtn.style.display = 'none';
@@ -7032,18 +7081,18 @@ function onEditTriggerSettings() {
   const items = [];
   if (canRenameTrigger(key)) items.push({ label: 'Rename', action: () => promptRenameTrigger(key) });
   if (settings) items.push({ label: 'Edit Settings', action: settings });
-  const multiFinger = multiFingerParseKey(key);
-  if (multiFinger) {
-    MULTI_FINGER_FINGERS.forEach(fingers => {
-      items.push({
-        label: `${fingers} Fingers${fingers === multiFinger.fingers ? ' ✓' : ''}`,
-        action: () => setTriggerFingers(key, fingers),
-      });
+  (triggerVariants(key) || []).forEach(variant => {
+    items.push({
+      label: `${variant.title}${variant.key === key ? ' ✓' : ''}`,
+      action: () => moveTriggerToVariant(key, variant.key),
     });
-  }
+  });
   if (canKeepDefault(key)) {
     const keep = keepsDefault(key);
     items.push({ label: `Keep Default Action: ${keep ? 'On' : 'Off'}`, action: () => setKeepsDefault(key, !keep) });
+  }
+  if (key.startsWith('trigger_bottom_swipe_up_')) {
+    items.push({ label: `On Lock Screen: ${lockSwipeName(triggerData(key).onLockScreen)}`, action: () => chooseLockSwipe(key) });
   }
   if (items.length === 1 && settings && items[0].action === settings) { settings(); return; }
   if (items.length) showSheet(nameForKey(key), items);
@@ -7055,10 +7104,36 @@ function onEditTriggerSettings() {
 function keepDefaultKeys() {
   const pings = ['trigger_device_findmy_sound', 'trigger_watch_ping', 'trigger_watch_ping_hold'];
   const home = typeof serverCapabilities === 'undefined' || serverCapabilities.home_button !== false;
-  return pings.concat(home
+  const swipes = ['trigger_bottom_swipe_up_left', 'trigger_bottom_swipe_up_center', 'trigger_bottom_swipe_up_right'];
+  return pings.concat(swipes, home
     ? ['trigger_home_triple_click', 'trigger_home_double_click', 'trigger_home_hold', 'trigger_home_power']
     : ['power_long_press', 'power_triple_click', 'power_volume_up', 'power_double_tap',
        'trigger_bottom_swipe_down_left', 'trigger_bottom_swipe_down_center', 'trigger_bottom_swipe_down_right']);
+}
+// What a Bottom Swipe Up does on the lock screen: nothing stored (iOS's swipe, which unlocks),
+// 'runAndUnlock', or 'run' in place of it
+function lockSwipeName(mode) {
+  const usual = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true ? 'Open Control Center' : 'Unlock';
+  return mode === 'run' ? 'Run Only' : mode === 'runAndUnlock' ? `Run and ${usual}` : usual;
+}
+function chooseLockSwipe(key) {
+  const data = triggerData(key);
+  const current = lockSwipeName(data.onLockScreen);
+  const save = mode => {
+    if (mode) data.onLockScreen = mode; else delete data.onLockScreen;
+    saveConfig();
+  };
+  showSheet('On Lock Screen', [undefined, 'runAndUnlock', 'run'].map(mode => ({
+    label: lockSwipeName(mode) + (lockSwipeName(mode) === current ? ' ✓' : ''),
+    action: () => { if (mode === 'run' && data.onLockScreen !== 'run') warnBeforeRunOnly(() => save('run')); else save(mode); },
+  })));
+}
+// Run Only takes a swipe people unlock with, so it asks first
+function warnBeforeRunOnly(turnOn) {
+  const usual = lockSwipeName() === 'Unlock'
+    ? "won't unlock. Swipe up from another part of the bottom edge to unlock. With all three set to Run Only, the center still unlocks."
+    : "won't open Control Center.";
+  showConfirm('Run Only on Lock Screen', `On the Lock Screen, this swipe will run the trigger and ${usual}`, turnOn, 'Turn On');
 }
 function canKeepDefault(key) { return keepDefaultKeys().includes(key); }
 function keepsDefault(key) {
@@ -7106,8 +7181,15 @@ function closeActionsPanel() {
     g_selectedActionRows.clear();
     document.getElementById('actions-panel').classList.remove('selecting');
   }
+  const closedKey = currentKey;
   document.getElementById('actions-panel').classList.remove('active');
-  setTimeout(renderAll, 350);
+  setTimeout(() => {
+    renderAll();
+    if (isRuleKey(closedKey)) {
+      renderRulesList();
+      if (ruleEditorKey === closedKey && document.getElementById('rule-editor-panel').classList.contains('active')) renderRuleEditor();
+    }
+  }, 350);
 }
 
 function onTriggerEnabledChange() {
@@ -7512,14 +7594,14 @@ function parseToggleCmd(cmd) {
     { key:'watch_alwayson', name:'Watch Always On', icon:'sun_max_fill', prefixes:['watch alwayson '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'watch alwayson':'toggle' } },
     { key:'wifi', name:'Wi-Fi', icon:'wifi', prefixes:['wifi '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'cellular', name:'Cellular Data', icon:'antenna_radiowaves_left_right', prefixes:['cellular ','cell '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
-    { key:'bluetooth', name:'Bluetooth', icon:'bolt_horizontal_fill', prefixes:['bluetooth ','bt '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
+    { key:'bluetooth', name:'Bluetooth', icon:'bolt_horizontal_fill', prefixes:['bluetooth ','bt '], suffixes:['on','off','off until tomorrow','toggle','toggle until tomorrow'], displaySuffixes:['On','Off','Off Until Tomorrow','Toggle','Toggle Until Tomorrow'] },
     { key:'location', name:'Location Services', icon:'location_fill', prefixes:['location ','locationservices ','location services ','gps '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'flashlight', name:'Flashlight', icon:'bolt_fill', prefixes:['flashlight ','flash '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
     { key:'dance_party', name:'Dance Party', icon:'bolt_fill', prefixes:['dance party '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'dance party':'toggle' } },
     { key:'buttontriggers', name:'Button Triggers', icon:'pause_circle', prefixes:['button triggers '], suffixes:['pause 15','pause 60','pause','resume'], displaySuffixes:['Pause 15 Minutes','Pause 1 Hour','Pause Until Resumed','Resume'] },
     { key:'appearance', name:'Appearance', icon:'circle_lefthalf_fill', prefixes:['appearance '], suffixes:['dark','light','toggle'], displaySuffixes:['Dark','Light','Toggle'] },
-    { key:'audiomix', name:'AudioMix', icon:'slider_horizontal_3', prefixes:['audiomix '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiomix':'toggle' } },
-    { key:'audiohandoff_enabled', name:'Automatic Switching', icon:'headphones', prefixes:['audiohandoff enabled ','audiohandoff auto '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'audiohandoff enabled':'toggle','audiohandoff auto':'toggle' } },
+    { key:'nightshift', name:'Night Shift', icon:'moon_stars_fill', prefixes:['night shift '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'] },
+    { key:'handoff_switch', name:'Automatic Switching', icon:'headphones', prefixes:['handoff switch '], suffixes:['on','off','toggle'], displaySuffixes:['On','Off','Toggle'], exactMatches: { 'handoff switch':'toggle' } },
     { key:'rotate', name:'Rotation Lock', icon:'lock_rotation', prefixes:['rotate '], suffixes:['lock','unlock','toggle'], displaySuffixes:['Lock','Unlock','Toggle'] },
     { key:'orientation', name:'Orientation', icon:'rotate_right', prefixes:['orientation set '], suffixes:['portrait','landscape left','landscape right','portrait upside down','auto'], displaySuffixes:['Portrait','Landscape Left','Landscape Right','Portrait Upside Down','Auto'] },
     { key:'safari_clear_history', name:'Safari: Clear History', icon:'clock_fill', prefixes:['safari clear-history ','safari clear history '], suffixes:['last-hour','today','today-and-yesterday','all-time'], displaySuffixes:['Last Hour','Today','Today and Yesterday','All Time'] },
@@ -8797,6 +8879,7 @@ const LEVEL_ACTIONS = {
   'set-vol ': ['Volume', 'The media volume to set, from 0 to 100.', 0],
   'ringer volume ': ['Ringer Volume', 'The ringer and alerts volume to set, from 0 to 100.', 0],
   'brightness ': ['Brightness', 'The screen brightness to set, from 0 to 100.', 0],
+  'night shift warmth ': ['Night Shift Warmth', 'The Night Shift warmth to set, from 0 to 100.', 0],
   'flashlight ': ['Flashlight Intensity', 'The flashlight brightness to set, from 1 to 100.', 1],
 };
 // A level command: the prefix, then a number or a variable
@@ -9729,6 +9812,8 @@ function editAction(idx) {
       promptLevelAction('set-vol ', idx);
     } else if (isLevelCommand(low, 'ringer volume ')) {
       promptLevelAction('ringer volume ', idx);
+    } else if (isLevelCommand(low, 'night shift warmth ')) {
+      promptLevelAction('night shift warmth ', idx);
     } else if (isLevelCommand(low, 'brightness ')) {
       promptLevelAction('brightness ', idx);
     } else if (low === 'unlock' || low.startsWith('unlock ')) {
@@ -9977,7 +10062,7 @@ function pickerActionAvailable(sec, a) {
   if (a.cmd === '__MQTT_PUBLISH__') return !!config.mqttEnabled;
   if (a.cmd.startsWith('snapper')) return !!(serverCapabilities && serverCapabilities.snapper);
   if (a.cmd.startsWith('sneakycam')) return !!(serverCapabilities && serverCapabilities.sneakycam);
-  if (a.cmd.startsWith('audiohandoff ')) return !!(serverCapabilities && serverCapabilities.audiohandoff);
+  if (a.cmd.startsWith('handoff ')) return !!(serverCapabilities && serverCapabilities.audiohandoff);
   if (['queuealbum', 'queue album', 'queueartist', 'queue artist', 'shuffleall', 'shuffle all songs', 'deletesong', 'delete song', 'delete current song'].includes(a.cmd)) {
     return !!(serverCapabilities && serverCapabilities.audiostream);
   }
@@ -10168,6 +10253,8 @@ function selectPickerAction(act) {
     promptLevelAction('set-vol ', null);
   } else if (c === '__SET_RINGER_VOLUME__') {
     promptLevelAction('ringer volume ', null);
+  } else if (c === '__SET_NIGHT_SHIFT_WARMTH__') {
+    promptLevelAction('night shift warmth ', null);
   } else if (c === '__SET_BRIGHTNESS__') {
     promptLevelAction('brightness ', null);
   } else if (c === '__SET_ORIENTATION__') {
@@ -10302,6 +10389,7 @@ function promptSafariClearHistoryPicker() {
 // ── Time Condition Dialog System ──────────────────────────────────────────────
 let timeCondEditIdx = null;
 let timeCondDef = null;
+let timeCondRuleKey = null;
 
 function formatTime12h(timeStr) {
   if (!timeStr) return '';
@@ -10339,13 +10427,15 @@ let timeCondVariableRange = null;
 function showTimeConditionDialog(def, editIdx = null) {
   timeCondDef = def;
   timeCondEditIdx = editIdx;
+  const actions = condTargetList();
+  timeCondRuleKey = condRuleKey;
+  condRuleKey = null;
   timeCondVariableRange = null;
   
   let startVal = '09:00';
   let endVal = '17:00';
   
   if (editIdx !== null) {
-    const actions = triggerData(currentKey).actions || [];
     const act = actions[editIdx];
     if (act) {
       const raw = act.expectedValue || act.expected || act.expectedLabel || '';
@@ -10371,6 +10461,7 @@ function closeTimeCondDialog() {
   document.getElementById('time-cond-dialog-backdrop').classList.remove('visible');
   timeCondEditIdx = null;
   timeCondDef = null;
+  timeCondRuleKey = null;
 }
 
 function saveTimeCondDialog() {
@@ -10382,8 +10473,9 @@ function saveTimeCondDialog() {
   const def = timeCondDef || { key: 'time_between', title: 'Time of Day (Between)' };
   const val = `${start} - ${end}`;
   const title = `${s12} – ${e12}`;
+  const ruleKey = timeCondRuleKey;
   
-  finishIfCondition(def, val, title, timeCondEditIdx);
+  finishIfCondition(def, val, title, timeCondEditIdx, undefined, ruleKey);
   closeTimeCondDialog();
 }
 
@@ -10398,10 +10490,23 @@ let condPickerEditIdx = null;
 let condPickerInsertAt = null;
 let condPickerExpandedKey = null;
 let condPickerTicked = []; // day codes, Monday first
+// The rule whose conditions the picker is editing (Settings > Rules), or null for the
+// action sequence's If rows. Rule conditions are saved in ruleConditions, without a type
+let condRuleKey = null;
+
+function condTargetList() {
+  if (condRuleKey) {
+    const rule = config.triggers && config.triggers[condRuleKey];
+    if (!rule) return [];
+    if (!Array.isArray(rule.ruleConditions)) rule.ruleConditions = [];
+    return rule.ruleConditions;
+  }
+  return triggerData(currentKey).actions || [];
+}
 
 function condPickerExisting() {
   if (condPickerEditIdx === null) return null;
-  const actions = triggerData(currentKey).actions || [];
+  const actions = condTargetList();
   const act = actions[condPickerEditIdx];
   return (act && typeof act === 'object') ? act : null;
 }
@@ -10444,7 +10549,8 @@ function focusPickerSearch(id) {
   setTimeout(focus, 150);
 }
 
-function openCondPicker(editIdx = null, insertAt = null) {
+function openCondPicker(editIdx = null, insertAt = null, ruleKey = null) {
+  condRuleKey = ruleKey || null;
   condPickerEditIdx = editIdx;
   condPickerInsertAt = insertAt;
   const exKey = condPickerExistingKey();
@@ -10470,6 +10576,7 @@ function closeCondPicker() {
 
 // Cancel drops a row insert the menu asked for, so it does not go somewhere later
 function cancelCondPicker() {
+  condRuleKey = null;
   condPickerInsertAt = null;
   closeCondPicker();
 }
@@ -10571,7 +10678,8 @@ function varEdSort(list) {
 
 // The trigger's This Run and saved names (without the action at skipIdx), and the saved ones on the phone
 function varEdStart(state, skipIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  // A rule condition sees the variables the rule's own actions set, as the app's composer does
+  const actions = state.ruleKey ? ruleActionsOf(state.ruleKey) : (triggerData(currentKey).actions || []);
   const run = new Set(), saved = new Set();
   actions.forEach((a, i) => {
     if (i === skipIdx || !a || typeof a !== 'object' || a.type !== 'set_variable' || !variableNameValid(a.name)) return;
@@ -10727,14 +10835,16 @@ function promptSetVariable(idx) {
   openVarEditor('Set Variable', ex ? 'Save' : 'Add');
 }
 
-// The Variable condition for an If, Else If, Repeat While or Wait Until
+// The Variable condition for an If, Else If, Repeat While, Wait Until or a rule's If
 function promptVariableCondition(editIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
+  const actions = ruleKey ? ruleActionsOf(ruleKey) : (triggerData(currentKey).actions || []);
   const act = editIdx !== null ? actions[editIdx] : null;
   const ex = (act && typeof act === 'object' && act.conditionKey === 'variable') ? act : null;
   const op = ex && VARIABLE_COMPARE_KINDS.some(k => k.op === ex.comparison) ? ex.comparison : 'is';
   varEdStart({ mode: 'cond', idx: editIdx, ex, op, typed: {}, numberOnly: false, nameText: '', runOnly: false,
-    picked: null, typingNew: false, value: ex ? String(ex.expectedValue || '') : '' }, null);
+    picked: null, typingNew: false, value: ex ? String(ex.expectedValue || '') : '', ruleKey: ruleKey || null }, null);
   if (ex && variableNameValid(ex.variable)) {
     const name = String(ex.variable);
     if (varEd.runNames.includes(name) || varEd.savedNames.includes(name)) varEd.picked = { name, run: varEd.runNames.includes(name) };
@@ -11069,9 +11179,10 @@ function varEditorSave() {
     const phrase = (VARIABLE_COMPARISONS.find(c => c[0] === kind.op) || VARIABLE_COMPARISONS[0])[1];
     const value = kind.value ? st.value.trim() : '';
     const def = CONDITION_DEFS.find(d => d.key === 'variable');
+    const ruleKey = st.ruleKey || null;
     closeVarEditor();
     finishIfCondition(def, value, kind.value ? `${phrase.toLowerCase()} ${value}` : phrase.toLowerCase(), st.idx,
-      { conditionTitle: name, variable: name, comparison: kind.op });
+      { conditionTitle: name, variable: name, comparison: kind.op }, ruleKey);
     return;
   }
   const item = { type: 'set_variable', name, value: '' };
@@ -11099,7 +11210,7 @@ function varEditorSave() {
 function promptNumberSetting(opts, onSave) {
   varEdStart({ mode: 'number', idx: null, opts, onSave, choice: opts.choice || 0,
     value: opts.value === undefined || opts.value === null ? '' : String(opts.value),
-    typed: {}, nameText: '', picked: null, typingNew: false }, null);
+    typed: {}, nameText: '', picked: null, typingNew: false, ruleKey: opts.ruleKey || null }, null);
   openVarEditor(opts.title, opts.saveLabel || 'Save');
   if (!varEd.value) setTimeout(() => { const f = document.querySelector('#var-ed-fields input'); if (f) f.focus(); }, 150);
 }
@@ -11177,7 +11288,9 @@ function numSettingSave() {
 
 // Battery, Volume...: above or below a percentage, on the number panel
 function promptThresholdSetting(def, editIdx) {
-  const actions = triggerData(currentKey).actions || [];
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
+  const actions = ruleKey ? ruleActionsOf(ruleKey) : (triggerData(currentKey).actions || []);
   const ex = editIdx !== null ? actions[editIdx] : null;
   let value = '', choice = 0;
   if (ex && typeof ex === 'object' && (ex.conditionKey || ex.conditionName) === def.key) {
@@ -11187,9 +11300,10 @@ function promptThresholdSetting(def, editIdx) {
   }
   promptNumberSetting({ title: def.title, label: 'Percent', value, placeholder: '50', min: 0, max: 100,
     choices: ['Above', 'Below'], choice, note: 'True when the level is above or below this percentage.',
-    saveLabel: editIdx === null ? 'Add' : 'Save', allowsRound: roundAvailableAt(editIdx) }, (n, c) => {
+    saveLabel: editIdx === null ? 'Add' : 'Save', allowsRound: ruleKey ? false : roundAvailableAt(editIdx), ruleKey },
+    (n, c) => {
     const word = c === 1 ? 'Below' : 'Above';
-    finishIfCondition(def, `${word.toUpperCase()} ${n}`, `${word.toLowerCase()} ${n}%`, editIdx);
+    finishIfCondition(def, `${word.toUpperCase()} ${n}`, `${word.toLowerCase()} ${n}%`, editIdx, undefined, ruleKey);
   });
 }
 
@@ -11240,6 +11354,7 @@ const VALUE_COMMANDS = [
     ['Focus', 'focus status', 'moon_circle_fill'], ['Screen Recording', 'screenrecord status', 'smallcircle_fill_circle_fill'],
     ['Timer', 'timer status', 'timer'], ['Proximity', 'proximity status', 'hand_raised_fill']]],
   ['Display', [['Orientation', 'orientation status', 'rotate_right_fill'], ['Appearance', 'appearance status', 'circle_lefthalf_fill'],
+    ['Night Shift', 'night shift status', 'moon_stars_fill'],
     ['Auto-Lock', 'autolock status', 'timer']]],
 ];
 let commandPickerAnswers = {};
@@ -11351,11 +11466,13 @@ function promptCondText(def) {
   const ex = condPickerExisting();
   const same = ex && (ex.conditionKey || ex.conditionName) === def.key;
   const editIdx = condPickerEditIdx;
+  const ruleKey = condRuleKey;
+  condRuleKey = null;
   closeCondPicker();
   showDialog(def.title, def.hint || def.placeholder || 'Enter value:', same ? String(ex.expectedValue || ex.expected || '') : '', 'Next', val => {
     val = (val || '').trim();
     if (!val) return;
-    finishIfCondition(def, val, val, editIdx);
+    finishIfCondition(def, val, val, editIdx, undefined, ruleKey);
   });
 }
 
@@ -11413,10 +11530,12 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
     // Any of several apps: expectedValues holds them all, expectedValue the first (older builds)
     rows.push(condOptionRow(`Choose Apps…${condNowSuffix(d, exKey, exTitle)}`, 'blue', '', () => {
       const editIdx = condPickerEditIdx;
-      const old = editIdx !== null ? (triggerData(currentKey).actions || [])[editIdx] : null;
+      const old = editIdx !== null ? (condTargetList()[editIdx] || null) : null;
       const chosen = old && old.conditionKey === 'front_app'
         ? (Array.isArray(old.expectedValues) ? old.expectedValues : (old.expectedValue ? [old.expectedValue] : []))
         : [];
+      const ruleKey = condRuleKey;
+      condRuleKey = null;
       promptAppLaunchPicker(null, 'launch', chosen, null, null, {
         title: 'Choose Apps',
         message: 'Matches when any chosen app is in front.',
@@ -11424,7 +11543,7 @@ function condOptionsFor(d, exKey, exValue, exTitle) {
           if (!ids.length) return;
           const names = ids.map(id => { const a = (cachedApps || []).find(x => x.bundleId === id); return a ? a.name : id; });
           closeCondPicker();
-          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined);
+          finishIfCondition(d, ids[0], names.join(', '), editIdx, ids.length > 1 ? { expectedValues: ids } : undefined, ruleKey);
         }
       });
     }));
@@ -11502,7 +11621,25 @@ function renderCondPicker() {
 // The kind of block a new condition makes: 'if', or 'repeat_while' (Repeat While)
 let condPickerNewType = 'if';
 
-function finishIfCondition(def, value, valueTitle, editIdx, extra) {
+function finishIfCondition(def, value, valueTitle, editIdx, extra, ruleKey) {
+  // Settings > Rules: each condition is an If-style dictionary with no type, saved in the
+  // rule's ruleConditions, as the app saves it
+  const ruleTarget = ruleKey !== undefined ? ruleKey : condRuleKey;
+  condRuleKey = null;
+  if (ruleTarget) {
+    const rule = ruleData(ruleTarget);
+    if (!rule) return;
+    const conditions = Array.isArray(rule.ruleConditions) ? rule.ruleConditions.slice() : [];
+    const cond = { conditionKey: def.key, conditionTitle: def.title, expectedValue: value, expectedTitle: valueTitle };
+    if (extra) Object.assign(cond, extra);
+    if (editIdx !== null && editIdx !== undefined && editIdx >= 0 && editIdx < conditions.length) conditions[editIdx] = cond;
+    else conditions.push(cond);
+    rule.ruleConditions = conditions;
+    saveConfig();
+    renderRuleEditor();
+    renderRulesList();
+    return;
+  }
   const actions = triggerData(currentKey).actions || [];
   const insertAt = condPickerInsertAt;
   condPickerInsertAt = null;
@@ -11596,14 +11733,16 @@ function isToastsEnabledForTrigger(key) {
 
 // ── Ellipsis Menu ─────────────────────────────────────────────────────────────
 function showEllipsisMenu(e) {
+  const isRule = isRuleKey(currentKey);
   const hapticsEnabled = isHapticsEnabledForTrigger(currentKey);
   const toastsEnabled = isToastsEnabledForTrigger(currentKey);
   const items = [
-    {
+    // A rule has no haptic of its own: the trigger it watches already gives the feedback
+    ...(!isRule ? [{
       label: hapticsEnabled ? 'Disable Haptics' : 'Enable Haptics',
       icon: hapticsEnabled ? 'waveform_path_badge_minus' : 'waveform_path_ecg',
       action: () => toggleCurrentTriggerHaptics()
-    },
+    }] : []),
     {
       label: toastsEnabled ? 'Disable Notification Banners' : 'Enable Notification Banners',
       icon: toastsEnabled ? 'slash_circle' : 'text_bubble',
@@ -11622,7 +11761,8 @@ function showEllipsisMenu(e) {
     }] : []),
     { label: 'Import Actions', icon: 'square_arrow_down', action: () => showImportDialog() },
     { label: 'Export Actions', icon: 'square_arrow_up', action: () => exportCurrentActions() },
-    { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() }
+    { label: 'Clear All Actions', icon: 'trash_fill', destructive: true, action: () => clearCurrentActions() },
+    ...(isRule ? [{ label: 'Delete Rule', icon: 'trash_fill', destructive: true, action: () => confirmDeleteRule(currentKey) }] : [])
   ];
   showContextMenu(e, items);
 }
@@ -11781,7 +11921,6 @@ const SWIPE_SETTINGS = [
   { key: 'swipeBottomZoneHeight', title: 'Bottom Zone Height', def: 25, min: 10, max: 100 },
   { key: 'swipeBottomLeftZone', title: 'Bottom Left Zone', def: 33, unit: '%', min: 5, max: 60 },
   { key: 'swipeBottomRightZone', title: 'Bottom Right Zone', def: 33, unit: '%', min: 5, max: 60 },
-  { key: 'swipePadPortraitTop', title: 'iPad Portrait Top', def: 0, min: 0, max: 200, padOnly: true },
 ];
 // A number setting's row: name and value on top (the value can be tapped to type one, or to put the
 // default back), and a slider between − and + below. onCommit gets the value once a change is
@@ -11942,10 +12081,8 @@ function renderSwipeSettings() {
   if (!card || !config) return;
   card.innerHTML = '';
   SWIPE_SETTINGS.forEach(item => {
-    if (item.padOnly && !(serverCapabilities && serverCapabilities.pad)) return;
-    const stored = config[item.key];
-    const raw = Number(stored);
-    const current = (stored !== undefined && stored !== null && !isNaN(raw) && raw >= item.min && raw <= item.max) ? raw : item.def;
+    const raw = Number(config[item.key]);
+    const current = (raw >= 5 && raw <= 400) ? raw : item.def;
     card.appendChild(rcSliderRow({
       title: item.title, value: current, min: item.min, max: item.max, step: 1, def: item.def,
       format: v => item.unit === '%' ? `${v}%` : `${v} pt`,
@@ -12191,8 +12328,6 @@ async function generateWebUIApiToken() {
 // ── Settings ─────────────────────────────────────────────────────────────────
 function openSettings() {
   document.getElementById('setting-master').checked = !!config.masterEnabled;
-  const holidayMainEl = document.getElementById('setting-holiday-mode');
-  if (holidayMainEl) holidayMainEl.checked = isHolidayModeEnabled();
   const onlyUnlockMainEl = document.getElementById('setting-only-unlock-out-of-pocket');
   if (onlyUnlockMainEl) onlyUnlockMainEl.checked = !!config.onlyUnlockOutOfPocket;
   renderSettingsChips();
@@ -12209,6 +12344,7 @@ function openSettings() {
   document.getElementById('setting-loglevel').value = ['off','minimal','full'].includes(config.logLevel) ? config.logLevel : 'minimal';
   renderSwipeSettings();
   updateBannersCount();
+  updateRulesCount();
   updateIntegrationsStatus();
   populateTimingSelects();
   renderAssistantSettings();
@@ -12295,8 +12431,6 @@ function openAdvancedPanel() {
   if (freezeEl) freezeEl.checked = (config.freezeListsDuringGestures == null) ? true : !!config.freezeListsDuringGestures;
   const onlyUnlockEl = document.getElementById('setting-only-unlock-out-of-pocket');
   if (onlyUnlockEl) onlyUnlockEl.checked = !!config.onlyUnlockOutOfPocket;
-  const holidayEl = document.getElementById('setting-holiday-mode');
-  if (holidayEl) holidayEl.checked = isHolidayModeEnabled();
   const devModeEl = document.getElementById('setting-developer-mode');
   if (devModeEl) devModeEl.checked = !!config.developerMode;
   const wrapEl = document.getElementById('setting-wrap-names');
@@ -12527,435 +12661,6 @@ function onWrapLongNamesChange(enabled) {
   applyWrapLongNames();
 }
 
-// ── Holiday Mode ────────────────────────────────────────────────────────────
-// Shared with the app through config.holidayModeEnabled. Missing means off.
-function isHolidayModeEnabled() {
-  return !!config.holidayModeEnabled;
-}
-
-function applyHolidayMode() {
-  if (isHolidayModeEnabled()) {
-    startHolidaySnow();
-  } else {
-    stopHolidaySnow(true);
-  }
-}
-
-function onHolidayModeChange(enabled) {
-  config.holidayModeEnabled = enabled;
-  saveConfig();
-  applyHolidayMode();
-}
-
-function toggleHolidaySnow() {
-  if (!isHolidayModeEnabled()) return;
-  if (holidaySnow.on) stopHolidaySnow(false);
-  else startHolidaySnow();
-}
-
-// Three depth bands. Speeds are deliberately slow: 12-45 px per second.
-const HOLIDAY_SNOW_BANDS = [
-  { sprite: 'dust',  rMin: 1.2, rMax: 2.8,  vyMin: 26, vyMax: 45, swayMin: 4,  swayMax: 12, alphaMin: 0.55, alphaMax: 0.95, driftMin: -3, driftMax: 3, swaySpeedMin: 0.25, swaySpeedMax: 0.65 },
-  { sprite: 'soft',  rMin: 3.2, rMax: 7.0,  vyMin: 16, vyMax: 31, swayMin: 9,  swayMax: 22, alphaMin: 0.34, alphaMax: 0.72, driftMin: -4, driftMax: 4, swaySpeedMin: 0.18, swaySpeedMax: 0.45 },
-  { sprite: 'bokeh', rMin: 10,  rMax: 24,   vyMin: 12, vyMax: 22, swayMin: 14, swayMax: 30, alphaMin: 0.14, alphaMax: 0.30, driftMin: -2, driftMax: 2, swaySpeedMin: 0.12, swaySpeedMax: 0.30 }
-];
-const HOLIDAY_SNOW_COLORS = {
-  dark: [255, 255, 255],
-  light: [116, 146, 186] // soft cool blue-gray, visible on the light background
-};
-const holidaySnow = {
-  canvas: null,
-  ctx: null,
-  on: false,
-  raf: 0,
-  w: 0,
-  h: 0,
-  dpr: 1,
-  flakes: [],
-  sprites: null,
-  theme: '',
-  elapsed: 0,
-  lastTs: 0,
-  resizeTimer: 0,
-  hideTimer: 0,
-  reduced: false
-};
-let holidayMotionQuery = null;
-let holidayThemeQuery = null;
-try { holidayMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) {}
-try { holidayThemeQuery = window.matchMedia('(prefers-color-scheme: light)'); } catch (e) {}
-
-function holidaySnowTheme() {
-  try {
-    return (holidayThemeQuery && holidayThemeQuery.matches) ? 'light' : 'dark';
-  } catch (e) { return 'dark'; }
-}
-
-function holidaySnowCount() {
-  const base = Math.max(44, Math.min(190, Math.round((holidaySnow.w * holidaySnow.h) / 3600)));
-  // Reduced motion gets a quieter still: fewer flakes and no movement
-  return holidaySnow.reduced ? Math.max(20, Math.round(base * 0.45)) : base;
-}
-
-function holidayRandomBand() {
-  const roll = Math.random();
-  return roll < 0.56 ? 0 : (roll < 0.88 ? 1 : 2);
-}
-
-function makeHolidaySprite(size, stops, rgb, scale) {
-  const c = document.createElement('canvas');
-  c.width = Math.round(size * scale);
-  c.height = Math.round(size * scale);
-  const g = c.getContext('2d');
-  if (!g) return c;
-  g.scale(scale, scale);
-  const half = size / 2;
-  const grad = g.createRadialGradient(half, half, 0, half, half, half);
-  for (let i = 0; i < stops.length; i++) {
-    grad.addColorStop(stops[i][0], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${stops[i][1]})`);
-  }
-  g.fillStyle = grad;
-  g.fillRect(0, 0, size, size);
-  return c;
-}
-
-function makeHolidayCrystalSprite(size, rgb, scale) {
-  const c = document.createElement('canvas');
-  c.width = Math.round(size * scale);
-  c.height = Math.round(size * scale);
-  const g = c.getContext('2d');
-  if (!g) return c;
-  g.scale(scale, scale);
-  const half = size / 2;
-  const arm = half - 2;
-  // Faint halo so the crystal still reads at tiny sizes
-  const glow = g.createRadialGradient(half, half, 0, half, half, half);
-  glow.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.9)`);
-  glow.addColorStop(0.22, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.5)`);
-  glow.addColorStop(0.55, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.12)`);
-  glow.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
-  g.fillStyle = glow;
-  g.fillRect(0, 0, size, size);
-  g.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.92)`;
-  g.lineWidth = Math.max(0.9, size / 26);
-  g.lineCap = 'round';
-  g.translate(half, half);
-  for (let i = 0; i < 6; i++) {
-    g.save();
-    g.rotate((Math.PI / 3) * i);
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(0, -arm);
-    g.moveTo(0, -arm * 0.48);
-    g.lineTo(-arm * 0.17, -arm * 0.63);
-    g.moveTo(0, -arm * 0.48);
-    g.lineTo(arm * 0.17, -arm * 0.63);
-    g.moveTo(0, -arm * 0.78);
-    g.lineTo(-arm * 0.12, -arm * 0.9);
-    g.moveTo(0, -arm * 0.78);
-    g.lineTo(arm * 0.12, -arm * 0.9);
-    g.stroke();
-    g.restore();
-  }
-  return c;
-}
-
-function buildHolidaySprites(theme, dpr) {
-  const rgb = HOLIDAY_SNOW_COLORS[theme] || HOLIDAY_SNOW_COLORS.dark;
-  const scale = Math.min(3, Math.max(2, Math.ceil(dpr || 1)));
-  return {
-    dust: makeHolidaySprite(18, [[0, 1], [0.35, 0.95], [0.58, 0.4], [1, 0]], rgb, scale),
-    crystal: makeHolidayCrystalSprite(28, rgb, scale),
-    soft: makeHolidaySprite(44, [[0, 0.9], [0.28, 0.72], [0.58, 0.28], [0.82, 0.07], [1, 0]], rgb, scale),
-    bokeh: makeHolidaySprite(72, [[0, 0.40], [0.28, 0.32], [0.55, 0.18], [0.79, 0.055], [1, 0]], rgb, scale)
-  };
-}
-
-function createHolidayFlake(band, scatter) {
-  const b = HOLIDAY_SNOW_BANDS[band];
-  const rand = (min, max) => min + Math.random() * (max - min);
-  return {
-    band: band,
-    sprite: (band === 0 && Math.random() < 0.5) ? 'crystal' : b.sprite,
-    r: rand(b.rMin, b.rMax),
-    x: Math.random() * Math.max(1, holidaySnow.w),
-    y: scatter ? Math.random() * Math.max(1, holidaySnow.h) : -24 - Math.random() * 90,
-    vy: rand(b.vyMin, b.vyMax),
-    sway: rand(b.swayMin, b.swayMax),
-    swaySpeed: rand(b.swaySpeedMin, b.swaySpeedMax),
-    phase: Math.random() * Math.PI * 2,
-    drift: rand(b.driftMin, b.driftMax),
-    alpha: rand(b.alphaMin, b.alphaMax),
-    fade: scatter ? -Math.random() * 1.2 : 0,
-    rot: Math.random() * Math.PI * 2,
-    rotSpeed: (Math.random() - 0.5) * 0.9,
-    flutterSpeed: 0.6 + Math.random() * 0.9,
-    flutterPhase: Math.random() * Math.PI * 2,
-    twinkleSpeed: 1.1 + Math.random() * 1.7,
-    twinklePhase: Math.random() * Math.PI * 2
-  };
-}
-
-function buildHolidayFlakes(scatter) {
-  const total = holidaySnowCount();
-  const flakes = [];
-  for (let i = 0; i < total; i++) {
-    flakes.push(createHolidayFlake(holidayRandomBand(), scatter));
-  }
-  holidaySnow.flakes = flakes;
-}
-
-function sizeHolidayCanvas(scatter) {
-  const c = holidaySnow.canvas;
-  if (!c) return;
-  const oldW = holidaySnow.w || 1;
-  const oldH = holidaySnow.h || 1;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(1, window.innerWidth);
-  const h = Math.max(1, window.innerHeight);
-  holidaySnow.w = w;
-  holidaySnow.h = h;
-  holidaySnow.dpr = dpr;
-  c.width = Math.round(w * dpr);
-  c.height = Math.round(h * dpr);
-  const ctx = c.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  holidaySnow.ctx = ctx;
-  const theme = holidaySnowTheme();
-  if (theme !== holidaySnow.theme || !holidaySnow.sprites) {
-    holidaySnow.theme = theme;
-    holidaySnow.sprites = buildHolidaySprites(theme, dpr);
-  }
-  if (!scatter && holidaySnow.flakes.length) {
-    // Keep the same flakes on resize; just move them with the viewport
-    const sx = w / oldW;
-    const sy = h / oldH;
-    for (let i = 0; i < holidaySnow.flakes.length; i++) {
-      const p = holidaySnow.flakes[i];
-      p.x *= sx;
-      p.y *= sy;
-    }
-    const total = holidaySnowCount();
-    while (holidaySnow.flakes.length < total) {
-      holidaySnow.flakes.push(createHolidayFlake(holidayRandomBand(), false));
-    }
-    if (holidaySnow.flakes.length > total) holidaySnow.flakes.length = total;
-  } else {
-    buildHolidayFlakes(!!scatter);
-  }
-}
-
-function startHolidaySnow() {
-  if (!isHolidayModeEnabled()) return;
-  const c = document.getElementById('holiday-snow');
-  if (!c) return;
-  holidaySnow.canvas = c;
-  if (holidaySnow.hideTimer) {
-    clearTimeout(holidaySnow.hideTimer);
-    holidaySnow.hideTimer = 0;
-  }
-  holidaySnow.on = true;
-  holidaySnow.reduced = !!(holidayMotionQuery && holidayMotionQuery.matches);
-  holidaySnow.elapsed = 0;
-  holidaySnow.lastTs = 0;
-  const btn = document.getElementById('holiday-snow-toggle');
-  if (btn) {
-    btn.classList.add('snowing');
-    btn.setAttribute('aria-pressed', 'true');
-  }
-  const wasHidden = !c.classList.contains('rc-snow-on');
-  c.style.display = 'block';
-  if (wasHidden) void c.offsetWidth; // let the opacity fade start from zero
-  c.classList.add('rc-snow-on');
-  sizeHolidayCanvas(true);
-  if (!holidaySnow.ctx) {
-    stopHolidaySnow(true);
-    return;
-  }
-  if (holidaySnow.reduced) {
-    drawHolidaySnowStill();
-  } else {
-    startHolidaySnowLoop();
-  }
-}
-
-function startHolidaySnowLoop() {
-  if (holidaySnow.raf || holidaySnow.reduced || document.hidden) return;
-  holidaySnow.lastTs = 0;
-  const step = (ts) => {
-    holidaySnow.raf = 0;
-    if (!holidaySnow.on || holidaySnow.reduced || document.hidden) return;
-    if (!holidaySnow.lastTs) holidaySnow.lastTs = ts;
-    let dt = (ts - holidaySnow.lastTs) / 1000;
-    holidaySnow.lastTs = ts;
-    if (!(dt > 0)) dt = 0.016;
-    if (dt > 0.05) dt = 0.05;
-    holidaySnow.elapsed += dt;
-    drawHolidaySnowFrame(dt);
-    holidaySnow.raf = requestAnimationFrame(step);
-  };
-  holidaySnow.raf = requestAnimationFrame(step);
-}
-
-function stopHolidaySnow(immediate) {
-  holidaySnow.on = false;
-  if (holidaySnow.raf) {
-    cancelAnimationFrame(holidaySnow.raf);
-    holidaySnow.raf = 0;
-  }
-  const c = holidaySnow.canvas || document.getElementById('holiday-snow');
-  const btn = document.getElementById('holiday-snow-toggle');
-  if (btn) {
-    btn.classList.remove('snowing');
-    btn.setAttribute('aria-pressed', 'false');
-  }
-  if (!c) return;
-  c.classList.remove('rc-snow-on');
-  if (holidaySnow.hideTimer) {
-    clearTimeout(holidaySnow.hideTimer);
-    holidaySnow.hideTimer = 0;
-  }
-  const finish = () => {
-    holidaySnow.hideTimer = 0;
-    if (holidaySnow.on) return;
-    if (holidaySnow.ctx) holidaySnow.ctx.clearRect(0, 0, holidaySnow.w, holidaySnow.h);
-    holidaySnow.flakes = [];
-    c.style.display = 'none';
-  };
-  if (immediate) finish();
-  else holidaySnow.hideTimer = setTimeout(finish, 1450);
-}
-
-function drawHolidayFlake(p, x, y, alpha, t) {
-  const sprite = holidaySnow.sprites && holidaySnow.sprites[p.sprite];
-  const ctx = holidaySnow.ctx;
-  if (!sprite || !ctx) return;
-  let dw = p.r * 2;
-  const dh = p.r * 2;
-  if (p.band === 1) {
-    // Slight squash-and-stretch reads as flutter on the soft flakes
-    dw *= 0.74 + 0.26 * Math.abs(Math.sin(t * p.flutterSpeed + p.flutterPhase));
-  }
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  if (p.sprite === 'crystal') {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(p.rot + t * p.rotSpeed);
-    ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
-    ctx.restore();
-  } else {
-    ctx.drawImage(sprite, x - dw / 2, y - dh / 2, dw, dh);
-  }
-}
-
-function drawHolidaySnowFrame(dt) {
-  const ctx = holidaySnow.ctx;
-  if (!ctx) return;
-  const w = holidaySnow.w;
-  const h = holidaySnow.h;
-  const t = holidaySnow.elapsed;
-  ctx.clearRect(0, 0, w, h);
-  ctx.globalAlpha = 1;
-  for (let i = 0; i < holidaySnow.flakes.length; i++) {
-    const p = holidaySnow.flakes[i];
-    if (p.fade < 1) p.fade = Math.min(1, p.fade + dt / 1.15);
-    p.y += p.vy * dt;
-    p.x += p.drift * dt;
-    if (p.x < -70) p.x = w + 70;
-    else if (p.x > w + 70) p.x = -70;
-    if (p.y - p.r * 2 > h + 20) {
-      p.y = -30 - Math.random() * 80;
-      p.x = Math.random() * w;
-      p.fade = 0;
-    }
-    if (p.fade <= 0) continue;
-    const x = p.x + Math.sin(p.phase + t * p.swaySpeed) * p.sway;
-    let alpha = p.alpha * Math.min(1, p.fade);
-    if (p.band === 0) alpha *= 0.78 + 0.22 * Math.sin(t * p.twinkleSpeed + p.twinklePhase);
-    else if (p.band === 2) alpha *= 0.88 + 0.12 * Math.sin(t * p.twinkleSpeed * 0.5 + p.twinklePhase);
-    drawHolidayFlake(p, x, p.y, alpha, t);
-  }
-  ctx.globalAlpha = 1;
-}
-
-// Static frame for prefers-reduced-motion: atmosphere without movement
-function drawHolidaySnowStill() {
-  const ctx = holidaySnow.ctx;
-  if (!ctx) return;
-  ctx.clearRect(0, 0, holidaySnow.w, holidaySnow.h);
-  for (let i = 0; i < holidaySnow.flakes.length; i++) {
-    const p = holidaySnow.flakes[i];
-    const x = p.x + Math.sin(p.phase) * p.sway;
-    const y = p.y + Math.cos(p.phase * 1.3) * p.sway * 0.16;
-    drawHolidayFlake(p, x, y, p.alpha, 0);
-  }
-  ctx.globalAlpha = 1;
-}
-
-function onHolidayMotionPreferenceChange() {
-  if (!holidaySnow.on) return;
-  holidaySnow.reduced = !!(holidayMotionQuery && holidayMotionQuery.matches);
-  if (holidaySnow.reduced) {
-    if (holidaySnow.raf) {
-      cancelAnimationFrame(holidaySnow.raf);
-      holidaySnow.raf = 0;
-    }
-    const total = holidaySnowCount();
-    if (holidaySnow.flakes.length > total) holidaySnow.flakes.length = total;
-    drawHolidaySnowStill();
-  } else {
-    const total = holidaySnowCount();
-    while (holidaySnow.flakes.length < total) {
-      holidaySnow.flakes.push(createHolidayFlake(holidayRandomBand(), true));
-    }
-    holidaySnow.lastTs = 0;
-    startHolidaySnowLoop();
-  }
-}
-
-function onHolidayThemePreferenceChange() {
-  if (!holidaySnow.on) return;
-  const theme = holidaySnowTheme();
-  if (theme === holidaySnow.theme && holidaySnow.sprites) return;
-  holidaySnow.theme = theme;
-  holidaySnow.sprites = buildHolidaySprites(theme, holidaySnow.dpr);
-  if (holidaySnow.reduced) drawHolidaySnowStill();
-}
-
-if (holidayMotionQuery) {
-  if (holidayMotionQuery.addEventListener) holidayMotionQuery.addEventListener('change', onHolidayMotionPreferenceChange);
-  else if (holidayMotionQuery.addListener) holidayMotionQuery.addListener(onHolidayMotionPreferenceChange);
-}
-if (holidayThemeQuery) {
-  if (holidayThemeQuery.addEventListener) holidayThemeQuery.addEventListener('change', onHolidayThemePreferenceChange);
-  else if (holidayThemeQuery.addListener) holidayThemeQuery.addListener(onHolidayThemePreferenceChange);
-}
-
-window.addEventListener('resize', () => {
-  if (!holidaySnow.on) return;
-  if (holidaySnow.resizeTimer) clearTimeout(holidaySnow.resizeTimer);
-  holidaySnow.resizeTimer = setTimeout(() => {
-    holidaySnow.resizeTimer = 0;
-    if (!holidaySnow.on) return;
-    sizeHolidayCanvas(false);
-    if (holidaySnow.reduced) drawHolidaySnowStill();
-  }, 180);
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (!holidaySnow.on) return;
-  if (document.hidden) {
-    if (holidaySnow.raf) {
-      cancelAnimationFrame(holidaySnow.raf);
-      holidaySnow.raf = 0;
-    }
-  } else if (!holidaySnow.reduced) {
-    holidaySnow.lastTs = 0;
-    startHolidaySnowLoop();
-  }
-});
-
 function openIntegrationsPanel() {
   updateAudioStreamAvailability();
   updateAudioStreamStatus();
@@ -13027,7 +12732,7 @@ function renderSettingsChips() {
 }
 
 // Settings > Layout, Buttons, Swipe Triggers, NFC, Web UI, Backup, Security or Diagnostics: one panel, showing that page's sections
-const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'RC Assistant', backup: 'Backup' };
+const SETTINGS_PAGE_TITLES = { layout: 'Layout', banners: 'Notification Banners', buttons: 'Buttons', swipes: 'Swipe Triggers', nfc: 'NFC', developer: 'Diagnostics', security: 'Security', webui: 'Web UI', assistant: 'RemoteCompanion Assistant', backup: 'Backup' };
 function openSettingsPage(page) {
   if (page === 'backup') updateExportSecretsFooter();
   document.getElementById('settings-page-title').textContent = SETTINGS_PAGE_TITLES[page] || 'Settings';
@@ -13810,12 +13515,13 @@ const BANNER_ID_ALIASES = { '__SHORTCUT__': '__SHORTCUT_PICKER__', 'queuealbum':
 // Actions that show a banner of their own: listed ticked, and switching one off adds it to
 // config.bannerOptOut, which the tweak checks before showing that banner (ids = the app's)
 const BANNER_OWN = new Set(['__CAMERA_PICKER__', '__CAMERA_VIDEO_PICKER__', 'camera record', '__HA_PICKER__', '__KM_TRIGGER__',
-  '__MQTT_PUBLISH__', 'audiomix toggle', 'sneakycam photo', 'sneakycam video',
+  '__MQTT_PUBLISH__', 'sneakycam photo', 'sneakycam video',
   'queue album', 'queue artist', 'shuffle all songs', 'delete current song',
   'player queue album', 'player queue artist', 'player like', 'player love']);
 const BANNER_PLACEHOLDERS = {
   '__SET_VOLUME__': ['set-vol '],
   '__SET_BRIGHTNESS__': ['brightness '],
+  '__SET_NIGHT_SHIFT_WARMTH__': ['night shift warmth '],
   '__SET_ORIENTATION__': ['orientation set '],
   '__SAFARI_CLEAR_HISTORY__': ['safari clear-history ', 'safari clear history '],
   '__CAMERA_PICKER__': ['camera ', 'open camera ', 'camera', 'open camera'],
@@ -14758,6 +14464,791 @@ function handleImportFile(input) {
   reader.readAsText(file);
 }
 
+// ── Rules (Settings > Rules) ─────────────────────────────────────────────────
+// The same When/If/Then entries the app has. Each rule is a private trigger entry
+// whose key starts with rule_, kept beside the triggers with its ruleWhen,
+// ruleConditions, ruleMode and ruleOrder, so it saves with the config and the
+// normal action editor edits its sequence; triggerIsAdded keeps it out of every
+// trigger list.
+const RULE_PREFIX = 'rule_';
+const RULE_EVENT_KEYS = ['event_cli_command', 'event_log_entry'];
+const RULE_PICKER_SECTION_ORDER = ['Events', 'Volume Buttons', 'Power Button', 'Status Bar', 'Edge Gestures', 'Bottom Bar Gestures',
+  'Multi-Finger Gestures', 'Home Button', 'Ringer Switch', 'Apple Watch', 'Device State', 'Physical Orientation', 'Motion Gestures',
+  'Control Center Buttons', 'NFC Tags', 'WiFi Network Triggers', 'Bluetooth Device Triggers', 'Audio Output Triggers',
+  'Notification Triggers', 'App Launch Triggers', 'App Exit Triggers', 'App Long Press Triggers', 'Location Triggers',
+  'Scheduled Triggers', 'Chained Triggers', 'MQTT Subscription Triggers', 'Add-on Triggers', 'Configuration', 'Other'];
+
+let ruleEditorKey = null;          // the rule the editor panel shows
+let ruleTriggerPickerKey = null;   // null when picking the When of a new rule
+
+function isRuleKey(key) { return typeof key === 'string' && key.startsWith(RULE_PREFIX); }
+function isRuleEventKey(key) { return key === 'event_cli_command' || key === 'event_log_entry'; }
+function ruleEventTitle(key) { return key === 'event_cli_command' ? 'Command' : (key === 'event_log_entry' ? 'Log Entry' : ''); }
+function ruleEventMatchLabel(key) { return key === 'event_cli_command' ? 'Command Contains' : (key === 'event_log_entry' ? 'Log Text Contains' : 'Match'); }
+function ruleEventDetail(key) { return key === 'event_cli_command' ? 'Any command, however it was run' : (key === 'event_log_entry' ? 'Any new line in the live log' : ''); }
+
+function ruleKeys() {
+  const triggers = config.triggers || {};
+  const keys = Object.keys(triggers).filter(k => isRuleKey(k) && triggers[k] && typeof triggers[k] === 'object');
+  keys.sort((a, b) => {
+    const orderA = Number(triggers[a].ruleOrder) || 0;
+    const orderB = Number(triggers[b].ruleOrder) || 0;
+    if (orderA !== orderB) return orderA - orderB;
+    return nameForKey(a).localeCompare(nameForKey(b), undefined, { sensitivity: 'base' });
+  });
+  return keys;
+}
+
+function ruleData(key) {
+  const t = isRuleKey(key) && config.triggers ? config.triggers[key] : null;
+  return (t && typeof t === 'object') ? t : null;
+}
+
+function ruleActionsOf(key) {
+  const rule = ruleData(key);
+  return (rule && Array.isArray(rule.actions)) ? rule.actions : [];
+}
+
+function ruleConditionsOf(rule) {
+  return (rule && Array.isArray(rule.ruleConditions)) ? rule.ruleConditions : [];
+}
+
+// The "When" part of a rule: a trigger's name, or an event's name and match text, as in the app
+function whenDescriptionForRule(rule) {
+  if (!rule || typeof rule !== 'object') return '';
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  if (!when) return '';
+  if (isRuleEventKey(when)) {
+    const title = ruleEventTitle(when);
+    const match = rule.ruleEventMatch ? String(rule.ruleEventMatch).trim() : '';
+    return match ? `${title} contains ${match}` : title;
+  }
+  if (isRuleKey(when)) return '';
+  return nameForKey(when);
+}
+
+function defaultRuleNameForKey(key) {
+  const when = whenDescriptionForRule(ruleData(key));
+  return when ? `When ${when}` : 'Rule';
+}
+
+function ruleConditionSummary(condition) {
+  if (!condition || typeof condition !== 'object') return 'Condition';
+  const key = String(condition.conditionKey || condition.conditionName || '');
+  const title = condition.conditionTitle ? String(condition.conditionTitle) : 'Condition';
+  let value = condition.expectedTitle ? String(condition.expectedTitle) : '';
+  if (!value && condition.expectedValue !== undefined && condition.expectedValue !== null) value = String(condition.expectedValue);
+  if (key === 'variable') {
+    const name = condition.variable ? String(condition.variable) : 'Variable';
+    return `${name} ${value || ''}`.trim();
+  }
+  if (value) return `${title}: ${value}`;
+  return title;
+}
+
+function ruleConditionDetail(condition) {
+  if (!condition || typeof condition !== 'object') return '';
+  let value = condition.expectedTitle ? String(condition.expectedTitle) : '';
+  if (!value && condition.expectedValue !== undefined && condition.expectedValue !== null) value = String(condition.expectedValue);
+  return value;
+}
+
+function ruleModeTitle(mode) { return mode === 'instead' ? 'Run Instead' : 'Run As Well'; }
+function ruleMode(rule) { return (rule && rule.ruleMode === 'add') ? 'add' : 'instead'; }
+
+function ruleDetailLine(rule) {
+  const when = whenDescriptionForRule(rule) || 'No trigger';
+  const conditions = ruleConditionsOf(rule);
+  let ifText = conditions.length ? ruleConditionSummary(conditions[0]) : 'Always';
+  if (conditions.length > 1) ifText += ` +${conditions.length - 1}`;
+  const count = (rule && Array.isArray(rule.actions)) ? rule.actions.length : 0;
+  return `When ${when} · If ${ifText} · ${count} action${count === 1 ? '' : 's'}`;
+}
+
+function updateRulesCount() {
+  const el = document.getElementById('setting-rules-count');
+  if (!el) return;
+  const count = ruleKeys().length;
+  el.textContent = count ? String(count) : 'None';
+}
+
+function openRulesPanel() {
+  renderRulesList();
+  updateRulesCount();
+  const panel = document.getElementById('rules-panel');
+  panel.scrollTop = 0;
+  panel.classList.add('active');
+}
+
+function closeRulesPanel() {
+  document.getElementById('rules-panel').classList.remove('active');
+}
+
+function renderRulesList() {
+  const host = document.getElementById('rules-list');
+  if (!host) return;
+  host.innerHTML = '';
+  const keys = ruleKeys();
+  const card = document.createElement('div');
+  card.className = 'action-list-card';
+  card.style.marginTop = '20px';
+  if (!keys.length) {
+    const row = document.createElement('div');
+    row.className = 'action-list-row';
+    row.style.alignItems = 'flex-start';
+    row.style.cursor = 'default';
+    const text = document.createElement('div');
+    text.style.cssText = 'flex:1;min-width:0';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:16px;color:var(--rc-label)';
+    title.textContent = 'No rules yet';
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);margin-top:2px';
+    sub.textContent = 'Tap + to pick a trigger, a CLI command or a log line. A rule adds conditions and actions to it.';
+    text.appendChild(title);
+    text.appendChild(sub);
+    row.appendChild(text);
+    card.appendChild(row);
+    host.appendChild(card);
+    return;
+  }
+  keys.forEach(key => {
+    const rule = ruleData(key) || {};
+    const row = document.createElement('div');
+    row.className = 'action-list-row';
+    const icon = document.createElement('div');
+    icon.className = 'action-row-icon icon-purple';
+    icon.innerHTML = '<i class="f7-icons">wand_and_stars</i>';
+    row.appendChild(icon);
+    const text = document.createElement('div');
+    text.style.cssText = 'flex:1;min-width:0';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    title.textContent = nameForKey(key);
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    sub.textContent = ruleDetailLine(rule);
+    text.appendChild(title);
+    text.appendChild(sub);
+    row.appendChild(text);
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'ios-toggle';
+    toggle.checked = !!rule.enabled;
+    toggle.setAttribute('aria-label', 'Enable Rule');
+    toggle.addEventListener('click', e => e.stopPropagation());
+    toggle.addEventListener('change', () => setRuleEnabled(key, toggle.checked));
+    row.appendChild(toggle);
+    row.addEventListener('click', () => openRuleEditor(key));
+    row.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showContextMenu(e, [
+        { label: 'Edit Rule', icon: 'pencil', action: () => openRuleEditor(key) },
+        { label: 'Delete Rule', icon: 'trash_fill', destructive: true, action: () => confirmDeleteRule(key) }
+      ]);
+    });
+    card.appendChild(row);
+  });
+  host.appendChild(card);
+}
+
+function setRuleEnabled(key, enabled) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  rule.enabled = !!enabled;
+  saveConfig();
+  updateRulesCount();
+  if (ruleEditorKey === key && document.getElementById('rule-editor-panel').classList.contains('active')) renderRuleEditor();
+}
+
+function newRuleKey() {
+  let uuid = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    uuid = crypto.randomUUID();
+  } else {
+    uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = (Math.random() * 16) | 0;
+      return (c === 'x' ? r : ((r & 0x3) | 0x8)).toString(16);
+    });
+  }
+  return RULE_PREFIX + uuid.toUpperCase();
+}
+
+function createRuleForTrigger(whenKey) {
+  if (!config.triggers) config.triggers = {};
+  let order = 0;
+  Object.keys(config.triggers).forEach(key => {
+    if (!isRuleKey(key)) return;
+    order = Math.max(order, Number(config.triggers[key] && config.triggers[key].ruleOrder) || 0);
+  });
+  const key = newRuleKey();
+  config.triggers[key] = {
+    enabled: true,
+    actions: [],
+    added: true,
+    ruleWhen: whenKey || '',
+    ruleMode: 'instead',
+    ruleConditions: [],
+    ruleOrder: order + 1
+  };
+  saveConfig();
+  return key;
+}
+
+function deleteRuleFor(key) {
+  if (!isRuleKey(key)) return;
+  delete config.triggers[key];
+  if (Array.isArray(config.favoriteTriggers)) config.favoriteTriggers = config.favoriteTriggers.filter(k => k !== key);
+  saveConfig();
+  updateRulesCount();
+  renderAll();
+}
+
+function confirmDeleteRule(key) {
+  if (!ruleData(key)) return;
+  const name = nameForKey(key);
+  showConfirm(`Delete “${name}”?`, 'Its actions and conditions are deleted too. The trigger itself stays.', () => {
+    const actionsOpen = currentKey === key && document.getElementById('actions-panel').classList.contains('active');
+    deleteRuleFor(key);
+    if (actionsOpen) closeActionsPanel();
+    if (ruleEditorKey === key) {
+      ruleEditorKey = null;
+      document.getElementById('rule-editor-panel').classList.remove('active');
+    }
+    renderRulesList();
+    updateRulesCount();
+  }, 'Delete Rule');
+}
+
+function openRuleEditor(key) {
+  if (!ruleData(key)) return;
+  ruleEditorKey = key;
+  renderRuleEditor();
+  const panel = document.getElementById('rule-editor-panel');
+  panel.scrollTop = 0;
+  panel.classList.add('active');
+}
+
+function closeRuleEditor() {
+  ruleEditorKey = null;
+  document.getElementById('rule-editor-panel').classList.remove('active');
+  renderRulesList();
+  updateRulesCount();
+}
+
+// A value row as the app's value cell: the label, the value on its right, and a chevron
+function ruleValueRow(title, detail, dim, onTap) {
+  const row = document.createElement('div');
+  row.className = 'action-list-row';
+  const label = document.createElement('div');
+  label.className = 'action-row-text';
+  label.style.flex = '1';
+  label.textContent = title;
+  const value = document.createElement('div');
+  value.textContent = detail;
+  value.style.cssText = `font-size:16px;margin-left:12px;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${dim ? 'var(--rc-label-2)' : 'var(--rc-label)'}`;
+  const chevron = document.createElement('i');
+  chevron.className = 'f7-icons row-chevron';
+  chevron.style.cssText = 'color:var(--rc-label-2);font-size:14px;margin-left:6px';
+  chevron.textContent = 'chevron_right';
+  row.appendChild(label);
+  row.appendChild(value);
+  row.appendChild(chevron);
+  if (onTap) row.onclick = onTap;
+  return row;
+}
+
+function ruleToggleRow(title, on, onChange) {
+  const row = document.createElement('div');
+  row.className = 'settings-row';
+  const label = document.createElement('span');
+  label.className = 'settings-label';
+  label.textContent = title;
+  row.appendChild(label);
+  const wrap = document.createElement('div');
+  wrap.className = 'settings-btn';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.className = 'ios-toggle';
+  input.checked = !!on;
+  input.setAttribute('aria-label', title);
+  input.addEventListener('change', () => onChange(input.checked));
+  wrap.appendChild(input);
+  row.appendChild(wrap);
+  return row;
+}
+
+// A rule's condition row: tap edits it, swipe left (or right click) deletes it
+function ruleConditionRow(ruleKey, index, condition) {
+  const row = document.createElement('div');
+  row.className = 'action-seq-row';
+  const delBtn = document.createElement('div');
+  delBtn.className = 'action-del-btn';
+  delBtn.innerHTML = '<i class="f7-icons">trash_fill</i>';
+  delBtn.addEventListener('click', e => { e.stopPropagation(); deleteRuleCondition(ruleKey, index); });
+  row.appendChild(delBtn);
+  const inner = document.createElement('div');
+  inner.className = 'action-seq-inner';
+  const icon = document.createElement('div');
+  icon.className = 'action-row-icon icon-gray';
+  icon.style.cssText = 'width:24px;height:24px;border-radius:6px;margin-right:14px;flex-shrink:0';
+  icon.innerHTML = '<i class="f7-icons" style="font-size:13px">question_diamond</i>';
+  inner.appendChild(icon);
+  const text = document.createElement('div');
+  text.style.cssText = 'flex:1;min-width:0';
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:16px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  title.textContent = (condition && condition.conditionTitle) ? String(condition.conditionTitle) : 'Condition';
+  text.appendChild(title);
+  const detail = ruleConditionDetail(condition);
+  if (detail) {
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:13px;color:var(--rc-label-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    sub.textContent = detail;
+    text.appendChild(sub);
+  }
+  inner.appendChild(text);
+  const chevron = document.createElement('i');
+  chevron.className = 'f7-icons row-chevron';
+  chevron.style.cssText = 'color:var(--rc-label-2);font-size:14px;margin-left:8px';
+  chevron.textContent = 'chevron_right';
+  inner.appendChild(chevron);
+  row.appendChild(inner);
+
+  let startX = 0, startY = 0, dx = 0, tracking = false, swiping = false, lastSwipe = 0;
+  const onStart = (x, y) => { startX = x; startY = y; dx = 0; tracking = true; swiping = false; };
+  const onMove = (x, y, prevent) => {
+    if (!tracking) return;
+    dx = x - startX;
+    const dy = y - startY;
+    if (!swiping) {
+      if (Math.abs(dy) > Math.abs(dx)) { tracking = false; return; }
+      if (Math.abs(dx) > 5) swiping = true;
+    }
+    if (!swiping) return;
+    if (prevent) prevent();
+    const open = row.classList.contains('del-open');
+    let offset = open ? -75 + dx : dx;
+    offset = Math.max(-75, Math.min(0, offset));
+    inner.style.transition = 'none';
+    inner.style.transform = `translateX(${offset}px)`;
+  };
+  const onEnd = () => {
+    if (!swiping) { tracking = false; return; }
+    lastSwipe = Date.now();
+    inner.style.transition = '';
+    const open = row.classList.contains('del-open');
+    if (!open && dx < -20) {
+      row.classList.add('del-open');
+      inner.style.transform = 'translateX(-75px)';
+    } else if (open && dx > 10) {
+      row.classList.remove('del-open');
+      inner.style.transform = 'translateX(0)';
+    } else {
+      inner.style.transform = open ? 'translateX(-75px)' : 'translateX(0)';
+    }
+    tracking = false;
+  };
+  inner.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  inner.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.preventDefault()), { passive: false });
+  inner.addEventListener('touchend', onEnd, { passive: true });
+  let mouseDown = false;
+  inner.addEventListener('mousedown', e => { mouseDown = true; onStart(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e => { if (mouseDown) onMove(e.clientX, e.clientY, () => e.preventDefault()); });
+  window.addEventListener('mouseup', () => { if (mouseDown) { mouseDown = false; onEnd(); } });
+  inner.addEventListener('click', () => {
+    if (Date.now() - lastSwipe < 150) return;
+    if (row.classList.contains('del-open')) { row.classList.remove('del-open'); inner.style.transform = ''; return; }
+    openCondPicker(index, null, ruleKey);
+  });
+  inner.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    showContextMenu(e, [
+      { label: 'Edit Condition', icon: 'pencil', action: () => openCondPicker(index, null, ruleKey) },
+      { label: 'Delete Condition', icon: 'trash_fill', destructive: true, action: () => deleteRuleCondition(ruleKey, index) }
+    ]);
+  });
+  return row;
+}
+
+function deleteRuleCondition(ruleKey, index) {
+  const rule = ruleData(ruleKey);
+  if (!rule) return;
+  const conditions = Array.isArray(rule.ruleConditions) ? rule.ruleConditions.slice() : [];
+  if (index < 0 || index >= conditions.length) return;
+  conditions.splice(index, 1);
+  rule.ruleConditions = conditions;
+  saveConfig();
+  renderRuleEditor();
+  renderRulesList();
+}
+
+function renderRuleEditor() {
+  const key = ruleEditorKey;
+  const body = document.getElementById('rule-editor-body');
+  if (!body) return;
+  const rule = key ? ruleData(key) : null;
+  if (!rule) {
+    body.innerHTML = '';
+    document.getElementById('rule-editor-title').textContent = 'Rule';
+    return;
+  }
+  document.getElementById('rule-editor-title').textContent = nameForKey(key);
+  body.innerHTML = '';
+
+  const section = (header, card, footer, first) => {
+    if (header) {
+      const h = document.createElement('div');
+      h.className = 'action-list-header';
+      h.style.marginTop = '24px';
+      h.textContent = header;
+      body.appendChild(h);
+    }
+    if (first) card.style.marginTop = '20px';
+    body.appendChild(card);
+    if (footer) {
+      const f = document.createElement('div');
+      f.className = 'menu-ed-foot';
+      f.textContent = footer;
+      body.appendChild(f);
+    }
+  };
+
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  const isEvent = isRuleEventKey(when);
+  const conditions = ruleConditionsOf(rule);
+
+  // Details: Name and Enabled
+  const details = document.createElement('div');
+  details.className = 'action-list-card';
+  const nameValue = rule.name ? String(rule.name) : defaultRuleNameForKey(key);
+  details.appendChild(ruleValueRow('Name', nameValue, !rule.name, () => editRuleName(key)));
+  details.appendChild(ruleToggleRow('Enabled', !!rule.enabled, on => setRuleEnabled(key, on)));
+  section(null, details, null, true);
+
+  // When
+  const whenCard = document.createElement('div');
+  whenCard.className = 'action-list-card';
+  whenCard.appendChild(ruleValueRow(isEvent ? 'Event' : 'Trigger',
+    isEvent ? ruleEventTitle(when) : (when ? nameForKey(when) : 'Choose a Trigger'),
+    !when, () => openRuleTriggerPicker(key)));
+  if (isEvent) {
+    const match = rule.ruleEventMatch ? String(rule.ruleEventMatch) : '';
+    whenCard.appendChild(ruleValueRow(ruleEventMatchLabel(when), match || 'Any', !match, () => editRuleEventMatch(key)));
+  }
+  let whenFooter = 'The rule watches this trigger even when it has no actions of its own.';
+  if (when === 'event_cli_command') whenFooter = 'Fires when a command runs, however it starts: from the CLI or Web UI, from a button or trigger, or from a test run. Text is compared without regard to case.';
+  else if (when === 'event_log_entry') whenFooter = 'Fires when a new line is written to the live log, at the current Log Level. Text is compared without regard to case.';
+  section('When', whenCard, whenFooter);
+
+  // If
+  const ifCard = document.createElement('div');
+  ifCard.className = 'action-list-card';
+  conditions.forEach((condition, index) => ifCard.appendChild(ruleConditionRow(key, index, condition)));
+  const addCond = document.createElement('div');
+  addCond.className = 'action-list-row';
+  const addCondText = document.createElement('div');
+  addCondText.className = 'action-row-text';
+  addCondText.style.cssText = 'flex:1;color:var(--rc-blue)';
+  addCondText.textContent = 'Add Condition';
+  addCond.appendChild(addCondText);
+  addCond.onclick = () => openCondPicker(null, null, key);
+  ifCard.appendChild(addCond);
+  section('If', ifCard, 'Every condition must be true. With no conditions, the rule always runs.');
+
+  // Then
+  const thenCard = document.createElement('div');
+  thenCard.className = 'action-list-card';
+  if (!isEvent) {
+    thenCard.appendChild(ruleValueRow('When It Matches', ruleModeTitle(ruleMode(rule)), false, () => chooseRuleMode(key)));
+  }
+  const actionCount = Array.isArray(rule.actions) ? rule.actions.length : 0;
+  thenCard.appendChild(ruleValueRow('Actions',
+    actionCount ? `${actionCount} action${actionCount === 1 ? '' : 's'}` : 'None',
+    !actionCount, () => openActionsPanel(key)));
+  section('Then', thenCard, isEvent
+    ? 'Each event rule runs its actions as its own sequence, so there is no trigger sequence to replace.'
+    : 'Instead skips the trigger\'s own actions when this rule matches. As well runs this rule\'s actions too. Each rule runs as its own sequence.');
+
+  // Delete Rule
+  const deleteCard = document.createElement('div');
+  deleteCard.className = 'action-list-card';
+  deleteCard.style.marginTop = '24px';
+  deleteCard.style.marginBottom = '24px';
+  const del = document.createElement('div');
+  del.className = 'action-list-row';
+  const delText = document.createElement('div');
+  delText.style.cssText = 'flex:1;text-align:center;font-size:16px;color:var(--rc-red)';
+  delText.textContent = 'Delete Rule';
+  del.appendChild(delText);
+  del.onclick = () => confirmDeleteRule(key);
+  deleteCard.appendChild(del);
+  body.appendChild(deleteCard);
+}
+
+function editRuleName(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  showDialog('Rule Name', `Leave it empty for its default name, “${defaultRuleNameForKey(key)}”.`,
+    rule.name ? String(rule.name) : '', 'Save', value => {
+      const name = String(value || '').trim();
+      if (name) rule.name = name; else delete rule.name;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+      updateRulesCount();
+    });
+}
+
+function editRuleEventMatch(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  const when = rule.ruleWhen ? String(rule.ruleWhen) : '';
+  if (!isRuleEventKey(when)) return;
+  showDialog(ruleEventMatchLabel(when),
+    'The rule fires when the text contains this, without regard to case. Leave it empty to match every one.',
+    rule.ruleEventMatch ? String(rule.ruleEventMatch) : '', 'Save', text => {
+      const trimmed = String(text || '').trim();
+      if (trimmed) rule.ruleEventMatch = trimmed; else delete rule.ruleEventMatch;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+    });
+}
+
+function chooseRuleMode(key) {
+  const rule = ruleData(key);
+  if (!rule) return;
+  const current = ruleMode(rule);
+  showSheet('When It Matches', ['instead', 'add'].map(mode => ({
+    label: `${ruleModeTitle(mode)}${mode === current ? ' ✓' : ''}`,
+    action() {
+      const r = ruleData(key);
+      if (!r) return;
+      r.ruleMode = mode;
+      saveConfig();
+      renderRuleEditor();
+      renderRulesList();
+    }
+  })));
+}
+
+// ── The When picker: Events, the built-in triggers and the created ones ───────
+function builtInTriggerKeySet() {
+  const set = new Set();
+  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+        const key = multiFingerKey(kind, fingers);
+        if (key) set.add(key);
+      }));
+      return;
+    }
+    (group.keys || []).forEach(key => set.add(key));
+  });
+  set.add('trigger_watch_face');
+  set.add('trigger_sequence_edited');
+  // Media and Call triggers are built-ins under Device State, as on the app's Triggers screen
+  ['trigger_media_play', 'trigger_media_pause', 'trigger_media_track_change',
+   'trigger_device_call_incoming', 'trigger_device_call_start', 'trigger_device_call_end'].forEach(key => set.add(key));
+  return set;
+}
+
+function createdTriggerSectionTitle(key) {
+  if (key.startsWith('trigger_watch_face_') || key.startsWith('trigger_watch_battery_')) return 'Apple Watch';
+  if (key.startsWith('trigger_device_focus_') || key.startsWith('trigger_device_battery_') || key.startsWith('trigger_device_') ||
+      key.startsWith('trigger_power_') || key.startsWith('trigger_media_') || key.startsWith('trigger_carplay_')) return 'Device State';
+  if (key.startsWith('trigger_cc_button_')) return 'Control Center Buttons';
+  if (key.startsWith('nfc_')) return 'NFC Tags';
+  if (key.startsWith('wifi_')) return 'WiFi Network Triggers';
+  if (key.startsWith('bt_')) return 'Bluetooth Device Triggers';
+  if (key.startsWith('output_')) return 'Audio Output Triggers';
+  if (key.startsWith('notif_') || key.startsWith('notify_') || key.startsWith('notiftap_') || key.startsWith('notifbtn_')) return 'Notification Triggers';
+  if (key.startsWith('app_launch_')) return 'App Launch Triggers';
+  if (key.startsWith('app_exit_')) return 'App Exit Triggers';
+  if (key.startsWith('app_hold_') || key.startsWith('app_menu_')) return 'App Long Press Triggers';
+  if (key.startsWith('loc_arrive_') || key.startsWith('loc_leave_')) return 'Location Triggers';
+  if (key.startsWith('sched_')) return 'Scheduled Triggers';
+  if (key.startsWith('chain_')) return 'Chained Triggers';
+  if (key.startsWith('mqtt_sub_') || key.startsWith('mqtt_')) return 'MQTT Subscription Triggers';
+  if (key.startsWith('addon_')) return 'Add-on Triggers';
+  return 'Other';
+}
+
+function ruleTriggerRowDetail(key) {
+  const t = config.triggers && config.triggers[key];
+  const actions = (t && Array.isArray(t.actions)) ? t.actions : [];
+  const names = [];
+  actions.forEach(action => { const name = nameForCmd(action); if (name) names.push(name); });
+  return { detail: names.length ? names.join(' › ') : 'No actions', dim: !names.length };
+}
+
+function ruleTriggerPickerGroups() {
+  const byTitle = {};
+  const add = (title, row) => { if (!byTitle[title]) byTitle[title] = []; byTitle[title].push(row); };
+  const hideHome = typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === false;
+  const hideWatch = !watchAvailable();
+
+  RULE_EVENT_KEYS.forEach(key => add('Events', { key, name: ruleEventTitle(key), detail: ruleEventDetail(key), event: true }));
+
+  BUILT_IN_TRIGGER_GROUPS.forEach(group => {
+    if (group.title === 'Home Button' && hideHome) return;
+    if (group.title === 'Apple Watch' && hideWatch) return;
+    if (group.kinds) {
+      MULTI_FINGER_KINDS.forEach((_, kind) => MULTI_FINGER_FINGERS.forEach(fingers => {
+        const key = multiFingerKey(kind, fingers);
+        if (key) add('Multi-Finger Gestures', { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+      }));
+      return;
+    }
+    (group.keys || []).forEach(key => {
+      // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
+      if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
+      add(group.title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+    });
+    // Media and Call triggers are built-ins under Device State, as on the app's Triggers screen
+    if (group.title === 'Device State') {
+      ['trigger_media_play', 'trigger_media_pause', 'trigger_media_track_change',
+       'trigger_device_call_incoming', 'trigger_device_call_start', 'trigger_device_call_end'].forEach(key => {
+        add(group.title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+      });
+    }
+  });
+  if (!hideWatch) add('Apple Watch', { key: 'trigger_watch_face', name: nameForKey('trigger_watch_face'), detail: ruleTriggerRowDetail('trigger_watch_face') });
+  add('Configuration', { key: 'trigger_sequence_edited', name: nameForKey('trigger_sequence_edited'), detail: ruleTriggerRowDetail('trigger_sequence_edited') });
+
+  // Created triggers (Wi-Fi, apps, tags...) appear once they exist
+  const builtIn = builtInTriggerKeySet();
+  Object.keys(config.triggers || {}).forEach(key => {
+    if (isRuleKey(key) || builtIn.has(key)) return;
+    const t = config.triggers[key];
+    if (!t || typeof t !== 'object') return;
+    const title = createdTriggerSectionTitle(key);
+    if (title === 'Apple Watch' && hideWatch) return;
+    if (title === 'Home Button' && hideHome) return;
+    add(title, { key, name: nameForKey(key), detail: ruleTriggerRowDetail(key) });
+  });
+
+  const groups = [];
+  RULE_PICKER_SECTION_ORDER.forEach(title => {
+    const list = byTitle[title];
+    if (!list || !list.length) return;
+    const rows = list.slice().sort((a, b) => {
+      if (a.event || b.event) return 0; // events stay in their listed order
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+    groups.push({ title, rows });
+  });
+  return groups;
+}
+
+function openRuleTriggerPicker(ruleKey = null) {
+  ruleTriggerPickerKey = ruleKey || null;
+  document.getElementById('rule-trigger-search').value = '';
+  renderRuleTriggerPicker();
+  document.getElementById('rule-trigger-dialog-backdrop').classList.add('visible');
+  focusPickerSearch('rule-trigger-search');
+}
+
+function closeRuleTriggerPicker() {
+  document.getElementById('rule-trigger-dialog-backdrop').classList.remove('visible');
+  ruleTriggerPickerKey = null;
+}
+
+function _ruleTriggerBackdropClick(e) {
+  if (e.target === document.getElementById('rule-trigger-dialog-backdrop')) closeRuleTriggerPicker();
+}
+
+function renderRuleTriggerPicker() {
+  const host = document.getElementById('rule-trigger-list');
+  if (!host) return;
+  const q = (document.getElementById('rule-trigger-search').value || '').toLowerCase().trim();
+  host.innerHTML = '';
+  const rule = ruleTriggerPickerKey ? ruleData(ruleTriggerPickerKey) : null;
+  const currentWhen = rule ? String(rule.ruleWhen || '') : '';
+  let any = false;
+  ruleTriggerPickerGroups().forEach(group => {
+    const rows = group.rows.filter(r => !q || r.name.toLowerCase().includes(q));
+    if (!rows.length) return;
+    any = true;
+    const hdr = document.createElement('div');
+    hdr.className = 'picker-section-header';
+    hdr.textContent = group.title;
+    host.appendChild(hdr);
+    const card = document.createElement('div');
+    card.className = 'dialog-card';
+    rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'picker-row';
+      const iconWrap = document.createElement('div');
+      if (r.event) {
+        iconWrap.className = 'row-icon icon-blue';
+        iconWrap.innerHTML = `<i class="f7-icons">${r.key === 'event_cli_command' ? 'chevron_left_slash_chevron_right' : 'list_dash'}</i>`;
+      } else {
+        const { cls, iconUrl } = iconForKey(r.key);
+        iconWrap.className = 'row-icon ' + (cls || 'icon-gray');
+        iconWrap.innerHTML = iconUrl ? iconMarkup({ iconUrl }) : triggerIconHTML(r.key);
+      }
+      row.appendChild(iconWrap);
+      const textWrap = document.createElement('div');
+      textWrap.className = 'picker-row-text';
+      textWrap.style.cssText = 'min-width:0;display:flex;flex-direction:column';
+      const nameEl = document.createElement('div');
+      nameEl.style.cssText = 'font-size:17px;color:var(--rc-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      nameEl.textContent = r.name;
+      textWrap.appendChild(nameEl);
+      const detail = r.event ? { detail: r.detail, dim: false } : r.detail;
+      if (detail && detail.detail) {
+        const subEl = document.createElement('div');
+        subEl.style.cssText = `font-size:13px;color:${detail.dim ? 'var(--rc-label-3)' : 'var(--rc-label-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+        subEl.textContent = detail.detail;
+        textWrap.appendChild(subEl);
+      }
+      row.appendChild(textWrap);
+      if (r.key === currentWhen) {
+        const check = document.createElement('i');
+        check.className = 'f7-icons cond-check';
+        check.textContent = 'checkmark';
+        row.appendChild(check);
+      }
+      row.onclick = () => pickRuleWhen(r.key);
+      card.appendChild(row);
+    });
+    host.appendChild(card);
+  });
+  if (!any) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:24px 16px;text-align:center;color:var(--rc-label-2);font-size:15px';
+    empty.textContent = q ? 'No matching triggers' : 'No triggers available';
+    host.appendChild(empty);
+  }
+}
+
+function pickRuleWhen(whenKey) {
+  const ruleKey = ruleTriggerPickerKey;
+  closeRuleTriggerPicker();
+  if (ruleKey) {
+    // Changing the When of an existing rule: an event rule matches on text until one is typed
+    const rule = ruleData(ruleKey);
+    if (!rule) return;
+    rule.ruleWhen = whenKey;
+    if (isRuleEventKey(whenKey)) {
+      if (typeof rule.ruleEventMatch !== 'string') rule.ruleEventMatch = '';
+    } else {
+      delete rule.ruleEventMatch;
+    }
+    saveConfig();
+    renderRuleEditor();
+    renderRulesList();
+    return;
+  }
+  // A new rule: watch this trigger, command or log line, then open it
+  const key = createRuleForTrigger(whenKey);
+  renderRulesList();
+  updateRulesCount();
+  openRuleEditor(key);
+}
+
 // ── App Launch Trigger Setup ──────────────────────────────────────────────────
 let appPickerKind = 'launch';
 // Creating or editing a trigger ticks one or more apps; an action that needs a single app
@@ -15169,19 +15660,13 @@ function addBuiltInTrigger(key) {
   openActionsPanel(key);
 }
 
-// Which finger count to add a gesture at. A count that already has its trigger opens that one
-// instead of adding another, so "Added" only appears against a count that was chosen.
-function showMultiFingerTriggerSheet(kind) {
-  const rows = MULTI_FINGER_FINGERS.map(fingers => {
-    const added = triggerIsAdded(multiFingerKey(kind, fingers));
-    return { label: `${fingers} Fingers${added ? ' — Added' : ''}`, action: () => addMultiFingerTrigger(kind, fingers) };
-  });
-  showSheet(multiFingerLabel(kind), rows);
-}
-
-// Add the gesture at that count, or open the trigger it already has, then its actions
-function addMultiFingerTrigger(kind, fingers) {
-  addBuiltInTrigger(multiFingerKey(kind, fingers));
+// Which version of a gesture to add. One that already has its trigger opens that one instead of
+// adding another, so "Added" only appears against a version that was chosen.
+function showTriggerVariantSheet(title, key) {
+  showSheet(title, triggerVariants(key).map(variant => ({
+    label: `${variant.title}${triggerIsAdded(variant.key) ? ' — Added' : ''}`,
+    action: () => addBuiltInTrigger(variant.key),
+  })));
 }
 
 function showBuiltInTriggerSheet() {
@@ -15194,14 +15679,19 @@ function showBuiltInTriggerSheet() {
     // without a two-finger Tap having to exist first
     if (group.kinds) {
       MULTI_FINGER_KINDS.forEach((_, kind) => {
-        rows.push({ label: multiFingerLabel(kind), action: () => showMultiFingerTriggerSheet(kind) });
+        rows.push({ label: multiFingerLabel(kind), action: () => showTriggerVariantSheet(multiFingerLabel(kind), MULTI_FINGER_KEYS_AT_2[kind]) });
       });
       return;
     }
-    group.keys.forEach(key => {
-      // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
-      if (key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true) return;
+    // Bottom Swipe Down takes over Reachability's swipe, which phones with a Home button don't have
+    const keys = group.keys.filter(key => !(key.startsWith('trigger_bottom_swipe_down_') && typeof serverCapabilities !== 'undefined' && serverCapabilities.home_button === true));
+    keys.filter(key => !triggerVariants(key)).forEach(key => {
       rows.push({ label: `${defaultNameForKey(key)}${triggerIsAdded(key) ? ' ✓' : ''}`, action: () => addBuiltInTrigger(key) });
+    });
+    // The gestures of a bar the same way: each asks where
+    BAR_KEYS.forEach((positions, kind) => {
+      const first = positions.find(key => key);
+      if (keys.includes(first)) rows.push({ label: BAR_KINDS[kind], action: () => showTriggerVariantSheet(BAR_KINDS[kind], first) });
     });
   });
   showSheet('Built-in Triggers', rows);
@@ -16295,7 +16785,6 @@ function setupDialogAutocomplete(title, input, autoEl) {
 }
 
 // ── RC Assistant ─────────────────────────────────────────────────────────────
-let assistantDryRun = false;
 let assistantPending = false;
 let assistantSessionGen = 0;
 let assistantHasMessages = false;
@@ -16364,32 +16853,6 @@ function scrollAssistantToBottom() {
   });
 }
 
-let rcAssistantIconSeq = 0;
-function createAssistantIconSVG() {
-  const id = ++rcAssistantIconSeq;
-  return `<svg viewBox="0 0 120 120" aria-hidden="true">` +
-    `<defs>` +
-    `<linearGradient id="rc-as-sr-${id}" gradientUnits="userSpaceOnUse" x1="34" y1="34" x2="112" y2="112">` +
-    `<stop offset="0%" stop-color="#000" stop-opacity="0.30"/>` +
-    `<stop offset="65%" stop-color="#000" stop-opacity="0.10"/>` +
-    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
-    `</linearGradient>` +
-    `<linearGradient id="rc-as-sh-${id}" gradientUnits="userSpaceOnUse" x1="42" y1="42" x2="108" y2="108">` +
-    `<stop offset="0%" stop-color="#000" stop-opacity="0.42"/>` +
-    `<stop offset="55%" stop-color="#000" stop-opacity="0.18"/>` +
-    `<stop offset="100%" stop-color="#000" stop-opacity="0"/>` +
-    `</linearGradient>` +
-    `</defs>` +
-    `<polygon points="90.5,29.5 29.5,90.5 77.5,138.5 138.5,77.5" fill="url(#rc-as-sr-${id})"/>` +
-    `<circle cx="60" cy="60" r="39.5" fill="none" stroke="#535357" stroke-width="8.8"/>` +
-    `<path d="M 60.00 20.50 A 39.5 39.5 0 1 1 31.59 87.44" fill="none" stroke="#fcfcfe" stroke-width="8.8" stroke-linecap="round"/>` +
-    `<circle cx="60" cy="60" r="25.5" fill="none" stroke="#47474b" stroke-width="8.4"/>` +
-    `<path d="M 61.78 85.44 A 25.5 25.5 0 0 1 59.11 34.52" fill="none" stroke="#a6a7ac" stroke-width="8.4" stroke-linecap="round"/>` +
-    `<polygon points="68.6,51.4 51.4,68.6 85.4,102.6 102.6,85.4" fill="url(#rc-as-sh-${id})"/>` +
-    `<circle cx="60" cy="60" r="12.2" fill="#e4e5e7"/>` +
-    `</svg>`;
-}
-
 function renderAssistantEmptyState() {
   const box = document.getElementById('assistant-messages');
   if (!box) return;
@@ -16401,11 +16864,11 @@ function renderAssistantEmptyState() {
 
   const badge = document.createElement('div');
   badge.className = 'assistant-empty-badge';
-  badge.innerHTML = createAssistantIconSVG();
+  badge.innerHTML = '<i class="f7-icons" aria-hidden="true">sparkles</i>';
 
   const title = document.createElement('div');
   title.className = 'assistant-empty-title';
-  title.textContent = 'RC Assistant';
+  title.textContent = 'RemoteCompanion Assistant';
 
   const sub = document.createElement('div');
   sub.className = 'assistant-empty-sub';
@@ -16427,6 +16890,14 @@ function renderAssistantEmptyState() {
   empty.appendChild(sub);
   empty.appendChild(examples);
   box.appendChild(empty);
+}
+
+function createAssistantAvatar() {
+  const avatar = document.createElement('span');
+  avatar.className = 'assistant-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  avatar.innerHTML = '<i class="f7-icons" aria-hidden="true">sparkles</i>';
+  return avatar;
 }
 
 function appendAssistantUserBubble(text) {
@@ -16458,22 +16929,75 @@ function appendAssistantThinking() {
   for (let i = 0; i < 3; i++) {
     dots.appendChild(document.createElement('span'));
   }
-  msg.appendChild(dots);
+  const body = document.createElement('div');
+  body.className = 'assistant-msg-body';
+  body.appendChild(dots);
+  msg.appendChild(createAssistantAvatar());
+  msg.appendChild(body);
   box.appendChild(msg);
   scrollAssistantToBottom();
   return msg;
 }
 
-function createAssistantStepCard(step, isDryRun) {
+// "player info" answers as a JSON blob for machine consumers; the step card
+// speaks it in words the same way the Mac app and `rc ask` do.
+function humanizeAssistantPlayerOutput(raw) {
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text.startsWith('{')) return null;
+  let info = null;
+  try { info = JSON.parse(text); } catch (_) { return null; }
+  if (!info || typeof info !== 'object' || Array.isArray(info)) return null;
+  if (typeof info.state !== 'string' || typeof info.title !== 'string') return null;
+
+  const title = info.title.trim();
+  const state = info.state.trim();
+  const artist = typeof info.artist === 'string' ? info.artist.trim() : '';
+  const app = typeof info.app === 'string' ? info.app.trim() : '';
+  const hasApp = app.length > 0 && app !== 'Nothing';
+
+  if (title.length === 0) {
+    if (hasApp && state === 'Playing') return 'Playing on ' + app;
+    if (hasApp && state === 'Paused') return 'Paused on ' + app;
+    if (hasApp && state === 'Remote') return 'Playing remotely on ' + app;
+    return 'Nothing is playing';
+  }
+
+  let out;
+  if (state === 'Playing' || state === 'Paused' || state === 'Stopped') {
+    out = state + ': ' + title;
+  } else if (state === 'Remote') {
+    out = 'Playing remotely: ' + title;
+  } else {
+    out = title;
+  }
+  if (artist.length > 0) out += ' by ' + artist;
+  if (hasApp) out += ' on ' + app;
+  return out;
+}
+
+function assistantStepOutputToShow(step, reply) {
+  if (!step || step.output == null) return null;
+  const output = String(step.output);
+  const trimmed = output.trim();
+  if (trimmed === '') return null;
+  const failed = output.startsWith('Error:');
+  const shown = failed ? output : (humanizeAssistantPlayerOutput(output) || output);
+  // Same as the Mac app: drop the raw output when the reply already said it.
+  if (!failed && shown.trim().toLowerCase() === String(reply || '').trim().toLowerCase()) return null;
+  return shown;
+}
+
+function createAssistantStepCard(step, reply) {
   const card = document.createElement('div');
-  card.className = 'assistant-step-card' + (isDryRun ? ' is-dryrun' : '');
+  card.className = 'assistant-step-card';
 
   const summary = document.createElement('div');
   summary.className = 'assistant-step-summary';
   const icon = document.createElement('i');
   icon.className = 'f7-icons';
   icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = isDryRun ? 'eye_fill' : 'checkmark_circle_fill';
+  icon.textContent = 'checkmark_circle_fill';
   const summaryText = document.createElement('span');
   summaryText.textContent = (step && (step.summary || step.intent)) || 'Step';
   summary.appendChild(icon);
@@ -16483,14 +17007,27 @@ function createAssistantStepCard(step, isDryRun) {
   if (step && step.command) {
     const cmd = document.createElement('code');
     cmd.className = 'assistant-step-cmd';
-    cmd.textContent = step.command;
+    // Remote steps carry a client UUID in the real command; show the device
+    // name instead ("play on iPad", not "rc-run-sync <uuid> play").
+    let displayCmd = step.command;
+    const mt = step.matchedTarget || '';
+    if (displayCmd.startsWith('rc-run-sync ') || displayCmd.startsWith('rc-run ')) {
+      const rest = displayCmd.slice(displayCmd.startsWith('rc-run-sync ') ? 12 : 7);
+      const sp = rest.indexOf(' ');
+      if (sp > 0) displayCmd = rest.slice(sp + 1) + (mt ? ' on ' + mt : '');
+    } else if (mt) {
+      const hm = displayCmd.match(/^(player (?:transfer|pull|handoff)) --(to|from) .+$/);
+      if (hm) displayCmd = hm[1] + ' ' + (hm[2] === 'to' ? (hm[1].includes('handoff') ? 'with' : 'to') : 'from') + ' ' + mt;
+    }
+    cmd.textContent = displayCmd;
     card.appendChild(cmd);
   }
 
-  if (step && step.output != null && String(step.output).trim() !== '') {
+  const shownOutput = assistantStepOutputToShow(step, reply);
+  if (shownOutput != null) {
     const out = document.createElement('div');
     out.className = 'assistant-step-output';
-    out.textContent = String(step.output);
+    out.textContent = shownOutput;
     card.appendChild(out);
   }
 
@@ -16510,26 +17047,24 @@ function appendAssistantReplyBubble(resp, retryFn) {
 
   const msg = document.createElement('div');
   msg.className = 'assistant-msg assistant' + (isError ? ' is-error' : '');
-
-  if (data.dryRun) {
-    const badge = document.createElement('span');
-    badge.className = 'assistant-dryrun-badge';
-    badge.textContent = 'Dry-Run';
-    msg.appendChild(badge);
-  }
+  const body = document.createElement('div');
+  body.className = 'assistant-msg-body';
+  msg.appendChild(createAssistantAvatar());
+  msg.appendChild(body);
 
   const replyText = document.createElement('div');
   replyText.className = 'assistant-reply-text';
-  replyText.textContent = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
-  msg.appendChild(replyText);
+  const reply = data.spokenReply || data.error || (data.ok ? 'Done.' : 'Could not handle that request.');
+  replyText.textContent = reply;
+  body.appendChild(replyText);
 
   if (Array.isArray(data.steps) && data.steps.length > 0) {
     const stepsWrap = document.createElement('div');
     stepsWrap.className = 'assistant-steps';
     data.steps.forEach(step => {
-      stepsWrap.appendChild(createAssistantStepCard(step, !!data.dryRun));
+      stepsWrap.appendChild(createAssistantStepCard(step, reply));
     });
-    msg.appendChild(stepsWrap);
+    body.appendChild(stepsWrap);
   }
 
   if (hasAlts) {
@@ -16546,7 +17081,7 @@ function appendAssistantReplyBubble(resp, retryFn) {
       altsWrap.appendChild(chip);
     });
     if (altsWrap.childElementCount > 0) {
-      msg.appendChild(altsWrap);
+      body.appendChild(altsWrap);
     }
   }
 
@@ -16558,7 +17093,7 @@ function appendAssistantReplyBubble(resp, retryFn) {
     tokenBtn.addEventListener('click', () => {
       promptApiTokenModal(retryFn, 'This RC Assistant command requires your Web UI API token:');
     });
-    msg.appendChild(tokenBtn);
+    body.appendChild(tokenBtn);
   }
 
   box.appendChild(msg);
@@ -16667,16 +17202,6 @@ async function executeAssistantAlternative(alt, skipUserBubble = false) {
   const label = alt.name || alt.command;
   if (!skipUserBubble) appendAssistantUserBubble(label);
 
-  if (assistantDryRun) {
-    appendAssistantReplyBubble({
-      ok: true,
-      dryRun: true,
-      spokenReply: `Dry-run preview: ${label}`,
-      steps: [{ summary: label, command: alt.command }]
-    });
-    return;
-  }
-
   const gen = assistantSessionGen;
   assistantPending = true;
   updateAssistantComposerState();
@@ -16692,14 +17217,12 @@ async function executeAssistantAlternative(alt, skipUserBubble = false) {
   if (res.ok) {
     appendAssistantReplyBubble({
       ok: true,
-      dryRun: false,
       spokenReply: `Ran ${label}`,
       steps: [{ summary: label, command: res.command || alt.command }]
     });
   } else {
     appendAssistantReplyBubble({
       ok: false,
-      dryRun: false,
       code: res.code,
       error: res.error,
       spokenReply: res.spokenReply || res.error
@@ -16713,7 +17236,7 @@ function handleAssistantAlternative(alt, chipEl) {
   executeAssistantAlternative(alt, false);
 }
 
-async function submitAssistantPrompt(text, { dryRun = assistantDryRun, skipUserBubble = false } = {}) {
+async function submitAssistantPrompt(text, { skipUserBubble = false } = {}) {
   const trimmed = (text || '').trim();
   if (!trimmed || assistantPending) return;
 
@@ -16725,14 +17248,14 @@ async function submitAssistantPrompt(text, { dryRun = assistantDryRun, skipUserB
   updateAssistantComposerState();
   const thinkingEl = appendAssistantThinking();
 
-  const resp = await sendAssistantMessage(trimmed, { dryRun });
+  const resp = await sendAssistantMessage(trimmed, { dryRun: false });
   if (gen !== assistantSessionGen) return;
 
   if (thinkingEl) thinkingEl.remove();
   assistantPending = false;
   updateAssistantComposerState();
 
-  appendAssistantReplyBubble(resp, () => submitAssistantPrompt(trimmed, { dryRun, skipUserBubble: true }));
+  appendAssistantReplyBubble(resp, () => submitAssistantPrompt(trimmed, { skipUserBubble: true }));
 }
 
 function sendAssistantFromComposer() {
@@ -16743,19 +17266,6 @@ function sendAssistantFromComposer() {
   input.value = '';
   updateAssistantComposerState();
   submitAssistantPrompt(val);
-}
-
-function toggleAssistantDryRun() {
-  assistantDryRun = !assistantDryRun;
-  const btn = document.getElementById('assistant-dryrun-btn');
-  const input = document.getElementById('assistant-input');
-  if (btn) {
-    btn.classList.toggle('active', assistantDryRun);
-    btn.setAttribute('aria-checked', assistantDryRun ? 'true' : 'false');
-  }
-  if (input) {
-    input.placeholder = assistantDryRun ? 'Ask RC Assistant (Dry-Run)…' : 'Ask RC Assistant…';
-  }
 }
 
 function clearAssistantChat() {
@@ -16905,7 +17415,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   } catch(e) {}
   applyWrapLongNames();
-  applyHolidayMode();
   initAssistantUI();
   loadData();
 });

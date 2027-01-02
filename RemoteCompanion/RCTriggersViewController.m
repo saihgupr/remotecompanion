@@ -32,7 +32,6 @@
 #import "RCTriggerIcons.h"
 #import "RCServerClient.h"
 #import "RCDevicePickerViewController.h"
-#import "RCHolidayMode.h"
 
 #define kSimulateNotificationPrefix "com.pizzaman.rc.simulate."
 
@@ -264,8 +263,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 @property (nonatomic, strong) UIRefreshControl *gridRefresh;
 @property (nonatomic, assign) BOOL pausedByAction; // Resume shows at the top left
 @property (nonatomic, strong) UIBarButtonItem *resumeItem;
-// The red present at the left of the header: turns the holiday snow on and off. Only in the
-// list while Holiday Mode is on.
 @property (nonatomic, assign) UITableViewStyle tableStyle;
 @property (nonatomic, strong) NSArray<NSArray<NSString *> *> *sections;
 @property (nonatomic, strong) NSArray<NSString *> *sectionTitles;
@@ -673,9 +670,6 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
 }
 - (void)handleConfigChanged:(NSNotification *)note {
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Holiday Mode may have been turned off in Settings or the Web UI: take the present
-        // away and stop the snow right away, even while another screen is on top
-        [RCHolidayMode refresh];
         [self updateLeftItems];
         // Only reload if we're the visible VC; if we're buried in the stack
         // during an animated transition, skip — viewWillAppear will reload on return.
@@ -1279,30 +1273,57 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         [items addObject:item];
     };
 
-    for (NSString *section in @[@"Volume Buttons", @"Power Button", @"Status Bar", @"Edge Gestures"]) {
-        for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
-    }
-    for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
-        addBuiltIn(key, @"Bottom Bar Gestures");
-    }
-    // The nine gestures, by name only: tapping one asks how many fingers, so a three-finger Tap is
-    // added without a two-finger Tap having to exist first, and a row never reads "Added" for a count
-    // that was not chosen. The count is changed later from the trigger's More menu (Fingers).
-    for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
-        NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
-        NSMutableDictionary *item = [@{ @"title": RCMultiFingerLabel(kind),
+    // A gesture with several versions, by name only: tapping it asks which one, so a row never reads
+    // "Added" for a version that was not chosen. It is changed later on the trigger's page.
+    void (^addVariants)(NSString *, NSString *, NSString *, NSString *, NSString *, NSString *, NSString *) =
+        ^(NSString *key, NSString *drawing, NSString *title, NSString *section, NSString *subtitle, NSString *keywords, NSString *question) {
+        NSMutableDictionary *item = [@{ @"title": title,
                                         @"key": key, // What's New finds it by this
                                         @"icon": [RCTriggersViewController iconNameForTrigger:key],
-                                        @"section": @"Multi-Finger Gestures",
+                                        @"section": section,
+                                        // What it can be added as: under the name in the list, and for searching
+                                        @"subtitle": subtitle,
+                                        @"keywords": keywords,
                                         @"handler": ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
-            [self chooseFingersForKind:kind replaceMenuWith:replaceMenuWith];
+            [self chooseVariantOfTrigger:key title:title question:question replaceMenuWith:replaceMenuWith];
         } } mutableCopy];
-        // Compact: the drawing it has in the Triggers list, one fingertip per finger at the base count
-        UIImage *compactImage = RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
+        // Compact: a drawing as in the Triggers list
+        UIImage *compactImage = RCTriggerIconImage(drawing, 26) ?: RCTriggerSymbolImage([RCTriggersViewController iconNameForTrigger:key], 26);
         if (compactImage) item[@"compactImage"] = compactImage;
         [items addObject:item];
+    };
+
+    for (NSString *section in @[@"Volume Buttons", @"Power Button"]) {
+        for (NSString *key in RCTriggerKeysForSection(section)) addBuiltIn(key, section);
+    }
+    // A bar's gesture, asking where on the bar
+    void (^addBarGesture)(RCBarKind, NSString *) = ^(RCBarKind kind, NSString *section) {
+        NSArray<NSString *> *keys = RCBarKeysForKind(kind);
+        NSMutableArray *names = [NSMutableArray array]; // every version's own name finds it
+        for (NSString *key in keys) [names addObject:RCTriggerBuiltInTitle(key)];
+        // A drawing without a part of the bar in it: Anywhere's, or one of its own
+        NSString *drawing = kind == RCBarKindStatusTap ? @"statusbar_gesture_tap"
+                          : kind == RCBarKindStatusHold ? @"statusbar_gesture_hold"
+                          : RCBarKey(kind, RCBarPositionAnywhere) ?: RCBarKey(kind, RCBarPositionCenter);
+        addVariants(keys.firstObject, drawing, RCBarLabel(kind), section,
+                    [NSString stringWithFormat:@"%lu Positions", (unsigned long)keys.count],
+                    [names componentsJoinedByString:@" "],
+                    [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind).lowercaseString]);
+    };
+    for (RCBarKind kind = 0; kind <= RCBarKindTopSwipeDown; kind++) addBarGesture(kind, @"Status Bar");
+    for (NSString *key in RCTriggerKeysForSection(@"Edge Gestures")) addBuiltIn(key, @"Edge Gestures");
+    for (NSString *key in [RCConfigManager bottomBarTriggerKeys]) {
+        RCBarKind kind;
+        if (!RCBarParseKey(key, &kind, NULL)) addBuiltIn(key, @"Bottom Bar Gestures");
+        else if ([key isEqualToString:RCBarKeysForKind(kind).firstObject]) addBarGesture(kind, @"Bottom Bar Gestures");
+    }
+    for (RCMultiFingerKind kind = 0; kind < RCMultiFingerKindCount; kind++) {
+        NSString *key = RCMultiFingerKey(kind, RCMultiFingerCountMin);
+        addVariants(key, key, RCMultiFingerLabel(kind), @"Multi-Finger Gestures",
+                    [NSString stringWithFormat:@"%d–%d Fingers", RCMultiFingerCountMin, RCMultiFingerCountMax],
+                    @"2-finger 3-finger 4-finger 5-finger two-finger three-finger four-finger five-finger", @"How many fingers?");
     }
     if ([RCConfigManager hasHomeButton]) {
         for (NSString *key in RCTriggerKeysForSection(@"Home Button")) {
@@ -1383,17 +1404,16 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     return items;
 }
 
-// Which finger count to add a gesture at. A count that already has its trigger opens that one
-// instead of adding another, so "Added" only ever appears against a count that was chosen.
-- (void)chooseFingersForKind:(RCMultiFingerKind)kind replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
+// Which version of a gesture to add. One that already has its trigger opens that one instead of
+// adding another, so "Added" only ever appears against a version that was chosen.
+- (void)chooseVariantOfTrigger:(NSString *)anyKey title:(NSString *)gesture question:(NSString *)question replaceMenuWith:(void (^)(UIViewController *))replaceMenuWith {
     RCConfigManager *config = [RCConfigManager sharedManager];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:RCMultiFingerLabel(kind)
-                                                                 message:@"How many fingers?"
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:gesture
+                                                                 message:question
                                                           preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSInteger fingers = RCMultiFingerCountMin; fingers <= RCMultiFingerCountMax; fingers++) {
-        NSString *key = RCMultiFingerKey(kind, fingers);
+    for (NSString *key in RCTriggerVariantKeys(anyKey)) {
         BOOL added = [config triggerDataForKey:key] != nil;
-        NSString *title = [NSString stringWithFormat:@"%ld Fingers%@", (long)fingers, added ? @" — Added" : @""];
+        NSString *title = [RCTriggerVariantTitle(key) stringByAppendingString:added ? @" — Added" : @""];
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             // A new trigger starts enabled, so it is ready as soon as an action is added
             if (![config triggerDataForKey:key]) {
@@ -1417,6 +1437,15 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
     for (NSDictionary *item in [list newTriggerItemsPushing:none replacing:none]) {
         NSMutableDictionary *entry = [NSMutableDictionary dictionary];
         for (NSString *field in @[@"title", @"section", @"key", @"kind", @"icon"]) if (item[field]) entry[field] = item[field];
+        // Every part of a bar is a trigger of its own to test
+        if (RCBarParseKey(item[@"key"], NULL, NULL)) {
+            for (NSString *key in RCTriggerVariantKeys(item[@"key"])) {
+                entry[@"key"] = key;
+                entry[@"title"] = RCTriggerBuiltInTitle(key);
+                [catalog addObject:[entry copy]];
+            }
+            continue;
+        }
         [catalog addObject:entry];
     }
     return catalog;
@@ -1720,8 +1749,9 @@ static UIFont *RCEmptyScaledFont(UIFont *font) {
         }
     }
 
-    // A name of the user's own: its default name leads the line under it
-    if ([config customNameForTrigger:triggerKey]) {
+    // A name of the user's own: its default name leads the line under it, except an NFC
+    // tag's hex id, which says nothing in the list
+    if ([config customNameForTrigger:triggerKey] && ![triggerKey hasPrefix:@"nfc_"]) {
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", [config defaultNameForTrigger:triggerKey], cell.detailTextLabel.text ?: @""];
     }
 
@@ -2156,6 +2186,8 @@ static void RCDrawChainMore(NSUInteger count, CGRect box) {
 
 - (NSString *)gridDetailForTrigger:(NSString *)key {
     RCConfigManager *config = [RCConfigManager sharedManager];
+    // Not an NFC tag's hex id, which says nothing in the list
+    if ([key hasPrefix:@"nfc_"]) return nil;
     return [config customNameForTrigger:key] ? [config defaultNameForTrigger:key] : nil;
 }
 

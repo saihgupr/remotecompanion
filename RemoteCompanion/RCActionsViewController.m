@@ -394,6 +394,7 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipCenterY;
 @property (nonatomic, strong) NSLayoutConstraint *rcValueChipWidth;
 @property (nonatomic, assign) CGFloat rcValueChipWidthValue;
+@property (nonatomic, strong) NSLayoutConstraint *rcValueChipMaxWidth;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingTrailing;
 @property (nonatomic, assign, readwrite) BOOL rcSwipingLeading;
 @property (nonatomic, assign) CGFloat rcSavedDimmedAlpha;
@@ -658,6 +659,9 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     chip.userInteractionEnabled = NO; // a tap on the chip is a tap on the row, which opens the editor
     chip.hidden = YES;
     chip.titleLabel.isAccessibilityElement = NO; // the row reads its value, so the chip doesn't stop on it too
+    chip.titleLabel.adjustsFontSizeToFitWidth = YES; // a value just too long for its chip
+    chip.titleLabel.minimumScaleFactor = 0.75;
+    chip.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
     [self.contentView addSubview:chip];
 
@@ -667,13 +671,14 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
     NSLayoutConstraint *width = [chip.widthAnchor constraintEqualToConstant:0];
     width.priority = 999; // a long value truncates in the chip rather than squeezing the title
     self.rcValueChipWidth = width;
+    self.rcValueChipMaxWidth = [chip.widthAnchor constraintLessThanOrEqualToConstant:160.0]; // set with the row's layout
     CGFloat chipHeight = MAX(30.0, ceil(chip.titleLabel.font.lineHeight) + 12.0);
 
     [NSLayoutConstraint activateConstraints:@[
         self.rcValueChipCenterY,
         width,
         [chip.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10],
-        [chip.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.46],
+        self.rcValueChipMaxWidth,
         [chip.heightAnchor constraintEqualToConstant:chipHeight],
     ]];
 }
@@ -744,7 +749,12 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
         if (fabs(self.rcValueChipCenterY.constant - rowHeight / 2.0) > 0.5) {
             self.rcValueChipCenterY.constant = rowHeight / 2.0;
         }
-        chipWidth = MIN(self.rcValueChipWidthValue, self.contentView.bounds.size.width * 0.46);
+        // Up to 46% of the row, or all that a short title leaves free
+        CGFloat rowWidth = self.contentView.bounds.size.width;
+        CGFloat titleWidth = self.textLabel.text.length ? ceil([self.textLabel.text sizeWithAttributes:@{ NSFontAttributeName: RCActionCellTitleFont() }].width) + 2.0 : rowWidth;
+        CGFloat maxChipWidth = MAX(rowWidth * 0.46, rowWidth - 6.0 - 10.0 - titleWidth - textLeft);
+        if (fabs(self.rcValueChipMaxWidth.constant - maxChipWidth) > 0.5) self.rcValueChipMaxWidth.constant = maxChipWidth;
+        chipWidth = MIN(self.rcValueChipWidthValue, maxChipWidth);
     }
     CGFloat textRight = self.contentView.bounds.size.width - 6.0f;
     if (chipWidth > 0) textRight = MIN(textRight, self.contentView.bounds.size.width - 6 - chipWidth - 10);
@@ -845,8 +855,8 @@ static void rc_setCellSeparatorHidden(UITableViewCell *cell, BOOL hidden) {
 @property (nonatomic, assign) BOOL titleInHeader;
 @property (nonatomic, assign) BOOL namePromptShown;
 @property (nonatomic, strong) UIBarButtonItem *moreButton;
-// A multi-finger gesture's count, shown in the navigation bar as "3 Fingers"
-@property (nonatomic, strong) UIBarButtonItem *fingersButton;
+// A gesture's finger count, or the part of the bar it's for, in the navigation bar
+@property (nonatomic, strong) UIBarButtonItem *variantButton;
 // Shown left of Play on an empty sequence when an action has been copied, so the copy can land
 // without a row to long-press
 @property (nonatomic, strong) UIBarButtonItem *pasteButton;
@@ -1439,6 +1449,9 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     } else if ([lower hasPrefix:@"ringer volume "]) {
         baseText = @"Set Ringer Volume ";
         paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:14]];
+    } else if ([lower hasPrefix:@"night shift warmth "]) {
+        baseText = @"Set Night Shift Warmth ";
+        paramText = [NSString stringWithFormat:@"%@%%", [cmd substringFromIndex:19]];
     } else if ([lower isEqualToString:@"brightness"] || [lower isEqualToString:@"brightness status"]) {
         baseText = @"Brightness";
     } else if (isBrightnessStep) {
@@ -1648,6 +1661,27 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     self.moreButton.menu = [self moreMenu];
 }
 
+// What a Bottom Swipe Up does on the lock screen: nothing stored (iOS's swipe, which unlocks),
+// "runAndUnlock", or "run" in place of it
+- (void)setOnLockScreen:(NSString *)mode {
+    RCConfigManager *config = [RCConfigManager sharedManager];
+    NSMutableDictionary *data = [[config triggerDataForKey:_triggerKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+    if (mode) data[@"onLockScreen"] = mode; else [data removeObjectForKey:@"onLockScreen"];
+    [config updateTrigger:_triggerKey withData:data];
+    self.moreButton.menu = [self moreMenu];
+}
+
+// Run Only takes a swipe people unlock with, so it asks first
+- (void)warnBeforeRunOnlyOnLockScreen {
+    NSString *text = [RCConfigManager hasHomeButton]
+        ? @"On the Lock Screen, this swipe will run the trigger and won't open Control Center."
+        : @"On the Lock Screen, this swipe will run the trigger and won't unlock. Swipe up from another part of the bottom edge to unlock. With all three set to Run Only, the center still unlocks.";
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Run Only on Lock Screen" message:text preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Turn On" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { [self setOnLockScreen:@"run"]; }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (BOOL)isHapticsEnabledForTrigger {
     return [[RCConfigManager sharedManager] isHapticsEnabledForTrigger:_triggerKey];
 }
@@ -1783,6 +1817,7 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     NSArray *keepsDefault = [RCConfigManager hasHomeButton]
         ? @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"trigger_home_triple_click", @"trigger_home_double_click", @"trigger_home_hold", @"trigger_home_power"]
         : @[@"trigger_device_findmy_sound", @"trigger_watch_ping", @"trigger_watch_ping_hold", @"power_long_press", @"power_triple_click", @"power_volume_up", @"power_double_tap", @"trigger_bottom_swipe_down_left", @"trigger_bottom_swipe_down_center", @"trigger_bottom_swipe_down_right"];
+    keepsDefault = [keepsDefault arrayByAddingObjectsFromArray:@[@"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"]]; // Home, unlocking, or Control Center with a Home button
     if ([keepsDefault containsObject:_triggerKey]) {
         id stored = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"keepDefault"];
         BOOL keep = stored ? [stored boolValue] : [_triggerKey isEqualToString:@"trigger_device_findmy_sound"];
@@ -1791,6 +1826,23 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         }];
         sound.state = keep ? UIMenuElementStateOn : UIMenuElementStateOff;
         [menuActions addObject:sound];
+    }
+    if ([@[@"trigger_bottom_swipe_up_left", @"trigger_bottom_swipe_up_center", @"trigger_bottom_swipe_up_right"] containsObject:_triggerKey ?: @""]) {
+        NSString *mode = [[RCConfigManager sharedManager] triggerDataForKey:_triggerKey][@"onLockScreen"];
+        BOOL home = [RCConfigManager hasHomeButton];
+        UIAction *(^choice)(NSString *, NSString *) = ^UIAction *(NSString *title, NSString *value) {
+            UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *a) {
+                if ([value isEqualToString:@"run"] && ![mode isEqual:@"run"]) [weakSelf warnBeforeRunOnlyOnLockScreen];
+                else [weakSelf setOnLockScreen:value];
+            }];
+            action.state = (value ? [value isEqual:mode] : ![@[@"run", @"runAndUnlock"] containsObject:mode ?: @""]) ? UIMenuElementStateOn : UIMenuElementStateOff;
+            return action;
+        };
+        NSArray<UIAction *> *choices = @[choice(home ? @"Open Control Center" : @"Unlock", nil),
+                                         choice(home ? @"Run and Open Control Center" : @"Run and Unlock", @"runAndUnlock"), choice(@"Run Only", @"run")];
+        UIMenu *lockScreen = [UIMenu menuWithTitle:@"On Lock Screen" image:[UIImage systemImageNamed:@"lock"] identifier:nil options:0 children:choices];
+        if (@available(iOS 15.0, *)) for (UIAction *action in choices) if (action.state == UIMenuElementStateOn) lockScreen.subtitle = action.title;
+        [menuActions addObject:lockScreen];
     }
     // A rule has no haptic of its own: the trigger it watches already gives the feedback
     BOOL isRule = RCTriggerIsRuleKey(self.triggerKey);
@@ -1893,27 +1945,15 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
         [items addObject:excluded];
     }
 
-    // A multi-finger gesture's count. Moving it carries the whole trigger, so the count lives here
-    // and the New Trigger menu never needs a row per count.
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(key, &multiKind, &multiFingers) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
-        NSMutableArray<UIMenuElement *> *fingerChoices = [NSMutableArray array];
-        for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-            UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
-                                                   image:nil
-                                              identifier:nil
-                                                 handler:^(__unused UIAction *a) {
-                [weakSelf changeFingers:n];
-            }];
-            choice.state = (n == multiFingers) ? UIMenuElementStateOn : UIMenuElementStateOff;
-            [fingerChoices addObject:choice];
-        }
-        [items addObject:[UIMenu menuWithTitle:@"Fingers"
-                                         image:[UIImage systemImageNamed:@"hand.point.up.left.fill"]
+    // A gesture's finger count or position on a bar. Changing it carries the whole trigger, so it
+    // lives here and the New Trigger menu never needs a row per version.
+    if (RCTriggerVariantKeys(key) && [[cm triggerDataForKey:key] isKindOfClass:[NSDictionary class]]) {
+        BOOL fingers = RCMultiFingerParseKey(key, NULL, NULL);
+        [items addObject:[UIMenu menuWithTitle:fingers ? @"Fingers" : @"Position"
+                                         image:[UIImage systemImageNamed:fingers ? @"hand.point.up.left.fill" : @"rectangle.split.3x1"]
                                     identifier:nil
                                        options:0
-                                      children:fingerChoices]];
+                                      children:[self variantChoices]]];
     }
 
     BOOL swipe = [key hasPrefix:@"trigger_statusbar_"] || [key hasPrefix:@"trigger_edge_"] || [key hasPrefix:@"trigger_bottombar_"] || [key hasPrefix:@"trigger_bottom_swipe_up_"];
@@ -1940,58 +1980,55 @@ static NSArray *RCActionSnapshot(NSArray *actions) {
     return items;
 }
 
-// The count of a multi-finger gesture: two through five
-- (UIMenu *)fingersMenu {
+// Every version of this trigger's gesture, the current one checked
+- (NSArray<UIMenuElement *> *)variantChoices {
     __weak typeof(self) weakSelf = self;
-    RCMultiFingerKind kind;
-    NSInteger current = 0;
-    RCMultiFingerParseKey(self.triggerKey, &kind, &current);
     NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
-    for (NSInteger n = RCMultiFingerCountMin; n <= RCMultiFingerCountMax; n++) {
-        UIAction *choice = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)n]
+    for (NSString *key in RCTriggerVariantKeys(self.triggerKey)) {
+        UIAction *choice = [UIAction actionWithTitle:RCTriggerVariantTitle(key)
                                                image:nil
                                           identifier:nil
                                              handler:^(__unused UIAction *a) {
-            [weakSelf changeFingers:n];
+            [weakSelf changeToVariant:key];
         }];
-        choice.state = (n == current) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        choice.state = [key isEqualToString:self.triggerKey] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:choice];
     }
-    return [UIMenu menuWithTitle:@"How Many Fingers?" children:choices];
+    return choices;
 }
 
-// Move the trigger to another finger count. The whole entry moves (actions, name, letter tag,
-// excluded apps, run history), and chain steps and favorites follow it.
-- (void)changeFingers:(NSInteger)fingers {
+- (void)refreshVariantButton {
+    if (!self.variantButton || !RCTriggerVariantKeys(self.triggerKey)) return;
+    BOOL fingers = RCMultiFingerParseKey(self.triggerKey, NULL, NULL);
+    RCBarKind kind;
+    NSString *question = RCBarParseKey(self.triggerKey, &kind, NULL) ? [NSString stringWithFormat:@"Where on the %@?", RCBarName(kind)] : @"How Many Fingers?";
+    self.variantButton.menu = [UIMenu menuWithTitle:question children:[self variantChoices]];
+    self.variantButton.accessibilityLabel = fingers ? @"Fingers" : @"Position";
+    self.variantButton.accessibilityValue = RCTriggerVariantTitle(self.triggerKey);
+}
+
+// Move the trigger to another finger count or position. The whole entry moves (actions, name,
+// letter tag, excluded apps, run history), and whatever uses the trigger follows it.
+- (void)changeToVariant:(NSString *)target {
     RCConfigManager *cm = [RCConfigManager sharedManager];
     NSString *oldKey = self.triggerKey;
-    NSString *newKey = [cm setFingers:fingers forTrigger:oldKey];
+    NSString *newKey = [cm moveTrigger:oldKey toKey:target];
     if (!newKey) {
-        RCMultiFingerKind kind;
-        NSInteger current = 0;
-        RCMultiFingerParseKey(oldKey, &kind, &current);
-        NSString *target = RCMultiFingerKey(kind, fingers);
-        NSString *name = target ? [cm defaultNameForTrigger:target] : @"That gesture";
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Already Added"
-                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", name]
+                                                                       message:[NSString stringWithFormat:@"%@ already exists. Open it instead?", [cm defaultNameForTrigger:target]]
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        if (target) {
-            [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-                if (!self.navigationController) return;
-                [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
-            }]];
-        }
+        [alert addAction:[UIAlertAction actionWithTitle:@"Open" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            if (!self.navigationController) return;
+            [self.navigationController pushViewController:[[RCActionsViewController alloc] initWithTriggerKey:target] animated:YES];
+        }]];
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
     if ([newKey isEqualToString:oldKey]) return;
     self.triggerKey = newKey;
-    self.title = [cm displayNameForTrigger:newKey];
-    if (self.fingersButton) {
-        self.fingersButton.title = [NSString stringWithFormat:@"%ld Fingers", (long)fingers];
-        self.fingersButton.menu = [self fingersMenu];
-    }
+    [self refreshTitle];
+    [self refreshVariantButton];
     [self refreshMoreMenu];
     [self.tableView reloadData];
 }
@@ -2576,15 +2613,15 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
         action:@selector(runSequence)];
     [rightItems addObject:self.playButton];
     
-    // A multi-finger gesture's count, right in the navigation bar so it is found without a menu:
-    // the nine gestures stay nine, and the count changes here, carrying the whole trigger
-    RCMultiFingerKind multiKind;
-    NSInteger multiFingers = 0;
-    if (RCMultiFingerParseKey(_triggerKey, &multiKind, &multiFingers)) {
-        UIBarButtonItem *fingersButton = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"%ld Fingers", (long)multiFingers]
-                                                                         menu:[self fingersMenu]];
-        self.fingersButton = fingersButton;
-        [rightItems insertObject:fingersButton atIndex:0];
+    // A gesture's finger count or status bar position, in the navigation bar so it is found without a
+    // menu. Leftmost of the icons.
+    if (RCTriggerVariantKeys(_triggerKey)) {
+        UIImage *icon = RCMultiFingerParseKey(_triggerKey, NULL, NULL)
+            ? ([UIImage systemImageNamed:@"hand.raised.fingers.spread"] ?: [UIImage systemImageNamed:@"hand.raised"])
+            : [UIImage systemImageNamed:@"rectangle.split.3x1"];
+        self.variantButton = [[UIBarButtonItem alloc] initWithImage:icon menu:nil];
+        [self refreshVariantButton];
+        [rightItems addObject:self.variantButton];
     }
 
     self.navigationItem.rightBarButtonItems = rightItems;
@@ -3131,6 +3168,7 @@ static const NSTimeInterval RCRunStripMinimum = 1.0;
             @"__SET_VOLUME__": @"set-vol 50",
             @"__SET_RINGER_VOLUME__": @"ringer volume 50",
             @"__SET_BRIGHTNESS__": @"brightness 50",
+            @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth 50",
             @"__DELAY__": @"delay 1",
             @"__CAMERA_PICKER__": @"camera photo",
             @"__CAMERA_VIDEO_PICKER__": @"camera video 2x",
@@ -3912,6 +3950,7 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"section": @"Connectivity",
             @"values": @[
                 @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF_UNTIL_TOMORROW", @"title": @"Off Until Tomorrow" },
                 @{ @"value": @"OFF", @"title": @"Off" }
             ]
         },
@@ -4090,6 +4129,16 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
             @"values": @[
                 @{ @"value": @"DARK", @"title": @"Dark" },
                 @{ @"value": @"LIGHT", @"title": @"Light" }
+            ]
+        },
+        @{
+            @"key": @"night_shift",
+            @"title": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"section": @"Device",
+            @"values": @[
+                @{ @"value": @"ON", @"title": @"On" },
+                @{ @"value": @"OFF", @"title": @"Off" }
             ]
         },
         @{
@@ -4653,10 +4702,10 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     [self.tableView reloadData];
 }
 
-// Volume, Ringer Volume and Brightness: their command's prefix, for the picker's item or a stored command
+// Volume, Ringer Volume, Brightness and Night Shift warmth: their command's prefix, for the picker's item or a stored command
 - (NSString *)levelPrefixForCommand:(NSString *)command {
     if (![command isKindOfClass:[NSString class]]) return nil;
-    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness " };
+    NSDictionary *placeholders = @{ @"__SET_VOLUME__": @"set-vol ", @"__SET_RINGER_VOLUME__": @"ringer volume ", @"__SET_BRIGHTNESS__": @"brightness ", @"__SET_NIGHT_SHIFT_WARMTH__": @"night shift warmth " };
     if (placeholders[command]) return placeholders[command];
     // A stored command: the prefix, then a number or a variable
     static NSRegularExpression *value;
@@ -4943,7 +4992,8 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     RCInlineRowItem *item = [[RCInlineRowItem alloc] init];
     item.kind = RCInlineRowKindNumber;
     item.name = delay ? @"Wait" : [prefix isEqualToString:@"set-vol "] ? @"Set Volume"
-             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume" : @"Set Brightness";
+             : [prefix isEqualToString:@"ringer volume "] ? @"Set Ringer Volume"
+             : [prefix isEqualToString:@"night shift warmth "] ? @"Set Night Shift Warmth" : @"Set Brightness";
     item.caption = delay ? @"Duration" : @"Percent";
     item.unit = delay ? @"s" : @"%";
     item.unitNeedsSpace = delay;
@@ -5023,11 +5073,9 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     item.options = toggle[@"displaySuffixes"] ?: suffixes;
     item.optionValues = suffixes;
     item.choiceIndex = index;
-    NSString *key = toggle[@"key"];
     item.commandBuilder = ^NSString *(RCInlineRowItem *row) {
         if (row.choiceIndex < 0 || row.choiceIndex >= (NSInteger)suffixes.count) return nil;
         NSString *suffix = suffixes[row.choiceIndex];
-        if (!matchedPrefix.length && [key isEqualToString:@"audiomix"] && [suffix isEqualToString:@"toggle"]) return @"audiomix";
         return [canonicalPrefix stringByAppendingString:suffix];
     };
     return item;
@@ -5108,9 +5156,11 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     if (!prefix) return;
     BOOL editing = index != NSNotFound && index >= 0 && index < (NSInteger)self.actions.count;
     NSString *current = [command hasPrefix:prefix] ? [[command substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : nil;
-    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume" : @"Brightness";
+    NSString *title = [prefix isEqualToString:@"set-vol "] ? @"Volume" : [prefix isEqualToString:@"ringer volume "] ? @"Ringer Volume"
+                    : [prefix isEqualToString:@"night shift warmth "] ? @"Night Shift Warmth" : @"Brightness";
     NSString *note = [prefix isEqualToString:@"set-vol "] ? @"The media volume to set, from 0 to 100."
                    : [prefix isEqualToString:@"ringer volume "] ? @"The ringer and alerts volume to set, from 0 to 100."
+                   : [prefix isEqualToString:@"night shift warmth "] ? @"The Night Shift warmth to set, from 0 to 100."
                    : @"The screen brightness to set, from 0 to 100.";
     RCNumberSettingViewController *editor = [[RCNumberSettingViewController alloc] initWithTitle:title label:@"Percent" value:current otherActions:self.actions];
     editor.placeholder = @"50";
@@ -5653,9 +5703,14 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
     NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
     UIBarButtonItem *paste = self.pasteButton;
     if (show) {
-        if (![items containsObject:paste]) [items addObject:paste]; // leftmost, so left of Play
+        if (![items containsObject:paste]) [items addObject:paste]; // left of Play
     } else {
         [items removeObject:paste];
+    }
+    // Fingers or Position stays leftmost
+    if (self.variantButton && [items containsObject:self.variantButton]) {
+        [items removeObject:self.variantButton];
+        [items addObject:self.variantButton];
     }
     self.navigationItem.rightBarButtonItems = items;
 }
@@ -5884,9 +5939,6 @@ static NSArray<NSDictionary *> *RCAdaptVibrationConditions(NSArray<NSDictionary 
                 if (!strongSelf) return;
                 
                 NSString *newCommand = [NSString stringWithFormat:@"%@%@", canonicalPrefix, suffix];
-                if (matchedPrefix.length == 0 && [toggleInfo[@"key"] isEqualToString:@"audiomix"] && [suffix isEqualToString:@"toggle"]) {
-                    newCommand = @"audiomix";
-                }
                 
                 if ([strongSelf.actions[indexPath.row] isKindOfClass:[NSDictionary class]]) {
                     NSMutableDictionary *d = [strongSelf.actions[indexPath.row] mutableCopy];

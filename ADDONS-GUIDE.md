@@ -349,6 +349,24 @@ The app then offers **State Changed**, which fires every time, plus **State Chan
 **State Changed (Busy)** for each state. Set `"states": false` if you only want the first one. An
 event can show a banner instead of a trigger, or both.
 
+### Let people say it
+
+Add `assistantPhrases` to an action and the RemoteCompanion Assistant (`rc ask`, `rc chat`, the Web UI's
+assistant) can run it from plain speech — no RemoteCompanion change needed:
+
+```json
+{ "command": "connect", "name": "Connect Headphones Here",
+  "assistantPhrases": [ "connect headphones here", "move headphones to {device}" ] }
+```
+
+Phrases are lowercase words and match exactly, after the assistant's usual cleanup (it strips
+"please" and wake words first). `{device}` stands for the device being spoken to, so
+"move headphones to {device}" matches only on the iPhone or iPad it names. Saying the phrase as
+part of a chain works too: "move headphones here and lock phone". Only actions with phrases can be
+run or named in a routine through the assistant; every other add-on action stays blocked there.
+Phrases you don't list simply don't match by voice, and the built-in commands always win over a
+phrase that overlaps one.
+
 ### Say when something failed
 
 ```json

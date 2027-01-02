@@ -67,9 +67,6 @@
 // Unlock Device and lock toggle skip unlocking while the proximity sensor is covered, such as
 // in a pocket. Off by default (Settings > Security).
 @property (nonatomic, assign) BOOL onlyUnlockOutOfPocket;
-// Show a slow snowfall in the app and Web UI. Off by default
-// (Settings > Advanced Settings > Options, Settings > Holiday Mode, and the Web UI).
-@property (nonatomic, assign) BOOL holidayModeEnabled;
 @property (nonatomic, assign) BOOL nfcEnabled;
 // Seconds the NFC scan keeps going after the screen turns off (0: only while the screen is on)
 @property (nonatomic, assign) double nfcScreenOffSeconds;
@@ -150,10 +147,11 @@
 // The "When" part of a rule: a trigger name, or "Command contains player next" for an event rule
 - (NSString *)whenDescriptionForRule:(NSDictionary *)rule;
 + (NSArray<NSString *> *)multiFingerTriggerKeys;
-// Moves a multi-finger trigger to another finger count, carrying its actions, name, letter tag,
-// exclusions and run history, and pointing the steps of any Chained Trigger at the new key.
-// Returns the new key, the same key when nothing moves, or nil when that count already has one.
-- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey;
+// Moves a trigger to another version of its gesture (a finger count, a part of the status bar),
+// carrying its actions, name, letter tag, exclusions and run history, and pointing everything that
+// uses it (Chained Triggers, rules, widget buttons, Favorites, actions that run it) at the new key.
+// Returns the new key, the same key when nothing moves, or nil when the new key already has one.
+- (NSString *)moveTrigger:(NSString *)triggerKey toKey:(NSString *)newKey;
 + (NSArray<NSString *> *)builtInTriggerKeys;
 - (NSArray<NSString *> *)allConfiguredTriggerKeys;
 - (NSString *)displayNameForTrigger:(NSString *)triggerKey;

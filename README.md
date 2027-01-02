@@ -3,14 +3,14 @@
 RemoteCompanion provides fast, scriptable system control for modern rootless jailbreaks. It lets you bind physical gestures and hardware buttons, or send commands remotely from your computer, to trigger system actions, control media playback, and run custom scripts.
 
 > [!IMPORTANT]
-> **What's New in v5.0.0**
-> - **Rules**: add extra When, If, and Then automations in **Settings > Rules**. Watch any trigger to **Run Instead** (replace its actions) or **Run As Well** (run alongside them) when conditions match, or watch any command or live log line containing text you choose.
-> - **Rules from your editor**: the `rc-mcp` server adds `rc_rule` to list, read, write, enable and delete rules without opening the app.
-> - **RemoteCompanion Assistant (RC Assistant)**: control your device in plain English with `rc ask`, `rc chat`, `rc assistant` or `/api/assistant`, including Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), per-app audio (`Mixer`), routines and Settings pages in the app and Web UI.
-> - **App Menu Items**: add custom items with SF Symbol icons to any app icon's long-press menu without opening the app.
-> - **Wait and Wait Until improvements**: set delays in minutes and hours (`delay 5m`, `delay 2h`), keep the chosen unit on reopen, edit Wait Until time limits in place and choose Continue or Stop on timeout.
-> - **New Trigger index, iPad Portrait Top and NFC broadcast**: alphabetical New Trigger sections with the left-edge letter rail, an iPad portrait top-edge buffer in Swipe Triggers, and the `com.saihgupr.remotecompanion.nfc-tag` Darwin notification for other tweaks.
-> - **Fixes and polish**: YouTube links open in the YouTube app on iPhone, Control Center reopens during dismiss, swipe trigger overlays stay upright, add-on CLI replies wait 20 s and return resolved subtitles/errors, and Developer Mode is app-only.
+> **What's New in v5.1.0**
+> - **RemoteCompanion Assistant everywhere**: `rc chat` is now a styled terminal chat with history, ghost-text suggestions, slash commands and a live spinner, the Web UI assistant drawer is a proper chat, and the Mac app is developed in [its own repository](https://github.com/saihgupr/RemoteCompanionMac).
+> - **Night Shift**: a Night Shift action, Set Night Shift Warmth, and a Night Shift condition, in the app, the Web UI and as `rc night shift`.
+> - **Bluetooth Off Until Tomorrow**: the Bluetooth action can disconnect accessories until the next day the way Control Center does, and the condition and `rc bluetooth status` follow that state.
+> - **Bottom Swipe Up on the Lock Screen**: choose Unlock, Run and Unlock, or Run Only for a lock screen swipe, and Keep Default Action everywhere else.
+> - **Get Add-ons**: Settings > Add-ons > Get Add-ons lists add-on tweaks and apps and opens each one in Sileo or Zebra, adding the source when it is missing.
+> - **Text scanning**: `scan camera`, `scan photo`, `scan clipboard` and `scan file` read text on the device and copy it, with a live scanner that highlights what it finds.
+> - **Scanner and assistant polish**: `tap "some text"` taps on-screen text instead of sending a tap to the top-left corner, and the assistant understands far more phrasing for Spotify, Music, Mixer, Safari and the lock screen.
 
 <p align="center">
   <a href="https://saihgupr.github.io/remotecompanion/">Official Website</a> •
@@ -25,10 +25,11 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" />
-  <img src="docs/images/5.0.0/02-rules-list.png" width="180" alt="Rules list" />
-  <img src="docs/images/5.0.0/03-rule-editor.png" width="180" alt="Rule editor" />
-  <img src="docs/images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant settings" />
+  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
+  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
+  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
+  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
+  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
 </p>
 
 ## Features
@@ -92,17 +93,17 @@ Access the desktop-class automation hub at `http://[DEVICE_IP]:8080` from any co
 
 ## RemoteCompanion Assistant
 
-<p align="center">
-  <img src="docs/images/5.0.0/rc-assistant-demo.gif" width="760" alt="RC Assistant controlling an iPhone from Mac (Mac app coming in 5.1)" />
-</p>
-
-Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
+Speak or type natural-language commands with `rc ask`, `rc chat`, `rc assistant`, or `POST /api/assistant`. In a terminal, `rc chat` has a styled interface: a compact turn transcript, a live spinner while a command runs, a redrawn single-line prompt and footer, ghost-text suggestions, history between sessions and slash commands (`/help`, `/last`, `/repeat`, `/history`, `/clear`). RC Assistant handles spoken numbers, mild typos, multi-step chains (`"and"` / `"then"`), custom routines, and optional add-ons for Spotify (`Zefy Reborn`), Apple Music (`MusicRemote`), and per-app audio (`Mixer`). See **[ASSISTANT.md](ASSISTANT.md)** for the full reference.
 
 ```bash
 rc ask "turn on flashlight"
 rc ask --dry-run "lower youtube volume by 20%"
 rc chat
 ```
+
+### Mac App (macOS)
+
+On macOS 14+, the standalone native Swift + AppKit Mac app is maintained in its own repository, [RemoteCompanionMac](https://github.com/saihgupr/RemoteCompanionMac). Its source and build instructions live there; that repository is expected to become public soon. The app begins as the RC Assistant chat window and is growing into the full RemoteCompanion for macOS.
 
 <details>
 <summary><b>Command Examples (Device, Media, Spotify, Apple Music, Mixer)</b></summary>
@@ -172,6 +173,7 @@ rc chat
 - `rc orientation rotate <clockwise|counterclockwise>` - Turn the screen a quarter turn from where it is now, in the direction you choose. It holds the same way `orientation set` does.
 - `rc orientation set <portrait|landscape left|landscape right|portrait upside down|auto>` - Turn the screen to that orientation; it holds while rotation lock is on, otherwise the phone takes over when moved. *(First done on iOS by ichitaso's UIRotation for Activator.)*
 - `rc appearance [dark|light|toggle]` - Set light/dark appearance.
+- `rc night shift [on|off|toggle|status]` - Turn Night Shift on or off; `rc night shift warmth [0-100]` sets how warm it is.
 - `rc dnd [on|off|toggle]` - Toggle Do Not Disturb.
 - `rc assistive touch [on|off|toggle|status]` - Turn the AssistiveTouch on-screen button on or off.
 - `rc low power mode [on|off|toggle]` - Toggle battery saver.
@@ -213,6 +215,7 @@ The switches in Settings > iOS Tweaks, also on the Web UI's Tweaks screen. Every
 ### Connectivity
 - `rc wifi [on|off|toggle]` / `rc cellular [on|off|toggle]` / `rc bluetooth [on|off|toggle]` / `rc location [on|off|toggle]`
 - `rc bluetooth [connect|disconnect] <name>` - Connect or disconnect a paired Bluetooth device, classic or low-energy. Low-energy accessories are paired in Settings > Bluetooth, or Settings > Accessibility > Touch > AssistiveTouch > Devices; pair a new one once there, because iOS does not let an app pair an accessory. Disconnecting a low-energy one turns off Allow New Connections until the next `bt connect`, which is how iOS keeps the link down.
+- `rc bluetooth [off|toggle] until tomorrow` - Turn Bluetooth off the way Control Center does: accessories disconnect, and iOS turns it back on the next day.
 - `rc bluetooth list` - List the names of paired Bluetooth devices, classic and low-energy.
 - `rc airplay list` - See speakers and their UIDs.
 - `rc airplay connect <name|UID>` - Stream audio to an AirPlay receiver.
@@ -468,6 +471,8 @@ Once configured:
 
 To run something there, add a **Remote RC: Run Command...** action to any trigger. Pick the client, then pick from the normal action list: media, lock, volume, shortcuts, camera, and the rest are all available. The action is saved as `rc-run <clientId> <command>`.
 
+The Assistant understands the device's name too: on the iPhone, `rc ask "lower the volume of ipad"` lowers the iPad named in Remote RC Clients. See [ASSISTANT.md](ASSISTANT.md).
+
 - The target device only needs Wi-Fi and its Web UI enabled, no SSH or Shortcuts setup.
 - Privileged commands (`root`, `exec`, `ssh-run`) need the target's API token.
 - The token is stored in the shared config (mode `0600`) and masked in `/api/config` for unauthenticated callers.
@@ -612,6 +617,8 @@ Apps you can drive through an add-on today, each shipped by the app or tweak in 
 | Music | [MusicRemote](https://github.com/saihgupr/musicremote) | Queue the album or artist that's playing, and toggle the loved flag |
 | Spotify | [Zefy Reborn](https://github.com/GoldenAppleGuy/zefy-reborn) | Queue the album or artist that's playing, and like the current song |
 | AudioStream | [AudioStream](https://github.com/saihgupr/AudioStream) | Queue the album or artist that's playing |
+
+Settings > Add-ons > Get Add-ons lists these and more, and opens each one in Sileo or Zebra, or its web page. The list is [`addons.json`](docs/addons.json).
 
 The add-on file travels inside the app, so installing the app is enough; RemoteCompanion reads it from the AddOns folder without a respring. To get an add-on listed here, open an issue with the app, its add-on file and where to install it. [`examples/`](examples) has three files you can try without installing anything.
 

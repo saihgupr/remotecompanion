@@ -409,12 +409,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             [self saveConfig];
         }
 
-        // Auto-add holidayModeEnabled (default to NO: snowfall is off until enabled)
-        if (_config[@"holidayModeEnabled"] == nil) {
-            _config[@"holidayModeEnabled"] = @NO;
-            [self saveConfig];
-        }
-
         // Auto-add developerMode (default to NO: developer actions hidden until enabled)
         if (_config[@"developerMode"] == nil) {
             _config[@"developerMode"] = @NO;
@@ -467,7 +461,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
             @"freezeListsDuringGestures": @YES,
             @"allowDirectRootHelper": @NO,
             @"onlyUnlockOutOfPocket": @NO,
-            @"holidayModeEnabled": @NO,
             @"developerMode": @NO,
             @"disableWakeOnPower": @NO,
             @"disablePowerConnectedHaptics": @NO,
@@ -636,16 +629,6 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
     [self saveConfig];
 }
 
-// Missing means off: Holiday Mode snowfall is opt-in
-- (BOOL)holidayModeEnabled {
-    return [_config[@"holidayModeEnabled"] boolValue];
-}
-
-- (void)setHolidayModeEnabled:(BOOL)holidayModeEnabled {
-    _config[@"holidayModeEnabled"] = @(holidayModeEnabled);
-    [self saveConfig];
-}
-
 - (NSString *)logLevel {
     NSString *level = _config[@"logLevel"];
     return [@[@"off", @"minimal", @"full"] containsObject:level] ? level : @"minimal";
@@ -674,9 +657,8 @@ static id RCLockTogglePasscodeWalk(id object, NSMutableSet *pins, NSString *repl
 
 - (double)swipeSettingForKey:(NSString *)key defaultValue:(double)defaultValue {
     id value = _config[key];
-    if (![value isKindOfClass:[NSNumber class]]) return defaultValue;
-    double number = [value doubleValue];
-    return (number >= 0 && number <= 400) ? number : defaultValue;
+    double number = [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : 0;
+    return (number >= 5 && number <= 400) ? number : defaultValue;
 }
 
 - (void)setSwipeSetting:(double)value forKey:(NSString *)key defaultValue:(double)defaultValue {
@@ -1628,20 +1610,50 @@ static NSString *RCActionCommand(id item) {
     return trigger;
 }
 
-// Moves a multi-finger trigger to another finger count in place: the whole entry moves, so its
-// actions, name, letter tag, excluded apps and run history go with it, and anything pointing at
-// the old key (a Chained Trigger's steps, Favorites) is pointed at the new one.
-- (NSString *)setFingers:(NSInteger)fingers forTrigger:(NSString *)triggerKey {
-    RCMultiFingerKind kind;
-    NSInteger current = 0;
-    if (!RCMultiFingerParseKey(triggerKey, &kind, &current)) return nil;
-    NSString *newKey = RCMultiFingerKey(kind, fingers);
+// A copy of value with every reference to a trigger pointed at its new key: the key itself (a Chained
+// Trigger's steps, a rule's When, a widget button, Favorites) and an action that runs it ("trigger
+// KEY"), at any depth. What holds no reference comes back as it is.
+static id RCMoveTriggerReferences(id value, NSString *oldKey, NSString *newKey) {
+    if ([value isKindOfClass:[NSString class]]) {
+        if ([value isEqualToString:oldKey]) return newKey;
+        for (NSString *prefix in @[@"trigger ", @"trigger:"]) {
+            if ([value isEqualToString:[prefix stringByAppendingString:oldKey]]) return [prefix stringByAppendingString:newKey];
+        }
+        return value;
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        NSMutableArray *moved = nil;
+        for (NSUInteger i = 0; i < [value count]; i++) {
+            id item = value[i], next = RCMoveTriggerReferences(item, oldKey, newKey);
+            if (next == item) continue;
+            if (!moved) moved = [value mutableCopy];
+            moved[i] = next;
+        }
+        return moved ?: value;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *moved = nil;
+        for (id key in [value allKeys]) {
+            id item = value[key], next = RCMoveTriggerReferences(item, oldKey, newKey);
+            if (next == item) continue;
+            if (!moved) moved = [value mutableCopy];
+            moved[key] = next;
+        }
+        return moved ?: value;
+    }
+    return value;
+}
+
+// Moves a trigger to another key in place: the whole entry moves, so its actions, name, letter tag,
+// excluded apps and run history go with it, and anything pointing at the old key is pointed at the
+// new one. nil when the new key already has a trigger.
+- (NSString *)moveTrigger:(NSString *)triggerKey toKey:(NSString *)newKey {
     if (!newKey) return nil;
     if ([newKey isEqualToString:triggerKey]) return triggerKey;
     NSMutableDictionary *triggers = _config[@"triggers"];
     NSDictionary *moving = [triggers isKindOfClass:[NSDictionary class]] ? triggers[triggerKey] : nil;
     if (![moving isKindOfClass:[NSDictionary class]]) return nil;
-    if (triggers[newKey]) return nil; // that count already has its own trigger
+    if (triggers[newKey]) return nil;
 
     NSMutableDictionary *moved = [moving mutableCopy];
     // The name follows the gesture while it is still the default one
@@ -1653,25 +1665,9 @@ static NSString *RCActionCommand(id item) {
     triggers[newKey] = moved;
     [triggers removeObjectForKey:triggerKey];
 
-    for (NSString *chainKey in [triggers allKeys]) {
-        if (![chainKey hasPrefix:@"chain_"]) continue;
-        NSDictionary *chain = triggers[chainKey][@"chain"];
-        NSArray *steps = [chain isKindOfClass:[NSDictionary class]] && [chain[@"steps"] isKindOfClass:[NSArray class]] ? chain[@"steps"] : nil;
-        if (![steps containsObject:triggerKey]) continue;
-        NSMutableDictionary *trigger = [triggers[chainKey] mutableCopy];
-        NSMutableDictionary *newChain = [chain mutableCopy];
-        NSMutableArray *newSteps = [steps mutableCopy];
-        [newSteps replaceObjectAtIndex:[newSteps indexOfObject:triggerKey] withObject:newKey];
-        newChain[@"steps"] = newSteps;
-        trigger[@"chain"] = newChain;
-        triggers[chainKey] = trigger;
-    }
-
-    NSArray *favorites = _config[@"favoriteTriggers"];
-    if ([favorites isKindOfClass:[NSArray class]] && [favorites containsObject:triggerKey]) {
-        NSMutableArray *movedFavorites = [favorites mutableCopy];
-        [movedFavorites replaceObjectAtIndex:[movedFavorites indexOfObject:triggerKey] withObject:newKey];
-        _config[@"favoriteTriggers"] = movedFavorites;
+    for (NSString *section in [_config allKeys]) {
+        id value = _config[section], next = RCMoveTriggerReferences(value, triggerKey, newKey);
+        if (next != value) _config[section] = next;
     }
 
     [self saveConfig];
@@ -2285,6 +2281,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"Appearance Dark",
         @"appearance light": @"Appearance Light",
         @"appearance toggle": @"Appearance Toggle",
+        @"night shift on": @"Night Shift On",
+        @"night shift off": @"Night Shift Off",
+        @"night shift toggle": @"Night Shift Toggle",
         @"rotate lock": @"Rotate Lock",
         @"rotate unlock": @"Rotate Unlock",
         @"rotate toggle": @"Rotate Toggle",
@@ -2320,6 +2319,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"bluetooth on": @"Bluetooth On",
         @"bluetooth off": @"Bluetooth Off",
         @"bluetooth toggle": @"Bluetooth Toggle",
+        @"bluetooth off until tomorrow": @"Bluetooth Off Until Tomorrow",
+        @"bluetooth toggle until tomorrow": @"Bluetooth Toggle Until Tomorrow",
         @"bt toggle": @"Bluetooth Toggle",
         @"location on": @"Location Services On",
         @"location off": @"Location Services Off",
@@ -2373,17 +2374,10 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"airplane on": @"Airplane On",
         @"airplane off": @"Airplane Off",
         @"airplane toggle": @"Airplane Toggle",
-        @"audiomix on": @"AudioMix On",
-        @"audiomix off": @"AudioMix Off",
-        @"audiomix toggle": @"AudioMix Toggle",
-        @"audiomix status": @"AudioMix Status",
-        @"audiomix": @"AudioMix Toggle",
-        @"audiohandoff enabled on": @"Automatic Switching",
-        @"audiohandoff enabled off": @"Automatic Switching",
-        @"audiohandoff enabled toggle": @"Automatic Switching",
-        @"audiohandoff auto on": @"Automatic Switching",
-        @"audiohandoff auto off": @"Automatic Switching",
-        @"audiohandoff auto toggle": @"Automatic Switching",
+        @"handoff switch on": @"Automatic Switching On",
+        @"handoff switch off": @"Automatic Switching Off",
+        @"handoff switch toggle": @"Automatic Switching",
+        @"handoff switch": @"Automatic Switching",
         @"low power on": @"Low Power Mode On",
         @"low power off": @"Low Power Mode Off",
         @"low power mode on": @"Low Power Mode On",
@@ -2634,6 +2628,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             }
         } else if ([cmd hasPrefix:@"set-vol "]) {
             result = [NSString stringWithFormat:@"Set Volume %@", [cmd substringFromIndex:8]];
+        } else if ([cmd hasPrefix:@"night shift warmth "]) {
+            result = [NSString stringWithFormat:@"Set Night Shift Warmth %@", [cmd substringFromIndex:19]];
         } else if ([cmd hasPrefix:@"ringer volume "]) {
             result = [NSString stringWithFormat:@"Set Ringer Volume %@", [cmd substringFromIndex:14]];
         } else if ([RCConfigManager brightnessStepForCommand:originalCmd up:&brightnessUp step:&brightnessStep]) {
@@ -2820,6 +2816,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         // Touch gestures with coordinates
         } else if ([RCScreenActions nameForCommand:originalCmd]) {
             result = [RCScreenActions nameForCommand:originalCmd]; // the text as typed, not lowercased
+        } else if ([cmd isEqualToString:@"scan camera"] || [cmd hasPrefix:@"scan camera "]) {
+            result = @"Scan Text from Camera";
+        } else if ([cmd isEqualToString:@"scan photo"] || [cmd hasPrefix:@"scan photo "]) {
+            result = @"Scan Text from Photo";
+        } else if ([cmd isEqualToString:@"scan clipboard"]) {
+            result = @"Scan Text from Clipboard";
+        } else if ([cmd hasPrefix:@"scan file "]) {
+            result = @"Scan Text from File";
         } else if ([cmd hasPrefix:@"gesture record-toggle"]) {
             result = @"Record Gesture";
         } else if ([RCGesturesViewController gestureForCommand:originalCmd]) {
@@ -2949,7 +2953,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"rc-run "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"ssh-run "] || [cmd hasPrefix:@"ssh "]) return @"terminal.fill";
     if ([cmd hasPrefix:@"http-request"]) return @"network";
-    if ([cmd hasPrefix:@"audiohandoff enabled "] || [cmd hasPrefix:@"audiohandoff auto "]) return @"headphones";
+    if ([cmd hasPrefix:@"handoff switch"]) return @"headphones";
     if ([cmd isEqualToString:@"camera record"]) return @"video.circle.fill";
     if ([cmd isEqualToString:@"camera shutter"]) return @"camera.circle.fill";
     if ([cmd hasPrefix:@"camera"] || [cmd hasPrefix:@"open camera"]) {
@@ -3002,6 +3006,7 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"shortcut:"]) return @"wand.and.stars";
     if ([cmd hasPrefix:@"set-vol "]) return @"slider.horizontal.3";
     if ([cmd hasPrefix:@"ringer volume "]) return @"bell.fill";
+    if ([cmd hasPrefix:@"night shift warmth"]) return @"thermometer.sun.fill";
     if ([cmd hasPrefix:@"ringer "]) return @"bell.slash.fill";
     if ([cmd hasPrefix:@"haptics "]) return @"iphone.radiowaves.left.and.right";
     if ([cmd hasPrefix:@"brightness down"]) return ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill");
@@ -3038,6 +3043,14 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
     if ([cmd hasPrefix:@"gesture play"]) return @"hand.draw.fill";
     NSString *screenIcon = [RCScreenActions iconForCommand:cmd];
     if (screenIcon) return screenIcon;
+    if ([cmd isEqualToString:@"scan camera"] || [cmd hasPrefix:@"scan camera "]) {
+        return [UIImage systemImageNamed:@"text.viewfinder"] ? @"text.viewfinder" : @"camera.viewfinder";
+    }
+    if ([cmd isEqualToString:@"scan photo"] || [cmd hasPrefix:@"scan photo "]) {
+        return [UIImage systemImageNamed:@"photo.on.rectangle"] ? @"photo.on.rectangle" : @"photo";
+    }
+    if ([cmd isEqualToString:@"scan clipboard"]) return @"doc.on.clipboard";
+    if ([cmd hasPrefix:@"scan file "]) return @"doc.text.magnifyingglass";
     if ([cmd hasPrefix:@"gesture record-toggle"]) return @"record.circle";
     if ([cmd hasPrefix:@"tap "]) return @"hand.tap.fill";
     if ([cmd hasPrefix:@"hold "]) return @"hand.point.up.left.fill";
@@ -3058,6 +3071,9 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"appearance dark": @"moon.fill",
         @"appearance light": @"sun.max.fill",
         @"appearance toggle": @"circle.lefthalf.fill",
+        @"night shift on": @"moon.stars.fill",
+        @"night shift off": @"moon.stars.fill",
+        @"night shift toggle": @"moon.stars.fill",
         @"rotate lock": @"lock.rotation",
         @"rotate unlock": @"lock.rotation.open",
         @"rotate toggle": @"lock.rotation",
@@ -3075,6 +3091,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"bluetooth on": @"bolt.horizontal.fill",
         @"bluetooth off": @"bolt.horizontal",
         @"bluetooth toggle": @"bolt.horizontal.fill",
+        @"bluetooth off until tomorrow": @"bolt.horizontal",
+        @"bluetooth toggle until tomorrow": @"bolt.horizontal.fill",
         @"bt toggle": @"bolt.horizontal.fill",
         @"location on": @"location.fill",
         @"location off": @"location.slash",
@@ -3150,11 +3168,6 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
         @"anc on": @"ear.badge.checkmark",
         @"anc off": @"ear",
         @"anc transparency": @"waveform.circle.fill",
-        @"audiomix on": @"music.note",
-        @"audiomix off": @"music.note",
-        @"audiomix toggle": @"music.note",
-        @"audiomix status": @"music.note",
-        @"audiomix": @"music.note",
         @"airplay disconnect": ([UIImage systemImageNamed:@"airplayaudio.badge.exclamationmark"] ? @"airplayaudio.badge.exclamationmark" : @"airplayaudio"), // iOS 15+
         @"mute toggle": @"speaker.slash.fill",
         @"mute on": @"speaker.slash.fill",
@@ -3524,8 +3537,8 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"name": @"Bluetooth",
             @"icon": @"bolt.horizontal.fill",
             @"prefixes": @[@"bluetooth ", @"bt "],
-            @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
+            @"suffixes": @[@"on", @"off", @"off until tomorrow", @"toggle", @"toggle until tomorrow"],
+            @"displaySuffixes": @[@"On", @"Off", @"Off Until Tomorrow", @"Toggle", @"Toggle Until Tomorrow"]
         },
         @{
             @"key": @"location",
@@ -3578,22 +3591,21 @@ static NSString *RCVariableConditionText(NSDictionary *dict) {
             @"displaySuffixes": @[@"Dark", @"Light", @"Toggle"]
         },
         @{
-            @"key": @"audiomix",
-            @"name": @"AudioMix",
-            @"icon": @"music.note",
-            @"prefixes": @[@"audiomix "],
+            @"key": @"nightshift",
+            @"name": @"Night Shift",
+            @"icon": @"moon.stars.fill",
+            @"prefixes": @[@"night shift "],
             @"suffixes": @[@"on", @"off", @"toggle"],
-            @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
-            @"exactMatches": @{ @"audiomix": @"toggle" }
+            @"displaySuffixes": @[@"On", @"Off", @"Toggle"]
         },
         @{
-            @"key": @"audiohandoff_enabled",
+            @"key": @"handoff_switch",
             @"name": @"Automatic Switching",
             @"icon": @"headphones",
-            @"prefixes": @[@"audiohandoff enabled ", @"audiohandoff auto "],
+            @"prefixes": @[@"handoff switch "],
             @"suffixes": @[@"on", @"off", @"toggle"],
             @"displaySuffixes": @[@"On", @"Off", @"Toggle"],
-            @"exactMatches": @{ @"audiohandoff enabled": @"toggle", @"audiohandoff auto": @"toggle" }
+            @"exactMatches": @{ @"handoff switch": @"toggle" }
         },
         @{
             @"key": @"rotate",

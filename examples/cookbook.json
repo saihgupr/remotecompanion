@@ -9,6 +9,7 @@
       "command": "switch",
       "name": "Switch",
       "icon": "switch.2",
+      "assistantPhrases": [ "toggle cookbook" ],
       "options": [
         { "id": "mode", "title": "Mode", "choices": [
           { "word": "on",  "label": "On",  "value": "1" },

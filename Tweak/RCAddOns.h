@@ -14,6 +14,15 @@ BOOL RCAddOnsCommandShowsOwnBanner(NSString *cmd);
 // Whether an enabled add-on provides the given action command (or exists when command is nil).
 BOOL RCAddOnsHasAction(NSString *addOnId, NSString *command);
 
+// The RemoteCompanion Assistant phrases declared by enabled add-ons' actions, as
+// @{ @"phrase", @"command" ("<id> <action>"), @"name", @"intent" } dictionaries. A phrase may
+// contain {device}, standing for this device (iphone/ipad).
+NSArray<NSDictionary<NSString *, id> *> *RCAddOnsAssistantPhrases(void);
+
+// Whether a full add-on command ("<id> <action> ...") names an action that declared assistant
+// phrases (so the RemoteCompanion Assistant may run it), or NO when it doesn't / the add-on isn't loaded.
+BOOL RCAddOnsHasAssistantAction(NSString *command);
+
 // The value of an add-on condition ("addon:<add-on id>:<condition id>"), or nil if unknown.
 // *isNumber says whether it's compared as a number.
 NSString *RCAddOnsConditionValue(NSString *key, BOOL *isNumber);

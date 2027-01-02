@@ -15,6 +15,9 @@
 #import "RCActionsViewController.h"
 #import "RCAddOnsViewController.h"
 #import "RCAddOnDetailViewController.h"
+#import "RCScanViewController.h"
+#import <notify.h>
+#import <sys/stat.h>
 
 #define RCLog(...) do { \
     NSString *msg__ = [NSString stringWithFormat:__VA_ARGS__]; \
@@ -74,9 +77,16 @@
         [self.window makeKeyAndVisible];
         RCLog(@"makeKeyAndVisible done");
         // What's New (or the welcome, on a first install), once the Triggers screen is up
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [RCWhatsNew showIfNeededFrom:nav];
-        });
+        NSURL *launchURL = launchOptions[UIApplicationLaunchOptionsURLKey];
+        BOOL launchingForScan = [launchURL.scheme.lowercaseString isEqualToString:@"remotecompanion"] &&
+            ([launchURL.host.lowercaseString isEqualToString:@"scan"] ||
+             [launchURL.path.lowercaseString isEqualToString:@"/scan"]);
+        if (!launchingForScan) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (nav.presentedViewController && [nav.presentedViewController isKindOfClass:[RCScanViewController class]]) return;
+                [RCWhatsNew showIfNeededFrom:nav];
+            });
+        }
     } @catch (NSException *exception) {
         RCLog(@"CRASH: %@ - %@", exception.name, exception.reason);
     }
@@ -194,6 +204,47 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         return;
     }
     
+    if ([destination isEqualToString:@"scan"]) {
+        NSString *modeParam = [queryParams[@"mode"] lowercaseString] ?: @"camera";
+        RCScanMode mode = [modeParam isEqualToString:@"photo"] ? RCScanModePhoto : RCScanModeCamera;
+        NSString *session = queryParams[@"session"];
+        NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"];
+        BOOL validSession = (session.length > 0 && session.length <= 64 &&
+                             [session rangeOfCharacterFromSet:allowed.invertedSet].location == NSNotFound);
+
+        RCScanViewController *scanVC = [[RCScanViewController alloc] initWithMode:mode];
+        scanVC.sessionId = validSession ? session : nil;
+        __weak RCScanViewController *weakScan = scanVC;
+        scanVC.completion = ^(RCScanResultStatus status, NSString *text, NSString *errorMessage) {
+            if (validSession) {
+                NSString *statusStr = (status == RCScanResultStatusCopied) ? @"copied"
+                    : (status == RCScanResultStatusError) ? @"error" : @"cancelled";
+                NSMutableDictionary *payload = [NSMutableDictionary dictionaryWithObject:statusStr forKey:@"status"];
+                if (text.length) payload[@"text"] = text;
+                if (errorMessage.length) payload[@"error"] = errorMessage;
+                NSData *json = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+                if (json) {
+                    NSString *outPath = [NSString stringWithFormat:@"/var/mobile/tmp/rc-scan-%@.json", session];
+                    [[NSFileManager defaultManager] createDirectoryAtPath:@"/var/mobile/tmp"
+                                              withIntermediateDirectories:YES
+                                                               attributes:nil
+                                                                    error:nil];
+                    if ([json writeToFile:outPath atomically:YES]) {
+                        chmod(outPath.fileSystemRepresentation, 0600);
+                    }
+                }
+                notify_post("com.saihgupr.remotecompanion.scan.done");
+            }
+            RCLog(@"scan finished status=%ld chars=%lu", (long)status, (unsigned long)text.length);
+            UIViewController *presented = weakScan;
+            if (presented && presented.presentingViewController) {
+                [presented dismissViewControllerAnimated:YES completion:nil];
+            }
+        };
+        [rootNav presentViewController:scanVC animated:YES completion:nil];
+        return;
+    }
+
     if ([destination isEqualToString:@"location"]) {
         [rootNav pushViewController:[[RCLocationTriggerViewController alloc] init] animated:NO];
         return;

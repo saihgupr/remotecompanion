@@ -29,6 +29,7 @@
 @property (nonatomic, strong) UIAlertController *activeAlert;
 @property (nonatomic, assign) BOOL isWaitingForTapRecord;
 // Category bar: -1 = All, otherwise an index into sections / sectionTitles
+@property (nonatomic, copy) NSArray<NSDictionary *> *cachedNewActions; // see newActions
 @property (nonatomic, assign) NSInteger selectedCategory;
 @property (nonatomic, strong) RCCategoryBar *categoryBar;
 // Grouped browsing catalog: the Integrations section folds families with several actions into one
@@ -290,7 +291,9 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             @{ @"name": @"Open Camera", @"command": @"__CAMERA_PICKER__", @"icon": @"camera.fill" },
             @{ @"name": @"Open Video Camera", @"command": @"__CAMERA_VIDEO_PICKER__", @"icon": @"video.fill" },
             @{ @"name": @"Camera Shutter / Snap", @"command": @"camera shutter", @"icon": @"camera.circle.fill" },
-            @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" }
+            @{ @"name": @"Camera Record Toggle", @"command": @"camera record", @"icon": @"video.circle.fill" },
+            @{ @"name": @"Scan Text from Camera", @"command": @"scan camera", @"icon": ([UIImage systemImageNamed:@"text.viewfinder"] ? @"text.viewfinder" : @"camera.viewfinder"), @"keywords": @"ocr vision camera scan live text copy clipboard" },
+            @{ @"name": @"Scan Text from Photo", @"command": @"scan photo", @"icon": ([UIImage systemImageNamed:@"photo.on.rectangle"] ? @"photo.on.rectangle" : @"photo"), @"keywords": @"ocr vision photo image gallery library text copy clipboard" }
         ],
         // Apps & Navigation
         @[
@@ -319,6 +322,8 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
         // Device Controls
         @[
             @{ @"name": @"Appearance", @"command": @"appearance toggle", @"icon": @"circle.lefthalf.fill" },
+            @{ @"name": @"Night Shift", @"command": @"night shift toggle", @"icon": @"moon.stars.fill", @"keywords": @"night shift blue light warm screen display" },
+            @{ @"name": @"Set Night Shift Warmth", @"command": @"__SET_NIGHT_SHIFT_WARMTH__", @"icon": @"thermometer.sun.fill", @"keywords": @"night shift blue light color temperature screen display" },
             @{ @"name": @"Brightness Up", @"command": @"brightness up", @"icon": @"sun.max.fill", @"keywords": @"brightness screen display brighter increase up sun" },
             @{ @"name": @"Brightness Down", @"command": @"brightness down", @"icon": ([UIImage systemImageNamed:@"sun.min.fill"] ? @"sun.min.fill" : @"sun.max.fill"), @"keywords": @"brightness screen display dim darker decrease down sun" },
             @{ @"name": @"Set Brightness", @"command": @"__SET_BRIGHTNESS__", @"icon": @"sun.max.fill" },
@@ -451,22 +456,6 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
                 [integrations addObject:@{ @"name": @"Snapper: Instant Snap", @"command": @"snapper instant", @"icon": @"bolt.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
                 [integrations addObject:@{ @"name": @"Snapper: Close All", @"command": @"snapper close", @"icon": @"xmark.rectangle.fill", @"group": @"Snapper", @"groupIcon": @"crop" }];
             }
-            NSArray *audioHandoffPaths = @[
-                @"/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.dylib",
-                @"/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.plist",
-                @"/usr/lib/TweakInject/AudioHandoff.dylib",
-                @"/var/jb/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.dylib",
-                @"/var/jb/Library/MobileSubstrate/DynamicLibraries/AudioHandoff.plist",
-                @"/var/jb/usr/lib/TweakInject/AudioHandoff.dylib"
-            ];
-            BOOL audioHandoffInstalled = NO;
-            for (NSString *p in audioHandoffPaths) {
-                if ([fm fileExistsAtPath:p]) { audioHandoffInstalled = YES; break; }
-            }
-            if (audioHandoffInstalled) {
-                [integrations addObject:@{ @"name": @"AudioHandoff: Automatic Switching", @"command": @"audiohandoff enabled toggle", @"icon": @"headphones" }];
-            }
-            [integrations addObject:@{ @"name": @"AudioMix: Toggle", @"command": @"audiomix toggle", @"icon": @"music.note" }];
             if ([fm fileExistsAtPath:@"/var/jb/usr/local/bin/ial"] || [fm fileExistsAtPath:@"/usr/local/bin/ial"]) {
                 [integrations addObject:@{ @"name": @"IAmLazy: Back Up Tweaks", @"command": @"ialazy backup", @"icon": @"archivebox.fill", @"keywords": @"iamlazy backup tweaks packages" }];
             }
@@ -587,6 +576,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
     }
 
     _browseSections = RCPickerGroupedSections(_sections, _sectionTitles);
+    self.cachedNewActions = nil;
 }
 
 - (NSArray<NSArray<NSDictionary *> *> *)catalogSections {
@@ -702,9 +692,11 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 #pragma mark - New (What's New)
 
 // This version's new actions not yet used or dismissed, in menu order; not in a group's own list,
-// a remote device's or a search
+// a remote device's or a search. Every tile, header and size asks for it, so it's kept until the
+// actions change or one is dismissed.
 - (NSArray<NSDictionary *> *)newActions {
     if (self.groupActions.count > 0 || self.remoteClientId.length > 0 || [self isSearching]) return @[];
+    if (self.cachedNewActions) return self.cachedNewActions;
     NSMutableArray *fresh = [NSMutableArray array];
     for (NSArray *section in _sections) {
         for (NSDictionary *action in section) {
@@ -715,6 +707,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
             }
         }
     }
+    self.cachedNewActions = fresh;
     return fresh;
 }
 
@@ -729,6 +722,7 @@ static NSArray<NSArray<NSDictionary *> *> *RCPickerGroupedSections(NSArray<NSArr
 }
 
 - (void)newActionsDismissed {
+    self.cachedNewActions = nil;
     [self.collectionView reloadData];
 }
 
@@ -760,7 +754,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
     static NSSet *inlineDirect;
     static dispatch_once_t inlineOnce;
     dispatch_once(&inlineOnce, ^{
-        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__",
+        inlineDirect = [NSSet setWithArray:@[@"__SET_VOLUME__", @"__SET_RINGER_VOLUME__", @"__SET_BRIGHTNESS__", @"__SET_NIGHT_SHIFT_WARMTH__",
                                              @"__DELAY__", @"__EXIT_REPEAT__"]];
     });
     if ([inlineDirect containsObject:command]) return NO;
@@ -1203,6 +1197,7 @@ static BOOL RCPickerActionOpensMore(NSDictionary *action) {
         @"__SET_VOLUME__": @[@"Set Volume", @"set-vol"],
         @"__SET_RINGER_VOLUME__": @[@"Set Ringer Volume", @"ringer volume"],
         @"__SET_BRIGHTNESS__": @[@"Set Brightness", @"brightness"],
+        @"__SET_NIGHT_SHIFT_WARMTH__": @[@"Set Night Shift Warmth", @"night shift warmth"],
         @"__SET_FLASHLIGHT__": @[@"Set Flashlight", @"flashlight"],
     };
     NSString *title = inputs[commandPlaceholder][0] ?: @"Set Flashlight";
