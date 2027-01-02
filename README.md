@@ -25,11 +25,10 @@ RemoteCompanion provides fast, scriptable system control for modern rootless jai
 </p>
 
 <p align="center">
-  <img src="docs/images/4.7.0/reddit-01-annotate-editor.png" width="160" alt="Annotate and Send setup" />
-  <img src="docs/images/4.7.0/reddit-02-annotate-actions.png" width="160" alt="Annotate actions in a sequence" />
-  <img src="docs/images/4.7.0/reddit-03-watch-actions.png" width="160" alt="Apple Watch actions" />
-  <img src="docs/images/4.7.0/reddit-04-timer-editor.png" width="160" alt="Timer editor" />
-  <img src="docs/images/4.7.0/reddit-05-screen-text.png" width="160" alt="Screen text actions" />
+  <img src="docs/images/5.0.0/01-whats-new.png" width="180" alt="What's New in 5.0" />
+  <img src="docs/images/5.0.0/02-rules-list.png" width="180" alt="Rules list" />
+  <img src="docs/images/5.0.0/03-rule-editor.png" width="180" alt="Rule editor" />
+  <img src="docs/images/5.0.0/04-rc-assistant.png" width="180" alt="RC Assistant settings" />
 </p>
 
 ## Features

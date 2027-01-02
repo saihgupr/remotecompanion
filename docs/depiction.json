@@ -64,6 +64,22 @@
       "views": [
         {
           "class": "DepictionHeaderView",
+          "title": "Version 5.1.0",
+          "useBoldText": true
+        },
+        {
+          "class": "DepictionSubheaderView",
+          "title": "Released January 2, 2027"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "### Added\n* **`rc chat` terminal interface**: a styled chat with persistent history, Tab completion, ghost-text suggestions, slash commands and a live command spinner.\n* **Night Shift**: a Night Shift action, Set Night Shift Warmth, a Night Shift condition, Web UI controls and `rc night shift` commands.\n* **Bluetooth Off Until Tomorrow**: turn Bluetooth off the way Control Center does, disconnecting accessories until the next day, with the matching condition and `rc bluetooth status`.\n* **Bottom Swipe Up on the Lock Screen**: choose Unlock, Run and Unlock, or Run Only for a lock screen swipe, and Keep Default Action everywhere else.\n* **Get Add-ons**: Settings > Add-ons > Get Add-ons lists add-on tweaks and apps and opens each one in Sileo or Zebra, adding the source when it is missing.\n* **Text scanning**: `scan camera`, `scan photo`, `scan clipboard` and `scan file` read text on the device and copy it, with a live scanner that highlights what it finds.\n\n### Changed\n* **Mac app in its own repository**: the macOS app is developed in `saihgupr/RemoteCompanionMac`; its source no longer ships in this repository.\n\n### Fixed\n* **Flashlight and haptics while the camera is in use**: the flashlight actions and `rc flashlight` light the camera app's torch, and haptics play while an app records sound.\n* **`tap` with text taps visible text**: a quoted `tap` command uses the same OCR text tap as `screen tap` instead of sending a tap to the top-left corner.\n* **Done while searching the app lists**: a multi-select app list keeps Done at the top during a search.\n* **NFC tag ids in the trigger lists**: a renamed NFC trigger no longer lists the tag's hex id under its name.\n* **Commands from the Web UI that use an add-on**: Web UI commands run off the main thread, so a step that waits on SpringBoard cannot stall the app.\n* **The Web UI assistant says what is playing in words**: `player info` shows a sentence instead of raw JSON.\n* **Assistant phrasing**: bare Spotify and Music queue commands, Apple Music genre and playlist queries, and pausing the Music app by name all work."
+        },
+        {
+          "class": "DepictionSeparatorView"
+        },
+        {
+          "class": "DepictionHeaderView",
           "title": "Version 5.0.0",
           "useBoldText": true
         },
